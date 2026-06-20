@@ -1,0 +1,21 @@
+{
+  "name": "unified-crm-finance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unified CRM and Finance system - monorepo root",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "echo 'Use: docker compose up' && exit 0",
+    "build": "echo 'Use: docker compose build' && exit 0",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}
