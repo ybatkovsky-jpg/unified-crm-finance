@@ -1,7 +1,7 @@
-# GSD context snapshot (2026-06-20T22:23:04.994Z)
+# GSD context snapshot (2026-06-20T22:36:36.016Z)
 
 ## Active context
-Active: M001 / S04 / T03 - Create theme provider and update root layout
+Active: M001 / S04 / T06 - Create shared dashboard layout and integrate with dashboard page
 
 ## Top project memories
 - [MEM009] (architecture) Prisma schema.prisma is single source of truth; SQLAlchemy uses automap_base() reflection, not declarative models. Python worker re-reflects schema on restart after Prisma migrations.
@@ -13,5 +13,5 @@ Active: M001 / S04 / T03 - Create theme provider and update root layout
 
 ## Recent gsd_exec runs
 - [83957d42-fa3b-45c4-b3b5-0b389e597274] bash exit:1 — Verify build passes after shadcn setup
-- [1349ca0e-1136-495e-b7b3-c44b3f
+- [1349ca0e-1
 …[truncated]
