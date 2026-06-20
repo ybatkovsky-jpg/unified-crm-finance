@@ -1,34 +1,27 @@
 ---
-estimated_steps: 8
+estimated_steps: 1
 estimated_files: 1
 skills_used: []
 ---
 
-# T03: Add Shared and CRM bounded contexts to schema
+# T03: T03: Complete schema.prisma with all 42 bounded context entities
 
-Extend schema.prisma with Shared (FileEntity, Comment, Tag, Category, Notification, AuditLog) and CRM (Company, Contact, Lead) bounded contexts. Shared entities are cross-cutting and used by all modules. CRM entities are the core business domain for customer relationship management. Add proper relations, indexes, and constraints.
-
-Why: Shared entities provide cross-cutting functionality for all modules. CRM entities are the core business domain. Adding them in a single task maintains bounded context coherence.
-
-Do:
-1. Add Shared models to schema.prisma: FileEntity (id, name, path, mimeType, size, uploaderId relation to User, createdAt), Comment (id, content, authorId relation to User, entityId, entityType, createdAt), Tag (id, name unique, color), Category (id, name unique, parentId self-referencing), Notification (id, userId, type, status, payload, createdAt), AuditLog (id, userId, action, entity, entityId, changes Json, createdAt)
-2. Add CRM models: Company (id, name, taxId, industry, status, createdAt), Contact (id, firstName, lastName, email, phone, companyId relation, createdAt), Lead (id, name, status, value, companyId relation, assignedToId relation to User, createdAt)
-3. Add proper @@relation decorators and @@index on foreign keys
-4. Run `npx prisma format` to validate schema syntax
-
-Done when: schema.prisma contains 13 models total (4 Identity + 6 Shared + 3 CRM), relations are properly defined, prisma format succeeds.
+Rewrite schema.prisma to add all 38 remaining entities beyond the initial 4 Identity models: Shared (FileEntity, Comment, Tag, Category, Notification, AuditLog), CRM (Company, Contact, Lead), Sales (Deal, DealStage, DealActivity, ActivityAttachment), Contracts (Contract, ContractTemplate, ContractVersion, ContractSignatory), Projects (Project, ProjectMilestone, ProjectTask), Procurement (ProcurementRequest, Supplier, PurchaseOrder, Invoice, Payment, Budget, ApprovalRequest, Document), and Finance (Account, Transaction, Reconciliation, TaxRule, FinancialReport). Add all relations with explicit fields to handle circular dependencies (Deal ↔ Contract ↔ Project). Include indexes for foreign keys and query patterns. This is file-only work - no database required. The complete 42-entity schema should match docs/05-data-model.md specification.
 
 ## Inputs
 
-- `apps/web/prisma/schema.prisma`
+- `apps/web/prisma/schema.prisma (existing 4 Identity models from T01)`
+- `docs/05-data-model.md (full specification)`
 
 ## Expected Output
 
-- `apps/web/prisma/schema.prisma`
+- `Complete schema.prisma with 42 entities`
+- `All bounded contexts represented`
+- `Relations properly defined`
 
 ## Verification
 
-grep -q "model FileEntity" apps/web/prisma/schema.prisma && grep -q "model Company" apps/web/prisma/schema.prisma && grep -c "model " apps/web/prisma/schema.prisma | grep -q 13
+grep -c "model " apps/web/prisma/schema.prisma | grep -q 42 && grep -q "model FinancialReport" apps/web/prisma/schema.prisma && grep -q "relation(\"Contract\")" apps/web/prisma/schema.prisma
 
 ## Observability Impact
 

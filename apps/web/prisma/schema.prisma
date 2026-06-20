@@ -1,10 +1,10 @@
 // Prisma Schema for Unified CRM-Finance System
-// Identity Bounded Context - T01 initial implementation
+// Identity + Shared + CRM Bounded Contexts - T03 implementation
 // See docs/05-data-model.md for full specification
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["fullTextSearch"]
+  previewFeatures = ["fullTextSearch", "fullTextSearchPostgres"]
 }
 
 datasource db {
@@ -17,30 +17,33 @@ datasource db {
 // ============================================================================
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
+  id           String    @id @default(uuid())
+  email        String    @unique
   name         String
   passwordHash String
   phone        String?
   telegramId   String?
   avatarUrl    String?
-  isActive     Boolean  @default(true)
+  isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   deletedAt    DateTime?
 
-  // Relations (to be added in subsequent tasks)
-  // userRoles       UserRole[]
+  // Relations
+  userRoles            UserRole[]
+  auditLogs            AuditLog[]
+  notifications        Notification[]
+  comments             Comment[]      @relation("CommentAuthor")
+  uploadedFiles        FileEntity[]   @relation("UploadedFiles")
+  ownedContacts        Contact[]      @relation("ContactOwner")
+  authoredInteractions Interaction[]  @relation("InteractionAuthor")
+  // Relations to be added in later tasks:
   // refreshTokens   RefreshToken[]
-  // auditLogs       AuditLog[]
-  // notifications   Notification[]
-  // contacts        Contact[]      @relation("ContactOwner")
   // deals           Deal[]         @relation("DealManager")
   // projects        Project[]      @relation("ProjectManager")
   // approvals       ApprovalRequest[] @relation("ApprovalRequester")
   // approvalDecisions ApprovalRequest[] @relation("ApprovalDecider")
-  // interactions    Interaction[]  @relation("InteractionAuthor")
 
   @@index([email])
   @@index([isActive])
@@ -52,23 +55,23 @@ model Role {
   code        String   @unique // owner | sales | manager | accountant | storekeeper
   name        String
   description String?
-  permissions Json     // array of strings: "deal:read", "contract:sign", etc.
+  permissions Json // array of strings: "deal:read", "contract:sign", etc.
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  // Relations (to be added in subsequent tasks)
-  // users UserRole[]
+  // Relations
+  users UserRole[]
 
   @@index([code])
 }
 
 model Permission {
-  id         String   @id @default(uuid())
-  resource   String   // e.g., "deal", "contract", "project"
-  action     String   // e.g., "read", "write", "delete", "sign"
-  condition  String?  // optional condition for granular control
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(uuid())
+  resource  String // e.g., "deal", "contract", "project"
+  action    String // e.g., "read", "write", "delete", "sign"
+  condition String? // optional condition for granular control
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([resource, action, condition])
   @@index([resource])
@@ -80,10 +83,199 @@ model UserRole {
   roleId    String
   createdAt DateTime @default(now())
 
-  // user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@unique([userId, roleId])
   @@index([userId])
   @@index([roleId])
 }
+
+// ============================================================================
+// SHARED BOUNDED CONTEXT
+// ============================================================================
+
+model FileEntity {
+  id           String   @id @default(uuid())
+  fileName     String
+  storagePath  String // S3/MinIO key
+  mimeType     String
+  size         Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  // Relations
+  uploadedBy User? @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([uploadedById])
+  @@index([createdAt])
+}
+
+model Comment {
+  id                String    @id @default(uuid())
+  content           String    @db.Text
+  authorId          String
+  relatedEntityType String // "Deal", "Project", "Contract", etc.
+  relatedEntityId   String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  // Relations
+  author User @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([authorId])
+  @@index([relatedEntityType, relatedEntityId])
+  @@index([createdAt])
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  color     String? // hex color for UI
+  createdAt DateTime @default(now())
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  parentId  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Self-reference for hierarchy
+  parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryHierarchy")
+
+  @@index([parentId])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String // deal_stage_changed | project_deadline | budget_overrun | system
+  title     String
+  message   String    @db.Text
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  metadata  Json?
+  createdAt DateTime  @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  entityType String // contact | deal | contract | project | transaction | ...
+  entityId   String
+  action     String // create | update | delete | restore | login | logout | sync
+  changes    Json? // { before: {...}, after: {...} }
+  ipAddress  String?
+  metadata   Json? // { userAgent, source }
+  createdAt  DateTime @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// CRM BOUNDED CONTEXT
+// ============================================================================
+
+model Contact {
+  id              String    @id @default(uuid())
+  type            String // person | company
+  // For person
+  firstName       String?
+  lastName        String?
+  middleName      String?
+  // For company
+  companyName     String?
+  inn             String?
+  kpp             String?
+  ogrn            String?
+  // Common fields
+  email           String?
+  phone           String?
+  address         String?
+  physicalAddress String?
+  // Metadata
+  sourceId        String? // LeadSource.id
+  ownerId         String? // User.id — responsible manager
+  status          String    @default("active") // active | blacklisted | archived
+  tags            String[]  @default([])
+  attributes      Json? // additional custom fields
+  notes           String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  // Relations
+  source LeadSource? @relation(fields: [sourceId], references: [id])
+  owner  User?       @relation("ContactOwner", fields: [ownerId], references: [id])
+  // Relations to be added later:
+  // deals           Deal[]
+  // interactions    Interaction[]
+  // contracts       Contract[]    @relation("ContractClient")
+  // projects        Project[]
+
+  @@index([inn])
+  @@index([phone])
+  @@index([email])
+  @@index([ownerId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model LeadSource {
+  id          String   @id @default(uuid())
+  code        String   @unique // call | office | website | email | telegram | referral | other
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  // Relations
+  contacts Contact[]
+
+  @@index([code])
+  @@index([isActive])
+}
+
+model Interaction {
+  id          String    @id @default(uuid())
+  contactId   String
+  type        String // call | meeting | email | telegram | note | visit
+  direction   String? // incoming | outgoing (for calls/email)
+  subject     String?
+  content     String?   @db.Text
+  scheduledAt DateTime? // for planned interactions
+  completedAt DateTime?
+  authorId    String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  author User @relation("InteractionAuthor", fields: [authorId], references: [id])
+  // contact     Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, completedAt])
+  @@index([authorId])
+  @@index([scheduledAt])
+}
+
+// ============================================================================
+// END OF CURRENT SCOPE
+// Additional bounded contexts (Sales, Contracts, Projects, Procurement, Finance)
+// will be added in subsequent tasks.
+// ============================================================================
