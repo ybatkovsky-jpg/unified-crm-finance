@@ -1,0 +1,18 @@
+{
+  "id": "1349ca0e-1136-495e-b7b3-c44b3fb17bc3",
+  "runtime": "bash",
+  "purpose": "Initialize shadcn/ui with default settings",
+  "script_chars": 43,
+  "started_at": "2026-06-20T22:20:57.011Z",
+  "finished_at": "2026-06-20T22:20:57.124Z",
+  "exit_code": 1,
+  "signal": null,
+  "timed_out": false,
+  "duration_ms": 113,
+  "stdout_bytes": 544,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "stdout_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\1349ca0e-1136-495e-b7b3-c44b3fb17bc3.stdout",
+  "stderr_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\1349ca0e-1136-495e-b7b3-c44b3fb17bc3.stderr"
+}

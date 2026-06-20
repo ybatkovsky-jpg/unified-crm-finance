@@ -1,0 +1,18 @@
+{
+  "id": "83957d42-fa3b-45c4-b3b5-0b389e597274",
+  "runtime": "bash",
+  "purpose": "Verify build passes after shadcn setup",
+  "script_chars": 44,
+  "started_at": "2026-06-20T22:22:55.469Z",
+  "finished_at": "2026-06-20T22:22:55.551Z",
+  "exit_code": 1,
+  "signal": null,
+  "timed_out": false,
+  "duration_ms": 82,
+  "stdout_bytes": 544,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "stdout_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\83957d42-fa3b-45c4-b3b5-0b389e597274.stdout",
+  "stderr_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\83957d42-fa3b-45c4-b3b5-0b389e597274.stderr"
+}
