@@ -1,7 +1,4 @@
-# GSD context snapshot (2026-06-20T14:36:41.381Z)
-
-## Active context
-Active: M001 / S03 / T05 - Create auth middleware for protected routes
+# GSD context snapshot (2026-06-20T21:49:54.149Z)
 
 ## Top project memories
 - [MEM009] (architecture) Prisma schema.prisma is single source of truth; SQLAlchemy uses automap_base() reflection, not declarative models. Python worker re-reflects schema on restart after Prisma migrations.
