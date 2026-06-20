@@ -1,0 +1,89 @@
+// Prisma Schema for Unified CRM-Finance System
+// Identity Bounded Context - T01 initial implementation
+// See docs/05-data-model.md for full specification
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearch"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// IDENTITY BOUNDED CONTEXT
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  phone        String?
+  telegramId   String?
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+
+  // Relations (to be added in subsequent tasks)
+  // userRoles       UserRole[]
+  // refreshTokens   RefreshToken[]
+  // auditLogs       AuditLog[]
+  // notifications   Notification[]
+  // contacts        Contact[]      @relation("ContactOwner")
+  // deals           Deal[]         @relation("DealManager")
+  // projects        Project[]      @relation("ProjectManager")
+  // approvals       ApprovalRequest[] @relation("ApprovalRequester")
+  // approvalDecisions ApprovalRequest[] @relation("ApprovalDecider")
+  // interactions    Interaction[]  @relation("InteractionAuthor")
+
+  @@index([email])
+  @@index([isActive])
+  @@index([deletedAt])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  code        String   @unique // owner | sales | manager | accountant | storekeeper
+  name        String
+  description String?
+  permissions Json     // array of strings: "deal:read", "contract:sign", etc.
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations (to be added in subsequent tasks)
+  // users UserRole[]
+
+  @@index([code])
+}
+
+model Permission {
+  id         String   @id @default(uuid())
+  resource   String   // e.g., "deal", "contract", "project"
+  action     String   // e.g., "read", "write", "delete", "sign"
+  condition  String?  // optional condition for granular control
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([resource, action, condition])
+  @@index([resource])
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  // user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}

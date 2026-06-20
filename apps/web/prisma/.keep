@@ -1,0 +1,2 @@
+# This file ensures the prisma directory is tracked by git
+# even when it contains no generated files yet
