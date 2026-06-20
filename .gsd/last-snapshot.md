@@ -1,4 +1,7 @@
-# GSD context snapshot (2026-06-20T21:49:54.149Z)
+# GSD context snapshot (2026-06-20T22:07:45.865Z)
+
+## Active context
+Active: M001 / S04 / T02 - Initialize shadcn/ui and install core dependencies
 
 ## Top project memories
 - [MEM009] (architecture) Prisma schema.prisma is single source of truth; SQLAlchemy uses automap_base() reflection, not declarative models. Python worker re-reflects schema on restart after Prisma migrations.
