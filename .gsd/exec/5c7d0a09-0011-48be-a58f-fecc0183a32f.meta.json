@@ -1,0 +1,18 @@
+{
+  "id": "5c7d0a09-0011-48be-a58f-fecc0183a32f",
+  "runtime": "bash",
+  "purpose": "Verify T06 completion with file existence checks",
+  "script_chars": 510,
+  "started_at": "2026-06-21T00:09:54.222Z",
+  "finished_at": "2026-06-21T00:09:54.318Z",
+  "exit_code": 1,
+  "signal": null,
+  "timed_out": false,
+  "duration_ms": 96,
+  "stdout_bytes": 544,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "stdout_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\5c7d0a09-0011-48be-a58f-fecc0183a32f.stdout",
+  "stderr_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\5c7d0a09-0011-48be-a58f-fecc0183a32f.stderr"
+}

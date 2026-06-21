@@ -1,0 +1,18 @@
+{
+  "id": "4c9026e9-1b36-48b5-b180-522287167fcf",
+  "runtime": "node",
+  "purpose": "Verify T06 files exist using Node.js",
+  "script_chars": 936,
+  "started_at": "2026-06-21T00:09:58.740Z",
+  "finished_at": "2026-06-21T00:09:58.821Z",
+  "exit_code": 0,
+  "signal": null,
+  "timed_out": false,
+  "duration_ms": 81,
+  "stdout_bytes": 83,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "stdout_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\4c9026e9-1b36-48b5-b180-522287167fcf.stdout",
+  "stderr_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\4c9026e9-1b36-48b5-b180-522287167fcf.stderr"
+}

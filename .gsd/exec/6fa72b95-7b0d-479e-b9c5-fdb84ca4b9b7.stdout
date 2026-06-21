@@ -1,0 +1,21 @@
+T01: tailwind.config.ts exists
+T01: postcss.config.mjs exists
+T01: @tailwind directives in globals.css
+T02: components.json exists
+T02: utils.ts exists
+T02: class-variance-authority installed
+T02: next-themes installed
+T03: theme-provider.tsx exists
+T03: ThemeProvider in layout
+T03: suppressHydrationWarning present
+T04: button.tsx exists
+T04: card.tsx exists
+T04: sheet.tsx exists
+T05: sidebar.tsx exists
+T05: header.tsx exists
+T05: useTheme in header
+T06: dashboard-layout.tsx exists
+T06: DashboardLayout in dashboard page
+
+=== RESULT ===
+ALL CHECKS PASSED

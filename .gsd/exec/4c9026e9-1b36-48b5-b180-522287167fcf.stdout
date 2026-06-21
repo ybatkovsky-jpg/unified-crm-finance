@@ -1,0 +1,2 @@
+PASS: dashboard-layout.tsx exists
+PASS: DashboardLayout imported in dashboard page

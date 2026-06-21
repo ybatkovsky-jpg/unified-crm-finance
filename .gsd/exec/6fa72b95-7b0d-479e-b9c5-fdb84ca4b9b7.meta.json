@@ -1,0 +1,18 @@
+{
+  "id": "6fa72b95-7b0d-479e-b9c5-fdb84ca4b9b7",
+  "runtime": "node",
+  "purpose": "Run all S04 verification checks",
+  "script_chars": 4402,
+  "started_at": "2026-06-21T00:10:10.851Z",
+  "finished_at": "2026-06-21T00:10:10.936Z",
+  "exit_code": 0,
+  "signal": null,
+  "timed_out": false,
+  "duration_ms": 85,
+  "stdout_bytes": 560,
+  "stderr_bytes": 0,
+  "stdout_truncated": false,
+  "stderr_truncated": false,
+  "stdout_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\6fa72b95-7b0d-479e-b9c5-fdb84ca4b9b7.stdout",
+  "stderr_path": "D:\\CLAUDE\\Project\\unified-crm-finance\\.gsd\\worktrees\\M001\\.gsd\\exec\\6fa72b95-7b0d-479e-b9c5-fdb84ca4b9b7.stderr"
+}

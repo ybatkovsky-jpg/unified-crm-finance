@@ -1,7 +1,7 @@
-# GSD context snapshot (2026-06-20T22:36:36.016Z)
+# GSD context snapshot (2026-06-21T00:13:13.965Z)
 
 ## Active context
-Active: M001 / S04 / T06 - Create shared dashboard layout and integrate with dashboard page
+Active: M001 / S05 / T01 - Create async SQLAlchemy engine and Pydantic config for PostgreSQL and RabbitMQ
 
 ## Top project memories
 - [MEM009] (architecture) Prisma schema.prisma is single source of truth; SQLAlchemy uses automap_base() reflection, not declarative models. Python worker re-reflects schema on restart after Prisma migrations.
@@ -12,6 +12,6 @@ Active: M001 / S04 / T06 - Create shared dashboard layout and integrate with das
 - [MEM005] (architecture) Error handling стратегия Chose: Прагматичный подход для M001 критичные сценарии без over engineering. Rationale: M001 инфраструктурный milestone критично чтобы сервисы не крашились и ошибки были видны в логах.
 
 ## Recent gsd_exec runs
-- [83957d42-fa3b-45c4-b3b5-0b389e597274] bash exit:1 — Verify build passes after shadcn setup
-- [1349ca0e-1
+- [6fa72b95-7b0d-479e-b9c5-fdb84ca4b9b7] node exit:0 — Run all S04 verification checks
+- [4c9
 …[truncated]
