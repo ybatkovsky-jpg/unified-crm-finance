@@ -1,0 +1,63 @@
+name: CRM container
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**', '.github/workflows/crm-container.yml']
+  pull_request:
+    branches: [main]
+    paths: ['apps/web/**', '.github/workflows/crm-container.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_smoke
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd 'pg_isready -U postgres -d crm_smoke'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build CRM image
+        run: docker build -f apps/web/Dockerfile -t crm-smoke .
+
+      - name: Check types and run tests in the image
+        run: |
+          docker run --rm crm-smoke ./node_modules/.bin/tsc --noEmit
+          docker run --rm crm-smoke npm test
+
+      - name: Migrate a clean database and check the running CRM
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_smoke
+          CRM_BOOTSTRAP_ADMIN_EMAIL: admin@smoke.test
+          SESSION_COOKIE_SECURE: 'false'
+        run: |
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          export CRM_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          docker run --rm --network host -e DATABASE_URL crm-smoke ./node_modules/.bin/prisma migrate deploy
+          docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL \
+            -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-smoke ./node_modules/.bin/tsx prisma/seed.ts --pilot
+          docker run --detach --name crm-smoke --network host \
+            -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE crm-smoke
+          trap 'docker logs crm-smoke; docker rm -f crm-smoke' EXIT
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
+            http://127.0.0.1:3000/api/health | jq -e '.status == "UP" and .services.db == "OK"'
+          jq -n '{email: env.CRM_BOOTSTRAP_ADMIN_EMAIL, password: env.CRM_BOOTSTRAP_ADMIN_PASSWORD}' |
+            curl --silent --show-error --fail --header 'Content-Type: application/json' --data-binary @- \
+              --cookie-jar "$RUNNER_TEMP/crm.cookies" --output /dev/null http://127.0.0.1:3000/api/auth/login
+          curl --silent --show-error --fail --cookie "$RUNNER_TEMP/crm.cookies" \
+            http://127.0.0.1:3000/api/pipelines | jq -e '(.data // .) | type == "array" and length > 0'
