@@ -19,6 +19,7 @@ FROM base AS runtime
 ENV NODE_ENV=production
 ENV PORT=3000
 COPY --from=build --chown=node:node /app/ ./
+RUN install -d -o node -g node /app/.local-uploads
 USER node
 EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]
