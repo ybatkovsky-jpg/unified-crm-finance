@@ -51,9 +51,11 @@ jobs:
           docker run --rm crm-smoke npm test
           docker run --rm crm-smoke test -w /app/.local-uploads
 
-      - name: Migrate a clean database and run the pilot scenario
+      - name: Run the pilot scenario and verify backup recovery
+        shell: bash
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_smoke
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           CRM_BOOTSTRAP_ADMIN_EMAIL: admin@smoke.test
           PORT: '3026'
           SESSION_COOKIE_SECURE: 'false'
@@ -89,4 +91,36 @@ jobs:
             -e CRM_PILOT_ADMIN_PASSWORD="$CRM_BOOTSTRAP_ADMIN_PASSWORD" \
             -e CRM_PILOT_SMTP_PORT="$PRODUCTION_MAIL_SMTP_PORT" \
             -e CRM_PILOT_IMAP_PORT="$PRODUCTION_MAIL_IMAP_PORT" \
-            crm-smoke node smoke-pilot.mjs
+            crm-smoke node smoke-pilot.mjs | tee "$RUNNER_TEMP/crm-pilot.log"
+
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres --format=custom crm_smoke > "$RUNNER_TEMP/crm-smoke.dump"
+          docker exec "$POSTGRES_CONTAINER" createdb -U postgres crm_restored
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error \
+            --dbname=crm_restored < "$RUNNER_TEMP/crm-smoke.dump"
+          docker run --detach --name crm-restored --network host \
+            -e DATABASE_URL="${DATABASE_URL%/*}/crm_restored" -e PORT=3027 \
+            -e AUTH_SECRET -e SESSION_COOKIE_SECURE crm-smoke
+          trap 'docker logs crm-restored; docker logs crm-smoke; docker rm -f crm-restored crm-smoke' EXIT
+
+          restored_url=http://127.0.0.1:3027
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
+            "$restored_url/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          jq -n '{email: env.CRM_BOOTSTRAP_ADMIN_EMAIL, password: env.CRM_BOOTSTRAP_ADMIN_PASSWORD}' |
+            curl --silent --show-error --fail --header 'Content-Type: application/json' --data-binary @- \
+              --cookie-jar "$RUNNER_TEMP/crm.cookies" --output /dev/null "$restored_url/api/auth/login"
+          project_id=$(awk '/^PASS / {sub(/:$/, "", $2); print $2}' "$RUNNER_TEMP/crm-pilot.log")
+          restored_get() { curl --silent --show-error --fail --cookie "$RUNNER_TEMP/crm.cookies" "$restored_url$1"; }
+          restored_get "/api/projects/$project_id" |
+            jq -e '.data | .status == "completed" and (.warrantyEndDate != null)'
+          restored_get "/api/projects/$project_id/finances" |
+            jq -e '.data | .received == 100000 and .payable == 0 and .result.profit == 25000 and .result.margin == 25'
+          restored_get "/api/projects/$project_id/productions" > "$RUNNER_TEMP/crm-productions.json"
+          jq -e '.data | length == 2' "$RUNNER_TEMP/crm-productions.json"
+          attachment_id=$(
+            for production_id in $(jq -r '.data[].id' "$RUNNER_TEMP/crm-productions.json"); do
+              restored_get "/api/productions/$production_id/mail" |
+                jq -r '.data.messages[].Attachment[]? | select(.name == "confirmation.txt") | .id'
+            done
+          )
+          test "$(restored_get "/api/productions/mail/attachments/$attachment_id")" = 'Manufacturing confirmed.'
+          echo 'Restored order, finances, and mail attachment verified.'
