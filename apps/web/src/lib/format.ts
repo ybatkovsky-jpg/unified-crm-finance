@@ -28,3 +28,25 @@ export function formatMonthLabel(month: string): string {
   if (idx < 0 || idx > 11) return month
   return `${MONTHS_SHORT[idx]} ${y}`
 }
+
+const projectPaymentDescriptions = new Map([
+  ["prepayment", "Предоплата клиента"],
+  ["final", "Финальная оплата клиента"],
+  ["other", "Прочая оплата клиента"],
+])
+
+export function projectPaymentDescription(paymentType: string): string {
+  return projectPaymentDescriptions.get(paymentType) ?? "Оплата клиента"
+}
+
+export function formatTransactionDescription(description: string | null): string | null {
+  const legacyType = description?.match(/^Оплата клиента \((prepayment|final|other)\)$/)?.[1]
+  return legacyType ? projectPaymentDescription(legacyType) : description
+}
+
+export const ORDER_STATUS_LABELS: Record<string, string> = {
+  lead: "Подготовка",
+  active: "В работе",
+  paused: "На паузе",
+  completed: "Закрыт",
+}

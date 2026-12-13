@@ -26,11 +26,11 @@ import { Badge } from "@/components/ui/badge"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import { productionsApi, ApiClientError } from "@/lib/api/productions"
 import { counterpartiesApi } from "@/lib/api/counterparties"
-import type { CounterpartyData } from "@/lib/api/types"
+import type { CounterpartyData, ProductionData } from "@/lib/api/types"
 
 interface CreateProductionModalProps {
   projectId: string
-  onCreate?: (production: any) => void
+  onCreate?: (production: ProductionData) => void
 }
 
 const PRODUCTION_TYPE_OPTIONS = [
@@ -52,25 +52,11 @@ const SKILL_TAG_LABELS: Record<string, string> = {
   universal: "Универсал",
 }
 
-/**
- * Standard production stages that are auto-created when a new production is added.
- * These represent the typical workflow for material production.
- */
-const STANDARD_PRODUCTION_STAGES = [
-  { code: "ZAKAZ_MATERIALOV", name: "Заказ материалов", order: 1 },
-  { code: "POSTUPLENIE", name: "Поступление на склад", order: 2 },
-  { code: "RASKROY", name: "Раскрой", order: 3 },
-  { code: "POLIROVKA", name: "Полировка", order: 4 },
-  { code: "KONTROL_KACHESTVA", name: "Контроль качества", order: 5 },
-  { code: "UPAKOVKA", name: "Упаковка", order: 6 },
-  { code: "DOSTAVKA", name: "Доставка", order: 7 },
-  { code: "MONTAZH", name: "Монтаж", order: 8 },
-] as const
-
 export function CreateProductionModal({ projectId, onCreate }: CreateProductionModalProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [title, setTitle] = useState("")
 
   // Form fields
   const [type, setType] = useState<"PLATE" | "COUNTERTOP">("PLATE")
@@ -100,6 +86,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   }, [open])
 
   const resetForm = () => {
+    setTitle("")
     setType("PLATE")
     setPartnerId("")
     setMaterialMode("our_materials")
@@ -127,9 +114,8 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
     setLoading(true)
 
     try {
-      // Create production with type stored in attributes
       const response = await productionsApi.createProduction(projectId, {
-        status: "planning",
+        title: title.trim(),
         partnerId: partnerId || null,
         materialMode: materialMode || "our_materials",
         type: type,
@@ -138,23 +124,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
         notes: notes || undefined,
       })
 
-      const production = response.data
-
-      // Auto-create standard production stages
-      await Promise.all(
-        STANDARD_PRODUCTION_STAGES.map((stage) =>
-          productionsApi.createStage(production.id, {
-            code: stage.code,
-            name: stage.name,
-            order: stage.order,
-            status: "pending",
-          })
-        )
-      )
-
-      // Fetch production with stages for callback
-      const productionWithStages = await productionsApi.getProduction(production.id)
-      onCreate?.(productionWithStages.data)
+      onCreate?.(response.data)
 
       setOpen(false)
       resetForm()
@@ -170,30 +140,41 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
     }
   }
 
-  const isFormValid = type !== null
+  const isFormValid = title.trim().length > 0 && type !== null
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>
         <Plus className="size-4" />
-        <span className="ml-1.5">Добавить производство</span>
+        <span className="ml-1.5">Добавить наряд</span>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[500px]">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Новое производство</DialogTitle>
+            <DialogTitle>Производственный наряд</DialogTitle>
             <DialogDescription>
-              Создайте запись производства для отслеживания этапов изготовления.
-              Назначьте партнёра-производство и режим материала.
+              Укажите, какую часть заказа изготовит партнёр, из чьих материалов и к какому сроку.
             </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-4 py-4">
             {error && (
-              <div className="text-sm text-destructive bg-destructive/10 p-2 rounded">
+              <div role="alert" className="text-sm text-destructive bg-destructive/10 p-2 rounded">
                 {error}
               </div>
             )}
+
+            <div className="grid gap-2">
+              <Label htmlFor="production-title">Название наряда</Label>
+              <Input
+                id="production-title"
+                maxLength={120}
+                placeholder="Например, корпус кухни"
+                required
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            </div>
 
             {/* Production Type */}
             <div className="grid gap-2">

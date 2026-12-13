@@ -163,13 +163,13 @@ export function CategoryForm({ open, onOpenChange, onSuccess, category }: Catego
             {/* Name */}
             <div className="grid gap-2">
               <Label htmlFor="name">
-                Name <span className="text-destructive">*</span>
+                Название <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Category name"
+                placeholder="Название категории"
                 required
               />
             </div>
@@ -178,22 +178,22 @@ export function CategoryForm({ open, onOpenChange, onSuccess, category }: Catego
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="type">
-                  Type <span className="text-destructive">*</span>
+                  Тип <span className="text-destructive">*</span>
                 </Label>
-                <Select value={type} onValueChange={(value) => { if (value) setType(value) }} items={{ income: "Income", expense: "Expense" }}>
+                <Select value={type} onValueChange={(value) => { if (value) setType(value) }} items={{ income: "Доход", expense: "Расход" }}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder="Выберите тип" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="income">Income</SelectItem>
-                      <SelectItem value="expense">Expense</SelectItem>
+                      <SelectItem value="income">Доход</SelectItem>
+                      <SelectItem value="expense">Расход</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="order">Order</Label>
+                <Label htmlFor="order">Порядок</Label>
                 <Input
                   id="order"
                   type="number"
@@ -243,19 +243,19 @@ export function CategoryForm({ open, onOpenChange, onSuccess, category }: Catego
             {/* Active toggle (edit only) */}
             {isEditing && (
               <div className="grid gap-2">
-                <Label htmlFor="isActive">Status</Label>
+                <Label htmlFor="isActive">Статус</Label>
                 <Select
                   value={isActive ? "active" : "inactive"}
                   onValueChange={(value) => setIsActive(value === "active")}
-                  items={{ active: "Active", inactive: "Inactive" }}
+                  items={{ active: "Активна", inactive: "Неактивна" }}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
+                      <SelectItem value="active">Активна</SelectItem>
+                      <SelectItem value="inactive">Неактивна</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>

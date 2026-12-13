@@ -195,23 +195,23 @@ export function TransactionForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="type">
-                  Type <span className="text-destructive">*</span>
+                  Тип <span className="text-destructive">*</span>
                 </Label>
-                <Select value={type} onValueChange={(v) => { if (v) setType(v) }} items={{ income: "Income", expense: "Expense" }}>
+                <Select value={type} onValueChange={(v) => { if (v) setType(v) }} items={{ income: "Доход", expense: "Расход" }}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select type" />
+                    <SelectValue placeholder="Выберите тип" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="income">Income</SelectItem>
-                      <SelectItem value="expense">Expense</SelectItem>
+                      <SelectItem value="income">Доход</SelectItem>
+                      <SelectItem value="expense">Расход</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="date">
-                  Date <span className="text-destructive">*</span>
+                  Дата <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="date"
@@ -226,7 +226,7 @@ export function TransactionForm({
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="amount">
-                  Amount <span className="text-destructive">*</span>
+                  Сумма <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="amount"
@@ -239,15 +239,15 @@ export function TransactionForm({
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="status">Status</Label>
-                <Select value={status} onValueChange={(v) => { if (v) setStatus(v) }} items={{ confirmed: "Confirmed", pending: "Pending" }}>
+                <Label htmlFor="status">Статус</Label>
+                <Select value={status} onValueChange={(v) => { if (v) setStatus(v) }} items={{ confirmed: "Подтверждён", pending: "Ожидает" }}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="confirmed">Confirmed</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="confirmed">Подтверждён</SelectItem>
+                      <SelectItem value="pending">Ожидает</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -256,12 +256,12 @@ export function TransactionForm({
 
             {/* Description */}
             <div className="grid gap-2">
-              <Label htmlFor="description">Description</Label>
+              <Label htmlFor="description">Описание</Label>
               <Input
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Transaction description"
+                placeholder="Описание транзакции"
               />
             </div>
 

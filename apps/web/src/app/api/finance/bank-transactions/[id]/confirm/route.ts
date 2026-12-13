@@ -3,14 +3,14 @@
  *
  * POST /api/finance/bank-transactions/[id]/confirm — ручное подтверждение сопоставления.
  *
- * Тело: { invoiceId?, projectId?, paymentMethod? }
- * Создаёт Transaction(income, source=import) и связывает с банком/счётом/проектом.
+ * Тело: { invoiceId } для расхода или { projectPaymentId } для поступления.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { confirmMatch } from '@/lib/finance/matching-engine';
 import { getSession } from '@/lib/auth/session';
 import { requireSectionWrite } from '@/lib/auth/permissions';
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -24,17 +24,19 @@ export async function POST(
     const session = await getSession();
     const denied = requireSectionWrite(session, 'finance');
     if (denied) return denied;
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 });
 
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
 
     const result = await confirmMatch(id, {
-      invoiceId: body.invoiceId,
-      projectId: body.projectId,
-      paymentMethod: body.paymentMethod,
-    });
+      invoiceId: typeof body?.invoiceId === 'string' ? body.invoiceId : undefined,
+      projectPaymentId: typeof body?.projectPaymentId === 'string' ? body.projectPaymentId : undefined,
+    }, session);
 
-    return NextResponse.json({ data: result }, { status: 201 });
+    const { projectId, ...data } = result;
+    if (body?.projectPaymentId) await syncDealWorkflowAfterChange({ projectId }, session.id);
+    return NextResponse.json({ data }, { status: data.replayed ? 200 : 201 });
   } catch (error) {
     console.error('Failed to confirm bank transaction match:', error);
     const status =

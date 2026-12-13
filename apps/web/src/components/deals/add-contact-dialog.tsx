@@ -49,6 +49,10 @@ interface AddContactDialogProps {
   onAdded?: () => void
   /** Текущий contactId сделки — если уже есть заказчик, создание нового заказчика недоступно. */
   hasCustomer?: boolean
+  /** Разрешить режим «Организация». Для контактных лиц — false (только физлица). */
+  allowCompany?: boolean
+  /** Роль по умолчанию (для контактных лиц — «Контакт», для заказчика — «Заказчик»). */
+  defaultRole?: string
 }
 
 export function AddContactDialog({
@@ -57,8 +61,10 @@ export function AddContactDialog({
   dealId,
   onAdded,
   hasCustomer,
+  allowCompany = true,
+  defaultRole = "Заказчик",
 }: AddContactDialogProps) {
-  const form = useAddContactForm()
+  const form = useAddContactForm(defaultRole)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -148,39 +154,43 @@ export function AddContactDialog({
         <DialogHeader>
           <DialogTitle>Добавить контакт в сделку</DialogTitle>
           <DialogDescription>
-            Физлицо с паспортом или организация с сотрудниками
+            {allowCompany
+              ? "Физлицо с паспортом или организация с сотрудниками"
+              : "Контактное лицо — только физлицо"}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Mode switch */}
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => form.setMode("individual")}
-            className={cn(
-              "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              form.mode === "individual"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <User className="size-3.5" />
-            Физлицо
-          </button>
-          <button
-            type="button"
-            onClick={() => form.setMode("company")}
-            className={cn(
-              "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              form.mode === "company"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Building2 className="size-3.5" />
-            Организация
-          </button>
-        </div>
+        {/* Mode switch — скрыт, если разрешён только режим физлица */}
+        {allowCompany && (
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            <button
+              type="button"
+              onClick={() => form.setMode("individual")}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                form.mode === "individual"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <User className="size-3.5" />
+              Физлицо
+            </button>
+            <button
+              type="button"
+              onClick={() => form.setMode("company")}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                form.mode === "company"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Building2 className="size-3.5" />
+              Организация
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="text-sm text-destructive bg-destructive/10 p-2 rounded">

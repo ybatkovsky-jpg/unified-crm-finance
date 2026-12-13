@@ -92,7 +92,7 @@ function mapExcelHeaders(headers: string[]): Record<string, number> {
   }
 
   // Partial match fallback
-  if (!mapping["name"]) {
+  if (mapping.name === undefined) {
     for (let i = 0; i < lowerHeaders.length; i++) {
       if (lowerHeaders[i].includes("наимен") || lowerHeaders[i].includes("name") || lowerHeaders[i].includes("назв")) {
         mapping["name"] = i
@@ -100,7 +100,7 @@ function mapExcelHeaders(headers: string[]): Record<string, number> {
       }
     }
   }
-  if (!mapping["quantity"]) {
+  if (mapping.quantity === undefined) {
     for (let i = 0; i < lowerHeaders.length; i++) {
       if (lowerHeaders[i].includes("кол") || lowerHeaders[i].includes("qty") || lowerHeaders[i].includes("quant")) {
         mapping["quantity"] = i
@@ -118,7 +118,7 @@ function parseExcelRows(jsonData: Record<string, unknown>[]): ParsedExcelRow[] {
   const headers = Object.keys(jsonData[0])
   const mapping = mapExcelHeaders(headers)
 
-  if (!mapping["name"]) {
+  if (mapping.name === undefined) {
     throw new Error(
       "Не удалось найти колонку с наименованием. Ожидаемые заголовки: наименование, name, название, позиция"
     )
@@ -173,7 +173,7 @@ function getBOMStatusVariant(
 // BOM Section
 // ---------------------------------------------------------------------------
 
-export function BOMSection({ projectId }: { projectId: string }) {
+export function BOMSection({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const [state, setState] = useState<BOMSectionState>({ kind: "loading" })
   const [editingCell, setEditingCell] = useState<EditableCell | null>(null)
   const [editValue, setEditValue] = useState("")
@@ -497,6 +497,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
   // -----------------------------------------------------------------------
 
   const isLocked = state.kind === "has-bom" && state.bom.status === "locked"
+  const canEditItems = canEdit && !isLocked
   const total =
     state.kind === "has-bom"
       ? state.items.reduce((sum, i) => sum + (i.quantity || 0) * Number(i.price || 0), 0)
@@ -512,7 +513,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
     displayValue: string | number,
     className = ""
   ) => {
-    if (isLocked) {
+    if (!canEditItems) {
       return <span className={className}>{displayValue || "\—"}</span>
     }
 
@@ -555,7 +556,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Package className="size-4" />
-            Спецификация (BOM)
+            Спецификация
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -574,7 +575,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Package className="size-4" />
-            Спецификация (BOM)
+            Спецификация
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -596,7 +597,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Package className="size-4" />
-            Спецификация (BOM)
+            Спецификация
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -615,14 +616,14 @@ export function BOMSection({ projectId }: { projectId: string }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Package className="size-4" />
-            Спецификация (BOM)
+            Спецификация
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col items-center gap-4 py-6">
             <FileSpreadsheet className="size-10 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Спецификация ещё не создана. Загрузите Excel-файл или создайте пустую спецификацию.
+              {canEdit ? "Спецификация ещё не создана. Загрузите Excel-файл или создайте пустую спецификацию." : "Спецификация ещё не создана."}
             </p>
 
             {actionError && (
@@ -632,7 +633,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
               </div>
             )}
 
-            <div className="flex gap-2">
+            {canEdit && <div className="flex gap-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -648,7 +649,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
                 <Plus className="size-4" />
                 <span className="ml-1.5">Создать пустую</span>
               </Button>
-            </div>
+            </div>}
           </div>
         </CardContent>
       </Card>
@@ -661,7 +662,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Package className="size-4" />
-            Спецификация (BOM) — Предпросмотр
+            Спецификация — Предпросмотр
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -714,7 +715,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
           <div className="flex gap-2">
             <Button onClick={handleConfirmExcel}>
               <CheckCircle2 className="size-4" />
-              <span className="ml-1.5">Подтвердить и создать BOM</span>
+              <span className="ml-1.5">Подтвердить и создать спецификацию</span>
             </Button>
             <Button variant="outline" onClick={handleCancelExcel}>
               <X className="size-4" />
@@ -733,13 +734,15 @@ export function BOMSection({ projectId }: { projectId: string }) {
         <CardTitle className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Package className="size-4" />
-            Спецификация (BOM)
+            Спецификация
             <Badge variant={getBOMStatusVariant(state.bom.status)}>
               {state.bom.status === "draft"
                 ? "Черновик"
                 : state.bom.status === "locked"
                   ? "Заблокирован"
-                  : state.bom.status}
+                  : state.bom.status === "active"
+                    ? "Активна"
+                    : state.bom.status}
             </Badge>
             {state.procurementCovered !== undefined && state.items.length > 0 && (
               <Badge
@@ -749,7 +752,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
               </Badge>
             )}
           </div>
-          <div className="flex gap-2">
+          {canEdit && <div className="flex gap-2">
             {isLocked ? (
               <Button variant="outline" size="sm" onClick={handleUnlock}>
                 <Unlock className="size-3.5" />
@@ -761,7 +764,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
                 <span className="ml-1">Заблокировать</span>
               </Button>
             )}
-          </div>
+          </div>}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -782,7 +785,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
         {state.items.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-6">
             <p className="text-sm text-muted-foreground">Спецификация пуста</p>
-            {!isLocked && (
+            {canEditItems && (
               <>
                 <input
                   ref={fileInputRef}
@@ -820,7 +823,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
                     <TableHead className="w-24">Цена</TableHead>
                     <TableHead className="w-24">Сумма</TableHead>
                     <TableHead className="w-48">Поставщик</TableHead>
-                    {!isLocked && <TableHead className="w-12" />}
+                    {canEditItems && <TableHead className="w-12" />}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -855,7 +858,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
                         )}
                       </TableCell>
                       <TableCell>
-                        {isLocked ? (
+                        {!canEditItems ? (
                           <span className="text-sm">
                             {item.supplier
                               ? `${item.supplier.name}${item.supplier.inn ? ` (ИНН ${item.supplier.inn})` : ""}`
@@ -874,7 +877,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
                           />
                         )}
                       </TableCell>
-                      {!isLocked && (
+                      {canEditItems && (
                         <TableCell>
                           <Button
                             variant="ghost"
@@ -906,7 +909,7 @@ export function BOMSection({ projectId }: { projectId: string }) {
                   })}
                 </span>
               </div>
-              {!isLocked && (
+              {canEditItems && (
                 <div className="flex gap-2">
                   <input
                     ref={fileInputRef}

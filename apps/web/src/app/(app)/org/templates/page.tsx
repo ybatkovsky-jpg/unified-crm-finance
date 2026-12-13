@@ -45,7 +45,7 @@ export default function OrgTemplatesPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const isDirector = !!me?.roleCodes?.includes("director")
+  const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   // Состояние формы.
   const [editId, setEditId] = useState<string | null>(null)

@@ -121,13 +121,13 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
 
   const renderTypeBadge = (type: string) => (
     <Badge variant={type === "income" ? "default" : "secondary"}>
-      {type === "income" ? "Income" : "Expense"}
+      {type === "income" ? "Доход" : "Расход"}
     </Badge>
   )
 
   const renderStatusBadge = (isActive: boolean) => (
     <Badge variant={isActive ? "default" : "outline"}>
-      {isActive ? "Active" : "Inactive"}
+      {isActive ? "Активна" : "Неактивна"}
     </Badge>
   )
 
@@ -150,16 +150,16 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
-              <p className="text-destructive">{error || "Category not found"}</p>
+              <p className="text-destructive">{error || "Категория не найдена"}</p>
               <div className="flex gap-3">
                 <Button variant="outline" onClick={handleRetry}>
                   <RefreshCwIcon className="size-4" />
-                  <span className="ml-1.5">Retry</span>
+                  <span className="ml-1.5">Повторить</span>
                 </Button>
                 <Link href="/finance/categories">
                   <Button variant="outline">
                     <ArrowLeftIcon className="size-4" />
-                    <span className="ml-1.5">Back to Categories</span>
+                    <span className="ml-1.5">Назад к категориям</span>
                   </Button>
                 </Link>
               </div>
@@ -176,7 +176,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Link href="/finance/categories" className="hover:text-primary transition-colors">
-          Categories
+          Категории
         </Link>
         {ancestry.map((ancestor) => (
           <span key={ancestor.id} className="flex items-center gap-1.5">
@@ -199,7 +199,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
         className="inline-flex items-center text-sm text-muted-foreground hover:text-primary"
       >
         <ArrowLeftIcon className="size-4 mr-1" />
-        Back to Categories
+        Назад к категориям
       </Link>
 
       {/* Category details card */}
@@ -216,7 +216,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                 <PencilIcon className="size-4" />
-                <span className="ml-1.5">Edit</span>
+                <span className="ml-1.5">Изменить</span>
               </Button>
               <Button
                 variant="outline"
@@ -224,10 +224,10 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
                 className="text-destructive hover:text-destructive"
                 onClick={handleDelete}
                 disabled={deleting || !category.isActive}
-                title={category.isActive ? "Deactivate" : "Already inactive"}
+                title={category.isActive ? "Деактивировать" : "Уже неактивна"}
               >
                 <Trash2Icon className="size-4" />
-                <span className="ml-1.5">{deleting ? "Deleting..." : "Deactivate"}</span>
+                <span className="ml-1.5">{deleting ? "Удаление..." : "Деактивировать"}</span>
               </Button>
             </div>
           </div>
@@ -235,15 +235,15 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Type:</span>
+              <span className="text-muted-foreground">Тип:</span>
               {renderTypeBadge(category.type)}
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Status:</span>
+              <span className="text-muted-foreground">Статус:</span>
               {renderStatusBadge(category.isActive)}
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Parent:</span>
+              <span className="text-muted-foreground">Родитель:</span>
               <span>
                 {parentName ? (
                   <Link
@@ -258,15 +258,15 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
               </span>
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Order:</span>
+              <span className="text-muted-foreground">Порядок:</span>
               <span>{category.order}</span>
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Created:</span>
+              <span className="text-muted-foreground">Создано:</span>
               <span>{formatDate(category.createdAt)}</span>
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Updated:</span>
+              <span className="text-muted-foreground">Обновлено:</span>
               <span>{formatDate(category.updatedAt)}</span>
             </div>
           </div>
@@ -277,7 +277,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">
-            Child Categories
+            Дочерние категории
             {children.length > 0 && (
               <span className="ml-2 text-muted-foreground text-sm font-normal">
                 ({children.length})
@@ -287,7 +287,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
         </CardHeader>
         <CardContent>
           {children.length === 0 ? (
-            <p className="text-muted-foreground text-sm py-4">No child categories</p>
+            <p className="text-muted-foreground text-sm py-4">Нет дочерних категорий</p>
           ) : (
             <div className="space-y-1">
               {children.map((child) => (

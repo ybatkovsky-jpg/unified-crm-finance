@@ -14,12 +14,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { installationsApi } from "@/lib/api/installations"
+import { installationsApi, ApiClientError } from "@/lib/api/installations"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import type { InstallationData } from "@/lib/api/types"
 
 interface InstallationListProps {
   projectId: string
   canEdit?: boolean
+  canApprovePaymentException?: boolean
   onUpdate?: () => void
 }
 
@@ -44,12 +47,14 @@ function formatDate(date: string | null): string {
   return new Date(date).toLocaleDateString("ru-RU")
 }
 
-export function InstallationList({ projectId, canEdit = true, onUpdate }: InstallationListProps) {
+export function InstallationList({ projectId, canEdit = true, canApprovePaymentException = false, onUpdate }: InstallationListProps) {
   const [items, setItems] = useState<InstallationData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actingId, setActingId] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<{ id: string; message: string; paymentBlocked: boolean } | null>(null)
+  const [exceptionReason, setExceptionReason] = useState("")
 
   const fetchItems = async () => {
     setLoading(true)
@@ -69,14 +74,18 @@ export function InstallationList({ projectId, canEdit = true, onUpdate }: Instal
     fetchItems()
   }, [projectId])
 
-  const handleStatusChange = async (id: string, status: string) => {
+  const handleStatusChange = async (id: string, status: "started" | "completed", reason?: string) => {
     setActingId(id)
+    if (!reason) setExceptionReason("")
     try {
-      await installationsApi.updateStatus(id, status as any)
+      await installationsApi.updateStatus(id, status, reason)
+      setActionError(null)
+      setExceptionReason("")
       fetchItems()
       onUpdate?.()
     } catch (err) {
-      console.error("Failed to change status:", err)
+      const message = err instanceof ApiClientError ? err.message : "Не удалось обновить монтаж."
+      setActionError({ id, message, paymentBlocked: status === "started" && err instanceof ApiClientError && err.statusCode === 409 })
     } finally {
       setActingId(null)
     }
@@ -94,9 +103,9 @@ export function InstallationList({ projectId, canEdit = true, onUpdate }: Instal
     }
   }
 
-  const getNextStatus = (item: InstallationData): string | null => {
-    const transitions: Record<string, string> = {
-      planned: "advance_paid",
+  const getNextStatus = (item: InstallationData): "started" | "completed" | null => {
+    const transitions: Record<string, "started" | "completed"> = {
+      planned: "started",
       advance_paid: "started",
       started: "completed",
     }
@@ -156,14 +165,13 @@ export function InstallationList({ projectId, canEdit = true, onUpdate }: Instal
                 )}
               </div>
               <div className="flex items-center gap-1">
-                {nextStatus && (
+                {canEdit && nextStatus && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => handleStatusChange(item.id, nextStatus)}
                     disabled={actingId === item.id}
                   >
-                    {nextStatus === "advance_paid" && <><Check className="size-3 mr-1" />Аванс</>}
                     {nextStatus === "started" && <><Play className="size-3 mr-1" />Начать</>}
                     {nextStatus === "completed" && <><Check className="size-3 mr-1" />Завершить</>}
                   </Button>
@@ -206,6 +214,24 @@ export function InstallationList({ projectId, canEdit = true, onUpdate }: Instal
 
             {item.notes && (
               <p className="text-sm text-muted-foreground line-clamp-2">{item.notes}</p>
+            )}
+            {actionError?.id === item.id && (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm text-destructive">{actionError.message}</p>
+                {canApprovePaymentException && actionError.paymentBlocked && (
+                  <form className="space-y-2" onSubmit={(event) => {
+                    event.preventDefault()
+                    void handleStatusChange(item.id, "started", exceptionReason.trim())
+                  }}>
+                    <Label htmlFor={`payment-exception-${item.id}`}>Причина начала монтажа без полной оплаты</Label>
+                    <Textarea id={`payment-exception-${item.id}`} value={exceptionReason}
+                      required maxLength={1000} onChange={(event) => setExceptionReason(event.target.value)} />
+                    <Button size="sm" type="submit" disabled={!exceptionReason.trim() || actingId !== null}>
+                      Подтвердить исключение и начать
+                    </Button>
+                  </form>
+                )}
+              </div>
             )}
 
             {item.InstallationWorker && item.InstallationWorker.length > 0 && (

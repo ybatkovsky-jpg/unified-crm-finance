@@ -113,13 +113,14 @@ export class InstallationApiClient {
   /** PATCH /api/installations/[id]/status */
   async updateStatus(
     id: string,
-    status: InstallationStatusType
+    status: InstallationStatusType,
+    paymentExceptionReason?: string
   ): Promise<ApiResponse<InstallationData>> {
     if (!id) throw new ApiClientError(400, 'Validation failed', 'id is required');
     const response = await this.fetchFn(this.url(`/installations/${id}/status`), {
       method: 'PATCH',
       headers: this.defaultHeaders,
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, paymentExceptionReason }),
     });
     if (!response.ok) return parseApiError(response);
     return parseJson<ApiResponse<InstallationData>>(response);

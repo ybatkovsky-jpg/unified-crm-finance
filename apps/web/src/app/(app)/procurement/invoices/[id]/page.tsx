@@ -286,11 +286,11 @@ export default function InvoiceReconcilePage() {
       {/* Order (BOM) items — the other side of the diff */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Заказанные позиции (BOM проекта)</CardTitle>
+          <CardTitle className="text-base">Заказанные позиции (спецификация проекта)</CardTitle>
         </CardHeader>
         <CardContent>
           {orderItems.length === 0 ? (
-            <p className="text-muted-foreground text-sm">BOM проекта не найден или пуст</p>
+            <p className="text-muted-foreground text-sm">Спецификация проекта не найдена или пуста</p>
           ) : (
             <div className="rounded-md border">
               <Table>

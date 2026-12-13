@@ -15,12 +15,14 @@ import type {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { nextProjectNumber } from './sequence';
-import { ConflictError } from './errors';
+import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
+import { getOrderFinances } from './order-finances';
+import { getOrderKickoff } from './order-kickoff';
 
 /** Результат проверки готовности проекта к закрытию (PROJ-13). */
 export interface ClosureCondition {
-  key: 'act_signed' | 'client_paid' | 'supplier_invoices_paid' | 'designer_bonus_paid';
+  key: 'act_signed' | 'client_paid' | 'supplier_invoices_paid' | 'designer_bonus_paid' | 'work_completed' | 'stages_completed' | 'contract_signed';
   label: string;
   met: boolean;
   detail: string;
@@ -397,8 +399,7 @@ export class ProjectRepository {
    *  3. Все счета поставщиков/производств оплачены.
    *  4. Бонус дизайнеру выплачен.
    *
-   * Готовность (`ready`) = выполнены все условия. Само закрытие не блокируется
-   * жёстко — UI показывает предупреждения и допускает закрытие с override.
+   * Готовность (`ready`) = выполнены все условия закрытия.
    */
   async getClosureReadiness(projectId: string): Promise<ClosureReadiness> {
     const project = await prisma.project.findFirst({
@@ -408,29 +409,27 @@ export class ProjectRepository {
         contractAmount: true,
         AcceptanceAct: { select: { status: true, signedAt: true } },
         DesignerBonus: { select: { status: true } },
+        Production: { where: { deletedAt: null, status: { not: 'completed' } }, select: { id: true } },
+        Installation: { where: { status: { notIn: ['completed', 'cancelled'] } }, select: { id: true } },
+        ProjectStage: { where: { status: { not: 'completed' } }, orderBy: { order: 'asc' }, select: { name: true } },
       },
     });
 
     if (!project) {
-      throw new Error(`Project with id ${projectId} not found`);
+      throw new NotFoundError('Заказ не найден.');
     }
 
     // 1. Акт подписан.
     const actSigned = project.AcceptanceAct?.status === 'signed' || !!project.AcceptanceAct?.signedAt;
 
     // 2. Все деньги клиента получены: сумма income-транзакций проекта >= contractAmount.
-    const incomeAgg = await prisma.transaction.aggregate({
-      where: { projectId, type: 'income', deletedAt: null },
-      _sum: { amount: true },
-    });
-    const incomeReceived = Number(incomeAgg._sum.amount ?? 0);
-    const contractAmount = Number(project.contractAmount ?? 0);
-    const clientPaid = incomeReceived >= contractAmount;
+    const [finances, kickoff] = await Promise.all([getOrderFinances(projectId), getOrderKickoff(projectId)]);
+    if (!finances) throw new NotFoundError('Заказ не найден.');
+    const { received: incomeReceived, contractAmount, receivable, bills } = finances.data;
+    const clientPaid = receivable === 0;
 
     // 3. Все счета поставщиков оплачены: нет неоплаченных (paidAt IS NULL).
-    const unpaidInvoices = await prisma.invoice.count({
-      where: { projectId, paidAt: null },
-    });
+    const unpaidInvoices = bills.length;
     const supplierInvoicesPaid = unpaidInvoices === 0;
 
     // 4. Бонус дизайнеру выплачен. Если бонуса нет — условие считается невыполненным.
@@ -439,7 +438,26 @@ export class ProjectRepository {
     const formatRub = (n: number) =>
       new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(n);
 
+    const workCompleted = project.Production.length === 0 && project.Installation.length === 0;
     const conditions: ClosureCondition[] = [
+      {
+        key: 'contract_signed',
+        label: 'Договор подписан',
+        met: kickoff.signed,
+        detail: kickoff.signed ? 'Договор подписан' : 'Отметьте договор подписанным',
+      },
+      {
+        key: 'stages_completed',
+        label: 'Этапы заказа завершены',
+        met: project.ProjectStage.length === 0,
+        detail: project.ProjectStage.map((stage) => stage.name).join(', ') || 'Нет открытых этапов',
+      },
+      {
+        key: 'work_completed',
+        label: 'Производство и монтаж завершены',
+        met: workCompleted,
+        detail: workCompleted ? 'Открытых нарядов и монтажей нет' : `Открытые наряды: ${project.Production.length}. Монтажи: ${project.Installation.length}.`,
+      },
       {
         key: 'act_signed',
         label: 'Акт приёмки подписан',
@@ -479,33 +497,30 @@ export class ProjectRepository {
   /**
    * Complete a project and cascade the completion to the related Deal.
    * Validates all project stages are completed first.
-   * Checks closure readiness (PROJ-13) unless `overrideUnmet` is set.
+   * Checks closure readiness (PROJ-13).
    * Records warranty period on completion (PROJ-14: 2 года + фурнитура).
    * Uses Prisma transaction to atomically update both Project and Deal.
    *
    * @param projectId - The project ID to complete
    * @param userId - The user ID performing the completion (for DealHistory)
-   * @param overrideUnmet - When true, allow completion even if closure conditions are unmet
    * @returns Object containing updated Project and Deal (if exists) plus readiness
    * @throws Error if project not found, stages not completed, or deal won stage not found
-   * @throws ConflictError if closure conditions unmet and overrideUnmet is false
+   * @throws ConflictError if closure conditions are unmet
    */
   async completeWithCascade(
     projectId: string,
     userId: string,
-    overrideUnmet: boolean = false
   ): Promise<{ project: Project; deal: Deal | null; readiness: ClosureReadiness }> {
     const now = new Date();
 
-    // Проверка готовности к закрытию (PROJ-13). Жёстко не блокируем — см. overrideUnmet.
     const readiness = await this.getClosureReadiness(projectId);
-    if (!readiness.ready && !overrideUnmet) {
+    if (!readiness.ready) {
       const unmet = readiness.conditions
         .filter((c) => !c.met)
         .map((c) => c.label)
         .join('; ');
       throw new ConflictError(
-        `Невыполненные условия закрытия: ${unmet}. Закройте с override, чтобы проигнорировать.`
+        `Невыполненные условия закрытия: ${unmet}.`
       );
     }
 
@@ -524,6 +539,7 @@ export class ProjectRepository {
       if (!project) {
         throw new Error(`Project with id ${projectId} not found`);
       }
+      if (project.status === 'completed') throw new ConflictError('Заказ уже закрыт.');
 
       // 2. Validate all stages are completed
       const incompleteStages = project.ProjectStage.filter(
@@ -531,9 +547,7 @@ export class ProjectRepository {
       );
       if (incompleteStages.length > 0) {
         const stageNames = incompleteStages.map((s) => s.name).join(', ');
-        throw new Error(
-          `Cannot complete project: incomplete stages: ${stageNames}`
-        );
+        throw new ConflictError(`Завершите этапы заказа: ${stageNames}.`);
       }
 
       // 3. Find the won stage for the deal's pipeline

@@ -12,8 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { bom } from '../../../lib/db/bom'
 import type { BOMCreateInput } from '../../../lib/db/bom'
-import { getSession } from '../../../lib/auth/session'
-import { requireSectionWrite } from '../../../lib/auth/permissions'
+import { requireBomAccess } from '@/lib/auth/bom-access'
 
 /**
  * GET /api/bom?projectId=X
@@ -33,6 +32,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       )
     }
 
+    const denied = await requireBomAccess({ projectId })
+    if (denied) return denied
     const result = await bom.findByProjectId(projectId, true)
 
     if (!result) {
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       )
     }
 
-    return NextResponse.json({ data: result })
+    return NextResponse.json({ data: { ...result, items: result.BOMItem ?? [] } })
   } catch (error) {
     console.error('Failed to fetch BOM:', error)
     return NextResponse.json(
@@ -64,19 +65,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    const denied = requireSectionWrite(session, 'projects')
-    if (denied) return denied
-
     const body = await request.json()
 
-    if (!body.projectId) {
+    if (typeof body?.projectId !== 'string' || !body.projectId) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'projectId is required' },
         { status: 400 }
       )
     }
 
+    const denied = await requireBomAccess({ projectId: body.projectId }, 'write')
+    if (denied) return denied
     const createData: BOMCreateInput = {
       projectId: body.projectId,
       sourceFileId: body.sourceFileId ?? undefined,
@@ -85,13 +84,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const newBOM = await bom.create(createData)
 
-    return NextResponse.json({ data: newBOM }, { status: 201 })
+    return NextResponse.json({ data: { ...newBOM, items: newBOM.BOMItem ?? [] } }, { status: 201 })
   } catch (error) {
     console.error('Failed to create BOM:', error)
     return NextResponse.json(
       {
         error: 'Failed to create BOM',
-        message: error instanceof Error ? error.message : 'Unknown error',
+        message: 'Не удалось сохранить спецификацию. Попробуйте снова.',
       },
       { status: 500 }
     )

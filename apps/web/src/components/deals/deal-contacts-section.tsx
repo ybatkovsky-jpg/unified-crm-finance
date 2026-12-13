@@ -79,8 +79,9 @@ export function DealContactsSection({
   const [newRole, setNewRole] = useState("")
   const [adding, setAdding] = useState(false)
 
-  // Create dialog
+  // Create dialog (новый заказчик / новое контактное лицо)
   const [createOpen, setCreateOpen] = useState(false)
+  const [customerCreateOpen, setCustomerCreateOpen] = useState(false)
 
   // ── Fetch deal contacts (excluding customer) ──
   const fetchContacts = useCallback(async () => {
@@ -168,11 +169,9 @@ export function DealContactsSection({
   // ── Auto-import employees of a company as deal contacts ──
   const autoImportEmployees = async (companyId: string) => {
     try {
-      const res = await contactsApi.getContacts({ type: "person" })
-      const employees = res.data.filter((c) => {
-        const cid = (c as { companyId?: string | null }).companyId
-        return cid === companyId
-      })
+      // Серверный фильтр: все физлица, прикреплённые к выбранной организации.
+      const res = await contactsApi.getContacts({ type: "person", companyId })
+      const employees = res.data
       // Привязываем каждого сотрудника к сделке с дефолтной ролью
       await Promise.all(
         employees.map((emp) =>
@@ -233,6 +232,9 @@ export function DealContactsSection({
       console.error("Failed to remove contact:", err)
     }
   }
+
+  // ── Контактные лица сделки — только физлица (юрлицо контактным лицом быть не может) ──
+  const personContacts = contacts.filter((item) => item.Contact.type === "person")
 
   return (
     <>
@@ -295,8 +297,28 @@ export function DealContactsSection({
                 }}
                 placeholder="Поиск физлица или организации..."
                 disabled={adding}
+                emptyState={
+                  <button
+                    type="button"
+                    onClick={() => setCustomerCreateOpen(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-accent"
+                  >
+                    <UserPlus className="size-3.5" />
+                    Ничего не найдено — создать заказчика
+                  </button>
+                }
               />
               <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setCustomerCreateOpen(true)}
+                >
+                  <UserPlus className="size-3.5" />
+                  <span className="ml-1">Создать заказчика</span>
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -330,25 +352,21 @@ export function DealContactsSection({
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm">Контактные лица</CardTitle>
-            {contacts.length > 0 && (
-              <Badge variant="secondary" className="text-[10px]">{contacts.length}</Badge>
+            {personContacts.length > 0 && (
+              <Badge variant="secondary" className="text-[10px]">{personContacts.length}</Badge>
             )}
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
-          {contacts.length === 0 && !showContactPicker && (
+          {personContacts.length === 0 && !showContactPicker && (
             <p className="text-sm text-muted-foreground text-center py-2">
               Нет контактных лиц
             </p>
           )}
 
-          {contacts.map((item) => (
+          {personContacts.map((item) => (
             <div key={item.id} className="flex items-center gap-2 p-2 border rounded-md">
-              {item.Contact.type === "person" ? (
-                <User className="size-4 text-muted-foreground shrink-0" />
-              ) : (
-                <Building2 className="size-4 text-muted-foreground shrink-0" />
-              )}
+              <User className="size-4 text-muted-foreground shrink-0" />
               <div className="flex-1 min-w-0">
                 <Link
                   href={`/crm/contacts/${item.Contact.id}`}
@@ -386,12 +404,23 @@ export function DealContactsSection({
               />
               <EntitySearchSelect
                 type="contact"
+                contactType="person"
                 value={null}
                 onValueChange={(value) => {
                   if (value) handleAddContact(value, newRole)
                 }}
-                placeholder="Поиск контакта..."
+                placeholder="Поиск физлица..."
                 disabled={adding}
+                emptyState={
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-accent"
+                  >
+                    <UserPlus className="size-3.5" />
+                    Ничего не найдено — создать физлицо
+                  </button>
+                }
               />
               <Button
                 type="button"
@@ -432,15 +461,32 @@ export function DealContactsSection({
         </CardContent>
       </Card>
 
-      {/* Диалог создания нового контакта */}
+      {/* Диалог создания нового контактного лица — только физлицо */}
       <AddContactDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
         dealId={dealId}
         hasCustomer={!!customer}
+        allowCompany={false}
+        defaultRole="Контакт"
         onAdded={() => {
           fetchContacts()
           fetchCustomer()
+          onCustomerChange?.()
+        }}
+      />
+
+      {/* Диалог создания нового заказчика — физлицо или организация */}
+      <AddContactDialog
+        open={customerCreateOpen}
+        onOpenChange={setCustomerCreateOpen}
+        dealId={dealId}
+        hasCustomer={!!customer}
+        defaultRole="Заказчик"
+        onAdded={() => {
+          fetchContacts()
+          fetchCustomer()
+          setShowCustomerPicker(false)
           onCustomerChange?.()
         }}
       />

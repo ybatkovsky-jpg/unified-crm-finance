@@ -31,6 +31,11 @@ interface EntitySearchSelectProps {
   className?: string
   /** Ширина выпадающего списка (по умолчанию — как у триггера). */
   popupClassName?: string
+  /**
+   * Содержимое пустого состояния (когда поиск не дал результатов).
+   * Например, кнопка «Создать новое…». Клик по нему закрывает выпадающий список.
+   */
+  emptyState?: React.ReactNode
 }
 
 /**
@@ -48,6 +53,7 @@ export function EntitySearchSelect({
   contactType,
   className,
   popupClassName,
+  emptyState,
 }: EntitySearchSelectProps) {
   const [query, setQuery] = React.useState("")
   const [open, setOpen] = React.useState(false)
@@ -213,6 +219,7 @@ export function EntitySearchSelect({
 
   return (
     <Combobox.Root
+      open={open}
       value={value ?? null}
       onValueChange={handleValueChange}
       inputValue={query}
@@ -308,9 +315,23 @@ export function EntitySearchSelect({
               </div>
             )}
             {!loading && options.length === 0 && (
-              <div key="empty" className="px-3 py-2 text-center text-sm text-muted-foreground">
-                Ничего не найдено
-              </div>
+              emptyState ? (
+                <div
+                  key="empty"
+                  className="p-1"
+                  onClickCapture={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setOpen(false)
+                  }}
+                >
+                  {emptyState}
+                </div>
+              ) : (
+                <div key="empty" className="px-3 py-2 text-center text-sm text-muted-foreground">
+                  Ничего не найдено
+                </div>
+              )
             )}
           </Combobox.Popup>
         </Combobox.Positioner>

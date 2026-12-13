@@ -217,7 +217,7 @@ export default function ContactListPage() {
                 <TableHead>Имя</TableHead>
                 <TableHead>Тип</TableHead>
                 <TableHead>Телефон</TableHead>
-                <TableHead>Email</TableHead>
+                <TableHead>Эл. почта</TableHead>
                 <TableHead>Статус</TableHead>
                 <TableHead className="w-24">Действия</TableHead>
               </TableRow>

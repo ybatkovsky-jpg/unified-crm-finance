@@ -102,13 +102,13 @@ export function InvoiceUploadDialog({ open, onOpenChange, onSuccess }: Props) {
         <div className="space-y-4 py-2">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="projectId">Project ID</Label>
+              <Label htmlFor="projectId">ID проекта</Label>
               <EntitySearchSelect
                 id="projectId"
                 type="project"
                 value={projectId || null}
                 onValueChange={(v) => setProjectId(v ?? "")}
-                placeholder="uuid проекта"
+                placeholder="UUID проекта"
               />
             </div>
             <div className="space-y-1.5">

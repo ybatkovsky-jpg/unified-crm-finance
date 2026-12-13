@@ -67,7 +67,7 @@ export default function MarginPage() {
   return (
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">P&L / Анализ маржинальности</h1>
+        <h1 className="text-2xl font-semibold">Прибыль и убытки / Анализ маржинальности</h1>
         <div className="flex gap-2">
           <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
           <Select value={sortBy} onValueChange={v => { if (v) setSortBy(v) }} items={{ profit: "По прибыли", margin: "По марже %", revenue: "По выручке" }}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="profit">По прибыли</SelectItem><SelectItem value="margin">По марже %</SelectItem><SelectItem value="revenue">По выручке</SelectItem></SelectGroup></SelectContent></Select>
@@ -132,7 +132,7 @@ export default function MarginPage() {
       {/* PLAT-04: сплит маржи — текущие vs закрытые */}
       {marginByStatus && (marginByStatus.closed.count > 0 || marginByStatus.open.count > 0) && (
         <Card>
-          <CardHeader><CardTitle className="text-lg">Маржа: текущие vs закрытые</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-lg">Маржа: текущие и закрытые</CardTitle></CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-6 text-sm">
               <div className="space-y-1">
@@ -194,7 +194,7 @@ export default function MarginPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b">
-                <th className="text-left py-2">Проект</th><th className="text-right py-2">Выручка</th><th className="text-right py-2">Расходы</th><th className="text-right py-2">Прибыль</th><th className="text-right py-2">Маржа</th><th className="text-right py-2">Бюджет</th><th className="text-right py-2">Тx</th>
+                <th className="text-left py-2">Проект</th><th className="text-right py-2">Выручка</th><th className="text-right py-2">Расходы</th><th className="text-right py-2">Прибыль</th><th className="text-right py-2">Маржа</th><th className="text-right py-2">Бюджет</th><th className="text-right py-2">Транзакции</th>
               </tr></thead>
               <tbody>
                 {projects.map(p => (

@@ -33,7 +33,7 @@ import { useMe } from "@/components/layout/use-me"
 type StatusFilter = "all" | "open" | "closed"
 
 export default function DealsPage() {
-  const { me, isAdmin } = useMe()
+  const { me, isAdmin, isDirector, isManagerDesigner } = useMe()
   const [deals, setDeals] = useState<DealData[]>([])
   const [stages, setStages] = useState<DealStageData[]>([])
   const [pipelineId, setPipelineId] = useState<string>("")
@@ -270,11 +270,12 @@ export default function DealsPage() {
             </Button>
           )}
         </div>
-        {/* Создание сделок — только администратор */}
-        {firstStageId && isAdmin && (
+        {/* Создание сделок — администратор, директор или менеджер-дизайнер */}
+        {firstStageId && (isAdmin || isDirector || isManagerDesigner) && (
           <CreateDealModal
             pipelineId={pipelineId}
             firstStageId={firstStageId}
+            canAssignManager={isAdmin || isDirector}
             onCreate={() => fetchDeals(statusFilter)}
           />
         )}

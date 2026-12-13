@@ -6,6 +6,8 @@
  * IDOR-fix: доступ по сессии — директор либо assignee/createdBy задачи.
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
+import { dealTaskStep, manualDealSteps } from '@/lib/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
@@ -30,6 +32,14 @@ export async function PATCH(
     }
 
     const body = await request.json()
+    const step = dealTaskStep(id)
+    if (step && body.status !== undefined && (
+      !['todo', 'in_progress', 'done'].includes(body.status) ||
+      (body.status === 'done' && (!manualDealSteps.has(step) || !['todo', 'in_progress'].includes(existing.status))) ||
+      (existing.status === 'done' && body.status !== 'done')
+    )) {
+      return NextResponse.json({ error: 'Conflict', message: 'Статус этой задачи определяется этапом сделки. Откройте карточку сделки, чтобы продолжить.' }, { status: 409 })
+    }
 
     const updateData: Record<string, unknown> = {}
     if (body.title !== undefined) updateData.title = body.title
@@ -43,6 +53,7 @@ export async function PATCH(
     }
 
     const task = await tasks.update(id, updateData)
+    if (task.dealId && dealTaskStep(task.id)) await syncDealWorkflowAfterChange({ dealId: task.dealId }, session.id)
     return NextResponse.json({ data: task })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
@@ -70,6 +81,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    if (dealTaskStep(id)) return NextResponse.json({ error: 'Conflict', message: 'Автоматическая задача закрывается вместе с этапом сделки.' }, { status: 409 })
     await tasks.softDelete(id)
     return NextResponse.json({ data: { id }, message: 'Task deleted' })
   } catch (error) {

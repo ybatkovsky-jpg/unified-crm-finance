@@ -22,6 +22,18 @@ export function isAdminOrDirector(session: SessionUser): boolean {
 }
 
 /**
+ * Может создавать сделки/проекты и конвертировать сделку в проект/договор:
+ * админ, директор или менеджер-дизайнер.
+ */
+export function canCreateDealsAndProjects(session: SessionUser): boolean {
+  return (
+    isAdmin(session) ||
+    session.roleCodes.includes('director') ||
+    session.roleCodes.includes('manager_designer')
+  );
+}
+
+/**
  * Может ли пользователь изменять сущность.
  * Админ — всё; остальные — только если они владелец (isOwner).
  */

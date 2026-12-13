@@ -48,6 +48,12 @@ export type TaskData = Task & {
   User_Task_assigneeIdToUser?: { id: string; name: string | null; email: string } | null
 }
 
+export async function syncDealTasks(dealId: string): Promise<{ data: TaskData[] }> {
+  const response = await fetch(`${BASE_URL}/deals/${dealId}/workflow`, { method: 'POST' })
+  if (!response.ok) return parseApiError(response)
+  return parseJson(response)
+}
+
 export async function createTask(data: TaskCreateInput): Promise<{ data: TaskData }> {
   const response = await fetch(`${BASE_URL}/tasks`, {
     method: 'POST',

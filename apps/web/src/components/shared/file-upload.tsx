@@ -328,7 +328,7 @@ export function FileUpload({
                         className="shrink-0"
                       >
                         <Trash2Icon className="size-3.5" />
-                        <span className="sr-only">Remove file</span>
+                        <span className="sr-only">Удалить файл</span>
                       </Button>
                     )}
                   </div>
@@ -346,14 +346,14 @@ export function FileUpload({
                   {fileItem.status === "success" && (
                     <div className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
                       <AlertCircleIcon className="size-3" />
-                      <span>Uploaded</span>
+                      <span>Загружено</span>
                     </div>
                   )}
 
                   {fileItem.status === "error" && (
                     <div className="flex items-center gap-1 text-xs text-destructive">
                       <AlertCircleIcon className="size-3" />
-                      <span>{fileItem.error || "Upload failed"}</span>
+                      <span>{fileItem.error || "Ошибка загрузки"}</span>
                     </div>
                   )}
                 </div>

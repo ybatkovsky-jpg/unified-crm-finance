@@ -79,6 +79,7 @@ export class ProjectApiClient {
         managerId: params?.managerId,
         contactId: params?.contactId,
         dealId: params?.dealId,
+        search: params?.search,
         skip: params?.skip?.toString(),
         take: params?.take?.toString(),
       }),
@@ -223,20 +224,14 @@ export class ProjectApiClient {
    */
   async completeProject(
     id: string,
-    userId: string,
-    overrideUnmet: boolean = false
   ): Promise<ApiResponse<{ project: ProjectData; deal: ProjectData['deal'] | null; readiness: ClosureReadiness }>> {
     if (!id) {
       throw new ApiClientError(400, 'Validation failed', 'id is required');
-    }
-    if (!userId) {
-      throw new ApiClientError(400, 'Validation failed', 'userId is required');
     }
 
     const response = await this.fetchFn(this.url(`/projects/${id}/complete`), {
       method: 'POST',
       headers: this.defaultHeaders,
-      body: JSON.stringify({ userId, overrideUnmet }),
     });
 
     if (!response.ok) {

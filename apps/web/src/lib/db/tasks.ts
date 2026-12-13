@@ -11,6 +11,8 @@ import type { Task, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 
 /** Контролируемые значения type/status (модель хранит String, валидация — в коде). */
+import { dealTaskStep } from '@/lib/deal-workflow'
+
 export const TASK_TYPES = ['measurement_1', 'measurement_2', 'installation', 'general', 'client', 'org'] as const
 export type TaskType = (typeof TASK_TYPES)[number]
 
@@ -148,6 +150,11 @@ export class TaskRepository {
   ): Promise<Task> {
     const old = await prisma.task.findUnique({ where: { id } })
     if (!old) throw new Error(`Task ${id} not found`)
+
+    if (dealTaskStep(id)) {
+      if (opts.cancel || old.status === 'done') throw new Error('Invalid task transition: автоматическую задачу можно перенести без отмены.')
+      return this.update(id, { dueDate: newDueDate, assigneeId: opts.assigneeId })
+    }
 
     const newTask = await prisma.$transaction(async (tx) => {
       // Пометить старую.

@@ -98,16 +98,16 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
-              <p className="text-destructive">{error || "Counterparty not found"}</p>
+              <p className="text-destructive">{error || "Контрагент не найден"}</p>
               <div className="flex gap-3">
                 <Button variant="outline" onClick={handleRetry}>
                   <RefreshCwIcon className="size-4" />
-                  <span className="ml-1.5">Retry</span>
+                  <span className="ml-1.5">Повторить</span>
                 </Button>
                 <Link href="/procurement/counterparties">
                   <Button variant="outline">
                     <ArrowLeftIcon className="size-4" />
-                    <span className="ml-1.5">Back to Counterparties</span>
+                    <span className="ml-1.5">Назад к контрагентам</span>
                   </Button>
                 </Link>
               </div>
@@ -135,7 +135,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
                 <Badge
                   variant={counterparty.type === "supplier" ? "secondary" : "default"}
                 >
-                  {counterparty.type === "supplier" ? "Supplier" : "Customer"}
+                  {counterparty.type === "supplier" ? "Поставщик" : "Заказчик"}
                 </Badge>
                 {counterparty.rating != null && (
                   <div className="flex items-center gap-1 text-sm">
@@ -151,37 +151,37 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
           <div className="grid gap-4 md:grid-cols-2">
             {counterparty.inn && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">INN:</span>
+                <span className="text-muted-foreground">ИНН:</span>
                 <span>{counterparty.inn}</span>
               </div>
             )}
             {counterparty.kpp && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">KPP:</span>
+                <span className="text-muted-foreground">КПП:</span>
                 <span>{counterparty.kpp}</span>
               </div>
             )}
             {counterparty.email && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Email:</span>
+                <span className="text-muted-foreground">Эл. почта:</span>
                 <span>{counterparty.email}</span>
               </div>
             )}
             {counterparty.phone && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Phone:</span>
+                <span className="text-muted-foreground">Телефон:</span>
                 <span>{counterparty.phone}</span>
               </div>
             )}
             {counterparty.contactPerson && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Contact Person:</span>
+                <span className="text-muted-foreground">Контактное лицо:</span>
                 <span>{counterparty.contactPerson}</span>
               </div>
             )}
             {counterparty.address && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Address:</span>
+                <span className="text-muted-foreground">Адрес:</span>
                 <span>{counterparty.address}</span>
               </div>
             )}
@@ -195,32 +195,32 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
           <CardHeader>
             <div className="flex items-center gap-2">
               <BanknoteIcon className="size-5 text-muted-foreground" />
-              <CardTitle>Bank Details</CardTitle>
+              <CardTitle>Банковские реквизиты</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
             <div className="grid gap-4 md:grid-cols-2">
               {counterparty.bankName && (
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Bank Name:</span>
+                  <span className="text-muted-foreground">Наименование банка:</span>
                   <span>{counterparty.bankName}</span>
                 </div>
               )}
               {counterparty.bankAccount && (
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Account:</span>
+                  <span className="text-muted-foreground">Счёт:</span>
                   <span>{counterparty.bankAccount}</span>
                 </div>
               )}
               {counterparty.korAccount && (
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Kor Account:</span>
+                  <span className="text-muted-foreground">Корр. счёт:</span>
                   <span>{counterparty.korAccount}</span>
                 </div>
               )}
               {counterparty.bik && (
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">BIK:</span>
+                  <span className="text-muted-foreground">БИК:</span>
                   <span>{counterparty.bik}</span>
                 </div>
               )}
@@ -235,7 +235,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
           <CardHeader>
             <div className="flex items-center gap-2">
               <FileTextIcon className="size-5 text-muted-foreground" />
-              <CardTitle>Notes</CardTitle>
+              <CardTitle>Примечания</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
@@ -248,18 +248,18 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
 
   const purchaseRequestColumns = [
     { key: "id", header: "ID" },
-    { key: "title", header: "Title" },
-    { key: "status", header: "Status" },
-    { key: "amount", header: "Amount" },
-    { key: "createdAt", header: "Created" },
+    { key: "title", header: "Название" },
+    { key: "status", header: "Статус" },
+    { key: "amount", header: "Сумма" },
+    { key: "createdAt", header: "Создано" },
   ]
 
   const invoiceColumns = [
     { key: "id", header: "ID" },
-    { key: "number", header: "Number" },
-    { key: "status", header: "Status" },
-    { key: "amount", header: "Amount" },
-    { key: "dueDate", header: "Due Date" },
+    { key: "number", header: "Номер" },
+    { key: "status", header: "Статус" },
+    { key: "amount", header: "Сумма" },
+    { key: "dueDate", header: "Срок" },
   ]
 
   const deliveryColumns = [
@@ -276,16 +276,16 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
       {/* Back navigation */}
       <Link href="/procurement/counterparties" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />
-        Back to Counterparties
+        Назад к контрагентам
       </Link>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="details">Детали</TabsTrigger>
           <TabsTrigger value="purchase-requests">Заявки на закупку</TabsTrigger>
           <TabsTrigger value="invoices">Счета</TabsTrigger>
-          <TabsTrigger value="deliveries">Deliveries</TabsTrigger>
+          <TabsTrigger value="deliveries">Поставки</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details">

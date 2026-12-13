@@ -151,7 +151,7 @@ export default function ApprovalDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="decidedBy">Согласует (user id)</Label>
+              <Label htmlFor="decidedBy">Согласует (ID пользователя)</Label>
               <Input id="decidedBy" value={decidedBy} onChange={(e) => setDecidedBy(e.target.value)} />
             </div>
             <div className="space-y-1.5">

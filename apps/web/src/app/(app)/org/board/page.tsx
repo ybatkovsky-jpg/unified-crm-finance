@@ -64,7 +64,7 @@ export default function OrgBoardPage() {
   const [functionFilter, setFunctionFilter] = useState<string>("all")
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all")
 
-  const isDirector = !!me?.roleCodes?.includes("director")
+  const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   const fetchData = useCallback(async () => {
     setLoading(true); setError(null)

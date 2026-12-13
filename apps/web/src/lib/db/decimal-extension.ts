@@ -26,7 +26,7 @@ function normalizeDecimal(value: unknown): unknown {
   }
   if (value && typeof value === 'object') {
     // Date/Buffer и прочие «непростые» объекты не раскрываем
-    if (value instanceof Date || value instanceof Buffer) return value;
+    if (value instanceof Date || ArrayBuffer.isView(value)) return value;
     const record = value as Record<string, unknown>;
     for (const key of Object.keys(record)) {
       record[key] = normalizeDecimal(record[key]);

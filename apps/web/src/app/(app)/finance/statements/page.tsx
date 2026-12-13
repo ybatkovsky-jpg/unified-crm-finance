@@ -65,7 +65,42 @@ export default function BankStatementsPage() {
   const [matchSummary, setMatchSummary] = useState<string | null>(null)
   const [confirmFor, setConfirmFor] = useState<BankTransactionRow | null>(null)
   const [confirmProject, setConfirmProject] = useState<string>("")
+  const [confirmTarget, setConfirmTarget] = useState("")
+  const [targets, setTargets] = useState<{ id: string; label: string }[]>([])
+  const [targetsLoading, setTargetsLoading] = useState(false)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+
+  const selectProject = async (value: string | null) => {
+    setConfirmProject(value ?? "")
+    setConfirmTarget("")
+    setTargets([])
+    setConfirmError(null)
+    if (!value || !confirmFor) return
+    setTargetsLoading(true)
+    try {
+      if (confirmFor.direction === "outgoing") {
+        const response = await fetch(`/api/projects/${value}/finances`)
+        const { data } = await parseJson<{ data: { bills: { id: string; number: string; partner: string; outstanding: number }[] } }>(response)
+        setTargets(data.bills.map((bill) => ({
+          id: bill.id,
+          label: `${bill.number} · ${bill.partner} · Остаток ${formatRub(bill.outstanding)}`,
+        })))
+      } else {
+        const response = await fetch(`/api/projects/${value}/payments`)
+        const { data } = await parseJson<{ data: { id: string; paymentType: string; plannedAmount: number; receivedAmount: number }[] }>(response)
+        const labels: Record<string, string> = { prepayment: "Предоплата", final: "Окончательный платёж", other: "Дополнительный платёж" }
+        setTargets(data.filter((stage) => stage.plannedAmount > stage.receivedAmount).map((stage) => ({
+          id: stage.id,
+          label: `${labels[stage.paymentType] ?? "Платёж"} · Остаток ${formatRub(stage.plannedAmount - stage.receivedAmount)}`,
+        })))
+      }
+    } catch {
+      setConfirmError("Не удалось загрузить счета или этапы оплаты.")
+    } finally {
+      setTargetsLoading(false)
+    }
+  }
 
   const fetchStatements = useCallback(async () => {
     setLoading(true)
@@ -147,13 +182,16 @@ export default function BankStatementsPage() {
   }
 
   const handleConfirm = async () => {
-    if (!confirmFor) return
+    if (!confirmFor || !confirmTarget) return
     setConfirming(true)
+    setConfirmError(null)
     try {
       const res = await fetch(`/api/finance/bank-transactions/${confirmFor.id}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: confirmProject || undefined }),
+        body: JSON.stringify(confirmFor.direction === "outgoing"
+          ? { invoiceId: confirmTarget }
+          : { projectPaymentId: confirmTarget }),
       })
       if (!res.ok) {
         const j = await res.json()
@@ -162,8 +200,8 @@ export default function BankStatementsPage() {
       setConfirmFor(null)
       setConfirmProject("")
       if (selectedId) await openDetail(selectedId)
-    } catch {
-      // ignore
+    } catch (error) {
+      setConfirmError(error instanceof Error ? error.message : "Не удалось провести операцию.")
     } finally {
       setConfirming(false)
     }
@@ -298,6 +336,7 @@ export default function BankStatementsPage() {
                         </Badge>
                         <Badge variant={MATCH_VARIANTS[bt.matchingStatus] || "outline"}>
                           {bt.matchingStatus === "matched" ? "Сопоставлено" :
+                           bt.matchingStatus === "suggested" ? "Есть предложение" :
                            bt.matchingStatus === "unmatched" ? "Не сверено" : bt.matchingStatus}
                         </Badge>
                       </div>
@@ -310,8 +349,14 @@ export default function BankStatementsPage() {
                         <p className="text-xs text-muted-foreground">{bt.paymentPurpose}</p>
                       )}
                     </div>
-                    {bt.matchingStatus === "unmatched" && bt.direction === "incoming" && (
-                      <Button size="sm" variant="outline" onClick={() => { setConfirmFor(bt); setConfirmProject("") }}>
+                    {["unmatched", "suggested"].includes(bt.matchingStatus) && (
+                      <Button size="sm" variant="outline" onClick={() => {
+                        setConfirmFor(bt)
+                        setConfirmProject("")
+                        setConfirmTarget("")
+                        setTargets([])
+                        setConfirmError(null)
+                      }}>
                         Сопоставить
                       </Button>
                     )}
@@ -336,17 +381,32 @@ export default function BankStatementsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2 py-2">
-            <Label>Привязать к проекту</Label>
+            <Label htmlFor="bank-confirm-project">Проект</Label>
             <EntitySearchSelect
+              id="bank-confirm-project"
               type="project"
               value={confirmProject || null}
-              onValueChange={(v) => setConfirmProject(v ?? "")}
-              placeholder="Без проекта"
+              onValueChange={selectProject}
+              placeholder="Выберите проект"
+              disabled={targetsLoading || confirming}
             />
+            {confirmProject && (
+              <>
+                <Label htmlFor="bank-confirm-target">{confirmFor?.direction === "outgoing" ? "Счёт поставщика" : "Этап оплаты клиента"}</Label>
+                <select id="bank-confirm-target" value={confirmTarget} disabled={targetsLoading || confirming}
+                  className="min-h-10 rounded-md border bg-background px-2 text-sm"
+                  onChange={(event) => setConfirmTarget(event.target.value)}>
+                  <option value="">{targetsLoading ? "Загрузка…" : "Выберите назначение платежа"}</option>
+                  {targets.map((target) => <option key={target.id} value={target.id}>{target.label}</option>)}
+                </select>
+                {!targetsLoading && !targets.length && !confirmError && <p className="text-sm text-muted-foreground">По проекту нет открытых позиций для этой операции.</p>}
+              </>
+            )}
+            {confirmError && <p role="alert" className="text-sm text-destructive">{confirmError}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmFor(null)}>Отмена</Button>
-            <Button onClick={handleConfirm} disabled={confirming}>
+            <Button onClick={handleConfirm} disabled={confirming || !confirmTarget}>
               {confirming ? "Сохранение…" : "Подтвердить"}
             </Button>
           </DialogFooter>

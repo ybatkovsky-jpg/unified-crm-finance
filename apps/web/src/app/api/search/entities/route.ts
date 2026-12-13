@@ -36,7 +36,7 @@ function matchQuery(value: string | null | undefined, q: string): boolean {
 }
 
 /** Отображаемое имя контакта: физлицо → "Имя Фамилия", юрлицо → компания. */
-export function getContactDisplayName(c: {
+function getContactDisplayName(c: {
   type: string
   firstName?: string | null
   lastName?: string | null

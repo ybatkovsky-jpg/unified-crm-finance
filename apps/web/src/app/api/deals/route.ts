@@ -9,13 +9,14 @@
  * POST /api/deals
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '../../../lib/db/deals'
 import { mapErrorToResponse } from '../../../lib/api/error-mapping'
 import { notifyNewLead } from '@/lib/notifications/events'
 import { prisma } from '../../../lib/db/prisma'
 import { getSession } from '../../../lib/auth/session'
-import { isAdmin } from '../../../lib/auth/permissions'
+import { canCreateDealsAndProjects, isAdminOrDirector } from '../../../lib/auth/permissions'
 
 /**
  * GET /api/deals
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (!isAdmin(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (!canCreateDealsAndProjects(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     const body = await request.json()
 
@@ -147,7 +148,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       amount: body.amount ?? 0,
       currency: body.currency ?? 'RUB',
       expectedCloseDate: body.expectedCloseDate ? new Date(body.expectedCloseDate) : null,
-      managerId: body.managerId || null,
+      managerId: (isAdminOrDirector(session) && body.managerId) || session.id,
       description: body.description || null,
       lossReason: body.lossReason || null,
       attributes: body.attributes || null,
@@ -163,6 +164,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
+    await syncDealWorkflowAfterChange({ dealId: newDeal.id }, session.id)
     return NextResponse.json({ data: newDeal }, { status: 201 })
   } catch (error) {
     return mapErrorToResponse(error, 'create deal')

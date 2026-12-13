@@ -12,25 +12,27 @@ import { prisma } from '@/lib/db/prisma'
 import { parsePeriodToDateRange } from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
+import { hasSection } from '@/lib/auth/roles'
+import { projectResult } from '@/lib/finance/project-result'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!hasSection(session.roleCodes, 'analytics') || !hasSection(session.roleCodes, 'finance')) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Отчёт по марже вам недоступен.' }, { status: 403 })
+    }
 
     const searchParams = request.nextUrl.searchParams
     const period = searchParams.get('period') ?? 'all'
     const sortBy = searchParams.get('sortBy') ?? 'profit'
-    const limit = parseInt(searchParams.get('limit') ?? '20')
+    const limit = Math.max(1, Math.min(100, Number.parseInt(searchParams.get('limit') ?? '', 10) || 20))
 
     // Parse period date filter (滚动ное окно "3m"/"6m"/"12m" или "all").
     const range = parsePeriodToDateRange(period)
 
     // RBAC-fix: не-viewAllProjects видят только свои проекты.
     const managerScope = analyticsManagerScope(session)
-
-    const txWhere: Record<string, unknown> = { deletedAt: null }
-    if (range) txWhere.date = { gte: range.start, lte: range.end }
 
     // Fetch projects with their transactions and cost sources
     const projects = await prisma.project.findMany({
@@ -42,74 +44,49 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         contractAmount: true,
         marginTarget: true,
         Transaction: {
-          where: txWhere,
-          select: { type: true, amount: true, date: true },
+          where: { deletedAt: null, status: 'confirmed' },
+          select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true },
         },
         Budget: {
           select: { amount: true, period: true, categoryId: true },
         },
         // FIN-04: декомпозиция расходов по источникам
-        Invoice: { select: { totalAmount: true, paidAt: true } },
-        Delivery: { select: { cost: true } },
-        ChangeOrder: { select: { amount: true, status: true } },
-        DesignerBonus: { select: { amount: true, status: true } },
+        Invoice: { select: {
+          id: true, totalAmount: true, paidAt: true,
+          Transaction: {
+            where: { projectId: null, deletedAt: null, status: 'confirmed', type: 'expense' },
+            select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true },
+          },
+        } },
+        Delivery: { select: { id: true, cost: true, status: true, actualDate: true } },
+        Installation: { select: { id: true, cost: true, status: true, actualEndDate: true } },
+        DesignerBonus: { select: { id: true, amount: true, status: true, paidAt: true } },
       },
-      take: limit,
     })
 
     // Compute P&L per project
     const pnlData = projects.map((p) => {
-      const income = p.Transaction
-        .filter((t) => t.type === 'income')
-        .reduce((s, t) => s + Number(t.amount), 0)
-      const ledgerExpense = p.Transaction
-        .filter((t) => t.type === 'expense')
-        .reduce((s, t) => s + Number(t.amount), 0)
-
-      // FIN-04: декомпозиция расходов по источникам.
-      const materials = p.Invoice
-        .filter((i) => i.paidAt !== null)
-        .reduce((s, i) => s + Number(i.totalAmount), 0)
-      const delivery = p.Delivery.reduce((s, d) => s + Number(d.cost ?? 0), 0)
-      const changeOrders = p.ChangeOrder
-        .filter((c) => c.status !== 'cancelled')
-        .reduce((s, c) => s + Number(c.amount), 0)
-      const designerBonus = p.DesignerBonus && p.DesignerBonus.status === 'paid'
-        ? Number(p.DesignerBonus.amount)
-        : 0
-
-      // Совокупные расходы = транзакции + доп. источники, не учтённые в ledger.
-      // (materials уже обычно отражены как Transaction(expense), поэтому
-      // берём максимум ledgerExpense и суммы источников, чтобы не задвоить.)
-      const sourceBased = materials + delivery + changeOrders + designerBonus
-      const expense = Math.max(ledgerExpense, sourceBased)
-
-      const profit = income - expense
+      const result = projectResult({
+        ...p, Transaction: [...p.Transaction, ...p.Invoice.flatMap((invoice) => invoice.Transaction)],
+      }, range)
       const totalBudgeted = p.Budget.reduce((s, b) => s + Number(b.amount), 0)
-      const revenue = Number(p.contractAmount ?? 0)
-      const margin = revenue > 0 ? Math.round((profit / revenue) * 100) : 0
-      const budgetUsage = totalBudgeted > 0 ? Math.round((expense / totalBudgeted) * 100) : 0
+      const budgetUsage = totalBudgeted > 0 ? Math.round((result.expense / totalBudgeted) * 100) : 0
 
       // FIN-04: порог маржи и флаг низкомаржинальности.
       const marginTargetPct = Math.round((p.marginTarget ?? 0.25) * 100)
-      const lowMargin = revenue > 0 && margin < marginTargetPct
+      const lowMargin = result.income > 0 && result.margin < marginTargetPct
 
       return {
         projectId: p.id,
         projectName: p.name,
         status: p.status,
-        revenue,
-        cost: expense,
-        profit,
-        margin,
+        ...result,
+        revenue: result.income,
+        cost: result.expense,
         marginTargetPct,
         lowMargin,
-        income,
-        expense,
-        expenseBreakdown: { materials, delivery, changeOrders, designerBonus, ledger: ledgerExpense },
         budgeted: totalBudgeted,
         budgetUsage,
-        transactionCount: p.Transaction.length,
       }
     })
 
@@ -174,7 +151,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({
       data: {
-        projects: pnlData,
+        projects: pnlData.slice(0, limit),
         top5: pnlData.slice(0, 5),
         bottom5: pnlData.slice(-5).reverse(),
         lowMarginAlerts,

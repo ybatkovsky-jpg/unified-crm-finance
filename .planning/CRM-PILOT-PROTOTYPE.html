@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ПРО Мебель — макет рабочих экранов CRM</title>
+  <style>
+    :root {
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #202335;
+      background: #f7f8fc;
+      --muted: #555e72;
+      --line: #e0e4ee;
+      --primary: #403ba5;
+      --surface: #fff;
+    }
+    * { box-sizing: border-box }
+    body { margin: 0 }
+    a { color: var(--primary); text-underline-offset: .2em }
+    a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible {
+      outline: 3px solid #6259d8;
+      outline-offset: 3px;
+    }
+    header { background: var(--surface); border-bottom: 1px solid var(--line) }
+    .bar, main { max-width: 1160px; margin-inline: auto; padding: 1rem clamp(1rem, 3vw, 2rem) }
+    .bar, .split { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap }
+    .brand { font-weight: 750 }
+    .subtle, small { color: var(--muted) }
+    main { padding-block: 2rem 3rem }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.15; margin: .25rem 0 1rem }
+    h2 { font-size: 1.35rem; margin: 0 }
+    h3 { font-size: 1.05rem; margin: 0 }
+    p { margin: .35rem 0 }
+    section { scroll-margin-top: 1rem }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: clamp(1rem, 3vw, 1.5rem); margin-block: 1rem }
+    .badge { background: #eae8ff; color: #383186; padding: .2rem .65rem; border-radius: 999px; font-size: .85rem; font-weight: 650 }
+    .warning { background: #fff0d9; color: #754100 }
+    .success { background: #e1f3eb; color: #195e46 }
+    label { display: grid; gap: .3rem; max-width: 24rem; margin-block: .75rem }
+    input, button { font: inherit; border-radius: .55rem; min-height: 44px }
+    input { border: 1px solid #aeb5c8; padding: .4rem .7rem; width: 100% }
+    button { border: 0; background: var(--primary); color: white; padding: .45rem .85rem; cursor: pointer }
+    button.secondary { background: #edeafd; color: #37317d }
+    button:disabled { background: #e9ebf2; color: #555e72; cursor: default }
+    .order-row { padding-block: .7rem; border-top: 1px solid var(--line) }
+    .order-row a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 650 }
+    .jump { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-bottom: .75rem }
+    .jump a { display: inline-flex; min-height: 44px; align-items: center }
+    .steps { display: flex; flex-wrap: wrap; padding: 0; margin: .7rem 0 1rem; list-style: none; gap: .3rem 1rem; color: var(--muted) }
+    .steps [aria-current] { color: var(--primary); font-weight: 700 }
+    .steps li + li::before { content: "→"; margin-right: .55rem; color: var(--muted) }
+    .notice { border-left: 3px solid #b16a18; background: #fff7ea; padding: .6rem .8rem; border-radius: 0 8px 8px 0 }
+    .cols, .metrics { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin-block: 1rem }
+    .job, .metric { padding: 1rem; border: 1px solid var(--line); border-radius: 12px }
+    .job { display: grid; align-content: start; gap: .6rem }
+    .job button { justify-self: start }
+    .metric { background: #f7f8fc; margin: 0 }
+    .metric dt { color: var(--muted); font-size: .9rem }
+    .metric dd { margin: .1rem 0 0; font-size: 1.45rem; font-weight: 740; font-variant-numeric: tabular-nums }
+    summary { cursor: pointer; min-height: 44px; padding-block: .55rem; color: var(--primary) }
+    .message { border-left: 3px solid var(--line); padding-left: .75rem }
+    .money { font-variant-numeric: tabular-nums; white-space: nowrap }
+    .entries { list-style: none; padding: 0; margin: 0 }
+    .entries li { padding-block: .55rem; border-top: 1px solid var(--line) }
+    [hidden] { display: none !important }
+  </style>
+</head>
+<body>
+  <header><div class="bar"><span class="brand">ПРО Мебель · CRM</span><small>Макет на тестовых данных</small></div></header>
+  <main>
+    <section aria-labelledby="orders" class="panel">
+      <h2 id="orders">Заказы</h2>
+      <label for="order-search">Поиск по названию или номеру
+        <input id="order-search" type="search" placeholder="Например, ПМ2026-0014">
+      </label>
+      <div id="order-row" class="order-row split">
+        <a href="#order">ПМ2026-0014 · Кухня на Садовой</a>
+        <span class="badge">В производстве</span>
+      </div>
+      <p id="no-orders" role="status" hidden>Заказы не найдены. Проверьте номер или название.</p>
+    </section>
+
+    <section id="order" aria-labelledby="order-title" class="panel">
+      <div class="split"><span class="subtle">ПМ2026-0014 · Менеджер Ирина Волкова</span><span class="badge">В производстве</span></div>
+      <h1 id="order-title">Кухня на Садовой</h1>
+      <ol class="steps" aria-label="Этапы заказа">
+        <li>Договор и аванс</li><li>Спецификация</li><li aria-current="step">Производство</li><li>Монтаж</li><li>Акт</li>
+      </ol>
+      <p class="notice"><strong>До монтажа нужно получить 30 000 ₽.</strong> Финальная оплата по договору ещё не поступила.</p>
+      <nav class="jump" aria-label="Разделы заказа"><a href="#production">Производство · 2 наряда</a><a href="#finances">Оплаты и обязательства</a></nav>
+    </section>
+
+    <section id="production" aria-labelledby="production-title" class="panel">
+      <h2 id="production-title">Производство</h2>
+      <div class="cols">
+        <article class="job">
+          <div class="split"><h3>Корпус</h3><span class="badge warning">Ждём материалы</span></div>
+          <p>Партнёр «Мебельный цех» · Наши материалы</p>
+          <p class="subtle">Не хватает двух листов ЛДСП. Поставка ожидается 15 декабря.</p>
+          <button type="button" disabled>Запустить производство</button>
+        </article>
+        <article class="job">
+          <div class="split"><h3>Столешница</h3><span class="badge success" id="countertop-status">Готов к отправке</span></div>
+          <p>Партнёр «Камень» · Материал партнёра</p>
+          <p class="subtle" id="countertop-date">Срок уточняется у партнёра.</p>
+          <div class="split">
+            <button type="button" id="send">Отправить тестовое письмо</button>
+            <button type="button" id="send-error" class="secondary">Проверить сбой</button>
+          </div>
+          <p role="status" id="mail-status" class="subtle"></p>
+          <details id="correspondence" hidden>
+            <summary>Переписка · 2 письма</summary>
+            <p class="message"><strong>CRM → Партнёр «Камень»</strong><br>Просим подтвердить срок изготовления по наряду ПМ2026-0014/2.</p>
+            <p class="message"><strong>Ответ партнёра</strong><br>Заказ приняли. Готовность 18 декабря.<br><small>Вложение · Подтверждение срока.pdf</small></p>
+            <button type="button" id="confirm">Подтвердить срок</button>
+          </details>
+        </article>
+      </div>
+    </section>
+
+    <section id="finances" aria-labelledby="finances-title" class="panel">
+      <div class="split"><h2 id="finances-title">Оплаты и обязательства</h2><span class="subtle">Договор на <strong class="money">100 000 ₽</strong></span></div>
+      <div class="metrics">
+        <dl class="metric"><dt>Получено от клиента</dt><dd>70 000 ₽</dd></dl>
+        <dl class="metric"><dt>Оплачено расходов</dt><dd>30 000 ₽</dd></dl>
+        <dl class="metric"><dt>Осталось получить</dt><dd>30 000 ₽</dd></dl>
+        <dl class="metric"><dt>Осталось оплатить</dt><dd>25 000 ₽</dd></dl>
+      </div>
+      <details>
+        <summary>Подтверждающие операции и счета</summary>
+        <ul class="entries">
+          <li class="split"><span>Аванс клиента · операция №54</span><strong class="money">70 000 ₽ получено</strong></li>
+          <li class="split"><span>Материалы · счёт №91</span><strong class="money">30 000 ₽ оплачено</strong></li>
+          <li class="split"><span>Столешница · счёт №104</span><strong class="money">25 000 ₽ к оплате</strong></li>
+        </ul>
+      </details>
+    </section>
+  </main>
+  <script>
+    const search = document.querySelector('#order-search');
+    const row = document.querySelector('#order-row');
+    const empty = document.querySelector('#no-orders');
+    search.addEventListener('input', () => {
+      const query = search.value.trim().toLocaleLowerCase('ru');
+      row.hidden = !row.textContent.toLocaleLowerCase('ru').includes(query);
+      empty.hidden = !row.hidden;
+    });
+
+    const send = document.querySelector('#send');
+    const sendError = document.querySelector('#send-error');
+    const mailStatus = document.querySelector('#mail-status');
+    const jobStatus = document.querySelector('#countertop-status');
+    const correspondence = document.querySelector('#correspondence');
+    sendError.addEventListener('click', () => {
+      mailStatus.textContent = 'Почтовый сервер недоступен. Наряд сохранён. Повторите отправку.';
+    });
+    send.addEventListener('click', () => {
+      mailStatus.textContent = 'В макете письмо отправлено и получен тестовый ответ.';
+      jobStatus.textContent = 'Есть ответ';
+      correspondence.hidden = false;
+      correspondence.open = true;
+      send.hidden = true;
+      sendError.hidden = true;
+      correspondence.querySelector('summary').focus();
+    });
+    document.querySelector('#confirm').addEventListener('click', (event) => {
+      jobStatus.textContent = 'Срок согласован';
+      document.querySelector('#countertop-date').textContent = 'Готовность 18 декабря.';
+      mailStatus.textContent = 'Срок подтверждён.';
+      event.target.disabled = true;
+      correspondence.querySelector('summary').focus();
+    });
+  </script>
+</body>
+</html>

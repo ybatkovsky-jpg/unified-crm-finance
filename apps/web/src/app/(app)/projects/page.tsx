@@ -32,6 +32,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { CreateProjectModal } from "@/components/projects/create-project-modal"
 import { useMe } from "@/components/layout/use-me"
+import { Input } from "@/components/ui/input"
+import { ORDER_STATUS_LABELS } from "@/lib/format"
 
 type StatusFilter = "all" | "lead" | "active" | "completed" | "paused"
 
@@ -79,11 +81,14 @@ function getContactName(project: ProjectData): string {
     .join(" ") || "—"
 }
 
-export default function ProjectsPage() {  const [projects, setProjects] = useState<ProjectData[]>([])
+export default function ProjectsPage() {
+  const [projects, setProjects] = useState<ProjectData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [managerFilter, setManagerFilter] = useState<string>("all")
+  const [searchInput, setSearchInput] = useState("")
+  const [search, setSearch] = useState("")
   const [coverageMap, setCoverageMap] = useState<Record<string, { total: number; covered: number; bomStatus: string }>>({})
   const { isAdmin } = useMe()
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -130,13 +135,14 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
     return <Badge variant="outline">{info.bomStatus}</Badge>
   }
 
-  const fetchProjects = useCallback(async (status: StatusFilter, managerId: string) => {
+  const fetchProjects = useCallback(async (status: StatusFilter, managerId: string, search: string) => {
     setLoading(true)
     setError(null)
     try {
       const params: Record<string, string> = {}
       if (status !== "all") params.status = status
       if (managerId !== "all") params.managerId = managerId
+      if (search) params.search = search
 
       const response = await projectsApi.getProjects(
         Object.keys(params).length > 0 ? params : undefined
@@ -157,11 +163,11 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
   }, [])
 
   useEffect(() => {
-    fetchProjects(statusFilter, managerFilter)
-  }, [statusFilter, managerFilter, fetchProjects])
+    fetchProjects(statusFilter, managerFilter, search)
+  }, [statusFilter, managerFilter, search, fetchProjects])
 
   const handleRetry = () => {
-    fetchProjects(statusFilter, managerFilter)
+    fetchProjects(statusFilter, managerFilter, search)
   }
 
   const toggleSelect = (id: string) => {
@@ -189,7 +195,7 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
         next.delete(id)
         return next
       })
-      await fetchProjects(statusFilter, managerFilter)
+      await fetchProjects(statusFilter, managerFilter, search)
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось удалить проект.")
     } finally {
@@ -207,7 +213,7 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
         await projectsApi.deleteProject(id)
       }
       setSelected(new Set())
-      await fetchProjects(statusFilter, managerFilter)
+      await fetchProjects(statusFilter, managerFilter, search)
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось удалить все проекты.")
     } finally {
@@ -217,19 +223,32 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
 
   const handleProjectCreated = (project: any) => {
     void project
-    fetchProjects(statusFilter, managerFilter)
+    fetchProjects(statusFilter, managerFilter, search)
   }
 
   return (
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Проекты</h1>
+        <h1 className="text-2xl font-semibold">Заказы</h1>
         <CreateProjectModal onCreate={handleProjectCreated} />
       </div>
 
       <Card>
         <CardContent className="pt-6">
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
+            <form className="min-w-0 flex-1 space-y-1.5 sm:min-w-64" onSubmit={(event) => {
+              event.preventDefault()
+              setSelected(new Set())
+              setSearch(searchInput.trim())
+            }}>
+              <label htmlFor="order-list-search" className="block text-sm text-muted-foreground">Поиск по названию или номеру</label>
+              <div className="flex gap-2">
+                <Input id="order-list-search" type="search" maxLength={120} value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)} />
+                <Button type="submit" variant="outline">Найти</Button>
+                {search && <Button type="button" variant="ghost" onClick={() => { setSearchInput(""); setSearch("") }}>Сбросить</Button>}
+              </div>
+            </form>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm text-muted-foreground">Статус</label>
               <Select
@@ -237,7 +256,7 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
                 onValueChange={(value) => {
                   if (value) setStatusFilter(value as StatusFilter)
                 }}
-                items={{ all: "Все статусы", lead: "Лид", active: "Активный", completed: "Завершён", paused: "Пауза" }}
+                items={{ all: "Все статусы", ...ORDER_STATUS_LABELS }}
               >
                 <SelectTrigger className="w-40">
                   <SelectValue placeholder="Все статусы" />
@@ -245,10 +264,10 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="all">Все статусы</SelectItem>
-                    <SelectItem value="lead">Лид</SelectItem>
-                    <SelectItem value="active">Активный</SelectItem>
-                    <SelectItem value="completed">Завершён</SelectItem>
-                    <SelectItem value="paused">Пауза</SelectItem>
+                    <SelectItem value="lead">{ORDER_STATUS_LABELS.lead}</SelectItem>
+                    <SelectItem value="active">{ORDER_STATUS_LABELS.active}</SelectItem>
+                    <SelectItem value="completed">{ORDER_STATUS_LABELS.completed}</SelectItem>
+                    <SelectItem value="paused">{ORDER_STATUS_LABELS.paused}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -290,8 +309,10 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
 
       {!loading && !error && projects.length === 0 && (
         <EmptyState
-          title="Проекты не найдены"
-          description="Создайте проект вручную или конвертируйте сделку в проект."
+          title="Заказы не найдены"
+          description={search || statusFilter !== "all" || managerFilter !== "all"
+            ? "Проверьте название, номер или текущие фильтры."
+            : "Создайте заказ из сделки."}
         />
       )}
 
@@ -367,7 +388,7 @@ export default function ProjectsPage() {  const [projects, setProjects] = useSta
                   </TableCell>
                   <TableCell>
                     <Badge variant={getStatusVariant(project.status)}>
-                      {project.status}
+                      {ORDER_STATUS_LABELS[project.status] ?? project.status}
                     </Badge>
                   </TableCell>
                   <TableCell>{getManagerName(project)}</TableCell>

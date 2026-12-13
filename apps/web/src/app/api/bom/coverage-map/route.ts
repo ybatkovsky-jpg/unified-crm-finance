@@ -9,9 +9,16 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
+import { canViewAllProjects, hasSection } from '@/lib/auth/roles'
+import { getSession } from '@/lib/auth/session'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 })
+    if (!hasSection(session.roleCodes, 'projects') && !hasSection(session.roleCodes, 'procurement')) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Спецификации вам недоступны.' }, { status: 403 })
+    }
     const sp = request.nextUrl.searchParams
     const projectIds = (sp.get('projectIds') ?? '')
       .split(',')
@@ -26,7 +33,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     const boms = await prisma.bOM.findMany({
-      where: { projectId: { in: projectIds } },
+      where: {
+        projectId: { in: projectIds },
+        Project: {
+          deletedAt: null,
+          ...(canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }),
+        },
+      },
       select: { projectId: true, status: true, BOMItem: { select: { id: true } } },
     })
 

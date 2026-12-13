@@ -11,6 +11,7 @@
  * DELETE /api/deals/[id]
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { getSession } from '@/lib/auth/session'
@@ -44,6 +45,8 @@ export async function GET(
       LeadSource: { select: { id: true, code: true, name: true } },
       DrawingFile: true,
       ActFile: true,
+      Project: { select: { id: true, endDate: true, externalNumber: true } },
+      Contract: { select: { id: true, number: true } },
       DealHistory: {
         orderBy: { changedAt: 'desc' },
         // Eager-load stage names + the user who made each change so the UI can
@@ -71,10 +74,11 @@ export async function GET(
     // Map Prisma PascalCase relations to API lowercase shape.
     // DealHistory items also need inner PascalCase→camelCase mapping for the
     // nested relations (FromStage→fromStage, etc.).
-    const { DealStage, Pipeline, Contact, User, LeadSource, DrawingFile, ActFile, DealHistory, ...rest } =
+    const { DealStage, Pipeline, Contact, User, LeadSource, DrawingFile, ActFile, Project, Contract, DealHistory, ...rest } =
       deal as Record<string, unknown> & {
         DealStage?: unknown; Pipeline?: unknown; Contact?: unknown; User?: unknown; LeadSource?: unknown;
         DrawingFile?: unknown; ActFile?: unknown;
+        Project?: unknown; Contract?: unknown;
         DealHistory?: Array<Record<string, unknown>>;
       }
     const history = (DealHistory ?? []).map((h) => {
@@ -95,6 +99,8 @@ export async function GET(
       source: LeadSource ?? null,
       drawingFile: DrawingFile ?? null,
       actFile: ActFile ?? null,
+      project: Project ?? null,
+      contract: Contract ?? null,
       history,
     }
 
@@ -165,6 +171,7 @@ export async function PATCH(
 
     const updatedDeal = await deals.update(id, updateData)
 
+    await syncDealWorkflowAfterChange({ dealId: id }, session.id)
     return NextResponse.json({ data: updatedDeal })
   } catch (error) {
     console.error('Failed to update deal:', error)
@@ -205,6 +212,7 @@ export async function DELETE(
 
     const deletedDeal = await deals.softDelete(id)
 
+    await syncDealWorkflowAfterChange({ dealId: id }, session.id)
     return NextResponse.json({ data: deletedDeal })
   } catch (error) {
     console.error('Failed to delete deal:', error)

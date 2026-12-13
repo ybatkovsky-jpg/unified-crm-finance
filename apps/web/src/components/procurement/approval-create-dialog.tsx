@@ -129,7 +129,7 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="requestedBy">Запросил (user id)</Label>
+            <Label htmlFor="requestedBy">Запросил (ID пользователя)</Label>
             <Input id="requestedBy" value={requestedBy} onChange={(e) => setRequestedBy(e.target.value)} />
           </div>
 

@@ -13,6 +13,17 @@ import type {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 
+const STANDARD_PRODUCTION_STAGES = [
+  { code: 'ZAKAZ_MATERIALOV', name: 'Заказ материалов' },
+  { code: 'POSTUPLENIE', name: 'Поступление на склад' },
+  { code: 'RASKROY', name: 'Раскрой' },
+  { code: 'POLIROVKA', name: 'Полировка' },
+  { code: 'KONTROL_KACHESTVA', name: 'Контроль качества' },
+  { code: 'UPAKOVKA', name: 'Упаковка' },
+  { code: 'DOSTAVKA', name: 'Доставка' },
+  { code: 'MONTAZH', name: 'Монтаж' },
+];
+
 /**
  * Production creation input type
  */
@@ -109,7 +120,7 @@ export class ProductionRepository {
    * Create a new production
    * Generates UUID and timestamps if not provided
    */
-  async create(data: ProductionCreateInput): Promise<Production> {
+  async create(data: ProductionCreateInput) {
     const now = new Date();
 
     return prisma.production.create({
@@ -118,7 +129,16 @@ export class ProductionRepository {
         id: data.id ?? randomUUID(),
         createdAt: data.createdAt ?? now,
         updatedAt: data.updatedAt ?? now,
+        ProductionStage: {
+          create: STANDARD_PRODUCTION_STAGES.map((stage, index) => ({
+            ...stage,
+            id: randomUUID(),
+            order: index + 1,
+            updatedAt: now,
+          })),
+        },
       },
+      include: { Counterparty: true, ProductionStage: { orderBy: { order: 'asc' } } },
     });
   }
 

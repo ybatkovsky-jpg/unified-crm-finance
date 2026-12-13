@@ -10,10 +10,11 @@
  * POST /api/deals/[id]/convert-to-project
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '../../../../../lib/db/prisma'
 import { requireSession } from '@/lib/auth/session'
-import { isAdmin } from '@/lib/auth/permissions'
+import { canCreateDealsAndProjects, isAdminOrDirector } from '@/lib/auth/permissions'
 import { nextProjectNumber } from '@/lib/db/sequence'
 import { DEFAULT_PROJECT_STAGES } from '@/lib/db/project-stages'
 import { randomUUID } from 'node:crypto'
@@ -27,12 +28,11 @@ export async function POST(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
-    // Создание проекта и договора из сделки — только администратор.
     const session = await requireSession()
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    if (!isAdmin(session)) {
+    if (!canCreateDealsAndProjects(session)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -49,6 +49,11 @@ export async function POST(
         { error: 'Deal not found', message: `Deal ${dealId} not found` },
         { status: 404 }
       )
+    }
+
+    const canAssignManager = isAdminOrDirector(session)
+    if (!canAssignManager && deal.managerId !== session.id) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Оформить заказ может ответственный за сделку или руководитель.' }, { status: 403 })
     }
 
     if (deal.projectId) {
@@ -120,7 +125,7 @@ export async function POST(
           dealId: deal.id,
           contactId: deal.contactId!,
           contractId: contract.id,
-          managerId: body.managerId || deal.managerId || null,
+          managerId: (canAssignManager && body.managerId) || deal.managerId || session.id,
           contractAmount,
           currency: body.currency ?? deal.currency,
           startDate: body.startDate ? new Date(body.startDate) : now,
@@ -140,6 +145,29 @@ export async function POST(
           order: s.order,
           status: 'pending',
         })),
+      })
+
+      const contractKopecks = Math.round(contractAmount * 100)
+      const prepaymentKopecks = Math.round(contractKopecks * 7 / 10)
+      await tx.projectPayment.createMany({
+        data: [
+          {
+            id: randomUUID(),
+            projectId: project.id,
+            paymentType: 'prepayment',
+            plannedPercent: 0.7,
+            plannedAmount: prepaymentKopecks / 100,
+            updatedAt: now,
+          },
+          {
+            id: randomUUID(),
+            projectId: project.id,
+            paymentType: 'final',
+            plannedPercent: 0.3,
+            plannedAmount: (contractKopecks - prepaymentKopecks) / 100,
+            updatedAt: now,
+          },
+        ],
       })
 
       // 4. Auto-accrue designer bonus 10% (CRM-08)
@@ -182,6 +210,7 @@ export async function POST(
       return { project, contract, sharedNumber }
     })
 
+    await syncDealWorkflowAfterChange({ dealId }, session.id)
     return NextResponse.json({ data: result }, { status: 201 })
   } catch (error) {
     console.error('Failed to convert deal to project:', error)

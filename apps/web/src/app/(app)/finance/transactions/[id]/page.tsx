@@ -1,4 +1,6 @@
 "use client"
+
+import { formatTransactionDescription } from "@/lib/format"
 export const dynamic = "force-dynamic"
 
 import { useState, useEffect, useCallback, use } from "react"
@@ -90,16 +92,16 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
-              <p className="text-destructive">{error || "Transaction not found"}</p>
+              <p className="text-destructive">{error || "Транзакция не найдена"}</p>
               <div className="flex gap-3">
                 <Button variant="outline" onClick={fetchTransaction}>
                   <RefreshCwIcon className="size-4" />
-                  <span className="ml-1.5">Retry</span>
+                  <span className="ml-1.5">Повторить</span>
                 </Button>
                 <Link href="/finance/transactions">
                   <Button variant="outline">
                     <ArrowLeftIcon className="size-4" />
-                    <span className="ml-1.5">Back to Transactions</span>
+                    <span className="ml-1.5">Назад к транзакциям</span>
                   </Button>
                 </Link>
               </div>
@@ -112,13 +114,13 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
 
   const renderTypeBadge = (type: string) => (
     <Badge variant={type === "income" ? "default" : "secondary"}>
-      {type === "income" ? "Income" : "Expense"}
+      {type === "income" ? "Доход" : "Расход"}
     </Badge>
   )
 
   const renderStatusBadge = (status: string) => (
     <Badge variant={status === "confirmed" ? "default" : "outline"}>
-      {status === "confirmed" ? "Confirmed" : "Pending"}
+      {status === "confirmed" ? "Подтверждён" : "Ожидает"}
     </Badge>
   )
 
@@ -126,7 +128,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
     <div className="container mx-auto p-6 space-y-6">
       <Link href="/finance/transactions" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />
-        Back to Transactions
+        Назад к транзакциям
       </Link>
 
       <Card>
@@ -134,7 +136,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
               <CardTitle className="text-2xl">
-                {transaction.description || `Transaction ${transaction.id.slice(0, 8)}`}
+                {formatTransactionDescription(transaction.description) || `Транзакция ${transaction.id.slice(0, 8)}`}
               </CardTitle>
               <div className="flex items-center gap-2">
                 {renderTypeBadge(transaction.type)}
@@ -145,7 +147,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                 <PencilIcon className="size-4" />
-                <span className="ml-1.5">Edit</span>
+                <span className="ml-1.5">Изменить</span>
               </Button>
               <Button
                 variant="outline" size="sm"
@@ -154,7 +156,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
                 disabled={deleting}
               >
                 <Trash2Icon className="size-4" />
-                <span className="ml-1.5">{deleting ? "Deleting..." : "Delete"}</span>
+                <span className="ml-1.5">{deleting ? "Удаление..." : "Удалить"}</span>
               </Button>
             </div>
           </div>
@@ -162,32 +164,32 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Date:</span>
+              <span className="text-muted-foreground">Дата:</span>
               <span>{formatDate(transaction.date)}</span>
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Amount:</span>
+              <span className="text-muted-foreground">Сумма:</span>
               <span className="font-semibold">{formatCurrency(transaction.amount)}</span>
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Category:</span>
+              <span className="text-muted-foreground">Категория:</span>
               <span>{transaction.Category?.name ?? transaction.categoryId}</span>
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Type:</span>
+              <span className="text-muted-foreground">Тип:</span>
               {renderTypeBadge(transaction.type)}
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Status:</span>
+              <span className="text-muted-foreground">Статус:</span>
               {renderStatusBadge(transaction.status)}
             </div>
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Source:</span>
+              <span className="text-muted-foreground">Источник:</span>
               <span>{transaction.source}</span>
             </div>
             {transaction.Project && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Project:</span>
+                <span className="text-muted-foreground">Проект:</span>
                 <Link href={`/projects/${transaction.projectId}`} className="text-primary hover:underline">
                   {transaction.Project.name}
                 </Link>
@@ -195,29 +197,29 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
             )}
             {transaction.Counterparty && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Counterparty:</span>
+                <span className="text-muted-foreground">Контрагент:</span>
                 <span>{transaction.Counterparty.name}</span>
               </div>
             )}
             {transaction.Invoice && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Invoice:</span>
+                <span className="text-muted-foreground">Счёт:</span>
                 <span>#{transaction.Invoice.number}</span>
               </div>
             )}
             {transaction.externalId && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">External ID:</span>
+                <span className="text-muted-foreground">Внешний ID:</span>
                 <span className="font-mono text-xs">{transaction.externalId}</span>
               </div>
             )}
           </div>
 
           <div className="mt-6 text-sm text-muted-foreground space-y-1">
-            <div>Created: {formatDate(transaction.createdAt)}</div>
-            <div>Updated: {formatDate(transaction.updatedAt)}</div>
+            <div>Создано: {formatDate(transaction.createdAt)}</div>
+            <div>Обновлено: {formatDate(transaction.updatedAt)}</div>
             {transaction.deletedAt && (
-              <div className="text-destructive">Deleted: {formatDate(transaction.deletedAt)}</div>
+              <div className="text-destructive">Удалено: {formatDate(transaction.deletedAt)}</div>
             )}
           </div>
         </CardContent>

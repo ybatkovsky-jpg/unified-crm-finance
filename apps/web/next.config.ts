@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
+  // По умолчанию — стандартный ".next". Через NEXT_DIST_DIR можно изолировать
+  // артефакты dev-режима от production-сборки (совместное использование одного
+  // .next между webpack-dev и turbopack-build приводит к битому кэшу и OOM).
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   async headers() {
     return [
       {

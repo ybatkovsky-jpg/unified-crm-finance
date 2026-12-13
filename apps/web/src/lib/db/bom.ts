@@ -61,6 +61,7 @@ export class BOMRepository {
           ? {
               create: items.map((item, index) => ({
                 ...item,
+                unit: item.unit?.trim() || undefined,
                 id: item.id ?? randomUUID(),
                 rowNumber: item.rowNumber ?? index + 1,
                 updatedAt: item.updatedAt ?? new Date(),
@@ -91,7 +92,7 @@ export class BOMRepository {
   async findByProjectId(
     projectId: string,
     includeItems = false
-  ): Promise<BOM | null> {
+  ): Promise<(BOM & { BOMItem?: BOMItem[] }) | null> {
     return prisma.bOM.findUnique({
       where: { projectId },
       include: { BOMItem: includeItems },

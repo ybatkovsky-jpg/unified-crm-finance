@@ -9,6 +9,9 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { bom } from '../../../../../lib/db/bom'
+import { requireBomAccess } from '@/lib/auth/bom-access'
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
+import { getSession } from '@/lib/auth/session'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -34,7 +37,11 @@ export async function POST(
       )
     }
 
+    const denied = await requireBomAccess({ bomId: id }, 'write')
+    if (denied) return denied
     const unlocked = await bom.unlock(id)
+    const session = await getSession()
+    if (session) await syncDealWorkflowAfterChange({ projectId: unlocked.projectId }, session.id)
 
     return NextResponse.json(
       { data: unlocked, message: 'BOM unlocked successfully' },

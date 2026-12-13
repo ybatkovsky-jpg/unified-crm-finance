@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic"
 
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { ArrowLeft, Edit2, Save, X, Link as LinkIcon, Calendar, User, DollarSign, Building2, FileText, Users, Layers, Package, Upload, CheckCircle2, Wrench, Truck, ShieldCheck, FileCheck, Gift, CreditCard, Trash2 } from "lucide-react"
 import { projectsApi, ApiClientError } from "@/lib/api/projects"
 import { filesApi } from "@/lib/api/files"
@@ -23,6 +24,8 @@ import { BOMSection } from "@/components/procurement/bom-section"
 import { BudgetWidget } from "@/components/finance/budget-widget"
 import { StatusHistoryCard } from "@/components/projects/status-history-card"
 import { useMe } from "@/components/layout/use-me"
+import { canManageProduction, canWriteBom, hasSection, isRoleCode } from "@/lib/auth/roles"
+import { OrderFinanceSummary } from "@/components/projects/order-finance-summary"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -50,6 +53,7 @@ import {
 import { FileUpload } from "@/components/shared/file-upload"
 import { FilePreview, useFilePreview } from "@/components/shared/file-preview"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
+import { ORDER_STATUS_LABELS } from "@/lib/format"
 
 function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—"
@@ -125,7 +129,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [closeDialogOpen, setCloseDialogOpen] = useState(false)
   const [readiness, setReadiness] = useState<ClosureReadiness | null>(null)
   const [readinessLoading, setReadinessLoading] = useState(false)
-  const { me, isAdmin } = useMe()
+  const { me, isAdmin, isDirector } = useMe()
   const [deleting, setDeleting] = useState(false)
   const filePreview = useFilePreview()
 
@@ -301,31 +305,28 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     }
   }
 
-  // Check if all project stages are completed
-  const allStagesCompleted = project?.stages?.every(
-    (stage) => stage.status === "completed"
-  ) ?? false
-
-  // Check if project can be completed (all stages done and not already completed)
-  const canCompleteProject = allStagesCompleted && project?.status !== "completed"
+  const canCompleteProject = project?.status !== "completed" &&
+    (isAdmin || isDirector || (!!me?.id && project?.managerId === me.id))
 
   // Загрузить чек-лист готовности к закрытию при открытии диалога.
   const handleOpenCloseDialog = async (open: boolean) => {
     setCloseDialogOpen(open)
     if (open && project) {
+      setError(null)
+      setReadiness(null)
       setReadinessLoading(true)
       try {
         const response = await projectsApi.getClosureReadiness(project.id)
         setReadiness(response.data)
-      } catch {
-        setReadiness(null)
+      } catch (error) {
+        setError(error instanceof ApiClientError ? error.message : "Не удалось проверить условия закрытия.")
       } finally {
         setReadinessLoading(false)
       }
     }
   }
 
-  const handleCompleteProject = async (overrideUnmet: boolean = false) => {
+  const handleCompleteProject = async () => {
     if (!project) return
 
     setCompletingProject(true)
@@ -333,9 +334,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     setSuccessMessage(null)
 
     try {
-      const userId = me?.id || "system"
-
-      const response = await projectsApi.completeProject(project.id, userId, overrideUnmet)
+      await projectsApi.completeProject(project.id)
 
       setSuccessMessage(
         "Проект успешно закрыт. Установлена гарантия 2 года. Связанная сделка также закрыта."
@@ -361,7 +360,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   if (loading) {
     return (
       <div className="container mx-auto p-6">
-        <div className="flex items-center justify-center py-12">
+        <div role="status" className="flex items-center justify-center py-12">
           <div className="text-muted-foreground">Загрузка проекта...</div>
         </div>
       </div>
@@ -374,11 +373,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
-              <p className="text-destructive">{error}</p>
-              <Button variant="outline" onClick={() => router.back()}>
-                <ArrowLeft className="size-4" />
-                <span className="ml-1.5">Назад</span>
-              </Button>
+              <p role="alert" className="text-destructive">{error}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={async () => {
+                  const { id } = await unwrapParams()
+                  await fetchProject(id)
+                }}>Повторить</Button>
+                <Link href="/projects" className="self-center text-sm underline underline-offset-4">К заказам</Link>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -404,6 +406,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   }
 
   if (!project) return null
+  const canEditProduction = canManageProduction(me?.roleCodes ?? [], project.managerId === me?.id)
+  const canSeeFinances = hasSection(me?.roleCodes?.filter(isRoleCode) ?? [], "finance")
+  const startOrder = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      await projectsApi.updateProject(project.id, { status: "active" })
+      await fetchProject(project.id)
+    } catch (error) {
+      setError(error instanceof ApiClientError ? error.message : "Не удалось запустить заказ.")
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -417,7 +433,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-semibold">{project.name}</h1>
               <Badge variant={getStatusVariant(project.status)}>
-                {project.status}
+                {ORDER_STATUS_LABELS[project.status] ?? project.status}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
@@ -451,22 +467,21 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <AlertDialogTrigger
                     render={<Button variant="default" className="bg-green-600 hover:bg-green-700">
                       <CheckCircle2 className="size-4" />
-                      <span className="ml-1.5">Подписать акт и закрыть проект</span>
+                      <span className="ml-1.5">Закрыть заказ</span>
                     </Button>}
                   />
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>Закрыть проект?</AlertDialogTitle>
+                      <AlertDialogTitle>Закрыть заказ?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        Все этапы проекта завершены. Связанная сделка также будет закрыта,
-                        а по проекту установлен срок гарантии 2 года.
+                        После выполнения условий CRM закроет заказ и связанную сделку и установит гарантию на 2 года.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
 
                     {/* Чек-лист готовности к закрытию (PROJ-13) */}
                     <div className="space-y-2 py-1">
                       {readinessLoading && (
-                        <p className="text-sm text-muted-foreground">Проверка условий закрытия…</p>
+                        <p role="status" className="text-sm text-muted-foreground">Проверка условий закрытия…</p>
                       )}
                       {!readinessLoading && readiness && (
                         <>
@@ -485,57 +500,28 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                           ))}
                           {!readiness.ready && (
                             <p className="text-xs text-amber-600 dark:text-amber-400 pt-1">
-                              Есть невыполненные условия. Можно закрыть принудительно, но это не рекомендуется.
+                              Завершите отмеченные этапы и проверьте оплаты перед закрытием.
                             </p>
                           )}
                         </>
                       )}
                     </div>
 
+                    {error && (
+                      <div className="space-y-2">
+                        <p role="alert" className="text-sm text-destructive">{error}</p>
+                        <Button variant="outline" size="sm" onClick={() => handleOpenCloseDialog(true)}>
+                          Проверить условия снова
+                        </Button>
+                      </div>
+                    )}
                     <AlertDialogFooter>
                       <AlertDialogCancel
                         render={<Button variant="outline">Отмена</Button>}
                       />
-                      {readiness && !readiness.ready ? (
-                        // Невыполненные условия → две кнопки: обычное закрытие (вернёт 409)
-                        // и «закрыть всё равно» с override.
-                        <div className="flex gap-2">
-                          <AlertDialogAction
-                            render={
-                              <Button
-                                onClick={() => handleCompleteProject(false)}
-                                disabled={completingProject}
-                                variant="outline"
-                              >
-                                {completingProject ? "Закрытие…" : "Закрыть"}
-                              </Button>
-                            }
-                          />
-                          <AlertDialogAction
-                            render={
-                              <Button
-                                onClick={() => handleCompleteProject(true)}
-                                disabled={completingProject}
-                                className="bg-amber-600 hover:bg-amber-700"
-                              >
-                                {completingProject ? "Закрытие…" : "Закрыть всё равно"}
-                              </Button>
-                            }
-                          />
-                        </div>
-                      ) : (
-                        <AlertDialogAction
-                          render={
-                            <Button
-                              onClick={() => handleCompleteProject(false)}
-                              disabled={completingProject}
-                              className="bg-green-600 hover:bg-green-700"
-                            >
-                              {completingProject ? "Закрытие…" : "Подписать акт"}
-                            </Button>
-                          }
-                        />
-                      )}
+                      <Button onClick={handleCompleteProject} disabled={completingProject || readinessLoading || !readiness?.ready}>
+                        {completingProject ? "Закрытие…" : "Закрыть заказ"}
+                      </Button>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -576,6 +562,34 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       )}
 
       {/* Main Content */}
+      {!isEditing && (
+        <nav aria-label="Разделы заказа" className="flex flex-wrap gap-2">
+          <a className="rounded-md border px-3 py-2 text-sm hover:bg-muted" href="#order-production">Производство</a>
+          <a className="rounded-md border px-3 py-2 text-sm hover:bg-muted" href="#order-installation">Монтаж</a>
+          {canSeeFinances && <a className="rounded-md border px-3 py-2 text-sm hover:bg-muted" href="#order-finances">Оплаты и обязательства</a>}
+        </nav>
+      )}
+      {!isEditing && project.kickoff && (
+        <Card className="border border-border bg-muted/30">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-medium">{project.kickoff.ready ? "Заказ готов к запуску" : "Перед началом работ"}</p>
+              {!project.kickoff.signed && (
+                <p className="text-sm text-muted-foreground">
+                  {project.contract ? <Link className="underline underline-offset-4" href={`/contracts/${project.contract.id}`}>Отметьте договор подписанным</Link> : "Укажите договор по заказу"}.
+                </p>
+              )}
+              {project.kickoff.prepaymentDue > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  До начала работ осталось получить {formatCurrency(project.kickoff.prepaymentDue, project.currency)}.
+                  {canSeeFinances && <> <a href="#order-payment-stages" className="underline underline-offset-4">К этапам оплаты</a></>}
+                </p>
+              )}
+            </div>
+            {canCompleteProject && project.kickoff.ready && <Button onClick={startOrder} disabled={saving}>Начать выполнение</Button>}
+          </CardContent>
+        </Card>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Project Details */}
         <div className="lg:col-span-2 space-y-6">
@@ -621,16 +635,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       <Select
                         value={editForm.status}
                         onValueChange={(value) => setEditForm({ ...editForm, status: value ?? "lead" })}
-                        items={{ lead: "Лид", active: "Активный", completed: "Завершён", paused: "Пауза" }}
+                        items={ORDER_STATUS_LABELS}
                       >
                         <SelectTrigger id="status">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="lead">Лид</SelectItem>
-                          <SelectItem value="active">Активный</SelectItem>
-                          <SelectItem value="completed">Завершён</SelectItem>
-                          <SelectItem value="paused">Пауза</SelectItem>
+                          <SelectItem value="lead">{ORDER_STATUS_LABELS.lead}</SelectItem>
+                          <SelectItem value="active">{ORDER_STATUS_LABELS.active}</SelectItem>
+                          {project.status === "completed" && <SelectItem value="completed" disabled>{ORDER_STATUS_LABELS.completed}</SelectItem>}
+                          <SelectItem value="paused">{ORDER_STATUS_LABELS.paused}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -798,31 +812,31 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           />
 
           {/* Production */}
-          <Card>
+          <Card id="order-production" className="scroll-mt-24">
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Package className="size-4" />
                   Производство
                 </div>
-                <CreateProductionModal
+                {canEditProduction && <CreateProductionModal
                   projectId={project.id}
                   onCreate={() => setProductionRefresh((prev) => prev + 1)}
-                />
+                />}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <ProductionList
                 key={productionRefresh}
                 projectId={project.id}
-                canEdit={isAdmin || project.managerId === me?.id}
+                canEdit={canEditProduction}
                 onUpdate={() => setProductionRefresh((prev) => prev + 1)}
               />
             </CardContent>
           </Card>
 
           {/* Installation */}
-          <Card>
+          <Card id="order-installation" className="scroll-mt-24">
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -839,7 +853,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               <InstallationList
                 key={installationRefresh}
                 projectId={project.id}
-                canEdit={isAdmin || project.managerId === me?.id}
+                canEdit={isAdmin || isDirector || project.managerId === me?.id}
+                canApprovePaymentException={isAdmin || isDirector}
                 onUpdate={() => setInstallationRefresh((prev) => prev + 1)}
               />
             </CardContent>
@@ -871,7 +886,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* Client Payments 70/30 (FIN-01) */}
-          <Card>
+          {canSeeFinances && (
+            <OrderFinanceSummary key={project.id} projectId={project.id} />
+          )}
+          {canSeeFinances && <Card id="order-payment-stages" className="scroll-mt-24">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <CreditCard className="size-4" />
@@ -884,7 +902,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 onUpdate={() => fetchProject(project.id)}
               />
             </CardContent>
-          </Card>
+          </Card>}
 
           {/* Acceptance Act (PROJ-12) */}
           <Card>
@@ -920,7 +938,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* BOM Specification */}
-          <BOMSection projectId={project.id} />
+          <BOMSection projectId={project.id} canEdit={canWriteBom(me?.roleCodes?.filter(isRoleCode) ?? [], project.managerId === me?.id)} />
 
           {/* Budget */}
           <BudgetWidget projectId={project.id} canEdit={isAdmin || project.managerId === me?.id} />

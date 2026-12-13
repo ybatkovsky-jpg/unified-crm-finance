@@ -184,9 +184,13 @@ function parse1CFormat(text: string): ParsedStatement {
       date: parseDate(f['Дата'] ?? f['ДатаПроведения']) ?? statementDate!,
       amount: absAmount,
       direction,
-      counterpartyName: f['Плательщик'] ?? f['Получатель'] ?? f['НаименованиеПлательщика'] ?? null,
-      counterpartyInn: extractInn(f['ПлательщикИНН'] ?? f['ИНН'] ?? f['Плательщик1'] ?? null),
-      counterpartyAccount: f['ПлательщикРасчСчет'] ?? f['РасчСчетПлательщика'] ?? null,
+      counterpartyName: isOutgoing
+        ? f['Получатель'] ?? f['НаименованиеПолучателя'] ?? null
+        : f['Плательщик'] ?? f['НаименованиеПлательщика'] ?? null,
+      counterpartyInn: extractInn(isOutgoing
+        ? f['ПолучательИНН'] ?? f['ИНН'] ?? f['Получатель1'] ?? null
+        : f['ПлательщикИНН'] ?? f['ИНН'] ?? f['Плательщик1'] ?? null),
+      counterpartyAccount: (isOutgoing ? receiverAccount : payerAccount) || null,
       paymentPurpose: f['НазначениеПлатежа'] ?? f['Назначение'] ?? null,
       documentNumber: f['Номер'] ?? f['НомерДокумента'] ?? null,
     });

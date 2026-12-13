@@ -126,20 +126,20 @@ export function InteractionForm({
         render={<Button variant="outline" size="sm" />}
       >
         <Plus className="size-4" />
-        Add Interaction
+        Добавить взаимодействие
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Interaction</DialogTitle>
+          <DialogTitle>Добавить взаимодействие</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-medium text-muted-foreground">
-              Type
+              Тип
             </label>
             <Select value={type} onValueChange={handleTypeChange} items={Object.fromEntries(INTERACTION_TYPES.map((t) => [t.value, t.label]))}>
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select type" />
+                <SelectValue placeholder="Выберите тип" />
               </SelectTrigger>
               <SelectContent>
                 {INTERACTION_TYPES.map((t) => (
@@ -154,11 +154,11 @@ export function InteractionForm({
           {DIRECTION_TYPES.has(type) && (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-muted-foreground">
-                Direction
+                Направление
               </label>
               <Select value={direction} onValueChange={handleDirectionChange} items={Object.fromEntries(DIRECTIONS.map((d) => [d.value, d.label]))}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select direction" />
+                  <SelectValue placeholder="Выберите направление" />
                 </SelectTrigger>
                 <SelectContent>
                   {DIRECTIONS.map((d) => (
@@ -173,23 +173,23 @@ export function InteractionForm({
 
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-medium text-muted-foreground">
-              Subject
+              Тема
             </label>
             <Input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="Interaction subject"
+              placeholder="Тема взаимодействия"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-medium text-muted-foreground">
-              Content
+              Содержание
             </label>
             <Textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="What happened?"
+              placeholder="Что произошло?"
               rows={4}
             />
           </div>
@@ -197,7 +197,7 @@ export function InteractionForm({
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-muted-foreground">
-                Scheduled
+                Запланировано
               </label>
               <Input
                 type="datetime-local"
@@ -207,7 +207,7 @@ export function InteractionForm({
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-muted-foreground">
-                Completed
+                Завершено
               </label>
               <Input
                 type="datetime-local"
@@ -227,7 +227,7 @@ export function InteractionForm({
           <DialogFooter>
             <Button type="submit" disabled={submitting}>
               {submitting && <Loader2 className="mr-1 size-4 animate-spin" />}
-              Save
+              Сохранить
             </Button>
           </DialogFooter>
         </form>

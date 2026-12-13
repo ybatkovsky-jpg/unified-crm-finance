@@ -1,10 +1,9 @@
 /**
  * Seed script для начального наполнения БД.
- * Запуск: npm run db:seed (или: cd apps/web && tsx prisma/seed.ts)
+ * Запуск из apps/web: npx tsx prisma/seed.ts [--pilot]
  *
  * Создаёт:
- * - 5 ролей (owner, sales, manager, accountant, storekeeper)
- * - 1 пользователя-owner (для первого входа)
+ * - Роли и администратора для первого входа
  * - Справочник источников лидов
  * - 1 воронку со стадиями (для модуля Сделки)
  * - Корневые категории (для модуля Финансы)
@@ -18,6 +17,16 @@ const now = () => new Date();
 const mkId = () => randomUUID();
 
 async function main() {
+  const pilot = process.argv.includes('--pilot') || process.env.NODE_ENV === 'production';
+  const localPassword = 'admin123';
+  const adminEmail = pilot ? process.env.CRM_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase() : 'admin@local';
+  const adminPassword = pilot ? process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD : localPassword;
+  if (!adminEmail || !adminPassword?.trim()) {
+    throw new Error('Для инициализации пилота задайте CRM_BOOTSTRAP_ADMIN_EMAIL и CRM_BOOTSTRAP_ADMIN_PASSWORD.');
+  }
+  if (pilot && (adminEmail === 'admin@local' || adminPassword === localPassword)) {
+    throw new Error('Для пилота используйте отдельную учётную запись администратора.');
+  }
   console.log('🌱 Seeding...');
 
   // === Роли ===
@@ -75,30 +84,25 @@ async function main() {
     console.log(`  ✓ Role: ${role.code}`);
   }
 
-  // === Owner пользователь ===
-  const passwordHash = await bcrypt.hash('admin123', 12);
-  const owner = await prisma.user.upsert({
-    where: { email: 'admin@local' },
-    update: {},
-    create: {
-      id: mkId(),
-      email: 'admin@local',
-      name: 'Администратор',
-      passwordHash,
-      isActive: true,
-      updatedAt: now(),
-    },
-  });
-  const ownerRole = await prisma.role.findUnique({ where: { code: 'admin' } });
-  if (ownerRole) {
-    await prisma.userRole.upsert({
-      where: { userId_roleId: { userId: owner.id, roleId: ownerRole.id } },
+  const passwordHash = await bcrypt.hash(adminPassword, 12);
+  await prisma.$transaction(async (tx) => {
+    const admin = await tx.user.upsert({
+      where: { email: adminEmail },
       update: {},
-      // UserRole has composite @@id([userId, roleId]) — no `id`/`updatedAt` fields
-      create: { userId: owner.id, roleId: ownerRole.id },
+      create: {
+        id: mkId(),
+        email: adminEmail,
+        name: 'Администратор',
+        passwordHash,
+        isActive: true,
+        updatedAt: now(),
+      },
     });
-  }
-  console.log('  ✓ Owner user: admin@local / admin123');
+    const adminRole = await tx.role.findUniqueOrThrow({ where: { code: 'admin' } });
+    const membership = { userId: admin.id, roleId: adminRole.id };
+    await tx.userRole.upsert({ where: { userId_roleId: membership }, update: {}, create: membership });
+  });
+  console.log(`  ✓ Администратор: ${adminEmail}`);
 
   // === Источники лидов (канонический список ТЗ — 10 источников) ===
   const newSources = [
@@ -177,9 +181,8 @@ async function main() {
     { name: 'Прочее', type: 'expense', order: 99 },
   ];
   for (const c of categories) {
-    await prisma.category.create({ data: { ...c, id: mkId(), updatedAt: now() } }).catch(() => {
-      // ignore duplicates
-    });
+    const existing = await prisma.category.findFirst({ where: { name: c.name, type: c.type }, select: { id: true } });
+    if (!existing) await prisma.category.create({ data: { ...c, id: mkId(), updatedAt: now() } });
   }
   console.log(`  ✓ Categories: ${categories.length}`);
 
@@ -236,7 +239,7 @@ async function main() {
     'Телефон Мегафон': 350,
   };
   let planSeeded = 0;
-  for (const art of orgArticleCategories) {
+  for (const art of pilot ? [] : orgArticleCategories) {
     const amount = orgPlanAmounts[art.name] ?? 0;
     // org-бюджет: projectId = null. Идемпотентность по (categoryId+period) для NULL-строк.
     const existing = await prisma.budget.findFirst({
@@ -258,7 +261,7 @@ async function main() {
       planSeeded++;
     }
   }
-  console.log(`  ✓ Org plan for ${currentMonth} (ACCT-03): ${planSeeded} new articles`);
+  if (!pilot) console.log(`  ✓ Org plan for ${currentMonth} (ACCT-03): ${planSeeded} new articles`);
 
   // === Производства-партнёры (тестовые данные) ===
   const productionPartners = [
@@ -294,7 +297,7 @@ async function main() {
     },
   ];
 
-  for (const p of productionPartners) {
+  for (const p of pilot ? [] : productionPartners) {
     const existing = await prisma.counterparty.findFirst({ where: { name: p.name } });
     if (!existing) {
       await prisma.counterparty.create({
@@ -357,14 +360,12 @@ async function main() {
   console.log(`  ✓ Org structure (PLAT-06): ${orgDeptsSeeded} departments, ${orgFnsSeeded} new functions`);
 
   console.log('✅ Seeding complete');
-  console.log('');
-  console.log('Login: admin@local / admin123');
 }
 
 main()
   .catch((e) => {
     console.error('❌ Seed failed:', e);
-    process.exit(1);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

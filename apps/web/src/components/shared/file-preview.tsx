@@ -110,7 +110,7 @@ export function FilePreview({
         <div className="flex size-full min-h-[400px] items-center justify-center">
           <div className="flex flex-col items-center gap-3 text-center">
             <FileIcon className="size-12 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">No file to preview</p>
+            <p className="text-sm text-muted-foreground">Нет файла для предпросмотра</p>
           </div>
         </div>
       )
@@ -136,7 +136,7 @@ export function FilePreview({
         <div className="flex min-h-[500px] flex-col items-center justify-center gap-4">
           <iframe
             src={previewSrc}
-            title={fileName || "PDF Preview"}
+            title={fileName || "Предпросмотр PDF"}
             className="size-full min-h-[500px] rounded-md border"
           />
         </div>
@@ -150,7 +150,7 @@ export function FilePreview({
           <div className="flex max-w-full flex-col items-center gap-3 text-center">
             <FileIcon className="size-12 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Text file preview not available in modal
+              Предпросмотр текстового файла недоступен в окне
             </p>
             <Button
               variant="outline"
@@ -159,7 +159,7 @@ export function FilePreview({
               className="gap-1.5"
             >
               <ExternalLinkIcon className="size-3.5" />
-              Open in new tab
+              Открыть в новой вкладке
             </Button>
           </div>
         </div>
@@ -172,7 +172,7 @@ export function FilePreview({
         <div className="flex max-w-sm flex-col items-center gap-4 text-center">
           <FileIcon className="size-16 text-muted-foreground" />
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium">Preview not available</p>
+            <p className="text-sm font-medium">Предпросмотр недоступен</p>
             <p className="text-xs text-muted-foreground">
               {fileName && (
                 <span className="block">
@@ -185,7 +185,7 @@ export function FilePreview({
                   )}
                 </span>
               )}
-              This file type cannot be previewed in the browser.
+              Этот тип файла нельзя предпросмотреть в браузере.
             </p>
           </div>
           <div className="flex gap-2">
@@ -196,7 +196,7 @@ export function FilePreview({
               className="gap-1.5"
             >
               <DownloadIcon className="size-3.5" />
-              Download
+              Скачать
             </Button>
             <Button
               variant="outline"
@@ -205,7 +205,7 @@ export function FilePreview({
               className="gap-1.5"
             >
               <ExternalLinkIcon className="size-3.5" />
-              Open
+              Открыть
             </Button>
           </div>
         </div>
@@ -225,7 +225,7 @@ export function FilePreview({
       >
         <DialogHeader className="flex flex-row items-center gap-2 border-b p-4">
           <DialogTitle className="truncate font-medium">
-            {fileName || "File Preview"}
+            {fileName || "Предпросмотр файла"}
           </DialogTitle>
           <div className="ml-auto flex items-center gap-1">
             {previewSrc && (
@@ -234,26 +234,26 @@ export function FilePreview({
                   variant="ghost"
                   size="icon-sm"
                   onClick={handleDownload}
-                  title="Download"
+                  title="Скачать"
                 >
                   <DownloadIcon className="size-4" />
-                  <span className="sr-only">Download</span>
+                  <span className="sr-only">Скачать</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   onClick={handleOpenInNewTab}
-                  title="Open in new tab"
+                  title="Открыть в новой вкладке"
                 >
                   <ExternalLinkIcon className="size-4" />
-                  <span className="sr-only">Open in new tab</span>
+                  <span className="sr-only">Открыть в новой вкладке</span>
                 </Button>
               </>
             )}
             <DialogClose render={
-              <Button variant="ghost" size="icon-sm" title="Close">
+              <Button variant="ghost" size="icon-sm" title="Закрыть">
                 <XIcon className="size-4" />
-                <span className="sr-only">Close</span>
+                <span className="sr-only">Закрыть</span>
               </Button>
             } />
           </div>

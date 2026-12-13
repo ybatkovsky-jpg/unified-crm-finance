@@ -97,7 +97,7 @@ export default function TeamPerformancePage() {
                 <th className="text-right py-2 font-medium">Сделки</th>
                 <th className="text-right py-2 font-medium">Сумма</th>
                 <th className="text-right py-2 font-medium">Выиграно</th>
-                <th className="text-right py-2 font-medium">Win-rate</th>
+                <th className="text-right py-2 font-medium">Процент побед</th>
                 <th className="text-right py-2 font-medium">Конверсия</th>
                 <th className="text-right py-2 font-medium">Задачи</th>
                 <th className="text-right py-2 font-medium">Просрочка</th>

@@ -94,13 +94,13 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
 
       setGroups(enriched)
       if (enriched.length === 0) {
-        setError("У этого BOM нет позиций с назначенными поставщиками.")
+        setError("У этой спецификации нет позиций с назначенными поставщиками.")
       }
     } catch (err) {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : "Не удалось загрузить BOM. Проверьте projectId и что BOM залочен."
+          : "Не удалось загрузить спецификацию. Проверьте ID проекта и что спецификация залочена."
       )
       setGroups(null)
     } finally {
@@ -171,22 +171,22 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-[640px] max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Создать запросы из BOM</DialogTitle>
+          <DialogTitle>Создать запросы из спецификации</DialogTitle>
           <DialogDescription>
-            Введите projectId загруженной и залоченной спецификации. Система сгруппирует
+            Введите ID проекта загруженной и залоченной спецификации. Система сгруппирует
             позиции по поставщикам и проверит наличие на складе.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label htmlFor="projectId">Project ID</Label>
+            <Label htmlFor="projectId">ID проекта</Label>
             <EntitySearchSelect
               id="projectId"
               type="project"
               value={projectId || null}
               onValueChange={(v) => setProjectId(v ?? "")}
-              placeholder="например, uuid проекта"
+              placeholder="например, UUID проекта"
               disabled={loading || creating || !!created}
             />
           </div>

@@ -8,7 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { projectPayments } from '@/lib/db/project-payments';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
+import { mapErrorToResponse } from '@/lib/api/error-mapping';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -19,11 +20,9 @@ export async function PATCH(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
-    const session = await getSession();
-    const denied = requireSectionWrite(session, 'finance');
-    if (denied) return denied;
-
     const { id } = await params;
+    const denied = await requireProjectPaymentAccess(await getSession(), { paymentId: id });
+    if (denied) return denied;
     const body = await request.json().catch(() => ({}));
 
     const updated = await projectPayments.update(id, {
@@ -53,18 +52,12 @@ export async function DELETE(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
-    const session = await getSession();
-    const denied = requireSectionWrite(session, 'finance');
-    if (denied) return denied;
-
     const { id } = await params;
+    const denied = await requireProjectPaymentAccess(await getSession(), { paymentId: id });
+    if (denied) return denied;
     await projectPayments.delete(id);
     return NextResponse.json({ data: { id } });
   } catch (error) {
-    console.error('Failed to delete project payment:', error);
-    return NextResponse.json(
-      { error: 'Failed to delete project payment', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    return mapErrorToResponse(error, 'delete payment stage');
   }
 }

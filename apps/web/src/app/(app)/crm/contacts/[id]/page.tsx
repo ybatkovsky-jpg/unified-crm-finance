@@ -219,7 +219,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
             {contact.email && (
               <div className="flex items-center gap-2 text-sm">
                 <MailIcon className="size-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Email:</span>
+                <span className="text-muted-foreground">Эл. почта:</span>
                 <span>{contact.email}</span>
               </div>
             )}

@@ -4,12 +4,13 @@ export const dynamic = "force-dynamic"
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, Edit2, Save, X, History, Link as LinkIcon, Calendar, User, DollarSign, Building2, FileText, File, Download, Trash2, Upload, Package, Plus, ListTodo, Clock, AlertCircle, CheckCircle2 } from "lucide-react"
+import { ArrowLeft, Edit2, Save, X, History, Link as LinkIcon, Calendar, User, DollarSign, Building2, FileText, File, Download, Trash2, Upload, Package, Plus, ListTodo, Clock, AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import { dealsApi, ApiClientError } from "@/lib/api/deals"
 import { pipelinesApi } from "@/lib/api/pipelines"
 import { filesApi } from "@/lib/api/files"
 import { contractsApi } from "@/lib/api/contracts"
-import { createTask, getTasks, updateTask, type TaskData } from "@/lib/api/tasks"
+import { createTask, getTasks, syncDealTasks, updateTask, type TaskData } from "@/lib/api/tasks"
+import { dealTaskStep, manualDealSteps } from "@/lib/deal-workflow"
 import { getLeadSources } from "@/lib/api/lead-source"
 import { getLossReasonLabel, LOSS_REASONS } from "@/lib/loss-reasons"
 import type { DealData, DealStageData, FileUploadFile, LeadSourceData } from "@/lib/api/types"
@@ -102,6 +103,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     lossReason: "",
     sourceId: "",
     contactId: "",
+    managerId: "",
   })
   const [drawingFiles, setDrawingFiles] = useState<FileUploadFile[]>([])
   const [actFiles, setActFiles] = useState<FileUploadFile[]>([])
@@ -118,6 +120,8 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
   // Tasks state
   const [tasks, setTasks] = useState<TaskData[]>([])
+  const [nextSteps, setNextSteps] = useState<TaskData[]>([])
+  const [workflowError, setWorkflowError] = useState<string | null>(null)
   const [tasksLoading, setTasksLoading] = useState(false)
   const [tasksError, setTasksError] = useState<string | null>(null)
   const [taskDialogOpen, setTaskDialogOpen] = useState(false)
@@ -154,6 +158,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         lossReason: response.data.lossReason || "",
         sourceId: response.data.source?.id || "",
         contactId: response.data.contactId || "",
+        managerId: response.data.managerId || "",
       })
 
       // Load pipeline stages for the inline stage selector.
@@ -199,17 +204,26 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     setTasksLoading(true)
     setTasksError(null)
     try {
-      // Fetch tasks via direct API call with dealId filter
-      const res = await fetch(`/api/tasks?dealId=${dealId}`)
-      if (!res.ok) throw new Error("Не удалось загрузить задачи")
-      const json = await res.json()
-      setTasks(json.data ?? [])
+      setWorkflowError(null)
+      try {
+        setNextSteps((await syncDealTasks(dealId)).data)
+      } catch (error) {
+        setNextSteps([])
+        setWorkflowError(error instanceof Error ? error.message : "Не удалось загрузить следующие шаги.")
+      }
+      setTasks((await getTasks({ dealId })).data)
     } catch (err) {
       setTasksError(err instanceof Error ? err.message : "Не удалось загрузить задачи")
     } finally {
       setTasksLoading(false)
     }
   }, [])
+
+  useEffect(() => {
+    const refresh = () => { void unwrapParams().then(({ id }) => fetchTasks(id)) }
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
+  }, [unwrapParams, fetchTasks])
 
   useEffect(() => {
     unwrapParams().then(({ id }) => {
@@ -229,6 +243,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         ...(lossReason ? { lossReason } : {}),
       })
       setDeal(response.data)
+      await fetchTasks(deal.id)
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось сменить этап.")
     } finally {
@@ -254,14 +269,14 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     await doMoveStage(stageId, lossReason)
   }
 
-  const handleSave = async () => {
-    if (!deal) return
+  const handleSave = async (): Promise<boolean> => {
+    if (!deal) return false
 
     setSaving(true)
     setError(null)
 
     try {
-      const response = await dealsApi.updateDeal(deal.id, {
+      await dealsApi.updateDeal(deal.id, {
         title: editForm.title,
         amount: parseFloat(editForm.amount) || 0,
         currency: editForm.currency,
@@ -271,16 +286,21 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         lossReason: editForm.lossReason || undefined,
         sourceId: editForm.sourceId || undefined,
         contactId: editForm.contactId || undefined,
+        managerId: editForm.managerId || null,
       })
 
-      setDeal(response.data)
+      // Перезагружаем сделку целиком — PATCH возвращает плоский объект без связей.
+      const fresh = await dealsApi.getDeal(deal.id)
+      setDeal(fresh.data)
       setIsEditing(false)
+      return true
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message)
       } else {
         setError("Не удалось сохранить сделку. Пожалуйста, попробуйте снова.")
       }
+      return false
     } finally {
       setSaving(false)
     }
@@ -300,11 +320,84 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         lossReason: deal.lossReason || "",
         sourceId: deal.source?.id || "",
         contactId: deal.contactId || "",
+        managerId: deal.managerId || "",
       })
     }
     setIsEditing(false)
     setError(null)
   }
+
+  // ── Защита от потери несохранённых изменений ──
+  const computeDirty = useCallback(() => {
+    if (!isEditing || !deal) return false
+    const dateStr = deal.expectedCloseDate
+      ? new Date(deal.expectedCloseDate).toISOString().split('T')[0]
+      : ""
+    return (
+      editForm.title !== deal.title ||
+      editForm.amount !== deal.amount.toString() ||
+      editForm.currency !== deal.currency ||
+      editForm.expectedCloseDate !== dateStr ||
+      editForm.description !== (deal.description || "") ||
+      editForm.objectAddress !== ((deal as any).objectAddress || "") ||
+      editForm.lossReason !== (deal.lossReason || "") ||
+      editForm.sourceId !== (deal.source?.id || "") ||
+      editForm.managerId !== (deal.managerId || "")
+    )
+  }, [isEditing, deal, editForm])
+
+  const [unsavedDialog, setUnsavedDialog] = useState<{ open: boolean; next: (() => void) | null }>({
+    open: false,
+    next: null,
+  })
+  const [unsavedSaving, setUnsavedSaving] = useState(false)
+
+  /** Выполнить действие; при несохранённых изменениях — спросить. */
+  const runGuarded = useCallback(
+    (next: () => void) => {
+      if (!computeDirty()) {
+        next()
+        return
+      }
+      setUnsavedDialog({ open: true, next })
+    },
+    [computeDirty]
+  )
+
+  /** Перехват клика по ссылке при несохранённых изменениях. */
+  const guardHref = (href: string) => (e: React.MouseEvent) => {
+    if (!computeDirty()) return
+    e.preventDefault()
+    setUnsavedDialog({ open: true, next: () => router.push(href) })
+  }
+
+  const handleUnsavedSave = async () => {
+    const next = unsavedDialog.next
+    setUnsavedSaving(true)
+    const ok = await handleSave()
+    setUnsavedSaving(false)
+    if (ok) {
+      setUnsavedDialog({ open: false, next: null })
+      next?.()
+    }
+  }
+
+  const handleUnsavedDiscard = () => {
+    const next = unsavedDialog.next
+    setUnsavedDialog({ open: false, next: null })
+    next?.()
+  }
+
+  // Жёсткие переходы (F5, закрытие вкладки) — стандартный браузерный запрос.
+  useEffect(() => {
+    if (!computeDirty()) return
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", handler)
+    return () => window.removeEventListener("beforeunload", handler)
+  }, [computeDirty])
 
   const handleConvertToContract = async () => {
     if (!deal) return
@@ -359,6 +452,29 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       router.push(`/projects/${project.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось создать проект.')
+    } finally {
+      setCreatingProject(false)
+    }
+  }
+
+  const handleCreateProjectAndContract = async () => {
+    if (!deal) return
+    setCreatingProject(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/deals/${deal.id}/convert-to-project`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: deal.title, contactId: deal.contactId }),
+      })
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}))
+        throw new Error(errData.message || `HTTP ${res.status}`)
+      }
+      const { data: result } = await res.json()
+      router.push(`/projects/${result.project.id}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось создать проект и договор.')
     } finally {
       setCreatingProject(false)
     }
@@ -559,7 +675,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.back()}>
+          <Button variant="ghost" size="icon" onClick={() => runGuarded(() => router.back())}>
             <ArrowLeft className="size-4" />
           </Button>
           <div>
@@ -603,6 +719,36 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       )}
 
       {/* Main Content — двухколоночный макет */}
+      <Card>
+        <CardHeader><CardTitle>Следующий шаг</CardTitle></CardHeader>
+        <CardContent className="space-y-3" aria-busy={tasksLoading}>
+          {workflowError && <p role="alert" className="text-sm text-destructive">{workflowError}</p>}
+          {workflowError && <Button variant="outline" size="sm" onClick={() => fetchTasks(deal.id)}>Повторить</Button>}
+          {!workflowError && nextSteps.length === 0 && (
+            <p className="text-sm text-muted-foreground" role="status">{tasksLoading ? "Определяем следующий шаг…" : "Открытых автоматических задач нет."}</p>
+          )}
+          {nextSteps.map((step) => {
+            const assignee = step.User_Task_assigneeIdToUser
+            const code = dealTaskStep(step.id)
+            const canFinish = code && manualDealSteps.has(code) &&
+              (isAdmin || me?.roleCodes?.includes("director") || step.assigneeId === me?.id || step.createdBy === me?.id)
+            const href = code === "sign" && deal.contractId ? `/contracts/${deal.contractId}`
+              : step.projectId && code !== "technologist" ? `/projects/${step.projectId}` : null
+            return (
+              <div key={step.id} className="space-y-2 rounded-lg border p-3">
+                <p className="text-sm font-medium">{step.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  {assignee?.name || assignee?.email || "Ответственный не назначен"}
+                  {step.dueDate && <> · До {formatDateTime(step.dueDate)}</>}
+                </p>
+                {href && <Link className="text-sm underline underline-offset-4" href={href}>{code === "sign" ? "Открыть договор" : "Открыть заказ"}</Link>}
+                {canFinish && <div><Button variant="outline" size="sm" disabled={taskBusy} onClick={() => handleTaskDone(step.id)}>Отметить выполненной</Button></div>}
+              </div>
+            )
+          })}
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ===== ЛЕВАЯ КОЛОНКА: информация ===== */}
         <div className="space-y-6">
@@ -703,41 +849,27 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="contactId">Заказчик *</Label>
+                    <Label htmlFor="managerId">Ответственный менеджер</Label>
                     <EntitySearchSelect
-                      type="contact"
-                      id="contactId"
-                      value={editForm.contactId || null}
-                      onValueChange={(value) => setEditForm({ ...editForm, contactId: value ?? "" })}
-                      placeholder="Выберите заказчика (для договора и проекта)..."
+                      type="user"
+                      id="managerId"
+                      value={editForm.managerId || null}
+                      onValueChange={(value) => setEditForm({ ...editForm, managerId: value ?? "" })}
+                      placeholder="Выберите менеджера..."
                     />
-                    <p className="text-[11px] text-muted-foreground">
-                      Заказчик нужен для создания договора и проекта. Можно выбрать и в блоке «Заказчик» ниже.
-                    </p>
                   </div>
 
                   {isLost && (
-                    <div className="grid gap-2">
-                      <Label htmlFor="lossReason">Причина проигрыша</Label>
-                      <Textarea
-                        id="lossReason"
-                        value={editForm.lossReason}
-                        onChange={(e) => setEditForm({ ...editForm, lossReason: e.target.value })}
-                        rows={2}
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex gap-2 pt-2">
-                    <Button onClick={handleSave} disabled={saving}>
-                      <Save className="size-4" />
-                      <span className="ml-1.5">{saving ? "Сохранение..." : "Сохранить"}</span>
-                    </Button>
-                    <Button variant="outline" onClick={handleCancel}>
-                      <X className="size-4" />
-                      <span className="ml-1.5">Отмена</span>
-                    </Button>
+                  <div className="grid gap-2">
+                    <Label htmlFor="lossReason">Причина проигрыша</Label>
+                    <Textarea
+                      id="lossReason"
+                      value={editForm.lossReason}
+                      onChange={(e) => setEditForm({ ...editForm, lossReason: e.target.value })}
+                      rows={2}
+                    />
                   </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -825,6 +957,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                   {deal.contact ? (
                     <a
                       href={`/crm/contacts/${deal.contact.id}`}
+                      onClick={guardHref(`/crm/contacts/${deal.contact.id}`)}
                       className="text-sm font-medium text-primary hover:underline"
                     >
                       {deal.contact.type === "company"
@@ -858,9 +991,10 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                   {deal.contractId ? (
                     <Link
                       href={`/contracts/${deal.contractId}`}
+                      onClick={guardHref(`/contracts/${deal.contractId}`)}
                       className="text-sm font-medium text-primary hover:underline"
                     >
-                      Открыть договор
+                      Открыть договор №{deal.contract?.number || "—"}
                     </Link>
                   ) : (
                     <p className="text-sm text-muted-foreground">—</p>
@@ -875,9 +1009,10 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                   {deal.projectId ? (
                     <Link
                       href={`/projects/${deal.projectId}`}
+                      onClick={guardHref(`/projects/${deal.projectId}`)}
                       className="text-sm font-medium text-primary hover:underline"
                     >
-                      Открыть проект
+                      Открыть проект №{deal.project?.externalNumber || "—"}
                     </Link>
                   ) : (
                     <p className="text-sm text-muted-foreground">—</p>
@@ -1106,78 +1241,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             </DialogContent>
           </Dialog>
 
-          {/* Действия */}
-          {!isEditing && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Package className="size-4" />
-                  Действия
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                {(isAdmin || deal.managerId === me?.id) && (
-                  <Button onClick={() => { setIsEditing(true); getLeadSources().then(r => setLeadSources(r.data)).catch(() => {}) }}>
-                    <Edit2 className="size-4" />
-                    <span className="ml-1.5">Изменить</span>
-                  </Button>
-                )}
-                {deal.projectId ? (
-                  <Button variant="outline" onClick={() => router.push(`/projects/${deal.projectId}`)}>
-                    <Package className="size-4" />
-                    <span className="ml-1.5">Открыть проект</span>
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    onClick={async () => {
-                      if (!deal) return
-                      setCreatingProject(true)
-                      setError(null)
-                      try {
-                        const res = await fetch(`/api/deals/${deal.id}/convert-to-project`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ name: deal.title, contactId: deal.contactId }),
-                        })
-                        if (!res.ok) {
-                          const errData = await res.json().catch(() => ({}))
-                          throw new Error(errData.message || `HTTP ${res.status}`)
-                        }
-                        const { data: result } = await res.json()
-                        router.push(`/projects/${result.project.id}`)
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : 'Не удалось создать проект и договор.')
-                      } finally {
-                        setCreatingProject(false)
-                      }
-                    }}
-                    disabled={creatingProject}
-                  >
-                    <Package className="size-4" />
-                    <span className="ml-1.5">
-                      {creatingProject ? "Создание..." : "Создать проект и договор"}
-                    </span>
-                  </Button>
-                )}
-                <Button variant="outline" onClick={() => setTaskDialogOpen(true)}>
-                  <Plus className="size-4" />
-                  <span className="ml-1.5">Добавить задачу</span>
-                </Button>
-                {deal.contractId ? (
-                  <Button variant="outline" onClick={() => router.push(`/contracts/${deal.contractId}`)}>
-                    <FileText className="size-4" />
-                    <span className="ml-1.5">Открыть договор</span>
-                  </Button>
-                ) : (
-                  <Button variant="outline" onClick={handleConvertToContract} disabled={converting}>
-                    <FileText className="size-4" />
-                    <span className="ml-1.5">{converting ? "Конвертация..." : "В контракт"}</span>
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          )}
+          {/* Действия перенесены в липкую панель внизу страницы */}
 
           {/* Tasks Section */}
           <Card>
@@ -1257,7 +1321,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                             </Badge>
                           </div>
                         </div>
-                        {t.status !== "done" && t.status !== "cancelled" && (
+                        {t.status !== "done" && t.status !== "cancelled" && (!dealTaskStep(t.id) || manualDealSteps.has(dealTaskStep(t.id)!)) && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1295,6 +1359,110 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
           </Card>
         </div>
       </div>
+
+      {/* ═══ Липкая панель действий — всегда внизу при прокрутке ═══ */}
+      <div className="sticky bottom-0 z-20 -mx-6 mt-2 border-t bg-background/95 px-6 py-3 backdrop-blur">
+        <div className="flex flex-wrap items-center gap-2">
+          {isEditing ? (
+            <>
+              <Button onClick={() => void handleSave()} disabled={saving}>
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                <span className="ml-1.5">{saving ? "Сохранение..." : "Сохранить"}</span>
+              </Button>
+              <Button variant="outline" onClick={handleCancel} disabled={saving}>
+                <X className="size-4" />
+                <span className="ml-1.5">Отмена</span>
+              </Button>
+            </>
+          ) : (
+            (isAdmin || deal.managerId === me?.id) && (
+              <Button
+                onClick={() => {
+                  setIsEditing(true)
+                  getLeadSources().then((r) => setLeadSources(r.data)).catch(() => {})
+                }}
+              >
+                <Edit2 className="size-4" />
+                <span className="ml-1.5">Изменить</span>
+              </Button>
+            )
+          )}
+
+          {deal.projectId ? (
+            <Button
+              variant="outline"
+              onClick={() => runGuarded(() => router.push(`/projects/${deal.projectId}`))}
+            >
+              <Package className="size-4" />
+              <span className="ml-1.5">Открыть проект №{deal.project?.externalNumber || "—"}</span>
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => runGuarded(() => void handleCreateProjectAndContract())}
+              disabled={creatingProject}
+            >
+              <Package className="size-4" />
+              <span className="ml-1.5">
+                {creatingProject ? "Создание..." : "Создать проект и договор"}
+              </span>
+            </Button>
+          )}
+
+          <Button variant="outline" onClick={() => setTaskDialogOpen(true)}>
+            <Plus className="size-4" />
+            <span className="ml-1.5">Добавить задачу</span>
+          </Button>
+
+          {deal.contractId ? (
+            <Button
+              variant="outline"
+              onClick={() => runGuarded(() => router.push(`/contracts/${deal.contractId}`))}
+            >
+              <FileText className="size-4" />
+              <span className="ml-1.5">Открыть договор №{deal.contract?.number || "—"}</span>
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => runGuarded(() => void handleConvertToContract())}
+              disabled={converting}
+            >
+              <FileText className="size-4" />
+              <span className="ml-1.5">{converting ? "Конвертация..." : "В контракт"}</span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Диалог несохранённых изменений */}
+      <Dialog
+        open={unsavedDialog.open}
+        onOpenChange={(o) => {
+          if (!o && !unsavedSaving) setUnsavedDialog({ open: false, next: null })
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Несохранённые изменения</DialogTitle>
+            <DialogDescription>
+              В сделке есть несохранённые изменения. Сохранить их перед переходом?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUnsavedDialog({ open: false, next: null })} disabled={unsavedSaving}>
+              Отмена
+            </Button>
+            <Button variant="outline" onClick={handleUnsavedDiscard} disabled={unsavedSaving}>
+              Уйти без сохранения
+            </Button>
+            <Button onClick={() => void handleUnsavedSave()} disabled={unsavedSaving}>
+              {unsavedSaving && <Loader2 className="size-4 animate-spin" />}
+              {unsavedSaving ? "Сохранение..." : "Сохранить"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Create Task Dialog */}
       <Dialog open={taskDialogOpen} onOpenChange={(open) => {

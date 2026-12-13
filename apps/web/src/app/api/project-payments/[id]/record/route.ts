@@ -7,13 +7,14 @@
  * Создаёт Transaction(income) и обновляет receivedAmount/status этапа.
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { projectPayments } from '@/lib/db/project-payments';
 import type { PaymentMethod } from '@/lib/db/project-payments';
 import { notifyPaymentReceived } from '@/lib/notifications/events';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -25,13 +26,15 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const session = await getSession();
-    const denied = requireSectionWrite(session, 'finance');
-    if (denied) return denied;
-
     const { id } = await params;
+    const denied = await requireProjectPaymentAccess(session, { paymentId: id });
+    if (denied) return denied;
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 });
+
     const body = await request.json();
 
-    if (typeof body.amount !== 'number' || body.amount <= 0) {
+    if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0 ||
+        Math.abs(Math.round(body.amount * 100) / 100 - body.amount) > 0.000001) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'amount must be a positive number' },
         { status: 400 }
@@ -43,7 +46,7 @@ export async function POST(
       paymentMethod: body.paymentMethod as PaymentMethod | undefined,
       transactionDate: body.transactionDate,
       description: body.description,
-    });
+    }, session.id);
 
     // PLAT-02: уведомление о поступлении оплаты клиента (директору + менеджеру).
     void (async () => {
@@ -64,6 +67,7 @@ export async function POST(
       }
     })()
 
+    await syncDealWorkflowAfterChange({ projectId: updated.projectId }, session.id);
     const data = await projectPayments.findById(updated.id);
     return NextResponse.json({ data }, { status: 201 });
   } catch (error) {

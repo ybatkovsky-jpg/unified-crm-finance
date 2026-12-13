@@ -9,7 +9,7 @@
 import { prisma } from './prisma';
 import type { Installation, InstallationWorker, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { ValidationError } from './errors';
+import { ConflictError, NotFoundError, ValidationError } from './errors';
 
 export type InstallationStatus = 'planned' | 'advance_paid' | 'started' | 'completed' | 'cancelled';
 
@@ -110,36 +110,69 @@ export class InstallationRepository {
     return prisma.installation.delete({ where: { id } });
   }
 
-  async transitionStatus(id: string, newStatus: InstallationStatus): Promise<Installation> {
+  async transitionStatus(
+    id: string,
+    newStatus: InstallationStatus,
+    exception?: { userId: string; reason: string },
+  ): Promise<Installation> {
     if (!VALID_STATUSES.includes(newStatus)) {
       throw new ValidationError(`Invalid status: ${newStatus}`);
     }
 
-    const inst = await prisma.installation.findUnique({ where: { id } });
-    if (!inst) throw new ValidationError('Installation not found');
+    return prisma.$transaction(async (tx) => {
+      const inst = await tx.installation.findUnique({
+        where: { id },
+        include: { Project: { select: { contractAmount: true, deletedAt: true } } },
+      });
+      if (!inst || inst.Project.deletedAt) throw new NotFoundError('Заход на монтаж не найден.');
 
-    const allowed = VALID_TRANSITIONS[inst.status as InstallationStatus];
-    if (!allowed || !allowed.includes(newStatus)) {
-      throw new ValidationError(
-        `Invalid status transition: ${inst.status} → ${newStatus}`
-      );
-    }
+      const allowed = VALID_TRANSITIONS[inst.status as InstallationStatus];
+      if (!allowed || !allowed.includes(newStatus)) {
+        throw new ValidationError(
+          `Invalid status transition: ${inst.status} → ${newStatus}`
+        );
+      }
 
-    const updateData: Prisma.InstallationUpdateInput = {
-      status: newStatus,
-      updatedAt: new Date(),
-    };
+      if (newStatus === 'advance_paid' || newStatus === 'started') {
+        const { _sum } = await tx.transaction.aggregate({
+          where: { projectId: inst.projectId, type: 'income', status: 'confirmed', deletedAt: null },
+          _sum: { amount: true },
+        });
+        const due = Math.round(Number(inst.Project.contractAmount ?? 0) * 100);
+        const received = Math.round(Number(_sum.amount ?? 0) * 100);
+        if (received < due) {
+          if (newStatus !== 'started' || !exception) {
+            throw new ConflictError('Остаток оплаты по заказу ещё не получен.');
+          }
+          await tx.auditLog.create({
+            data: {
+              id: randomUUID(),
+              userId: exception.userId,
+              entityType: 'installation',
+              entityId: id,
+              action: 'start_before_final_payment',
+              metadata: { reason: exception.reason, unpaidAmount: (due - received) / 100 },
+            },
+          });
+        }
+      }
 
-    if (newStatus === 'started') {
-      updateData.actualStartDate = new Date();
-    }
-    if (newStatus === 'completed') {
-      updateData.actualEndDate = new Date();
-    }
+      const updateData: Prisma.InstallationUpdateInput = {
+        status: newStatus,
+        updatedAt: new Date(),
+      };
 
-    return prisma.installation.update({
-      where: { id },
-      data: updateData,
+      if (newStatus === 'started') {
+        updateData.actualStartDate = new Date();
+      }
+      if (newStatus === 'completed') {
+        updateData.actualEndDate = new Date();
+      }
+
+      return tx.installation.update({
+        where: { id, status: inst.status },
+        data: updateData,
+      });
     });
   }
 

@@ -13,7 +13,7 @@
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { UserPlus, Loader2, ChevronDown, ChevronUp, AlertTriangle } from "lucide-react";
+import { UserPlus, Loader2, ChevronDown, ChevronUp, AlertTriangle, Trash2 } from "lucide-react";
 
 import {
   Dialog,
@@ -70,17 +70,36 @@ interface ContactFormModalProps {
   contact?: ContactData | null;
   /** Предзаполненный companyId (например, при создании сотрудника из карточки юрлица). */
   defaultCompanyId?: string | null;
+  /** Тип по умолчанию в CREATE-режиме (по умолчанию "person"). */
+  defaultType?: ContactType;
+  /** Скрыть переключатель типа в CREATE-режиме (тип фиксируется defaultType). */
+  hideTypeSwitch?: boolean;
   /** Вызывается после успешного создания/обновления с сохранённым контактом. */
   onSuccess?: (contact: ContactData) => void;
 }
 
 type ContactType = "person" | "company";
 
+/** Контактное лицо, выбранное для привязки к создаваемой организации. */
+type PendingContactPerson = {
+  /** Локальный ключ элемента списка. */
+  key: string;
+  /** ID существующего или только что созданного контакта. */
+  contactId: string;
+  name: string;
+  phone?: string | null;
+  position?: string | null;
+  /** true — создано во вложенном диалоге в рамках этой формы. */
+  isNew: boolean;
+};
+
 export function ContactFormModal({
   open,
   onOpenChange,
   contact,
   defaultCompanyId,
+  defaultType,
+  hideTypeSwitch,
   onSuccess,
 }: ContactFormModalProps) {
   const isEditing = !!contact;
@@ -115,12 +134,12 @@ export function ContactFormModal({
   const [passportCode, setPassportCode] = useState("");
   const [registrationAddress, setRegistrationAddress] = useState("");
 
-  // Employee sub-form (only for company CREATE mode)
-  const [addEmployee, setAddEmployee] = useState(false);
-  const [empFirstName, setEmpFirstName] = useState("");
-  const [empLastName, setEmpLastName] = useState("");
-  const [empPhone, setEmpPhone] = useState("");
-  const [empPosition, setEmpPosition] = useState("");
+  // Контактные лица (only for company CREATE mode) — можно несколько.
+  const [contactPersons, setContactPersons] = useState<PendingContactPerson[]>([]);
+  // Значение пикера существующих контактных лиц (сбрасывается после выбора).
+  const [personPickerValue, setPersonPickerValue] = useState<string | null>(null);
+  // Вложенный диалог создания физлица (тот же, что и обычное создание физлица).
+  const [createPersonOpen, setCreatePersonOpen] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,10 +176,12 @@ export function ContactFormModal({
       setBankBik(c.bankBik || "");
       setBankCorrAccount(c.bankCorrAccount || "");
       setShowPassport(!!(c.passportSeries || c.passportNumber || c.passportIssuedBy));
-      setAddEmployee(false);
+      setContactPersons([]);
+      setPersonPickerValue(null);
+      setCreatePersonOpen(false);
     } else {
       // CREATE mode — reset
-      setType("person");
+      setType(defaultType ?? "person");
       setFirstName("");
       setLastName("");
       setMiddleName("");
@@ -184,14 +205,24 @@ export function ContactFormModal({
       setPassportCode("");
       setRegistrationAddress("");
       setShowPassport(false);
-      setAddEmployee(false);
-      setEmpFirstName("");
-      setEmpLastName("");
-      setEmpPhone("");
-      setEmpPosition("");
+      setContactPersons([]);
+      setPersonPickerValue(null);
+      setCreatePersonOpen(false);
     }
     setError(null);
-  }, [open, contact, defaultCompanyId]);
+  }, [open, contact, defaultCompanyId, defaultType]);
+
+  // ── Контактные лица: добавить/убрать ──
+  const addContactPerson = (person: PendingContactPerson) => {
+    setContactPersons((prev) =>
+      prev.some((p) => p.contactId === person.contactId) ? prev : [...prev, person]
+    );
+    setPersonPickerValue(null);
+  };
+
+  const removeContactPerson = (key: string) => {
+    setContactPersons((prev) => prev.filter((p) => p.key !== key));
+  };
 
   // ── Поиск дублей по телефону/ИНН (debounced) ──
   useEffect(() => {
@@ -229,7 +260,7 @@ export function ContactFormModal({
       setError("Укажите название компании.");
       return;
     }
-    if (!phone.trim() && !addEmployee) {
+    if (!phone.trim()) {
       setError("Укажите телефон — он обязателен для всех контактов.");
       return;
     }
@@ -254,15 +285,6 @@ export function ContactFormModal({
     if (fieldError) {
       setError(fieldError)
       return
-    }
-
-    // Employee phone validation
-    if (addEmployee && empPhone.trim()) {
-      const cleaned = empPhone.trim().replace(/[\s\-()]/g, "")
-      if (!PHONE_CLEAN_RE.test(cleaned)) {
-        setError("Телефон сотрудника: должен содержать 7–15 цифр.")
-        return
-      }
     }
 
     const payload: ContactCreateInput = {
@@ -304,21 +326,15 @@ export function ContactFormModal({
       } else {
         const res = await contactsApi.createContact(payload);
 
-        // If creating a company with an inline employee, create the employee too
-        if (type === "company" && addEmployee && empFirstName.trim()) {
-          try {
-            await contactsApi.createContact({
-              type: "person",
-              firstName: empFirstName.trim(),
-              lastName: empLastName.trim() || null,
-              position: empPosition.trim() || null,
-              phone: empPhone.trim() || phone.trim(),
-              companyId: res.data.id,
-            });
-          } catch (empErr) {
-            console.error("Failed to create employee:", empErr);
-            // Не ломаем основной поток — компания создана
-          }
+        // Привязываем выбранные/созданные контактные лица к новой организации
+        // (для существующих — смена companyId, для созданных во вложенном диалоге —
+        // установка companyId).
+        if (type === "company" && contactPersons.length > 0) {
+          await Promise.allSettled(
+            contactPersons.map((p) =>
+              contactsApi.updateContact(p.contactId, { companyId: res.data.id })
+            )
+          );
         }
         saved = res.data;
       }
@@ -338,7 +354,8 @@ export function ContactFormModal({
 
   // ── Render ──
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -353,8 +370,8 @@ export function ContactFormModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Type switch — only in CREATE mode */}
-          {!isEditing && (
+          {/* Type switch — only in CREATE mode (hidden when type is locked) */}
+          {!isEditing && !hideTypeSwitch && (
             <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
               {(["person", "company"] as const).map((t) => (
                 <button
@@ -426,26 +443,93 @@ export function ContactFormModal({
                   </div>
                 </Field>
               </div>
-              {/* Inline employee — only for CREATE company mode */}
+              {/* Контактные лица — only for CREATE company mode */}
               {!isEditing && (
-                <div className="border rounded-lg p-3 space-y-2">
-                  <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={addEmployee}
-                      onChange={(e) => setAddEmployee(e.target.checked)}
-                      className="rounded"
-                    />
-                    + Добавить сотрудника
-                  </label>
-                  {addEmployee && (
-                    <div className="grid grid-cols-2 gap-2 pl-1">
-                      <Input value={empFirstName} onChange={(e) => setEmpFirstName(e.target.value)} placeholder="Имя *" />
-                      <Input value={empLastName} onChange={(e) => setEmpLastName(e.target.value)} placeholder="Фамилия" />
-                      <Input value={empPhone} onChange={(e) => setEmpPhone(e.target.value)} placeholder="Телефон" type="tel" />
-                      <Input value={empPosition} onChange={(e) => setEmpPosition(e.target.value)} placeholder="Должность" />
-                    </div>
+                <div className="border rounded-lg p-3 space-y-3">
+                  <Label className="text-sm font-medium">Контактные лица</Label>
+
+                  {contactPersons.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Необязательно. Можно выбрать существующее контактное лицо или создать новое —
+                      можно добавить несколько.
+                    </p>
                   )}
+
+                  {contactPersons.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {contactPersons.map((p) => (
+                        <li
+                          key={p.key}
+                          className="flex items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium">
+                              {p.name}
+                              {p.position && (
+                                <span className="text-muted-foreground"> · {p.position}</span>
+                              )}
+                            </div>
+                            {p.phone && (
+                              <div className="truncate text-xs text-muted-foreground">{p.phone}</div>
+                            )}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="shrink-0 text-destructive hover:text-destructive"
+                            onClick={() => removeContactPerson(p.key)}
+                            aria-label={`Убрать ${p.name}`}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="space-y-2">
+                    {/* key — перемонтирует пикер после каждого добавления, очищая ввод */}
+                    <EntitySearchSelect
+                      key={contactPersons.length}
+                      type="contact"
+                      contactType="person"
+                      value={personPickerValue}
+                      onValueChange={(v, opt) => {
+                        if (v && opt) {
+                          addContactPerson({
+                            key: `existing-${v}`,
+                            contactId: v,
+                            name: opt.label,
+                            phone: opt.sublabel ?? null,
+                            position: null,
+                            isNew: false,
+                          });
+                        }
+                      }}
+                      placeholder="Выбрать из существующих контактов…"
+                      emptyState={
+                        <button
+                          type="button"
+                          onClick={() => setCreatePersonOpen(true)}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-primary hover:bg-accent"
+                        >
+                          <UserPlus className="size-3.5" />
+                          Ничего не найдено — создать физлицо
+                        </button>
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setCreatePersonOpen(true)}
+                    >
+                      <UserPlus className="size-3.5" />
+                      <span className="ml-1.5">Создать новое физлицо</span>
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
@@ -545,6 +629,33 @@ export function ContactFormModal({
         </form>
       </DialogContent>
     </Dialog>
+
+      {/* Вложенный диалог создания физлица — тот же, что при обычном создании физлица.
+          Открывается из блока «Контактные лица» при создании организации.
+          Монтируется только по необходимости — иначе компонент рендерил бы сам себя
+          бесконечно (рекурсия в дереве рендера). */}
+      {createPersonOpen && (
+        <ContactFormModal
+          open={createPersonOpen}
+          onOpenChange={setCreatePersonOpen}
+          defaultType="person"
+          hideTypeSwitch
+          onSuccess={(created) => {
+            addContactPerson({
+              key: `new-${created.id}`,
+              contactId: created.id,
+              name:
+                [created.lastName, created.firstName].filter(Boolean).join(" ") ||
+                created.phone ||
+                "Без имени",
+              phone: created.phone ?? null,
+              position: created.position ?? null,
+              isNew: true,
+            });
+          }}
+        />
+      )}
+    </>
   );
 }
 

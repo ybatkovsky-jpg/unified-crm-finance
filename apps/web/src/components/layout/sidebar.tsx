@@ -25,7 +25,7 @@ const COLLAPSE_KEY = "pm.sidebar.collapsed"
 
 export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; onMobileClose: () => void }) {
   const pathname = usePathname()
-  const { isDirector } = useMe()
+  const { isDirector, isAdmin } = useMe()
   const { brand } = useBrand()
 
   const [collapsed, setCollapsed] = useState(false)
@@ -42,7 +42,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
     localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0")
   }
 
-  const sections = NAV_SECTIONS.filter((s) => (s.directorOnly ? isDirector : true))
+  const sections = NAV_SECTIONS.filter((s) => (s.directorOnly ? isDirector || isAdmin : true))
   const activeSection = getActiveSection(pathname)
 
   const content = (

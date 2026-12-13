@@ -9,7 +9,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { isAdmin } from '@/lib/auth/permissions'
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
+import { canCreateDealsAndProjects } from '@/lib/auth/permissions'
 import { randomUUID } from 'node:crypto'
 
 interface RouteParams {
@@ -21,12 +22,12 @@ export async function POST(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
-    // Создание проекта из сделки — только администратор.
+    // Создание проекта из сделки — администратор или директор.
     const session = await getSession()
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    if (!isAdmin(session)) {
+    if (!canCreateDealsAndProjects(session)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -90,6 +91,7 @@ export async function POST(
       return project
     })
 
+    await syncDealWorkflowAfterChange({ dealId }, session.id)
     return NextResponse.json({ data: result }, { status: 201 })
   } catch (error) {
     console.error('Failed to create project from deal:', error)

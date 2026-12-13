@@ -56,12 +56,14 @@ interface SelectedContact {
 interface CreateDealModalProps {
   pipelineId: string
   firstStageId: string
+  canAssignManager: boolean
   onCreate?: (deal: any) => void
 }
 
 export function CreateDealModal({
   pipelineId,
   firstStageId,
+  canAssignManager,
   onCreate,
 }: CreateDealModalProps) {
   const [open, setOpen] = useState(false)
@@ -75,6 +77,7 @@ export function CreateDealModal({
   const [objectAddress, setObjectAddress] = useState("")
   const [leadSources, setLeadSources] = useState<LeadSourceData[]>([])
   const [sourceId, setSourceId] = useState("")
+  const [managerId, setManagerId] = useState("")
 
   // Multi-contact selection with roles
   const [selectedContacts, setSelectedContacts] = useState<SelectedContact[]>([])
@@ -113,6 +116,7 @@ export function CreateDealModal({
       setSelectedContacts([])
       setShowContactPicker(false)
       setSourceId("")
+      setManagerId("")
     }
   }
 
@@ -136,6 +140,7 @@ export function CreateDealModal({
         expectedCloseDate: expectedCloseDate || undefined,
         description: description || undefined,
         objectAddress: objectAddress || undefined,
+        managerId: managerId || undefined,
       } as DealCreateInput
 
       const response = await dealsApi.createDeal(data)
@@ -248,6 +253,19 @@ export function CreateDealModal({
                   onChange={(e) => setExpectedCloseDate(e.target.value)}
                 />
               </div>
+
+              {canAssignManager && (
+                <div className="grid gap-2">
+                  <Label htmlFor="managerId">Ответственный менеджер</Label>
+                  <EntitySearchSelect
+                    type="user"
+                    id="managerId"
+                    value={managerId || null}
+                    onValueChange={(value) => setManagerId(value ?? "")}
+                    placeholder="Оставить за собой"
+                  />
+                </div>
+              )}
 
               <div className="grid gap-2">
                 <Label htmlFor="objectAddress">

@@ -73,7 +73,7 @@ export default function UsersAdminPage() {
     const name = editName.trim();
     const email = editEmail.trim();
     if (!name || !email) {
-      setEditErr("Укажите ФИО и email");
+      setEditErr("Укажите ФИО и эл. почту");
       return;
     }
     if (editRoles.length === 0) {
@@ -235,7 +235,7 @@ export default function UsersAdminPage() {
 
       <form onSubmit={create} className="space-y-3 bg-muted/30 p-4 rounded-lg">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-          <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="эл. почта" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="ФИО" value={name} onChange={(e) => setName(e.target.value)} />
           <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="пароль" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <button className="rounded-md bg-primary text-primary-foreground py-2 text-sm font-medium" type="submit">Создать</button>
@@ -260,7 +260,7 @@ export default function UsersAdminPage() {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-muted-foreground border-b">
-              <th className="py-2">Email</th>
+              <th className="py-2">Эл. почта</th>
               <th>ФИО</th>
               <th>Роли</th>
               <th>Функции</th>
@@ -401,7 +401,7 @@ export default function UsersAdminPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-sm font-medium" htmlFor="edit-email">Email *</label>
+                <label className="text-sm font-medium" htmlFor="edit-email">Эл. почта *</label>
                 <input
                   id="edit-email"
                   type="email"

@@ -10,8 +10,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { installations } from '@/lib/db/installation';
 import { getSession } from '@/lib/auth/session';
-import { canModify } from '@/lib/auth/permissions';
+import { canModify, isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions';
 import { getProjectManagerId } from '@/lib/db/projects';
+import { mapErrorToResponse } from '@/lib/api/error-mapping';
+import { requireOrderKickoff } from '@/lib/db/order-kickoff';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -23,39 +25,42 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
 
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const denied = requireSectionWrite(session, 'projects');
+    if (denied) return denied;
     const existing = await installations.findById(id);
     if (!existing) return NextResponse.json({ error: 'Not found', message: 'Installation not found' }, { status: 404 });
     const managerId = existing.projectId ? await getProjectManagerId(existing.projectId) : null;
-    if (!canModify(session, managerId === session.id)) {
+    if (!isAdminOrDirector(session) && !canModify(session, managerId === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    if (!body.status) {
+    if (!body?.status) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'status is required' },
         { status: 400 }
       );
     }
 
-    const updated = await installations.transitionStatus(id, body.status);
+    let exception: { userId: string; reason: string } | undefined;
+    if (body.paymentExceptionReason !== undefined) {
+      if (!isAdminOrDirector(session)) {
+        return NextResponse.json({ error: 'Forbidden', message: 'Исключение подтверждает директор или администратор.' }, { status: 403 });
+      }
+      const reason = typeof body.paymentExceptionReason === 'string' ? body.paymentExceptionReason.trim() : '';
+      if (!reason || reason.length > 1000 || body.status !== 'started') {
+        return NextResponse.json({ error: 'Validation failed', message: 'Укажите причину исключения для начала монтажа.' }, { status: 400 });
+      }
+      exception = { userId: session.id, reason };
+    }
+    if (body.status === 'started') await requireOrderKickoff(existing.projectId);
+    const updated = await installations.transitionStatus(id, body.status, exception);
     const result = await installations.findById(updated.id);
     return NextResponse.json({ data: result });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    if (message.includes('Invalid status') || message.includes('Invalid status transition')) {
-      return NextResponse.json(
-        { error: 'Validation failed', message },
-        { status: 400 }
-      );
-    }
-    console.error('Failed to update installation status:', error);
-    return NextResponse.json(
-      { error: 'Failed to update status', message },
-      { status: 500 }
-    );
+    return mapErrorToResponse(error, 'update installation status');
   }
 }

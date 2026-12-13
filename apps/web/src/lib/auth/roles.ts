@@ -94,6 +94,16 @@ export function canViewAllProjects(roleCodes: RoleCode[]): boolean {
   return roleCodes.some((c) => ROLE_MATRIX[c]?.viewAllProjects);
 }
 
+export function canManageProduction(roleCodes: readonly string[], isProjectManager: boolean): boolean {
+  return roleCodes.includes('admin') || roleCodes.includes('director') ||
+    roleCodes.includes('supply') || (isProjectManager && roleCodes.includes('manager_designer'));
+}
+
+export function canWriteBom(roleCodes: RoleCode[], isProjectManager: boolean): boolean {
+  return hasSection(roleCodes, 'projects') &&
+    (roleCodes.includes('technologist') || canManageProduction(roleCodes, isProjectManager));
+}
+
 /** Есть ли доступ к разделу по любому из ролей. */
 export function hasSection(roleCodes: RoleCode[], section: Section): boolean {
   return roleCodes.some((c) => ROLE_MATRIX[c]?.sections.includes(section));

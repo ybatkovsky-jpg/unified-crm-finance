@@ -210,7 +210,7 @@ export default function ContractsPage() {
       {loading && (
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">Загрузка договораs...</span>
+          <span className="ml-2 text-muted-foreground">Загрузка договоров...</span>
         </div>
       )}
 

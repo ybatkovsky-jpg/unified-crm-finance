@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { contracts, type ContractCreateInput } from '@/lib/db/contracts'
 import { getSession } from '@/lib/auth/session'
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { isAdmin } from '@/lib/auth/permissions'
 
 /**
@@ -101,6 +102,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const newContract = await contracts.convertFromDeal(body.dealId, additionalData)
 
+    await syncDealWorkflowAfterChange({ contractId: newContract.id }, session.id)
     return NextResponse.json({ data: newContract }, { status: 201 })
   } catch (error) {
     console.error('Failed to create contract:', error)

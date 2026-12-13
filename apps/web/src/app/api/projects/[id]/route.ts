@@ -14,7 +14,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { projects } from '@/lib/db/projects'
 import { requireSession } from '@/lib/auth/session'
-import { canModify, isAdmin } from '@/lib/auth/permissions'
+import { canModify, isAdmin, isAdminOrDirector } from '@/lib/auth/permissions'
+import { canViewAllProjects, hasSection } from '@/lib/auth/roles'
+import { getOrderKickoff, requireOrderKickoff } from '@/lib/db/order-kickoff'
+import { ConflictError } from '@/lib/db/errors'
 import { prisma } from '@/lib/db/prisma'
 
 interface RouteParams {
@@ -84,8 +87,8 @@ export async function GET(
       )
     }
 
-    // Проверка владельца: менеджер проекта или админ
-    if (!canModify(session, project.managerId === session.id)) {
+    if (!hasSection(session.roleCodes, 'projects') ||
+        (!canViewAllProjects(session.roleCodes) && project.managerId !== session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -119,9 +122,11 @@ export async function GET(
       User?: { id: string; name: string; email: string } | null
     }
 
+    const kickoff = project.status === 'lead' ? await getOrderKickoff(id) : null
     return NextResponse.json({
       data: {
         ...projectRest,
+        kickoff,
         manager: managerUser ?? null,
         deal,
         contract,
@@ -161,7 +166,7 @@ export async function PATCH(
     const session = await requireSession()
 
     // Админ — всё; остальные — только свои проекты.
-    if (!canModify(session, existing.managerId === session.id)) {
+    if (!isAdminOrDirector(session) && !canModify(session, existing.managerId === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -170,7 +175,13 @@ export async function PATCH(
     if (body.name !== undefined) updateData.name = body.name
     if (body.externalNumber !== undefined) updateData.externalNumber = body.externalNumber
     if (body.description !== undefined) updateData.description = body.description
-    if (body.status !== undefined) updateData.status = body.status
+    if (body.status !== undefined && body.status !== existing.status) {
+      if (['completed', 'closed'].includes(body.status)) {
+        return NextResponse.json({ error: 'Conflict', message: 'Закройте заказ после проверки условий.' }, { status: 409 })
+      }
+      if (body.status === 'active' && existing.status === 'lead') await requireOrderKickoff(id)
+      updateData.status = body.status
+    }
     if (body.managerId !== undefined) updateData.managerId = body.managerId
     if (body.contactId !== undefined) updateData.contactId = body.contactId
     if (body.dealId !== undefined) updateData.dealId = body.dealId
@@ -181,7 +192,6 @@ export async function PATCH(
     if (body.marginTarget !== undefined) updateData.marginTarget = body.marginTarget
     if (body.qualityRating !== undefined) updateData.qualityRating = body.qualityRating
     if (body.deadlineStatus !== undefined) updateData.deadlineStatus = body.deadlineStatus
-    if (body.completedAt !== undefined) updateData.completedAt = body.completedAt ? new Date(body.completedAt) : null
     if (body.attributes !== undefined) updateData.attributes = body.attributes
     if (body.specFileId !== undefined) updateData.specFileId = body.specFileId
 
@@ -198,6 +208,9 @@ export async function PATCH(
     return NextResponse.json({ data: { ...updatedProject, manager } })
   } catch (error) {
     console.error('Failed to update project:', error)
+    if (error instanceof ConflictError) {
+      return NextResponse.json({ error: 'Conflict', message: error.message }, { status: 409 })
+    }
     return NextResponse.json(
       { error: 'Failed to update project', message: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }

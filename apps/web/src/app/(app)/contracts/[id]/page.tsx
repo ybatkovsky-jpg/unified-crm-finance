@@ -371,10 +371,10 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
       {/* Main Content with Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="versions">Versions</TabsTrigger>
-          <TabsTrigger value="signers">Signers</TabsTrigger>
-          <TabsTrigger value="related">Related</TabsTrigger>
+          <TabsTrigger value="details">Детали</TabsTrigger>
+          <TabsTrigger value="versions">Версии</TabsTrigger>
+          <TabsTrigger value="signers">Подписанты</TabsTrigger>
+          <TabsTrigger value="related">Связанные</TabsTrigger>
         </TabsList>
 
         {/* Details Tab */}

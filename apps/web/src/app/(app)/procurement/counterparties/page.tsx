@@ -86,38 +86,38 @@ export default function CounterpartyListPage() {
   return (
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Counterparties</h1>
-        <Button onClick={() => setCreateOpen(true)}>Create</Button>
+        <h1 className="text-2xl font-semibold">Контрагенты</h1>
+        <Button onClick={() => setCreateOpen(true)}>Создать</Button>
       </div>
 
       <Card>
         <CardContent className="pt-6">
           <div className="flex gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm text-muted-foreground">Type</label>
+              <label className="text-sm text-muted-foreground">Тип</label>
               <Select
                 value={typeFilter}
                 onValueChange={(value) => {
                   if (value) setTypeFilter(value as TypeFilter)
                 }}
-                items={{ all: "All types", supplier: "Supplier" }}
+                items={{ all: "Все типы", supplier: "Поставщик" }}
               >
                 <SelectTrigger className="w-40">
-                  <SelectValue placeholder="All types" />
+                  <SelectValue placeholder="Все типы" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="all">All types</SelectItem>
-                    <SelectItem value="supplier">Supplier</SelectItem>
+                    <SelectItem value="all">Все типы</SelectItem>
+                    <SelectItem value="supplier">Поставщик</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="flex flex-col gap-1.5 flex-1">
-              <label className="text-sm text-muted-foreground">Search</label>
+              <label className="text-sm text-muted-foreground">Поиск</label>
               <Input
-                placeholder="Search by name or INN..."
+                placeholder="Поиск по названию или ИНН..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="max-w-xs"
@@ -141,7 +141,7 @@ export default function CounterpartyListPage() {
               <p className="text-destructive">{error}</p>
               <Button variant="outline" onClick={handleRetry}>
                 <RefreshCwIcon className="size-4" />
-                <span className="ml-1.5">Retry</span>
+                <span className="ml-1.5">Повторить</span>
               </Button>
             </div>
           </CardContent>
@@ -166,7 +166,7 @@ export default function CounterpartyListPage() {
                 <TableHead>Название</TableHead>
                 <TableHead>ИНН</TableHead>
                 <TableHead>Телефон</TableHead>
-                <TableHead>Email</TableHead>
+                <TableHead>Эл. почта</TableHead>
                 <TableHead>Рейтинг</TableHead>
                 <TableHead>Тип</TableHead>
               </TableRow>

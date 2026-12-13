@@ -18,7 +18,7 @@ interface DashboardData {
   procurement: any
 }
 
-const PERIODS = [{ v: "3m", l: "3 months" }, { v: "6m", l: "6 months" }, { v: "12m", l: "12 months" }, { v: "all", l: "All time" }]
+const PERIODS = [{ v: "3m", l: "3 мес." }, { v: "6m", l: "6 мес." }, { v: "12m", l: "12 мес." }, { v: "all", l: "Всё время" }]
 
 function f(a: number): string {
   return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(a)
@@ -56,13 +56,13 @@ export default function AnalyticsDashboardPage() {
       ])
 
       setData({ finance, funnel, margin, team, procurement })
-    } catch (err) { setError("Не удалось загрузить dashboard.") }
+    } catch (err) { setError("Не удалось загрузить панель аналитики.") }
     finally { setLoading(false) }
   }, [period])
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
-  if (loading) return <div className="container mx-auto p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка dashboard...</span></div>
+  if (loading) return <div className="container mx-auto p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка панели аналитики...</span></div>
   if (error) return <div className="container mx-auto p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error}</p><Button variant="outline" onClick={fetchAll}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
 
   const fData = data?.finance
@@ -75,8 +75,8 @@ export default function AnalyticsDashboardPage() {
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Analytics Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-1">Key business metrics at a glance</p>
+          <h1 className="text-2xl font-semibold">Аналитика</h1>
+          <p className="text-sm text-muted-foreground mt-1">Ключевые показатели бизнеса</p>
         </div>
         <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
       </div>
@@ -87,35 +87,35 @@ export default function AnalyticsDashboardPage() {
           <CardContent className="pt-4 text-center">
             <WalletIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
             <div className={`text-xl font-bold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-green-600" : "text-red-600"}`}>{f(fData?.totals?.balance ?? 0)}</div>
-            <div className="text-xs text-muted-foreground">Balance</div>
+            <div className="text-xs text-muted-foreground">Баланс</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
             <TrendingUpIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
             <div className="text-xl font-bold text-green-600">{f(fData?.totals?.income ?? 0)}</div>
-            <div className="text-xs text-muted-foreground">Income</div>
+            <div className="text-xs text-muted-foreground">Доходы</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
             <ShoppingCartIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
             <div className="text-xl font-bold text-red-600">{f(fData?.totals?.expense ?? 0)}</div>
-            <div className="text-xs text-muted-foreground">Expense</div>
+            <div className="text-xs text-muted-foreground">Расходы</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
             <BarChart3Icon className="size-5 mx-auto mb-1 text-muted-foreground" />
             <div className="text-xl font-bold">{fuData?.summary?.totalDeals ?? "—"}</div>
-            <div className="text-xs text-muted-foreground">Active Deals</div>
+            <div className="text-xs text-muted-foreground">Активные сделки</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
             <UsersIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
             <div className="text-xl font-bold">{tData?.summary?.managerCount ?? "—"}</div>
-            <div className="text-xs text-muted-foreground">Team Members</div>
+            <div className="text-xs text-muted-foreground">Участники команды</div>
           </CardContent>
         </Card>
       </div>
@@ -125,8 +125,8 @@ export default function AnalyticsDashboardPage() {
         {/* Mini Funnel */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Sales Funnel</CardTitle>
-            <Link href="/analytics/funnel"><Button variant="ghost" size="sm">Details →</Button></Link>
+            <CardTitle className="text-base">Воронка продаж</CardTitle>
+            <Link href="/analytics/funnel"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
           <CardContent>
             {fuData?.stages?.length > 0 ? (
@@ -150,16 +150,16 @@ export default function AnalyticsDashboardPage() {
         {/* Mini Margin */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Project P&L</CardTitle>
-            <Link href="/analytics/margin"><Button variant="ghost" size="sm">Details →</Button></Link>
+            <CardTitle className="text-base">Прибыль и убытки проектов</CardTitle>
+            <Link href="/analytics/margin"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
           <CardContent>
             {mData?.summary ? (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Total Revenue:</span><span className="font-medium">{f(mData.summary.totalRevenue)}</span></div>
-                <div className="flex justify-between"><span>Total Profit:</span><span className={`font-medium ${mData.summary.totalProfit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(mData.summary.totalProfit)}</span></div>
-                <div className="flex justify-between"><span>Avg Margin:</span><Badge variant={mData.summary.avgMargin >= 20 ? "default" : "secondary"}>{mData.summary.avgMargin}%</Badge></div>
-                <div className="flex justify-between"><span>Profitable / Unprofitable:</span><span>{mData.summary.profitableCount} / {mData.summary.unprofitableCount}</span></div>
+                <div className="flex justify-between"><span>Выручка:</span><span className="font-medium">{f(mData.summary.totalRevenue)}</span></div>
+                <div className="flex justify-between"><span>Прибыль:</span><span className={`font-medium ${mData.summary.totalProfit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(mData.summary.totalProfit)}</span></div>
+                <div className="flex justify-between"><span>Средняя маржа:</span><Badge variant={mData.summary.avgMargin >= 20 ? "default" : "secondary"}>{mData.summary.avgMargin}%</Badge></div>
+                <div className="flex justify-between"><span>Прибыльные / убыточные:</span><span>{mData.summary.profitableCount} / {mData.summary.unprofitableCount}</span></div>
               </div>
             ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
           </CardContent>
@@ -170,8 +170,8 @@ export default function AnalyticsDashboardPage() {
       <div className="grid grid-cols-2 gap-6">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Team Performance</CardTitle>
-            <Link href="/analytics/team"><Button variant="ghost" size="sm">Details →</Button></Link>
+            <CardTitle className="text-base">Эффективность команды</CardTitle>
+            <Link href="/analytics/team"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
           <CardContent>
             {tData?.managers?.length > 0 ? (
@@ -179,7 +179,7 @@ export default function AnalyticsDashboardPage() {
                 {tData.managers.slice(0, 5).map((m: any) => (
                   <div key={m.userId} className="flex items-center justify-between text-sm border-b pb-1">
                     <span className="truncate">{m.userName}</span>
-                    <span className="text-muted-foreground">{m.dealCount} deals · {f(m.totalAmount)}</span>
+                    <span className="text-muted-foreground">{m.dealCount} сделок · {f(m.totalAmount)}</span>
                   </div>
                 ))}
               </div>
@@ -188,16 +188,16 @@ export default function AnalyticsDashboardPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Procurement</CardTitle>
-            <Link href="/analytics/procurement"><Button variant="ghost" size="sm">Details →</Button></Link>
+            <CardTitle className="text-base">Закупки</CardTitle>
+            <Link href="/analytics/procurement"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
           <CardContent>
             {pData?.summary ? (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Total Spend:</span><span className="font-medium">{f(pData.summary.totalProcurementSpend)}</span></div>
-                <div className="flex justify-between"><span>Purchase Requests:</span><span>{pData.summary.purchaseRequestCount}</span></div>
-                <div className="flex justify-between"><span>Invoices:</span><span>{pData.summary.invoiceCount}</span></div>
-                <div className="flex justify-between"><span>Deliveries:</span><span>{pData.summary.deliveryCount}</span></div>
+                <div className="flex justify-between"><span>Всего расходов:</span><span className="font-medium">{f(pData.summary.totalProcurementSpend)}</span></div>
+                <div className="flex justify-between"><span>Заявки на закупку:</span><span>{pData.summary.purchaseRequestCount}</span></div>
+                <div className="flex justify-between"><span>Счета:</span><span>{pData.summary.invoiceCount}</span></div>
+                <div className="flex justify-between"><span>Поставки:</span><span>{pData.summary.deliveryCount}</span></div>
               </div>
             ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
           </CardContent>
@@ -206,14 +206,14 @@ export default function AnalyticsDashboardPage() {
 
       {/* Quick Links */}
       <Card>
-        <CardHeader><CardTitle className="text-base">Detailed Reports</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">Подробные отчёты</CardTitle></CardHeader>
         <CardContent>
           <div className="grid grid-cols-4 gap-3">
             {[
-              { href: "/analytics/funnel", label: "Sales Funnel", desc: "Conversion by stage" },
-              { href: "/analytics/margin", label: "P&L / Margin", desc: "Project profitability" },
-              { href: "/analytics/team", label: "Team", desc: "Manager metrics" },
-              { href: "/analytics/procurement", label: "Procurement", desc: "Supply chain KPIs" },
+              { href: "/analytics/funnel", label: "Воронка продаж", desc: "Конверсия по стадиям" },
+              { href: "/analytics/margin", label: "Прибыль и убытки / Маржа", desc: "Прибыльность проектов" },
+              { href: "/analytics/team", label: "Команда", desc: "Метрики менеджеров" },
+              { href: "/analytics/procurement", label: "Закупки", desc: "Показатели цепочки поставок" },
             ].map(link => (
               <Link key={link.href} href={link.href} className="block rounded-lg border p-3 hover:bg-muted transition-colors">
                 <div className="font-medium text-sm">{link.label}</div>

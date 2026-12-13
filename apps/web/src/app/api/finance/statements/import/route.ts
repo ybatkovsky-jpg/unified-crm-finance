@@ -12,6 +12,7 @@ import { bankStatements } from '@/lib/db/bank-statements';
 import { parseStatementBytes } from '@/lib/finance/statement-parser';
 import { getSession } from '@/lib/auth/session';
 import { requireSectionWrite } from '@/lib/auth/permissions';
+import { createHash } from 'node:crypto';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -65,7 +66,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // Сохраняем выписку (без sourceFileId — содержимое парсится на лету,
     // отдельная загрузка файла опциональна).
-    const statement = await bankStatements.importStatement(null, parsed);
+    const statementId = `statement-${createHash('sha256').update(bytes).digest('hex')}`;
+    const statement = await bankStatements.importStatement(null, parsed, statementId);
     const data = await bankStatements.findById(statement.id);
 
     return NextResponse.json({

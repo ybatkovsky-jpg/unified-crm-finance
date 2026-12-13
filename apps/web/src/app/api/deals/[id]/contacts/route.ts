@@ -10,6 +10,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/db/prisma'
 import { dealContacts } from '@/lib/db/deal-contacts'
 import { deals } from '@/lib/db/deals'
 import { getSession } from '@/lib/auth/session'
@@ -74,6 +75,24 @@ export async function POST(
 
     if (!contactId) {
       return NextResponse.json({ error: 'contactId is required' }, { status: 400 })
+    }
+
+    // Контактное лицо сделки — только физлицо (юрлицо контактным быть не может).
+    const contact = await prisma.contact.findUnique({
+      where: { id: contactId },
+      select: { id: true, type: true, deletedAt: true },
+    })
+    if (!contact || contact.deletedAt) {
+      return NextResponse.json(
+        { error: 'Validation failed', message: 'Контакт не найден или удалён' },
+        { status: 400 }
+      )
+    }
+    if (contact.type !== 'person') {
+      return NextResponse.json(
+        { error: 'Validation failed', message: 'Контактное лицо сделки может быть только физлицом' },
+        { status: 400 }
+      )
     }
 
     await dealContacts.add(id, contactId, role)

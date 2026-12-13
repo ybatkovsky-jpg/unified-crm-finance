@@ -7,6 +7,11 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { projects } from '@/lib/db/projects';
+import { prisma } from '@/lib/db/prisma';
+import { getSession } from '@/lib/auth/session';
+import { isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions';
+import { requireOrderKickoff } from '@/lib/db/order-kickoff';
+import { mapErrorToResponse } from '@/lib/api/error-mapping';
 
 export async function PATCH(
   request: NextRequest,
@@ -14,6 +19,21 @@ export async function PATCH(
 ) {
   try {
     const { id, stageId } = await params;
+    const session = await getSession();
+    const denied = requireSectionWrite(session, 'projects');
+    if (denied) return denied;
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 });
+    const current = await prisma.projectStage.findFirst({
+      where: { id: stageId, projectId: id, Project: { deletedAt: null } },
+      select: { Project: { select: { managerId: true, status: true } } },
+    });
+    if (!current) return NextResponse.json({ error: 'Not found', message: 'Этап заказа не найден.' }, { status: 404 });
+    if (!isAdminOrDirector(session) && current.Project.managerId !== session.id) {
+      return NextResponse.json({ error: 'Forbidden', message: 'У вас нет права изменять этот этап.' }, { status: 403 });
+    }
+    if (current.Project.status === 'completed') {
+      return NextResponse.json({ error: 'Conflict', message: 'Заказ уже закрыт.' }, { status: 409 });
+    }
 
     // Parse request body
     const body = await request.json();
@@ -44,6 +64,7 @@ export async function PATCH(
     }
 
     // Update the stage
+    if (status === 'active' || status === 'completed') await requireOrderKickoff(id);
     const updatedStage = await projects.updateStage(stageId, {
       ...(startDate && { startDate: new Date(startDate) }),
       ...(endDate && { endDate: new Date(endDate) }),
@@ -53,14 +74,6 @@ export async function PATCH(
 
     return NextResponse.json({ data: updatedStage });
   } catch (error) {
-    console.error('[API] Error updating stage:', error);
-
-    return NextResponse.json(
-      {
-        error: 'Internal Server Error',
-        message: error instanceof Error ? error.message : 'Failed to update stage',
-      },
-      { status: 500 }
-    );
+    return mapErrorToResponse(error, 'update project stage');
   }
 }

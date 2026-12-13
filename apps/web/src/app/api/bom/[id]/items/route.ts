@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { bom } from '../../../../../lib/db/bom'
+import { requireBomAccess } from '@/lib/auth/bom-access'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -36,14 +37,8 @@ export async function GET(
       )
     }
 
-    // Verify BOM exists
-    const existing = await bom.findById(bomId)
-    if (!existing) {
-      return NextResponse.json(
-        { error: 'Not found', message: `BOM with id ${bomId} not found` },
-        { status: 404 }
-      )
-    }
+    const denied = await requireBomAccess({ bomId })
+    if (denied) return denied
 
     const items = await bom.findItemsByBomId(bomId)
 
@@ -82,6 +77,8 @@ export async function POST(
       )
     }
 
+    const denied = await requireBomAccess({ bomId }, 'write')
+    if (denied) return denied
     const { items } = body
 
     if (!items || !Array.isArray(items) || items.length === 0) {

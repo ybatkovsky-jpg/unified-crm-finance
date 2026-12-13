@@ -1,0 +1,16 @@
+**
+!apps/
+!apps/web/
+!apps/web/package.json
+!apps/web/package-lock.json
+!apps/web/next.config.ts
+!apps/web/postcss.config.mjs
+!apps/web/tailwind.config.ts
+!apps/web/tsconfig.json
+!apps/web/src/
+!apps/web/src/**
+!apps/web/prisma/
+!apps/web/prisma/**
+!apps/web/public/
+!apps/web/public/**
+**/.env*

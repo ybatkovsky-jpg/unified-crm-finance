@@ -15,9 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { bom } from '../../../../../lib/db/bom'
 import type { BOMItemUpdateInput } from '../../../../../lib/db/bom'
 import { prisma } from '../../../../../lib/db/prisma'
-import { getSession } from '@/lib/auth/session'
-import { canModify } from '@/lib/auth/permissions'
-import { getProjectManagerId } from '@/lib/db/projects'
+import { requireBomAccess } from '@/lib/auth/bom-access'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -43,6 +41,8 @@ export async function GET(
       )
     }
 
+    const denied = await requireBomAccess({ itemId: id })
+    if (denied) return denied
     const item = await prisma.bOMItem.findUnique({ where: { id } })
 
     if (!item) {
@@ -86,6 +86,8 @@ export async function PATCH(
       )
     }
 
+    const denied = await requireBomAccess({ itemId: id }, 'write')
+    if (denied) return denied
     // Check if the BOM is locked (editing items of a locked BOM is forbidden)
     const existing = await prisma.bOMItem.findUnique({
       where: { id },
@@ -96,12 +98,6 @@ export async function PATCH(
         { error: 'Not found', message: `BOMItem with id ${id} not found` },
         { status: 404 }
       )
-    }
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const managerId = existing.BOM.projectId ? await getProjectManagerId(existing.BOM.projectId) : null
-    if (!canModify(session, managerId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     if (existing.BOM.status === 'locked') {
       return NextResponse.json(
@@ -165,6 +161,8 @@ export async function DELETE(
       )
     }
 
+    const denied = await requireBomAccess({ itemId: id }, 'write')
+    if (denied) return denied
     // Check if the BOM is locked (deleting items of a locked BOM is forbidden)
     const existing = await prisma.bOMItem.findUnique({
       where: { id },
@@ -175,12 +173,6 @@ export async function DELETE(
         { error: 'Not found', message: `BOMItem with id ${id} not found` },
         { status: 404 }
       )
-    }
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const managerId = existing.BOM.projectId ? await getProjectManagerId(existing.BOM.projectId) : null
-    if (!canModify(session, managerId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     if (existing.BOM.status === 'locked') {
       return NextResponse.json(

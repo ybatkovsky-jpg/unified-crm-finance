@@ -40,5 +40,6 @@ export function useMe() {
 
   const isDirector = !!me?.roleCodes?.includes("director")
   const isAdmin = !!me?.roleCodes?.includes("admin")
-  return { me, loading, isDirector, isAdmin }
+  const isManagerDesigner = !!me?.roleCodes?.includes("manager_designer")
+  return { me, loading, isDirector, isAdmin, isManagerDesigner }
 }

@@ -676,7 +676,7 @@ model Project {
   Contact              Contact?               @relation(fields: [contactId], references: [id])
   ProjectMember        ProjectMember[]
   ProjectStage         ProjectStage[]
-  Production           Production?
+  Production           Production[]
   Installation         Installation[]
   ChangeOrder          ChangeOrder[]
   PurchaseRequest      PurchaseRequest[]
@@ -776,10 +776,13 @@ model ProjectStage {
 
 model Production {
   id               String            @id
-  projectId        String            @unique
+  projectId        String
+  title            String?
   partnerId        String?
   status           String            @default("planning")
   materialMode     String?           @default("our_materials")
+  materialsReceivedAt DateTime?
+  partnerConfirmedAt DateTime?
   /// Тип производства: PLATE (плитные материалы) | COUNTERTOP (столешницы).
   /// Ранее хранился в attributes.type — вынесен в типизированное поле.
   type             String?
@@ -796,10 +799,44 @@ model Production {
   Project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   Counterparty     Counterparty?     @relation(fields: [partnerId], references: [id])
   ProductionStage  ProductionStage[]
+  ProductionMail   ProductionMail[]
 
   @@index([status])
   @@index([deletedAt])
   @@index([projectId])
+}
+
+model ProductionMail {
+  id              String   @id
+  productionId    String?
+  direction       String
+  status          String
+  messageId       String?
+  mailbox         String?
+  uid             Int?
+  addressFrom     String
+  addressTo       String
+  subject         String
+  body            String
+  warning         String?
+  createdAt       DateTime @default(now())
+  Production      Production? @relation(fields: [productionId], references: [id], onDelete: SetNull)
+  Attachment      ProductionMailAttachment[]
+
+  @@unique([mailbox, uid])
+  @@index([messageId])
+  @@index([productionId, createdAt])
+}
+
+model ProductionMailAttachment {
+  id        String @id
+  mailId    String
+  name      String
+  content   Bytes
+  size      Int
+  Mail      ProductionMail @relation(fields: [mailId], references: [id], onDelete: Cascade)
+
+  @@index([mailId])
 }
 
 model ProductionStage {

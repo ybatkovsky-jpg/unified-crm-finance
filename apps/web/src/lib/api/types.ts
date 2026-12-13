@@ -281,6 +281,14 @@ export interface ProjectLiteData {
   externalNumber: string;
 }
 
+/**
+ * Lightweight contract data embedded in DealData (для ссылки «Договор №...»)
+ */
+export interface ContractLiteData {
+  id: string;
+  number: string;
+}
+
 export interface DealData extends Omit<Deal, 'deletedAt' | 'amount'> {
   // amount: Prisma.Decimal в БД, но API возвращает number (см. lib/db/decimal-extension.ts)
   amount: number;
@@ -290,6 +298,7 @@ export interface DealData extends Omit<Deal, 'deletedAt' | 'amount'> {
   manager?: UserData | null;
   source?: LeadSourceData | null;
   project?: ProjectLiteData | null;
+  contract?: ContractLiteData | null;
   drawingFile?: FileEntityData | null;
   actFile?: FileEntityData | null;
   history?: DealHistoryData[];
@@ -500,6 +509,7 @@ export interface DealConvertInput {
  * Project data with relations
  */
 export interface ProjectData extends Omit<Project, 'deletedAt' | 'contractAmount' | 'warrantyStartDate' | 'warrantyEndDate' | 'warrantyNotes'> {
+  kickoff?: { signed: boolean; prepaymentDue: number; ready: boolean } | null;
   // contractAmount: Prisma.Decimal в БД → number в API (см. lib/db/decimal-extension.ts)
   contractAmount: number;
   manager?: UserData | null;
@@ -534,6 +544,7 @@ export interface ProjectMemberData extends Omit<ProjectMember, 'projectId'> {
  * Project filter options
  */
 export interface ProjectFilters {
+  search?: string;
   status?: string;
   managerId?: string;
   contactId?: string;
@@ -657,6 +668,7 @@ export interface ProductionListParams extends ProductionFilters, PaginationOptio
  */
 export interface ProductionCreateInput {
   projectId: string;
+  title?: string | null;
   partnerId?: string | null;
   status?: string | null;
   materialMode?: string | null;
@@ -675,6 +687,7 @@ export interface ProductionCreateInput {
  */
 export interface ProductionUpdateInput {
   status?: string | null;
+  materialsReceived?: boolean;
   partnerId?: string | null;
   materialMode?: string | null;
   type?: string | null;
@@ -879,7 +892,7 @@ export interface DesignerBonusUpsertInput {
 // ─── Closure readiness (PROJ-13) ─────────────────────────────
 
 export interface ClosureCondition {
-  key: 'act_signed' | 'client_paid' | 'supplier_invoices_paid' | 'designer_bonus_paid';
+  key: 'act_signed' | 'client_paid' | 'supplier_invoices_paid' | 'designer_bonus_paid' | 'work_completed' | 'stages_completed' | 'contract_signed';
   label: string;
   met: boolean;
   detail: string;

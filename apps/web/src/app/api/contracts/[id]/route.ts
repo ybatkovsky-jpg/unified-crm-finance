@@ -11,6 +11,7 @@
  * DELETE /api/contracts/[id]
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { contracts } from '@/lib/db/contracts'
 import { getSession } from '@/lib/auth/session'
@@ -113,6 +114,7 @@ export async function PATCH(
 
     const updatedContract = await contracts.update(id, updateData)
 
+    await syncDealWorkflowAfterChange({ contractId: id }, session.id)
     return NextResponse.json({ data: updatedContract })
   } catch (error) {
     console.error('Failed to update contract:', error)

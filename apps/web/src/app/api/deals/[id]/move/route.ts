@@ -6,6 +6,7 @@
  * POST /api/deals/[id]/move
  */
 
+import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { prisma } from '@/lib/db/prisma'
@@ -88,6 +89,7 @@ export async function POST(
       )
     }
 
+    await syncDealWorkflowAfterChange({ dealId: id }, session.id)
     // Map Prisma relation names to API shape (DealData expects stage/pipeline/contact/manager)
     const { DealStage, Pipeline, Contact, User, ...dealFields } = fullDeal
 

@@ -34,7 +34,7 @@ export default function OrgStructurePage() {
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<"list" | "chart">("list")
 
-  const isDirector = !!me?.roleCodes?.includes("director")
+  const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   const [newDeptName, setNewDeptName] = useState("")
   const [newFnDept, setNewFnDept] = useState("")
@@ -444,7 +444,7 @@ export default function OrgStructurePage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="nu-email">Email</Label>
+              <Label htmlFor="nu-email">Эл. почта</Label>
               <Input id="nu-email" value={nuEmail} onChange={(e) => setNuEmail(e.target.value)} placeholder="user@example.com" />
             </div>
             <div className="space-y-1.5">

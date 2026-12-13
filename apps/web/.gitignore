@@ -1,6 +1,8 @@
 # Зависимости Next.js
 /node_modules
 /.next
+/.next-dev
+/.next-prod
 /out
 /build
 .DS_Store

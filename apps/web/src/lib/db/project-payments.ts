@@ -9,6 +9,7 @@
 import { prisma } from './prisma';
 import type { ProjectPayment, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { projectPaymentDescription } from '@/lib/format';
 import { NotFoundError, ValidationError, ConflictError } from './errors';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
@@ -114,11 +115,23 @@ export class ProjectPaymentRepository {
    * Возвращает все этапы проекта.
    */
   async ensureDefaultStages(projectId: string): Promise<ProjectPayment[]> {
-    const existing = await prisma.projectPayment.findMany({ where: { projectId } });
-    if (existing.length > 0) return this.findByProject(projectId);
-
-    await this.create(projectId, { paymentType: 'prepayment', plannedPercent: 0.7 });
-    await this.create(projectId, { paymentType: 'final', plannedPercent: 0.3 });
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, deletedAt: null },
+      select: { contractAmount: true, ProjectPayment: { take: 1, select: { id: true } } },
+    });
+    if (!project) throw new NotFoundError('Заказ не найден.');
+    if (!project.ProjectPayment.length) {
+      const contractKopecks = Math.round(Number(project.contractAmount ?? 0) * 100);
+      const prepayment = Math.round(contractKopecks * 7 / 10);
+      const updatedAt = new Date();
+      await prisma.projectPayment.createMany({
+        data: [
+          { id: `${projectId}:prepayment`, projectId, paymentType: 'prepayment', plannedPercent: 0.7, plannedAmount: prepayment / 100, updatedAt },
+          { id: `${projectId}:final`, projectId, paymentType: 'final', plannedPercent: 0.3, plannedAmount: (contractKopecks - prepayment) / 100, updatedAt },
+        ],
+        skipDuplicates: true,
+      });
+    }
     return this.findByProject(projectId);
   }
 
@@ -127,7 +140,7 @@ export class ProjectPaymentRepository {
    * Принимает частичные платежи (receivedAmount накапливается). Платежи можно
    * фиксировать неограниченное количество раз — этап не блокируется после полной оплаты.
    */
-  async recordPayment(id: string, input: RecordPaymentInput): Promise<ProjectPayment> {
+  async recordPayment(id: string, input: RecordPaymentInput, actorId: string): Promise<ProjectPayment> {
     const stage = await prisma.projectPayment.findUnique({
       where: { id },
       include: { Project: { select: { id: true, contactId: true } } },
@@ -142,41 +155,44 @@ export class ProjectPaymentRepository {
     const categoryId = await findIncomeCategory();
 
     // Создаём Transaction(income), связанную с проектом и этапом.
-    const transaction = await prisma.transaction.create({
-      data: {
-        id: randomUUID(),
-        projectId: stage.Project.id,
-        categoryId,
-        counterpartyId: null, // клиентская сторона — через Contact; оставляем null на уровне Transaction
-        createdBy: 'system',
-        date: txDate,
-        amount: input.amount,
-        type: 'income',
-        description: input.description ?? `Оплата клиента (${stage.paymentType})`,
-        source: 'manual',
-        paymentMethod: input.paymentMethod ?? null,
-        paymentType: stage.paymentType,
-        updatedAt: now,
-        ProjectPayment: { connect: { id: stage.id } },
-      },
-    });
+    return prisma.$transaction(async (tx) => {
+      const transaction = await tx.transaction.create({
+        data: {
+          id: randomUUID(),
+          projectId: stage.Project.id,
+          categoryId,
+          counterpartyId: null, // клиентская сторона — через Contact; оставляем null на уровне Transaction
+          createdBy: actorId,
+          date: txDate,
+          amount: input.amount,
+          type: 'income',
+          description: input.description ?? projectPaymentDescription(stage.paymentType),
+          source: 'manual',
+          paymentMethod: input.paymentMethod ?? null,
+          paymentType: stage.paymentType,
+          updatedAt: now,
+        },
+      });
 
-    // Обновляем этап: накапливаем receivedAmount, пересчитываем статус.
-    const newReceived = Number(stage.receivedAmount) + input.amount;
-    const planned = Number(stage.plannedAmount);
-    const newStatus: ProjectPaymentStatus =
-      newReceived >= planned - 0.01 ? 'paid' : newReceived > 0 ? 'partial' : 'planned';
+      // Обновляем этап: накапливаем receivedAmount, пересчитываем статус.
+      const received = await tx.projectPayment.update({
+        where: { id },
+        data: { receivedAmount: { increment: input.amount }, transactionId: transaction.id },
+      });
+      const newReceived = Number(received.receivedAmount);
+      const planned = Number(received.plannedAmount);
+      const newStatus: ProjectPaymentStatus =
+        Math.round(newReceived * 100) >= Math.round(planned * 100) ? 'paid' : 'partial';
 
-    return prisma.projectPayment.update({
-      where: { id },
-      data: {
-        receivedAmount: newReceived,
-        transactionId: transaction.id,
-        paymentMethod: input.paymentMethod ?? stage.paymentMethod,
-        status: newStatus,
-        receivedAt: newStatus === 'paid' ? (stage.receivedAt ?? txDate) : stage.receivedAt,
-        updatedAt: now,
-      },
+      return tx.projectPayment.update({
+        where: { id },
+        data: {
+          paymentMethod: input.paymentMethod ?? received.paymentMethod,
+          status: newStatus,
+          receivedAt: newStatus === 'paid' ? (received.receivedAt ?? txDate) : received.receivedAt,
+          updatedAt: now,
+        },
+      });
     });
   }
 
@@ -240,8 +256,9 @@ export class ProjectPaymentRepository {
     };
   }
 
-  async delete(id: string): Promise<ProjectPayment> {
-    return prisma.projectPayment.delete({ where: { id } });
+  async delete(id: string): Promise<void> {
+    const { count } = await prisma.projectPayment.deleteMany({ where: { id, receivedAmount: 0, transactionId: null } });
+    if (!count) throw new ConflictError('Нельзя удалить этап, по которому зафиксирована оплата.');
   }
 }
 

@@ -33,10 +33,10 @@ function formatCurrency(a: number): string {
 }
 
 const PERIODS = [
-  { value: "3m", label: "Last 3 months" },
-  { value: "6m", label: "Last 6 months" },
-  { value: "12m", label: "Last 12 months" },
-  { value: "all", label: "All time" },
+  { value: "3m", label: "3 мес." },
+  { value: "6m", label: "6 мес." },
+  { value: "12m", label: "12 мес." },
+  { value: "all", label: "Всё время" },
 ]
 
 // Color palette for funnel bars
@@ -59,7 +59,7 @@ export default function SalesFunnelPage() {
       const json = await parseJson<{ data: FunnelData }>(res)
       setFunnel(json.data)
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить funnel data.")
+      setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить данные воронки.")
     } finally { setLoading(false) }
   }, [period])
 
@@ -68,7 +68,7 @@ export default function SalesFunnelPage() {
   if (loading) {
     return (
       <div className="container mx-auto p-6">
-        <div className="flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка funnel...</span></div>
+        <div className="flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка воронки...</span></div>
       </div>
     )
   }
@@ -79,7 +79,7 @@ export default function SalesFunnelPage() {
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Sales Funnel</h1>
+          <h1 className="text-2xl font-semibold">Воронка продаж</h1>
           {funnel && <p className="text-sm text-muted-foreground mt-1">{funnel.summary.pipelineName}</p>}
         </div>
         <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.value, p.label]))}>
@@ -98,15 +98,15 @@ export default function SalesFunnelPage() {
         <>
           {/* Summary Cards */}
           <div className="grid grid-cols-4 gap-4">
-            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{funnel.summary.totalDeals}</div><div className="text-sm text-muted-foreground">Total Deals</div></CardContent></Card>
-            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{formatCurrency(funnel.summary.totalAmount)}</div><div className="text-sm text-muted-foreground">Total Amount</div></CardContent></Card>
-            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{funnel.summary.overallConversion}%</div><div className="text-sm text-muted-foreground">Overall Conversion</div><div className="text-xs text-muted-foreground">{funnel.summary.firstStage} → {funnel.summary.lastStage}</div></CardContent></Card>
-            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{funnel.stages.length}</div><div className="text-sm text-muted-foreground">Stages</div></CardContent></Card>
+            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{funnel.summary.totalDeals}</div><div className="text-sm text-muted-foreground">Всего сделок</div></CardContent></Card>
+            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{formatCurrency(funnel.summary.totalAmount)}</div><div className="text-sm text-muted-foreground">Общая сумма</div></CardContent></Card>
+            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{funnel.summary.overallConversion}%</div><div className="text-sm text-muted-foreground">Общая конверсия</div><div className="text-xs text-muted-foreground">{funnel.summary.firstStage} → {funnel.summary.lastStage}</div></CardContent></Card>
+            <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{funnel.stages.length}</div><div className="text-sm text-muted-foreground">Стадии</div></CardContent></Card>
           </div>
 
           {/* Funnel Visualization */}
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><TrendingDownIcon className="size-5" />Funnel Stages</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2"><TrendingDownIcon className="size-5" />Стадии воронки</CardTitle></CardHeader>
             <CardContent>
               <div className="space-y-3">
                 {funnel.stages.map((stage, idx) => {
@@ -131,7 +131,7 @@ export default function SalesFunnelPage() {
                       {idx < funnel.stages.length - 1 && (
                         <div className="flex items-center gap-3 ml-[140px] text-xs text-muted-foreground mb-2">
                           <span>
-                            Conversion to {funnel.stages[idx + 1].stageName}:{" "}
+                            Конверсия в {funnel.stages[idx + 1].stageName}:{" "}
                             <Badge variant="outline" className="ml-1">{stage.stageToStageConversion ?? 0}%</Badge>
                           </span>
                         </div>
@@ -145,18 +145,18 @@ export default function SalesFunnelPage() {
 
           {/* Data Table */}
           <Card>
-            <CardHeader><CardTitle>Stage Details</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Детали стадии</CardTitle></CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b">
-                      <th className="text-left py-2 font-medium">Stage</th>
-                      <th className="text-right py-2 font-medium">Deals</th>
-                      <th className="text-right py-2 font-medium">Total Amount</th>
-                      <th className="text-right py-2 font-medium">Avg Amount</th>
-                      <th className="text-right py-2 font-medium">Conv. from Lead</th>
-                      <th className="text-right py-2 font-medium">Conv. to Next</th>
+                      <th className="text-left py-2 font-medium">Стадия</th>
+                      <th className="text-right py-2 font-medium">Сделки</th>
+                      <th className="text-right py-2 font-medium">Общая сумма</th>
+                      <th className="text-right py-2 font-medium">Средняя сумма</th>
+                      <th className="text-right py-2 font-medium">Конв. из лида</th>
+                      <th className="text-right py-2 font-medium">Конв. в следующую</th>
                     </tr>
                   </thead>
                   <tbody>

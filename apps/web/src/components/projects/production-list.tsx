@@ -15,8 +15,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { productionsApi } from "@/lib/api/productions"
-import type { ProductionData } from "@/lib/api/types"
+import { productionsApi, ApiClientError } from "@/lib/api/productions"
+import type { ProductionData, ProductionUpdateInput } from "@/lib/api/types"
+import { ProductionCorrespondence } from "./production-correspondence"
+import { formatDeadlineLabel, getDeadlineInfo } from "@/lib/utils"
 
 interface ProductionListProps {
   projectId: string
@@ -65,6 +67,21 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
   const [error, setError] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null)
+
+  const updateProduction = async (id: string, change: ProductionUpdateInput) => {
+    setUpdatingId(id)
+    setActionError(null)
+    try {
+      const { data } = await productionsApi.updateProduction(id, change)
+      setProductions((items) => items.map((item) => item.id === id ? data : item))
+    } catch (error) {
+      setActionError({ id, message: error instanceof ApiClientError ? error.message : "Не удалось обновить наряд." })
+    } finally {
+      setUpdatingId(null)
+    }
+  }
 
   const fetchProductions = async () => {
     setLoading(true)
@@ -108,8 +125,9 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      <div role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+        <Loader2 aria-hidden="true" className="size-5 animate-spin" />
+        Загружаем наряды…
       </div>
     )
   }
@@ -117,7 +135,7 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
   if (error) {
     return (
       <div className="text-center py-8">
-        <p className="text-muted-foreground">{error}</p>
+        <p role="alert" className="text-muted-foreground">{error}</p>
         <Button variant="outline" size="sm" className="mt-2" onClick={fetchProductions}>
           Попробовать снова
         </Button>
@@ -129,9 +147,9 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
     return (
       <div className="text-center py-8">
         <Package className="size-8 mx-auto text-muted-foreground mb-2" />
-        <p className="text-muted-foreground">Нет производств</p>
+        <p className="text-muted-foreground">Нет производственных нарядов</p>
         <p className="text-sm text-muted-foreground">
-          Добавьте первое производство для отслеживания этапов изготовления
+          {canEdit ? "Добавьте наряд на часть заказа, которую изготовит партнёр." : "Наряды для этого заказа ещё не созданы."}
         </p>
       </div>
     )
@@ -139,7 +157,12 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
 
   return (
     <div className="space-y-3">
-      {productions.map((production) => (
+      {productions.map((production) => {
+        const waitingForMaterials = production.materialMode !== "partner_materials" && !production.materialsReceivedAt
+        const title = production.title ?? getTypeLabel(production)
+        const canStart = production.status === "planning" || production.status === "paused"
+        const deadline = production.status === "completed" ? null : getDeadlineInfo(production.plannedEndDate)
+        return (
         <div
           key={production.id}
           className="border rounded-lg p-4 space-y-3 hover:bg-muted/50 transition-colors"
@@ -147,7 +170,7 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
           {/* Header: Type, Status, Actions */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="outline">{getTypeLabel(production)}</Badge>
+              <h3 className="font-semibold break-words">{title}</h3>
               {production.materialMode && (
                 <Badge variant="outline" className="text-xs">
                   {MATERIAL_MODE_LABELS[production.materialMode] || production.materialMode}
@@ -156,11 +179,17 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
               <Badge variant={STATUS_VARIANTS[production.status] || "outline"}>
                 {STATUS_LABELS[production.status] || production.status}
               </Badge>
+              {deadline && deadline.level !== "upcoming" && (
+                <Badge variant={deadline.level === "overdue" ? "destructive" : "outline"}>
+                  {deadline.level === "overdue" ? formatDeadlineLabel(deadline) : `Срок: ${formatDeadlineLabel(deadline)}`}
+                </Badge>
+              )}
             </div>
             {canEdit && (
             <Button
               variant="ghost"
               size="icon"
+              aria-label={`Удалить наряд «${title}»`}
               className="size-8 text-destructive hover:text-destructive"
               onClick={() => setDeleteId(production.id)}
             >
@@ -170,9 +199,9 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
           </div>
 
           {/* Partner Info */}
-          {(production as any).Counterparty && (
+          {production.Counterparty && (
             <div className="text-sm text-muted-foreground">
-              Партнёр: <span className="font-medium text-foreground">{(production as any).Counterparty.name}</span>
+              Партнёр: <span className="font-medium text-foreground">{production.Counterparty.name}</span>
             </div>
           )}
 
@@ -215,7 +244,8 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
               )}
               {production.plannedEndDate && (
                 <span>
-                  по {new Date(production.plannedEndDate).toLocaleDateString("ru-RU")}
+                  {production.partnerConfirmedAt ? "Подтверждённый срок: " : "Плановый срок: "}
+                  {new Date(production.plannedEndDate).toLocaleDateString("ru-RU", { timeZone: "UTC" })}
                 </span>
               )}
             </div>
@@ -225,8 +255,40 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
           {production.notes && (
             <p className="text-sm text-muted-foreground line-clamp-2">{production.notes}</p>
           )}
+          {canStart && waitingForMaterials && (
+            <p className="text-sm text-muted-foreground">Для запуска подтвердите доставку наших материалов партнёру.</p>
+          )}
+          {canEdit && (
+            <div className="flex flex-wrap gap-2">
+              {canStart && waitingForMaterials && (
+                <Button variant="outline" size="sm" disabled={updatingId !== null}
+                  onClick={() => updateProduction(production.id, { materialsReceived: true })}>
+                  Материалы доставлены
+                </Button>
+              )}
+              {canStart && (
+                <Button size="sm" disabled={updatingId !== null || waitingForMaterials}
+                  onClick={() => updateProduction(production.id, { status: "active" })}>
+                  {production.status === "paused" ? "Возобновить" : "Запустить производство"}
+                </Button>
+              )}
+              {production.status === "active" && (
+                <Button size="sm" variant="outline" disabled={updatingId !== null}
+                  onClick={() => updateProduction(production.id, { status: "completed" })}>
+                  Отметить готовность
+                </Button>
+              )}
+            </div>
+          )}
+          {actionError?.id === production.id && <p role="alert" className="text-sm text-destructive">{actionError.message}</p>}
+          <ProductionCorrespondence id={production.id} address={production.Counterparty?.email} canEdit={canEdit}
+            onDateConfirmed={(date) => setProductions((items) => items.map((item) => item.id === production.id
+              ? { ...item, plannedEndDate: new Date(date), partnerConfirmedAt: new Date() }
+              : item))}
+          />
         </div>
-      ))}
+        )
+      })}
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteId !== null} onOpenChange={() => setDeleteId(null)}>

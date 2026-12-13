@@ -71,7 +71,7 @@ export const NAV_SECTIONS: NavSection[] = [
     children: [
       { label: "Контакты", href: "/crm/contacts", icon: Contact },
       { label: "Сделки", href: "/deals", icon: Handshake },
-      { label: "Проекты", href: "/projects", icon: FolderKanban },
+      { label: "Заказы", href: "/projects", icon: FolderKanban },
       { label: "Договоры", href: "/contracts", icon: FileText },
     ],
   },

@@ -1,0 +1,96 @@
+import { NextRequest } from 'next/server'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  findProject: vi.fn(),
+  create: vi.fn(),
+  findProduction: vi.fn(),
+  update: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: { project: { findFirst: mocks.findProject } } }))
+vi.mock('@/lib/db/projects', () => ({ getProjectManagerId: async () => 'manager-1' }))
+vi.mock('@/lib/db/order-kickoff', () => ({ requireOrderKickoff: vi.fn() }))
+vi.mock('@/lib/db/production', () => ({
+  productions: { create: mocks.create, findUnique: mocks.findProduction, update: mocks.update },
+}))
+
+import { POST } from '@/app/api/projects/[id]/productions/route'
+import { PATCH } from '@/app/api/productions/[id]/route'
+
+function request(method: 'POST' | 'PATCH', body: object) {
+  return new NextRequest('http://localhost/api/test', {
+    method,
+    body: JSON.stringify(body),
+  })
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.session.mockResolvedValue({ id: 'supply-1', roleCodes: ['supply'] })
+  mocks.findProject.mockResolvedValue({ id: 'project-1', managerId: 'manager-1' })
+  mocks.findProduction.mockResolvedValue({
+    id: 'production-1',
+    projectId: 'project-1',
+    status: 'planning',
+    materialMode: 'our_materials',
+    materialsReceivedAt: null,
+  })
+})
+
+it('позволяет снабженцу создать отдельные наряды с разными сроками и партнёрами', async () => {
+  mocks.create.mockResolvedValueOnce({ id: 'production-1' }).mockResolvedValueOnce({ id: 'production-2' })
+  const params = { params: Promise.resolve({ id: 'project-1' }) }
+  const first = await POST(request('POST', { title: 'Корпус', partnerId: 'partner-1', plannedEndDate: '2026-12-18' }), params)
+  const second = await POST(request('POST', { title: 'Столешница', partnerId: 'partner-2', plannedEndDate: '2026-12-20' }), params)
+
+  expect([first.status, second.status]).toEqual([201, 201])
+  expect(second.headers.get('Location')).toBe('/api/productions/production-2')
+  expect(mocks.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+    projectId: 'project-1',
+    title: 'Столешница',
+    partnerId: 'partner-2',
+    plannedEndDate: new Date('2026-12-20'),
+  }))
+})
+
+it('закрывает создание наряда для менеджера другого заказа', async () => {
+  mocks.session.mockResolvedValue({ id: 'manager-2', roleCodes: ['manager_designer'] })
+  const response = await POST(request('POST', { title: 'Корпус' }), {
+    params: Promise.resolve({ id: 'project-1' }),
+  })
+
+  expect(response.status).toBe(403)
+  expect(mocks.create).not.toHaveBeenCalled()
+})
+
+it('не запускает наряд из наших материалов до подтверждения доставки', async () => {
+  const response = await PATCH(request('PATCH', { status: 'active' }), {
+    params: Promise.resolve({ id: 'production-1' }),
+  })
+
+  expect(response.status).toBe(409)
+  expect(mocks.update).not.toHaveBeenCalled()
+})
+
+it('разрешает запуск после доставки и фиксирует фактическую дату на сервере', async () => {
+  mocks.findProduction.mockResolvedValue({
+    id: 'production-1',
+    projectId: 'project-1',
+    status: 'planning',
+    materialMode: 'our_materials',
+    materialsReceivedAt: new Date(),
+  })
+  mocks.update.mockResolvedValue({ id: 'production-1' })
+  const response = await PATCH(request('PATCH', { status: 'active' }), {
+    params: Promise.resolve({ id: 'production-1' }),
+  })
+
+  expect(response.status).toBe(200)
+  expect(mocks.update).toHaveBeenCalledWith('production-1', expect.objectContaining({
+    status: 'active',
+    actualStartDate: expect.any(Date),
+  }))
+})

@@ -144,7 +144,7 @@ export default function CategoryListPage() {
   const renderTypeBadge = (type: string) => {
     return (
       <Badge variant={type === "income" ? "default" : "secondary"}>
-        {type === "income" ? "Income" : "Expense"}
+        {type === "income" ? "Доход" : "Расход"}
       </Badge>
     )
   }
@@ -152,7 +152,7 @@ export default function CategoryListPage() {
   const renderStatusBadge = (isActive: boolean) => {
     return (
       <Badge variant={isActive ? "default" : "outline"}>
-        {isActive ? "Active" : "Inactive"}
+        {isActive ? "Активна" : "Неактивна"}
       </Badge>
     )
   }
@@ -160,52 +160,52 @@ export default function CategoryListPage() {
   return (
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Categories</h1>
-        <Button onClick={() => setCreateOpen(true)}>Create</Button>
+        <h1 className="text-2xl font-semibold">Категории</h1>
+        <Button onClick={() => setCreateOpen(true)}>Создать</Button>
       </div>
 
       <Card>
         <CardContent className="pt-6">
           <div className="flex gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm text-muted-foreground">Type</label>
+              <label className="text-sm text-muted-foreground">Тип</label>
               <Select
                 value={typeFilter}
                 onValueChange={(value) => {
                   if (value) setTypeFilter(value as TypeFilter)
                 }}
-                items={{ all: "All types", income: "Income", expense: "Expense" }}
+                items={{ all: "Все типы", income: "Доход", expense: "Расход" }}
               >
                 <SelectTrigger className="w-40">
-                  <SelectValue placeholder="All types" />
+                  <SelectValue placeholder="Все типы" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="all">All types</SelectItem>
-                    <SelectItem value="income">Income</SelectItem>
-                    <SelectItem value="expense">Expense</SelectItem>
+                    <SelectItem value="all">Все типы</SelectItem>
+                    <SelectItem value="income">Доход</SelectItem>
+                    <SelectItem value="expense">Расход</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm text-muted-foreground">Status</label>
+              <label className="text-sm text-muted-foreground">Статус</label>
               <Select
                 value={statusFilter}
                 onValueChange={(value) => {
                   if (value) setStatusFilter(value as StatusFilter)
                 }}
-                items={{ all: "All statuses", active: "Active", inactive: "Inactive" }}
+                items={{ all: "Все статусы", active: "Активна", inactive: "Неактивна" }}
               >
                 <SelectTrigger className="w-40">
-                  <SelectValue placeholder="All statuses" />
+                  <SelectValue placeholder="Все статусы" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="all">All statuses</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="all">Все статусы</SelectItem>
+                    <SelectItem value="active">Активна</SelectItem>
+                    <SelectItem value="inactive">Неактивна</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -228,7 +228,7 @@ export default function CategoryListPage() {
               <p className="text-destructive">{error}</p>
               <Button variant="outline" onClick={handleRetry}>
                 <RefreshCwIcon className="size-4" />
-                <span className="ml-1.5">Retry</span>
+                <span className="ml-1.5">Повторить</span>
               </Button>
             </div>
           </CardContent>
@@ -287,7 +287,7 @@ export default function CategoryListPage() {
                           size="icon"
                           className="size-8"
                           onClick={() => handleEdit(cat)}
-                          title="Edit"
+                          title="Изменить"
                         >
                           <PencilIcon className="size-4" />
                         </Button>
@@ -297,7 +297,7 @@ export default function CategoryListPage() {
                           className="size-8 text-destructive hover:text-destructive"
                           onClick={() => handleDelete(cat)}
                           disabled={deletingId === cat.id || !cat.isActive}
-                          title={cat.isActive ? "Deactivate" : "Already inactive"}
+                          title={cat.isActive ? "Деактивировать" : "Уже неактивна"}
                         >
                           <Trash2Icon className="size-4" />
                         </Button>

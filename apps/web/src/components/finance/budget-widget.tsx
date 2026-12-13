@@ -307,7 +307,7 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                             size="icon"
                             className="size-7"
                             onClick={() => openEdit(budget)}
-                            title="Edit"
+                            title="Изменить"
                           >
                             <Pencil className="size-3.5" />
                           </Button>
@@ -317,7 +317,7 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                             className="size-7 text-destructive hover:text-destructive"
                             onClick={() => handleDelete(budget)}
                             disabled={deletingId === budget.id}
-                            title="Delete"
+                            title="Удалить"
                           >
                             <Trash2 className="size-3.5" />
                           </Button>
@@ -398,10 +398,10 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                   onValueChange={(v) => { if (v) setFormPeriod(v) }}
                   items={{
                     "2026": "2026 (год)",
-                    "2026-Q1": "Q1 2026",
-                    "2026-Q2": "Q2 2026",
-                    "2026-Q3": "Q3 2026",
-                    "2026-Q4": "Q4 2026",
+                    "2026-Q1": "1 кв. 2026",
+                    "2026-Q2": "2 кв. 2026",
+                    "2026-Q3": "3 кв. 2026",
+                    "2026-Q4": "4 кв. 2026",
                     "2026-01": "Январь 2026",
                     "2026-02": "Февраль 2026",
                     "2026-03": "Март 2026",
@@ -416,10 +416,10 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                   <SelectContent>
                     <SelectGroup>
                       <SelectItem value="2026">2026 (год)</SelectItem>
-                      <SelectItem value="2026-Q1">Q1 2026</SelectItem>
-                      <SelectItem value="2026-Q2">Q2 2026</SelectItem>
-                      <SelectItem value="2026-Q3">Q3 2026</SelectItem>
-                      <SelectItem value="2026-Q4">Q4 2026</SelectItem>
+                      <SelectItem value="2026-Q1">1 кв. 2026</SelectItem>
+                      <SelectItem value="2026-Q2">2 кв. 2026</SelectItem>
+                      <SelectItem value="2026-Q3">3 кв. 2026</SelectItem>
+                      <SelectItem value="2026-Q4">4 кв. 2026</SelectItem>
                       <SelectItem value="2026-01">Январь 2026</SelectItem>
                       <SelectItem value="2026-02">Февраль 2026</SelectItem>
                       <SelectItem value="2026-03">Март 2026</SelectItem>

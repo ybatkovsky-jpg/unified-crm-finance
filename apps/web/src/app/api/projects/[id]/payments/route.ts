@@ -8,6 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { projectPayments } from '@/lib/db/project-payments';
 import type { ProjectPaymentType } from '@/lib/db/project-payments';
+import { getSession } from '@/lib/auth/session';
+import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -19,6 +21,8 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { id: projectId } = await params;
+    const denied = await requireProjectPaymentAccess(await getSession(), { projectId });
+    if (denied) return denied;
     // Авто-создать этапы 70/30, если их ещё нет (удобно для UI).
     const data = await projectPayments.ensureDefaultStages(projectId);
     return NextResponse.json({ data, count: data.length });
@@ -37,6 +41,8 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id: projectId } = await params;
+    const denied = await requireProjectPaymentAccess(await getSession(), { projectId });
+    if (denied) return denied;
     const body = await request.json();
 
     const created = await projectPayments.create(projectId, {

@@ -1,37 +1,21 @@
-/**
- * Project Closure Readiness API (PROJ-13)
- *
- * GET /api/projects/[id]/closure-readiness — чек-лист готовности к закрытию.
- *
- * Возвращает { ready, conditions: [{ key, label, met, detail }] }:
- *  1. Акт приёмки подписан
- *  2. Все деньги клиента получены
- *  3. Все счета поставщикам оплачены
- *  4. Бонус дизайнеру выплачен
- */
+import { NextResponse } from 'next/server'
+import { getProjectManagerId, projects } from '@/lib/db/projects'
+import { getSession } from '@/lib/auth/session'
+import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { hasSection } from '@/lib/auth/roles'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
 
-import { NextRequest, NextResponse } from 'next/server';
-import { projects } from '@/lib/db/projects';
-
-interface RouteParams {
-  params: Promise<{ id: string }>;
-}
-
-export async function GET(
-  _request: NextRequest,
-  { params }: RouteParams
-): Promise<NextResponse> {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { id } = await params;
-    const readiness = await projects.getClosureReadiness(id);
-    return NextResponse.json({ data: readiness });
+    const actor = await getSession()
+    if (!actor) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 })
+    const { id } = await params
+    if (!hasSection(actor.roleCodes, 'projects') ||
+        (!isAdminOrDirector(actor) && await getProjectManagerId(id) !== actor.id)) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Операция доступна менеджеру заказа или руководителю.' }, { status: 403 })
+    }
+    return NextResponse.json({ data: await projects.getClosureReadiness(id) })
   } catch (error) {
-    console.error('Failed to get closure readiness:', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    const status = message.includes('not found') ? 404 : 500;
-    return NextResponse.json(
-      { error: 'Failed to get closure readiness', message },
-      { status }
-    );
+    return mapErrorToResponse(error, 'get closure readiness')
   }
 }

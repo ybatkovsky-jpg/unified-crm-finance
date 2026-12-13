@@ -15,9 +15,10 @@ import { prisma } from '../../../lib/db/prisma'
 import { randomUUID } from 'node:crypto'
 import { mapErrorToResponse } from '../../../lib/api/error-mapping'
 import { getSession } from '../../../lib/auth/session'
-import { isAdmin } from '../../../lib/auth/permissions'
+import { canCreateDealsAndProjects } from '../../../lib/auth/permissions'
 import { DEFAULT_PROJECT_STAGES } from '@/lib/db/project-stages'
 import { nextProjectNumber } from '@/lib/db/sequence'
+import { canViewAllProjects, hasSection } from '@/lib/auth/roles'
 
 /**
  * GET /api/projects
@@ -27,21 +28,32 @@ import { nextProjectNumber } from '@/lib/db/sequence'
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const actor = await getSession()
+    if (!actor) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 })
+    if (!hasSection(actor.roleCodes, 'projects') && !hasSection(actor.roleCodes, 'finance')) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Заказы вам недоступны.' }, { status: 403 })
+    }
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get('status')
     const managerId = searchParams.get('managerId')
     const contactId = searchParams.get('contactId')
     const dealId = searchParams.get('dealId')
+    const search = searchParams.get('search')?.trim().slice(0, 120)
 
-    const where: Record<string, unknown> = {}
+    const where: Record<string, unknown> = { deletedAt: null }
     if (status) where.status = status
     if (managerId) where.managerId = managerId
     if (contactId) where.contactId = contactId
     if (dealId) where.dealId = dealId
+    if (!canViewAllProjects(actor.roleCodes)) where.AND = [{ managerId: actor.id }]
+    if (search) where.OR = [
+      { name: { contains: search, mode: 'insensitive' } },
+      { externalNumber: { contains: search, mode: 'insensitive' } },
+    ]
 
     // Pagination
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1'))
-    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('pageSize') || '50')))
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1)
+    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('pageSize') || '50') || 50))
     const skip = (page - 1) * pageSize
     const whereClause = Object.keys(where).length > 0 ? where : undefined
 
@@ -109,12 +121,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    // Создание проектов — только администратор.
+    // Создание проектов — администратор или директор.
     const session = await getSession()
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    if (!isAdmin(session)) {
+    if (!canCreateDealsAndProjects(session)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -155,7 +167,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           name: body.name,
           externalNumber: body.externalNumber ?? await nextProjectNumber(tx, new Date().getFullYear()),
           description: body.description || null,
-          status: body.status ?? 'lead',
+          status: ['completed', 'closed'].includes(body.status) ? 'lead' : body.status ?? 'lead',
           managerId: body.managerId || deal.managerId || null,
           contactId: body.contactId || deal.contactId || null,
           dealId: deal.id,

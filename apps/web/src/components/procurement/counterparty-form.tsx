@@ -236,13 +236,13 @@ export function CounterpartyForm({ open, onOpenChange, onSuccess }: Counterparty
             {/* Email and Phone */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">Эл. почта</Label>
                 <Input
                   id="email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
+                  placeholder="Эл. почта"
                 />
               </div>
               <div className="grid gap-2">

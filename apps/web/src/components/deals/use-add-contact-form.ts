@@ -35,12 +35,12 @@ function nextTempId(): string {
   return `emp-${Date.now()}-${tempIdCounter}`
 }
 
-export function useAddContactForm() {
+export function useAddContactForm(defaultRole: string = "Заказчик") {
   const [mode, setMode] = useState<FormMode>("individual")
 
   // Individual state
   const [person, setPerson] = useState<PersonContactFields>({ ...EMPTY_PERSON })
-  const [personRole, setPersonRole] = useState<string>("Заказчик")
+  const [personRole, setPersonRole] = useState<string>(defaultRole)
 
   // Company state
   const [company, setCompany] = useState<CompanyFields>({ ...EMPTY_COMPANY })
@@ -145,11 +145,11 @@ export function useAddContactForm() {
   const reset = useCallback(() => {
     setMode("individual")
     setPerson({ ...EMPTY_PERSON, passport: { ...EMPTY_PASSPORT } })
-    setPersonRole("customer")
+    setPersonRole(defaultRole)
     setCompany({ ...EMPTY_COMPANY })
     setCompanyRole("customer")
     setEmployees([])
-  }, [])
+  }, [defaultRole])
 
   // ── Build DTO for submission ──
   const buildDto = useCallback((): AddContactDto | null => {

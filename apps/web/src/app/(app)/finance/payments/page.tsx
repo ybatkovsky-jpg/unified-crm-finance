@@ -24,6 +24,14 @@ import { Loader2 } from "lucide-react"
 import { useMe } from "@/components/layout/use-me"
 
 const STATUSES = ["planned", "scheduled", "paid", "cancelled"] as const
+const STATUS_LABELS: Record<string, string> = {
+  planned: "Запланировано",
+  scheduled: "Назначено",
+  paid: "Оплачено",
+  cancelled: "Отменено",
+}
+const TYPE_LABELS: Record<string, string> = { income: "Доход", expense: "Расход" }
+const statusLabel = (s: string) => STATUS_LABELS[s] ?? s
 
 function formatDate(d: Date | string): string { return new Date(d).toLocaleDateString("ru-RU") }
 function formatCurrency(a: number): string { return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" }).format(a) }
@@ -77,9 +85,9 @@ export default function PaymentListPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setFError(null)
-    if (!fDate) { setFError("Date is required"); return }
-    if (!fAmount || isNaN(Number(fAmount))) { setFError("Valid amount required"); return }
-    if (!fType) { setFError("Type is required"); return }
+    if (!fDate) { setFError("Укажите дату"); return }
+    if (!fAmount || isNaN(Number(fAmount))) { setFError("Укажите корректную сумму"); return }
+    if (!fType) { setFError("Укажите тип"); return }
     setSubmitting(true)
     try {
       if (editingPayment) {
@@ -99,7 +107,7 @@ export default function PaymentListPage() {
   }
 
   const handleDelete = async (p: CashFlowPaymentData) => {
-    if (!window.confirm(`Delete payment?`)) return
+    if (!window.confirm(`Удалить платёж?`)) return
     setDeletingId(p.id)
     try { await cashflowPaymentsApi.deletePayment(p.id); fetchPayments(statusFilter) }
     catch (err) { setError(err instanceof ApiClientError ? err.message : "Не удалось удалить.") }
@@ -113,25 +121,25 @@ export default function PaymentListPage() {
   return (
     <div className="container mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Cash Flow Payments</h1>
+        <h1 className="text-2xl font-semibold">Платежи по денежному потоку</h1>
         <Button onClick={openCreate}>Создать</Button>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-blue-600">{formatCurrency(totalPlanned)}</div><div className="text-sm text-muted-foreground">Planned</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-yellow-600">{formatCurrency(totalScheduled)}</div><div className="text-sm text-muted-foreground">Scheduled</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-green-600">{formatCurrency(totalPaid)}</div><div className="text-sm text-muted-foreground">Paid</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-blue-600">{formatCurrency(totalPlanned)}</div><div className="text-sm text-muted-foreground">Запланировано</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-yellow-600">{formatCurrency(totalScheduled)}</div><div className="text-sm text-muted-foreground">Назначено</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-green-600">{formatCurrency(totalPaid)}</div><div className="text-sm text-muted-foreground">Оплачено</div></CardContent></Card>
       </div>
 
       <Card>
         <CardContent className="pt-6">
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm text-muted-foreground">Status</label>
-            <Select value={statusFilter} onValueChange={v => { if (v) setStatusFilter(v) }} items={Object.fromEntries([["all", "Все"], ...STATUSES.map(s => [s, s])])}>
+            <label className="text-sm text-muted-foreground">Статус</label>
+            <Select value={statusFilter} onValueChange={v => { if (v) setStatusFilter(v) }} items={Object.fromEntries([["all", "Все"], ...STATUSES.map(s => [s, statusLabel(s)])])}>
               <SelectTrigger className="w-40"><SelectValue placeholder="Все" /></SelectTrigger>
               <SelectContent><SelectGroup>
                 <SelectItem value="all">Все</SelectItem>
-                {STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                {STATUSES.map(s => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
               </SelectGroup></SelectContent>
             </Select>
           </div>
@@ -153,9 +161,9 @@ export default function PaymentListPage() {
                 <TableRow key={p.id}>
                   <TableCell><Link href={`/finance/payments/${p.id}`} className="text-primary hover:underline">{formatDate(p.date)}</Link></TableCell>
                   <TableCell className="max-w-[200px] truncate text-muted-foreground">{p.description || "—"}</TableCell>
-                  <TableCell><Badge variant="outline">{p.type}</Badge></TableCell>
+                  <TableCell><Badge variant="outline">{TYPE_LABELS[p.type] ?? p.type}</Badge></TableCell>
                   <TableCell className="text-right font-medium">{formatCurrency(Number(p.amount))}</TableCell>
-                  <TableCell><Badge variant={statusVariant(p.status)}>{p.status}</Badge></TableCell>
+                  <TableCell><Badge variant={statusVariant(p.status)}>{statusLabel(p.status)}</Badge></TableCell>
                   <TableCell className="text-muted-foreground">{p.dueDate ? formatDate(p.dueDate) : "—"}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
@@ -187,7 +195,7 @@ export default function PaymentListPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2"><Label>Тип *</Label><Select value={fType} onValueChange={v => { if (v) setFType(v) }} items={{ income: "Доход", expense: "Расход" }}><SelectTrigger><SelectValue placeholder="Выбрать" /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="income">Доход</SelectItem><SelectItem value="expense">Расход</SelectItem></SelectGroup></SelectContent></Select></div>
-                <div className="grid gap-2"><Label>Статус</Label><Select value={fStatus} onValueChange={v => { if (v) setFStatus(v) }} items={Object.fromEntries(STATUSES.map(s => [s, s]))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectGroup></SelectContent></Select></div>
+                <div className="grid gap-2"><Label>Статус</Label><Select value={fStatus} onValueChange={v => { if (v) setFStatus(v) }} items={Object.fromEntries(STATUSES.map(s => [s, statusLabel(s)]))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{STATUSES.map(s => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}</SelectGroup></SelectContent></Select></div>
               </div>
               <div className="grid gap-2"><Label>Срок</Label><Input type="date" value={fDueDate} onChange={e => setFDueDate(e.target.value)} /></div>
               <div className="grid gap-2"><Label>Описание</Label><Input value={fDescription} onChange={e => setFDescription(e.target.value)} placeholder="Описание платежа" /></div>

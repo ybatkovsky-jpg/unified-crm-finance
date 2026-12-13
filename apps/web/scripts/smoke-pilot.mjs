@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict'
+import { ImapFlow } from 'imapflow'
+import nodemailer from 'nodemailer'
+const base = new URL(process.env.CRM_PILOT_URL || 'http://127.0.0.1:3018')
+assert.ok(process.env.CRM_PILOT_TEST === '1', 'Run only against a disposable pilot database.')
+assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname) && base.protocol === 'http:' &&
+  base.port && !['80', '3000'].includes(base.port), 'Use a separate local pilot port.')
+const adminEmail = process.env.CRM_PILOT_ADMIN_EMAIL || 'admin@local'
+const adminPassword = process.env.CRM_PILOT_ADMIN_PASSWORD
+const partnerPassword = process.env.CRM_PILOT_PARTNER_PASSWORD
+assert.ok(adminPassword && partnerPassword, 'Set the local test administrator and mailbox passwords.')
+const mailHost = '127.0.0.1'
+const smtpPort = Number(process.env.CRM_PILOT_SMTP_PORT || 3025)
+const imapPort = Number(process.env.CRM_PILOT_IMAP_PORT || 3143)
+const crmAddress = 'crm@pilot.test'
+const partnerAddress = 'partner@pilot.test'
+async function login(email, password) {
+ const response = await fetch(new URL('/api/auth/login', base), {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
+ })
+ assert.equal(response.status, 200)
+ return { cookie: response.headers.getSetCookie().map(raw => raw.split(';')[0]).join('; ') }
+}
+const auth = await login(adminEmail, adminPassword)
+const stamp=String(Date.now())
+async function call(path,body,status=200,method=body===undefined?'GET':'POST', headers=auth){
+ const options={method,headers:{...headers}}
+ if(body!==undefined){
+  if(body instanceof FormData) options.body=body
+  else {options.headers['content-type']='application/json';options.body=JSON.stringify(body)}
+ }
+ const r=await fetch(new URL(path, base),options)
+ const json=await r.json()
+ assert.equal(r.status,status,method+' '+path+' '+JSON.stringify(json))
+ return json.data ?? json
+}
+async function createPilotUser(role, name) {
+ const email = `${role}-${stamp}@pilot.test`
+ const password = crypto.randomUUID()
+ const { user } = await call('/api/users', { email, password, name, roleCodes: [role] }, 201)
+ return { user, headers: await login(email, password) }
+}
+const { user: manager, headers: managerAuth } = await createPilotUser('manager_designer', 'Менеджер приёмки')
+const { headers: supplyAuth } = await createPilotUser('supply', 'Снабженец приёмки')
+const { headers: accountantAuth } = await createPilotUser('accountant', 'Бухгалтер приёмки')
+const supplyCall = (path, body, status, method) => call(path, body, status, method, supplyAuth)
+const financeCall = (path, body, status, method) => call(path, body, status, method, accountantAuth)
+const [pipeline] = await call('/api/pipelines')
+assert.ok(pipeline, 'Seed the test database before running the scenario.')
+const stages = (await call('/api/pipelines/' + pipeline.id)).DealStage
+const initialStage = stages.find((stage) => stage.code !== 'contract' && !stage.isWonStage && !stage.isLostStage)
+assert.ok(initialStage, 'The pipeline has no initial deal stage.')
+const supplier = await call('/api/counterparties', {
+  name: 'Пилот · Столешницы · ' + stamp, type: 'supplier', email: partnerAddress,
+}, 201, 'POST', supplyAuth)
+const bodySupplier = await call('/api/counterparties', {
+  name: 'Пилот · Корпуса · ' + stamp, type: 'supplier',
+}, 201, 'POST', supplyAuth)
+const client=await call('/api/contacts',{type:'person',firstName:'Ирина',phone:'+79'+stamp.slice(-9)},201,'POST',managerAuth)
+const deal=await call('/api/deals',{title:'Кухня — сквозная приёмка '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:100000},201,'POST',managerAuth)
+const nextSteps = () => call('/api/deals/'+deal.id+'/workflow',{},200,'POST',managerAuth)
+await financeCall('/api/deals/'+deal.id+'/workflow', {}, 403, 'POST')
+const stepCodes = async () => (await nextSteps()).map(task => task.id.split(':')[2])
+const workflowTasks = async () => (await call('/api/tasks?dealId='+deal.id)).filter(task => task.id.startsWith('deal-workflow:'))
+assert.deepEqual((await workflowTasks()).map(task => task.id.split(':')[2]), ['call'])
+for (const code of ['call','meeting','present','approval']) {
+ const [task] = await nextSteps()
+ assert.equal(task.id.split(':')[2], code)
+ assert.equal(task.assigneeId, manager.id)
+ assert.ok(task.dueDate)
+ assert.equal((await nextSteps())[0].id,task.id)
+ await call('/api/tasks/'+task.id,{status:'done'},200,'PATCH',managerAuth)
+}
+assert.deepEqual(await stepCodes(), ['contract'])
+const { project, contract }=await call('/api/deals/'+deal.id+'/convert-to-project',{},201,'POST',managerAuth)
+assert.equal(project.externalNumber,contract.number)
+assert.equal(project.managerId, manager.id)
+const prefix='/api/projects/'+project.id
+const plan=await call(prefix+'/payments')
+const advance=plan.find(item=>item.paymentType==='prepayment')
+const final=plan.find(item=>item.paymentType==='final')
+assert.equal(Number(advance.plannedAmount),70000)
+assert.equal((await call(prefix)).kickoff.signed,false)
+const [signatureTask] = await nextSteps()
+assert.equal(signatureTask.id.split(':')[2],'sign')
+await call('/api/tasks/'+signatureTask.id,{status:'done'},409,'PATCH',managerAuth)
+await call(prefix,{status:'active'},409,'PATCH')
+await call('/api/contracts/'+contract.id,{status:'signed'},200,'PATCH')
+assert.ok((await workflowTasks()).some(task => task.id.endsWith(':advance') && task.status === 'todo'))
+assert.deepEqual(await stepCodes(), ['advance'])
+assert.equal((await call(prefix)).kickoff.prepaymentDue,70000)
+await call(prefix,{status:'active'},409,'PATCH')
+await financeCall('/api/project-payments/'+advance.id+'/record',{amount:70000,paymentMethod:'cash'},201)
+const [handoffTask] = await nextSteps()
+assert.equal(handoffTask.id.split(':')[2], 'technologist')
+await call('/api/tasks/'+handoffTask.id,{status:'done'},200,'PATCH',managerAuth)
+assert.deepEqual(await stepCodes(), ['specification'])
+assert.equal((await call(prefix)).kickoff.ready,true)
+assert.equal((await call(prefix,{status:'active'},200,'PATCH')).status,'active')
+await call(prefix+'/complete',{userId:'forged',overrideUnmet:true},409)
+await call(prefix,{status:'completed'},409,'PATCH')
+const specification = await supplyCall('/api/bom', {
+ projectId: project.id, items: [{ rowNumber: 1, name: 'Фасад МДФ', article: 'TEST-MDF-01', quantity: 2, unit: null }],
+}, 201)
+const specificationItem = specification.items[0]
+assert.equal(specificationItem.unit, 'шт')
+const managerSpecification = await call('/api/bom?projectId='+project.id, undefined, 200, 'GET', managerAuth)
+assert.equal(managerSpecification.items[0].id, specificationItem.id)
+await supplyCall('/api/bom/'+specification.id+'/lock', {})
+assert.deepEqual(await stepCodes(), ['materials','production'])
+assert.equal((await financeCall('/api/bom/'+specification.id)).status, 'locked')
+const specificationCoverage = await call('/api/bom/coverage-map?projectIds='+project.id, undefined, 200, 'GET', managerAuth)
+assert.equal(specificationCoverage[project.id].covered, 1)
+const plate=await supplyCall(prefix+'/productions',{title:'Корпус',type:'PLATE',partnerId:bodySupplier.id},201)
+const top=await supplyCall(prefix+'/productions',{title:'Столешница',type:'COUNTERTOP',partnerId:supplier.id,materialMode:'partner_materials'},201)
+assert.deepEqual((await stepCodes()).sort(), ['deliver','materials','send'])
+const plateUrl='/api/productions/'+plate.id
+const topUrl='/api/productions/'+top.id
+const sent=await supplyCall(topUrl+'/mail',{action:'send',requestId:crypto.randomUUID()},201)
+assert.deepEqual((await stepCodes()).sort(), ['deliver','materials'])
+const imap=new ImapFlow({host:mailHost,port:imapPort,secure:false,doSTARTTLS:false,auth:{user:'partner',pass:partnerPassword},logger:false})
+await imap.connect()
+const lock=await imap.getMailboxLock('INBOX')
+const original=await imap.fetchOne('*',{envelope:true})
+assert.equal(original.envelope.subject,sent.subject)
+lock.release()
+imap.close()
+const smtp=nodemailer.createTransport({host:mailHost,port:smtpPort,ignoreTLS:true,auth:{user:'partner',pass:partnerPassword}})
+await smtp.sendMail({from:partnerAddress,to:crmAddress,subject:'Re: '+sent.subject,inReplyTo:original.envelope.messageId,references:original.envelope.messageId,text:'Готовность подтверждена.',attachments:[{filename:'confirmation.txt',content:'Manufacturing confirmed.'}]})
+const unmatchedSubject = 'Уточнение к столешнице без ссылки на исходное письмо · ' + stamp
+await smtp.sendMail({from:partnerAddress,to:crmAddress,subject:unmatchedSubject,text:'Уточнение для снабженца.'})
+smtp.close()
+let correspondence
+for (let batch = 0; batch < 20; batch++) {
+ const { processed } = await supplyCall(topUrl+'/mail',{action:'sync'})
+ correspondence = await supplyCall(topUrl+'/mail')
+ if (!processed || correspondence.unmatched.some(message => message.subject === unmatchedSubject)) break
+}
+const { messages, unmatched } = correspondence
+const reply = messages.find(message => message.direction === 'incoming' && message.subject === 'Re: ' + sent.subject)
+assert(reply?.Attachment.length)
+const attachment=await fetch(new URL('/api/productions/mail/attachments/' + reply.Attachment[0].id, base),{headers:supplyAuth})
+assert.equal(attachment.status, 200)
+assert.equal(await attachment.text(),'Manufacturing confirmed.')
+const manualReply = unmatched.find(message => message.subject === unmatchedSubject)
+assert.ok(manualReply)
+assert.ok(!messages.some(message => message.id === manualReply.id))
+await supplyCall(topUrl+'/mail',{action:'attach',mailId:manualReply.id})
+await supplyCall(plateUrl+'/mail',{action:'attach',mailId:manualReply.id},409)
+await supplyCall(topUrl+'/mail',{action:'sync'})
+const afterAttach = await supplyCall(topUrl+'/mail')
+assert.equal(afterAttach.messages.filter(message => message.id === manualReply.id).length, 1)
+assert.ok(!afterAttach.unmatched.some(message => message.id === manualReply.id))
+assert.deepEqual((await supplyCall(plateUrl+'/mail')).messages, [])
+const agreedDate = new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10)
+await supplyCall(topUrl+'/mail',{action:'confirm-date',date:agreedDate})
+const confirmed = (await supplyCall(prefix+'/productions')).find(item => item.id === top.id)
+assert.equal(confirmed.plannedEndDate.slice(0, 10), agreedDate)
+assert.ok(confirmed.partnerConfirmedAt)
+await supplyCall(plateUrl,{status:'active'},409,'PATCH')
+await supplyCall(plateUrl,{materialsReceived:true},200,'PATCH')
+for(const url of [plateUrl,topUrl]){
+ await supplyCall(url,{status:'active'},200,'PATCH')
+ await supplyCall(url,{status:'completed'},200,'PATCH')
+}
+const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
+const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
+await call('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
+const job=await call(prefix+'/installations',{cost:5000},201)
+const jobUrl='/api/installations/'+job.id+'/status'
+await call(jobUrl,{status:'started'},409,'PATCH')
+const earlyJob = await call(prefix+'/installations',{cost:0},201)
+const earlyJobUrl = '/api/installations/' + earlyJob.id + '/status'
+const exceptionReason = 'Тест приёмки: руководитель согласовал ранний выезд.'
+await call(earlyJobUrl,{status:'started',paymentExceptionReason:exceptionReason},403,'PATCH',managerAuth)
+await call(earlyJobUrl,{status:'started',paymentExceptionReason:' '},400,'PATCH')
+const earlyStart = await call(earlyJobUrl, {
+ status: 'started', paymentExceptionReason: exceptionReason, userId: manager.id,
+}, 200, 'PATCH')
+assert.equal(earlyStart.status, 'started')
+assert.ok(earlyStart.actualStartDate)
+const file=[
+'1CClientBankExchange','Кодировка=UTF-8','СекцияРасчСчет','РасчСчет=40702810000000000001','ДатаКонца=12.12.2026','КонецРасчСчет',
+'СекцияДокумент=Платежное поручение','Номер='+stamp+'1','Дата=12.12.2026','Сумма=30000','ПлательщикСчет=40702810000000000002','ПолучательСчет=40702810000000000001','КонецДокумента',
+'СекцияДокумент=Платежное поручение','Номер='+stamp+'2','Дата=12.12.2026','Сумма=30000','ПлательщикСчет=40702810000000000001','ПолучательСчет=40702810000000000003','КонецДокумента','КонецФайла'
+].join('\r\n')
+async function upload(contents) {
+ const form=new FormData()
+ form.set('file', new Blob([contents],{type:'text/plain'}),'pilot.txt')
+ return financeCall('/api/finance/statements/import',form,201)
+}
+const imported=await upload(file)
+assert.equal(imported.id,(await upload(file)).id)
+const income=imported.BankTransaction.find(x=>x.direction==='incoming')
+const expense=imported.BankTransaction.find(x=>x.direction==='outgoing')
+await financeCall('/api/finance/bank-transactions/'+income.id+'/confirm',{projectPaymentId:final.id},201)
+await financeCall('/api/finance/bank-transactions/'+expense.id+'/confirm',{invoiceId:invoice.id},201)
+await financeCall('/api/finance/bank-transactions/'+expense.id+'/confirm',{invoiceId:invoice.id},200)
+const matchingOrders = await financeCall('/api/search/entities?type=project&q='+encodeURIComponent(project.externalNumber))
+assert.ok(matchingOrders.some(item => item.id === project.id))
+const openFinances = await financeCall(prefix+'/finances')
+assert.equal(openFinances.payable,25000)
+assert.ok(openFinances.operations.some(item => item.type === 'income' && item.amount === 70000 && item.description === 'Предоплата клиента'))
+const openBill = openFinances.bills.find(item => item.id === invoice.id)
+assert.equal(openBill?.outstanding, 25000)
+const paidOperation = openFinances.operations.find(item => item.invoiceId === invoice.id && item.type === 'expense')
+assert.equal(paidOperation?.amount, 30000)
+assert.ok(await financeCall('/api/invoices/'+openBill.id))
+assert.ok(await financeCall('/api/transactions/'+paidOperation.id))
+await financeCall('/api/invoices/'+invoice.id+'/pay',{})
+await call(jobUrl,{status:'started'},200,'PATCH')
+await call(jobUrl,{status:'completed'},200,'PATCH')
+await call(earlyJobUrl,{status:'completed'},200,'PATCH')
+const act=await call(prefix+'/acceptance-act',{},201)
+const signed=await call('/api/acceptance-acts/'+act.id+'/sign',{signedById:'forged'},200,'PATCH')
+assert.notEqual(signed.signedById,'forged')
+const bonus=await call(prefix+'/designer-bonus')
+await call('/api/designer-bonuses/'+bonus.id+'/mark-paid',{},200,'PATCH')
+const details=await call(prefix)
+for(const stage of details.stages ?? details.ProjectStage ?? []) await call(prefix+'/stages/'+stage.id,{status:'completed'},200,'PATCH')
+const readiness=await call(prefix+'/closure-readiness')
+assert.equal(readiness.ready,true,JSON.stringify(readiness))
+const closed=await call(prefix+'/complete',{})
+assert.equal(closed.project.status,'completed')
+assert(closed.project.warrantyEndDate)
+const summary=await financeCall(prefix+'/finances')
+assert.equal(summary.received,100000)
+assert.equal(summary.spent,55000)
+assert.equal(summary.result.expense,75000)
+assert.equal(summary.result.profit,25000)
+assert.equal(summary.result.margin,25)
+const analytics=await call('/api/analytics/margin?limit=100')
+assert.equal(analytics.projects.find(x=>x.projectId===project.id)?.profit,25000)
+console.log('PASS '+project.id+': deal, contract, 70/30, specification, two orders, SMTP/IMAP, manual mail assignment, material guard, bank replay, delivery, installation with payment exception ('+earlyJob.id+'), act, bonus, closure, warranty and 25% margin.')

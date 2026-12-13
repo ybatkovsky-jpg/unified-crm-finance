@@ -21,11 +21,10 @@ export class BankStatementRepository {
    * Импортировать распарсенную выписку: создать BankStatement + BankTransaction[].
    * sourceFileId — ссылка на загруженный файл (FileEntity).
    */
-  async importStatement(sourceFileId: string | null, parsed: ParsedStatement): Promise<BankStatement> {
+  async importStatement(sourceFileId: string | null, parsed: ParsedStatement, id: string = randomUUID()): Promise<BankStatement> {
     const now = new Date();
-    const statement = await prisma.bankStatement.create({
-      data: {
-        id: randomUUID(),
+    const data: Prisma.BankStatementUncheckedCreateInput = {
+        id,
         accountNumber: parsed.accountNumber,
         statementDate: parsed.statementDate ?? now,
         periodFrom: parsed.periodFrom,
@@ -37,16 +36,8 @@ export class BankStatementRepository {
         status: 'parsed',
         parsedAt: now,
         updatedAt: now,
-      },
-    });
-
-    // Создать строки BankTransaction (только incoming-платежи представляют клиентские поступления;
-    // исходящие тоже сохраняем для полноты выписки).
-    if (parsed.transactions.length > 0) {
-      await prisma.bankTransaction.createMany({
-        data: parsed.transactions.map((t) => ({
+        BankTransaction: { create: parsed.transactions.map((t) => ({
           id: randomUUID(),
-          statementId: statement.id,
           transactionDate: t.date,
           amount: t.amount,
           direction: t.direction,
@@ -58,11 +49,17 @@ export class BankStatementRepository {
           matchingStatus: 'unmatched',
           externalId: t.documentNumber ?? null,
           updatedAt: now,
-        })),
-      });
+        })) },
+    };
+    try {
+      return await prisma.bankStatement.create({ data });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === 'P2002') {
+        const existing = await prisma.bankStatement.findUnique({ where: { id } });
+        if (existing) return existing;
+      }
+      throw error;
     }
-
-    return statement;
   }
 
   async findById(id: string): Promise<BankStatementWithTx | null> {
