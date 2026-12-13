@@ -72,7 +72,7 @@ docker build -f apps/web/Dockerfile -t unified-crm-finance-web .
 
 Контейнер запускает CRM на порту 3000. Передайте настройки базы, сессий и почты в окружении контейнера. Выполните `npx prisma migrate deploy` и при первом развёртывании `npx tsx prisma/seed.ts --pilot` отдельными командами с настройками целевой базы. При локальном хранении файлов подключите постоянный том к `/app/.local-uploads`. Текущий workflow `deploy.yml` публикует образ Python-воркера, для CRM используйте `apps/web/Dockerfile`.
 
-Проверка [CRM container](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/workflows/crm-container.yml) собирает образ CRM, запускает тесты, применяет миграции к тестовой PostgreSQL и проверяет запуск и вход администратора.
+Проверка [CRM container](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/workflows/crm-container.yml) собирает образ CRM, запускает тесты и применяет миграции к чистой PostgreSQL. Сквозной сценарий проверяет путь от сделки до закрытия заказа, включая автоматические задачи, переписку через тестовую почту и сверку оплат.
 
 ## Ключевые решения
 

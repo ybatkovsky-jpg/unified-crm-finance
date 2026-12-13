@@ -29,6 +29,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      mail:
+        image: greenmail/standalone:2.1.3
+        env:
+          GREENMAIL_OPTS: >-
+            -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
+            -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.users=crm:crm-ci-mail@pilot.test,partner:partner-ci-mail@pilot.test
+        ports:
+          - 3025/tcp
+          - 3143/tcp
     steps:
       - uses: actions/checkout@v4
 
@@ -41,11 +51,23 @@ jobs:
           docker run --rm crm-smoke npm test
           docker run --rm crm-smoke test -w /app/.local-uploads
 
-      - name: Migrate a clean database and check the running CRM
+      - name: Migrate a clean database and run the pilot scenario
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_smoke
           CRM_BOOTSTRAP_ADMIN_EMAIL: admin@smoke.test
+          PORT: '3026'
           SESSION_COOKIE_SECURE: 'false'
+          PRODUCTION_MAIL_LOCAL_TEST: '1'
+          PRODUCTION_MAIL_ADDRESS: crm@pilot.test
+          PRODUCTION_MAIL_USER: crm
+          PRODUCTION_MAIL_PASSWORD: crm-ci-mail
+          PRODUCTION_MAIL_SMTP_HOST: 127.0.0.1
+          PRODUCTION_MAIL_SMTP_PORT: ${{ job.services.mail.ports[3025] }}
+          PRODUCTION_MAIL_IMAP_HOST: 127.0.0.1
+          PRODUCTION_MAIL_IMAP_PORT: ${{ job.services.mail.ports[3143] }}
+          CRM_PILOT_TEST: '1'
+          CRM_PILOT_URL: http://127.0.0.1:3026
+          CRM_PILOT_PARTNER_PASSWORD: partner-ci-mail
         run: |
           export AUTH_SECRET="$(openssl rand -hex 32)"
           export CRM_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
@@ -53,12 +75,18 @@ jobs:
           docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL \
             -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-smoke ./node_modules/.bin/tsx prisma/seed.ts --pilot
           docker run --detach --name crm-smoke --network host \
-            -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE crm-smoke
+            -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT \
+            -e PRODUCTION_MAIL_LOCAL_TEST -e PRODUCTION_MAIL_ADDRESS -e PRODUCTION_MAIL_USER \
+            -e PRODUCTION_MAIL_PASSWORD -e PRODUCTION_MAIL_SMTP_HOST -e PRODUCTION_MAIL_SMTP_PORT \
+            -e PRODUCTION_MAIL_IMAP_HOST -e PRODUCTION_MAIL_IMAP_PORT crm-smoke
           trap 'docker logs crm-smoke; docker rm -f crm-smoke' EXIT
           curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
-            http://127.0.0.1:3000/api/health | jq -e '.status == "UP" and .services.db == "OK"'
-          jq -n '{email: env.CRM_BOOTSTRAP_ADMIN_EMAIL, password: env.CRM_BOOTSTRAP_ADMIN_PASSWORD}' |
-            curl --silent --show-error --fail --header 'Content-Type: application/json' --data-binary @- \
-              --cookie-jar "$RUNNER_TEMP/crm.cookies" --output /dev/null http://127.0.0.1:3000/api/auth/login
-          curl --silent --show-error --fail --cookie "$RUNNER_TEMP/crm.cookies" \
-            http://127.0.0.1:3000/api/pipelines | jq -e '(.data // .) | type == "array" and length > 0'
+            "$CRM_PILOT_URL/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          docker run --rm --network host \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/web/scripts/smoke-pilot.mjs,target=/app/smoke-pilot.mjs,readonly" \
+            -e CRM_PILOT_TEST -e CRM_PILOT_URL -e CRM_PILOT_PARTNER_PASSWORD \
+            -e CRM_PILOT_ADMIN_EMAIL="$CRM_BOOTSTRAP_ADMIN_EMAIL" \
+            -e CRM_PILOT_ADMIN_PASSWORD="$CRM_BOOTSTRAP_ADMIN_PASSWORD" \
+            -e CRM_PILOT_SMTP_PORT="$PRODUCTION_MAIL_SMTP_PORT" \
+            -e CRM_PILOT_IMAP_PORT="$PRODUCTION_MAIL_IMAP_PORT" \
+            crm-smoke node smoke-pilot.mjs
