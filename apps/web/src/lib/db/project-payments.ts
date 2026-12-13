@@ -16,6 +16,12 @@ export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
 export type PaymentMethod = 'cash' | 'bank' | 'card';
 
+function paymentStageOrder(paymentType: string): number {
+  if (paymentType === 'prepayment') return 0;
+  if (paymentType === 'final') return 2;
+  return 1;
+}
+
 export type ProjectPaymentCreateInput = {
   paymentType: ProjectPaymentType;
   plannedPercent?: number;
@@ -49,17 +55,14 @@ async function findIncomeCategory(): Promise<string> {
 
 export class ProjectPaymentRepository {
   async findByProject(projectId: string): Promise<ProjectPayment[]> {
-    return prisma.projectPayment.findMany({
+    const stages = await prisma.projectPayment.findMany({
       where: { projectId },
-      orderBy: [
-        // prepayment идёт первым
-        { paymentType: 'asc' },
-        { createdAt: 'asc' },
-      ],
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       include: {
         Transaction: { select: { id: true, amount: true, date: true, paymentMethod: true } },
       },
     });
+    return stages.sort((a, b) => paymentStageOrder(a.paymentType) - paymentStageOrder(b.paymentType));
   }
 
   async findById(id: string): Promise<ProjectPayment | null> {

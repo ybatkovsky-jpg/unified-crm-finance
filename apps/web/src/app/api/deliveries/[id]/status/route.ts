@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { deliveries } from '../../../../../lib/db/deliveries'
 import type { DeliveryStatus } from '../../../../../lib/db/deliveries'
 import { getSession } from '@/lib/auth/session'
-import { canModify } from '@/lib/auth/permissions'
+import { isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions'
 import { getProjectManagerId } from '@/lib/db/projects'
 
 const VALID_STATUSES: DeliveryStatus[] = ['pending', 'shipped', 'in_transit', 'delivered', 'cancelled']
@@ -26,11 +26,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     }
     const body = await request.json()
     const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const denied = requireSectionWrite(session, 'procurement')
+    if (denied || !session) return denied!
     const existing = await deliveries.findById(id)
     if (!existing) return NextResponse.json({ error: 'Not found', message: 'Delivery not found' }, { status: 404 })
     const managerId = existing.projectId ? await getProjectManagerId(existing.projectId) : null
-    if (!canModify(session, managerId === session.id)) {
+    if (!isAdminOrDirector(session) && !session.roleCodes.includes('supply') && managerId !== session.id) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     const status = body.status as DeliveryStatus

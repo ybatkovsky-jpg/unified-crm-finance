@@ -146,6 +146,7 @@ export class WarehouseRepository {
     }
 
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundError('WarehouseItem not found');
 

@@ -77,6 +77,7 @@ assert.equal(project.externalNumber,contract.number)
 assert.equal(project.managerId, manager.id)
 const prefix='/api/projects/'+project.id
 const plan=await call(prefix+'/payments')
+assert.deepEqual(plan.map(item => item.paymentType), ['prepayment', 'final'])
 const advance=plan.find(item=>item.paymentType==='prepayment')
 const final=plan.find(item=>item.paymentType==='final')
 assert.equal(Number(advance.plannedAmount),70000)
@@ -165,7 +166,8 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
-await call('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
+await financeCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},403,'PATCH')
+await supplyCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
 const job=await call(prefix+'/installations',{cost:5000},201)
 const jobUrl='/api/installations/'+job.id+'/status'
 await call(jobUrl,{status:'started'},409,'PATCH')
@@ -231,4 +233,16 @@ assert.equal(summary.result.profit,25000)
 assert.equal(summary.result.margin,25)
 const analytics=await call('/api/analytics/margin?limit=100')
 assert.equal(analytics.projects.find(x=>x.projectId===project.id)?.profit,25000)
+const stock = await supplyCall('/api/warehouse', { name: 'Учебный материал · ' + stamp, quantity: 8 }, 201)
+const stockRoute = '/api/warehouse/' + stock.id
+const reservations = await Promise.all(Array.from({ length: 2 }, () => fetch(new URL(stockRoute + '/transactions', base), {
+ method: 'POST', headers: { ...supplyAuth, 'content-type': 'application/json' },
+ body: JSON.stringify({ type: 'reserve', quantity: 5 }),
+})))
+assert.deepEqual(reservations.map(response => response.status).sort(), [201, 400])
+await Promise.all(reservations.map(response => response.json()))
+const reservedStock = await supplyCall(stockRoute)
+assert.equal(reservedStock.reservedQty, 5)
+assert.equal(reservedStock.availableQty, 3)
+assert.equal(reservedStock.transactions.filter(transaction => transaction.type === 'reserve').length, 1)
 console.log('PASS '+project.id+': deal, contract, 70/30, specification, two orders, SMTP/IMAP, manual mail assignment, material guard, bank replay, delivery, installation with payment exception ('+earlyJob.id+'), act, bonus, closure, warranty and 25% margin.')
