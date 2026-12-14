@@ -79,6 +79,9 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     return NextResponse.json({ data: deleted, message: 'Item deleted' })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
+    if ((error as { statusCode?: number }).statusCode === 409) {
+      return NextResponse.json({ error: 'Conflict', message }, { status: 409 })
+    }
     if (message.includes('Record to delete does not exist')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })
     }

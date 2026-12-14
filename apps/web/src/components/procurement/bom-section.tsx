@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { bomApi, ApiClientError } from "@/lib/api/bom"
 import { purchaseRequestsApi } from "@/lib/api/purchase-requests"
+import { WarehouseIssueDialog } from "@/components/procurement/warehouse-issue-dialog"
 import type { BOMData, BOMItemData, BOMItemCreateInput, BOMItemUpdateInput, CounterpartyData } from "@/lib/api/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -173,7 +174,7 @@ function getBOMStatusVariant(
 // BOM Section
 // ---------------------------------------------------------------------------
 
-export function BOMSection({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId: string; canEdit: boolean; onWarehouseIssue: () => void }) {
   const [state, setState] = useState<BOMSectionState>({ kind: "loading" })
   const [editingCell, setEditingCell] = useState<EditableCell | null>(null)
   const [editValue, setEditValue] = useState("")
@@ -832,6 +833,9 @@ export function BOMSection({ projectId, canEdit }: { projectId: string; canEdit:
                       <TableCell className="text-muted-foreground">{item.rowNumber}</TableCell>
                       <TableCell>
                         {renderEditableCell(item, "name", item.name)}
+                        {canEdit && isLocked && (
+                          <div className="mt-1"><WarehouseIssueDialog item={item} onIssued={onWarehouseIssue} /></div>
+                        )}
                       </TableCell>
                       <TableCell>
                         {renderEditableCell(item, "article", item.article ?? "", "text-xs")}

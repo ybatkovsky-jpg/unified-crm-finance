@@ -16,7 +16,11 @@ interface FinanceSummary {
   receivable: number
   payable: number
   cashResult: number
-  result: { profit: number; margin: number; expense: number }
+  result: {
+    profit: number; margin: number; expense: number;
+    expenseBreakdown: { warehouseMaterials: number };
+    warehouseIssues: { id: string; warehouseItemId: string; name: string; unit: string; quantity: number; unitCost: number | null; amount: number }[];
+  }
   operations: { id: string; type: string; amount: number; description: string | null; date: string; invoiceId: string | null }[]
   bills: { id: string; number: string; partner: string; dueDate: string | null; outstanding: number }[]
 }
@@ -78,6 +82,21 @@ export function OrderFinanceSummary({ projectId }: { projectId: string }) {
               <p className="text-sm text-muted-foreground">Результат с учётом выполненных работ и расходов</p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{money.format(summary.result.profit)}</p>
               <p className="text-sm text-muted-foreground">Маржа {summary.result.margin}% · Затраты {money.format(summary.result.expense)}</p>
+              {summary.result.warehouseIssues.length > 0 && (
+                <details className="mt-2 border-t pt-2 text-sm">
+                  <summary className="cursor-pointer font-medium">Списано со склада · {money.format(summary.result.expenseBreakdown.warehouseMaterials)}</summary>
+                  <ul className="divide-y">
+                    {summary.result.warehouseIssues.map((issue) => (
+                      <li key={issue.id} className="flex flex-wrap justify-between gap-2 py-2">
+                        <Link className="underline underline-offset-4" href={`/procurement/warehouse/${issue.warehouseItemId}`}>
+                          {issue.name} · {issue.quantity.toLocaleString("ru-RU")} {issue.unit}
+                        </Link>
+                        <span className="tabular-nums">{issue.unitCost === null ? "Стоимость не указана" : money.format(issue.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </section>
             <details className="border-t pt-2">
               <summary className="cursor-pointer rounded-sm py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">Подтверждающие операции и счета</summary>

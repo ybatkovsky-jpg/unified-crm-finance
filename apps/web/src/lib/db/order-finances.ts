@@ -1,5 +1,6 @@
 import { prisma } from './prisma'
 import { projectResult } from '@/lib/finance/project-result'
+import { warehouseIssueSelect } from './warehouse'
 
 export async function getOrderFinances(projectId: string) {
   const project = await prisma.project.findFirst({
@@ -8,6 +9,7 @@ export async function getOrderFinances(projectId: string) {
       contractAmount: true,
       currency: true,
       managerId: true,
+      WarehouseTransaction: warehouseIssueSelect,
       Delivery: { select: { id: true, cost: true, status: true, actualDate: true } },
       Installation: { select: { id: true, cost: true, status: true, actualEndDate: true } },
       DesignerBonus: { select: { id: true, amount: true, status: true, paidAt: true } },
@@ -15,6 +17,7 @@ export async function getOrderFinances(projectId: string) {
         orderBy: { receivedAt: 'desc' },
         select: {
           id: true, number: true, totalAmount: true, paidAt: true, dueDate: true, status: true,
+          InvoiceItem: { select: { bomItemId: true, quantity: true } },
           Counterparty: { select: { name: true } },
         },
       },

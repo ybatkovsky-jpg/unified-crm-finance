@@ -666,6 +666,7 @@ model Project {
   updatedAt            DateTime
   deletedAt            DateTime?
   BOM                  BOM?
+  WarehouseTransaction WarehouseTransaction[]
   Budget               Budget[]
   CashFlowPayment      CashFlowPayment[]
   Delivery             Delivery[]
@@ -1286,14 +1287,18 @@ model WarehouseTransaction {
   id              String        @id
   warehouseItemId String
   bomItemId       String?
+  projectId       String?
   type            String
   quantity        Float
+  unitCost        Decimal?      @db.Decimal(15, 2)
   notes           String?
   createdAt       DateTime      @default(now())
   BOMItem         BOMItem?      @relation(fields: [bomItemId], references: [id])
+  Project         Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
   WarehouseItem   WarehouseItem @relation(fields: [warehouseItemId], references: [id], onDelete: Cascade)
 
   @@index([warehouseItemId])
+  @@index([projectId])
 }
 
 /// Выписка банка, загруженная как файл/парсинг (zakuppro: bank statement import).

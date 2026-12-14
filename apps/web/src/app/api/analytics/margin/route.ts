@@ -14,6 +14,7 @@ import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
 import { hasSection } from '@/lib/auth/roles'
 import { projectResult } from '@/lib/finance/project-result'
+import { warehouseIssueSelect } from '@/lib/db/warehouse'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -43,6 +44,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         status: true,
         contractAmount: true,
         marginTarget: true,
+        WarehouseTransaction: warehouseIssueSelect,
         Transaction: {
           where: { deletedAt: null, status: 'confirmed' },
           select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true },
@@ -52,7 +54,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         },
         // FIN-04: декомпозиция расходов по источникам
         Invoice: { select: {
-          id: true, totalAmount: true, paidAt: true,
+          id: true, totalAmount: true, paidAt: true, status: true,
+          InvoiceItem: { select: { bomItemId: true, quantity: true } },
           Transaction: {
             where: { projectId: null, deletedAt: null, status: 'confirmed', type: 'expense' },
             select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true },
@@ -66,7 +69,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // Compute P&L per project
     const pnlData = projects.map((p) => {
-      const result = projectResult({
+      const { warehouseIssues, ...result } = projectResult({
         ...p, Transaction: [...p.Transaction, ...p.Invoice.flatMap((invoice) => invoice.Transaction)],
       }, range)
       const totalBudgeted = p.Budget.reduce((s, b) => s + Number(b.amount), 0)

@@ -8,6 +8,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { warehouse } from '../../../../../lib/db/warehouse'
 import type { TransactionInput } from '../../../../../lib/db/warehouse'
+import { getSession } from '@/lib/auth/session'
+import { requireSectionWrite } from '@/lib/auth/permissions'
+import { requireBomAccess } from '@/lib/auth/bom-access'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -15,6 +18,8 @@ interface RouteParams {
 
 export async function POST(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const denied = requireSectionWrite(await getSession(), 'procurement')
+    if (denied) return denied
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
@@ -25,6 +30,10 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
         { error: 'Validation failed', message: 'type and quantity are required' },
         { status: 400 }
       )
+    }
+    if (body.type === 'out' && typeof body.bomItemId === 'string') {
+      const forbidden = await requireBomAccess({ itemId: body.bomItemId }, 'write')
+      if (forbidden) return forbidden
     }
     const input: TransactionInput = {
       type: body.type,

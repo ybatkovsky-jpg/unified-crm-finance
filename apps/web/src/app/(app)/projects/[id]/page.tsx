@@ -106,6 +106,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [error, setError] = useState<string | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [productionRefresh, setProductionRefresh] = useState(0)
+  const [financeRefresh, setFinanceRefresh] = useState(0)
   const [installationRefresh, setInstallationRefresh] = useState(0)
   const [changeOrderRefresh, setChangeOrderRefresh] = useState(0)
   const [stageRefresh, setStageRefresh] = useState(0)
@@ -887,7 +888,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
           {/* Client Payments 70/30 (FIN-01) */}
           {canSeeFinances && (
-            <OrderFinanceSummary key={project.id} projectId={project.id} />
+            <OrderFinanceSummary key={`${project.id}:${financeRefresh}`} projectId={project.id} />
           )}
           {canSeeFinances && <Card id="order-payment-stages" className="scroll-mt-24">
             <CardHeader>
@@ -938,7 +939,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* BOM Specification */}
-          <BOMSection projectId={project.id} canEdit={canWriteBom(me?.roleCodes?.filter(isRoleCode) ?? [], project.managerId === me?.id)} />
+          <BOMSection projectId={project.id} canEdit={canWriteBom(me?.roleCodes?.filter(isRoleCode) ?? [], project.managerId === me?.id)} onWarehouseIssue={() => setFinanceRefresh(value => value + 1)} />
 
           {/* Budget */}
           <BudgetWidget projectId={project.id} canEdit={isAdmin || project.managerId === me?.id} />

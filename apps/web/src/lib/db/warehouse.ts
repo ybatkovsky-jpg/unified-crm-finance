@@ -14,13 +14,23 @@
 import { prisma } from './prisma';
 import type { WarehouseItem, WarehouseTransaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError, ValidationError } from './errors';
+import { ConflictError, NotFoundError, ValidationError } from './errors';
 
 export { NotFoundError, ValidationError } from './errors';
 
 export type WarehouseTransactionType = 'in' | 'out' | 'reserve' | 'release';
 
 const VALID_TYPES: WarehouseTransactionType[] = ['in', 'out', 'reserve', 'release'];
+
+export const warehouseIssueSelect = {
+  where: { type: 'out' },
+  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  select: {
+    id: true, bomItemId: true, quantity: true, unitCost: true, createdAt: true,
+    WarehouseItem: { select: { id: true, name: true, unit: true } },
+    BOMItem: { select: { price: true } },
+  },
+} satisfies Prisma.Project$WarehouseTransactionArgs;
 
 export type WarehouseItemCreateInput = {
   name: string;
@@ -117,7 +127,14 @@ export class WarehouseRepository {
   }
 
   async delete(id: string): Promise<WarehouseItem> {
-    return prisma.warehouseItem.delete({ where: { id } });
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${id} FOR UPDATE`;
+      const issue = await tx.warehouseTransaction.findFirst({
+        where: { warehouseItemId: id, projectId: { not: null } }, select: { id: true },
+      });
+      if (issue) throw new ConflictError('По материалу есть списания на заказы. Удаление исказит их затраты.');
+      return tx.warehouseItem.delete({ where: { id } });
+    });
   }
 
   /** Items at or below their minimum available quantity. */
@@ -151,6 +168,17 @@ export class WarehouseRepository {
       if (!item) throw new NotFoundError('WarehouseItem not found');
 
       let { quantity, reservedQty, availableQty } = item;
+      const specification = input.type === 'out' && input.bomItemId
+        ? await tx.bOMItem.findUnique({
+          where: { id: input.bomItemId }, select: { price: true, BOM: { select: { projectId: true } } },
+        })
+        : null;
+      if (input.type === 'out' && input.bomItemId && !specification) {
+        throw new NotFoundError('Строка спецификации не найдена.');
+      }
+      if (specification && Number(specification.price) <= 0) {
+        throw new ValidationError('Укажите цену за единицу в спецификации перед списанием.');
+      }
 
       switch (input.type) {
         case 'in':
@@ -196,6 +224,8 @@ export class WarehouseRepository {
           id: randomUUID(),
           warehouseItemId: itemId,
           bomItemId: input.bomItemId,
+          projectId: specification?.BOM.projectId,
+          unitCost: specification ? Number(specification.price) : undefined,
           type: input.type,
           quantity: input.quantity,
           notes: input.notes,
