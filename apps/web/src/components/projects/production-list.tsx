@@ -52,9 +52,9 @@ const MATERIAL_MODE_LABELS: Record<string, string> = {
 
 const STAGE_STATUS_COLORS: Record<string, string> = {
   pending: "bg-muted",
-  in_progress: "bg-blue-500",
-  completed: "bg-green-500",
-  blocked: "bg-red-500",
+  in_progress: "bg-info",
+  completed: "bg-success",
+  blocked: "bg-destructive",
 }
 
 function getStageStatusColor(status: string): string {
@@ -165,10 +165,10 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
         return (
         <div
           key={production.id}
-          className="border rounded-lg p-4 space-y-3 hover:bg-muted/50 transition-colors"
+          className="min-w-0 rounded-lg border bg-card p-3 sm:p-4 space-y-3 hover:border-primary/40 transition-colors motion-reduce:transition-none"
         >
           {/* Header: Type, Status, Actions */}
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-semibold break-words">{title}</h3>
               {production.materialMode && (

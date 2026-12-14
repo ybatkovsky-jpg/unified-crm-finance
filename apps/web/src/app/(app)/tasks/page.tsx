@@ -106,7 +106,7 @@ export default function MyTasksPage() {
 
   if (meLoading || loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -117,7 +117,7 @@ export default function MyTasksPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -136,25 +136,24 @@ export default function MyTasksPage() {
   const done = tasks.filter((t) => t.status === "done")
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
-          <ListTodoIcon className="size-6" /> Мои задачи
-        </h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · WORKSPACE</p><h1 className="signature-heading mt-2 flex items-center gap-2 text-3xl sm:text-4xl"><ListTodoIcon className="size-6" /> Мои задачи
+        </h1></div>
         <Badge variant="outline">{active.length} активных</Badge>
       </div>
 
       {/* Активные задачи */}
       <Card>
         <CardContent className="p-0">
-          <table className="w-full text-sm">
+          <div className="max-w-full overflow-x-auto" role="region" aria-label="Таблица задач" tabIndex={0}><table className="w-full min-w-[640px] text-sm tabular-nums">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
-                <th className="p-3 font-medium">Задача</th>
-                <th className="p-3 font-medium">Тип</th>
-                <th className="p-3 font-medium">Статус</th>
-                <th className="p-3 font-medium">Дедлайн</th>
-                <th className="p-3 font-medium text-right">Действия</th>
+                <th className="bg-muted/40 p-3 font-medium">Задача</th>
+                <th className="bg-muted/40 p-3 font-medium">Тип</th>
+                <th className="bg-muted/40 p-3 font-medium">Статус</th>
+                <th className="bg-muted/40 p-3 font-medium">Дедлайн</th>
+                <th className="bg-muted/40 p-3 font-medium text-right">Действия</th>
               </tr>
             </thead>
             <tbody>
@@ -164,7 +163,7 @@ export default function MyTasksPage() {
               {active.map((t) => {
                 const overdue = isOverdue(t)
                 return (
-                  <tr key={t.id} className="border-b last:border-0">
+                  <tr key={t.id} className="border-b last:border-0 hover:bg-muted/30">
                     <td className="p-3">
                       <div className="font-medium">{t.title}</div>
                       {t.projectId && (
@@ -180,7 +179,7 @@ export default function MyTasksPage() {
                     <td className="p-3"><Badge variant={STATUS_VARIANTS[t.status]}>{STATUS_LABELS[t.status] ?? t.status}</Badge></td>
                     <td className="p-3">
                       {t.dueDate ? (
-                        <span className={overdue ? "text-red-600 font-medium" : ""}>
+                        <span className={overdue ? "text-destructive font-medium" : ""}>
                           {formatDate(t.dueDate)} {overdue && "⚠ просрочена"}
                         </span>
                       ) : (
@@ -220,7 +219,7 @@ export default function MyTasksPage() {
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         </CardContent>
       </Card>
 
@@ -231,7 +230,7 @@ export default function MyTasksPage() {
             <h3 className="font-medium mb-3 text-muted-foreground">Выполненные ({done.length})</h3>
             <div className="space-y-1">
               {done.slice(0, 10).map((t) => (
-                <div key={t.id} className="flex items-center justify-between text-sm text-muted-foreground">
+                <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
                   <span className="line-through">{t.title}</span>
                   <span>{t.completedAt ? formatDate(t.completedAt) : ""}</span>
                 </div>

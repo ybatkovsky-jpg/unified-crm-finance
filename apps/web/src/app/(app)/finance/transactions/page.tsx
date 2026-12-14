@@ -117,29 +117,29 @@ export default function TransactionListPage() {
     .reduce((s, t) => s + Number(t.amount), 0)
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Транзакции</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · FINANCE</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Транзакции</h1></div>
         <Button onClick={() => setCreateOpen(true)}>Создать</Button>
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <Card>
           <CardContent className="pt-6 text-center">
-            <div className="text-2xl font-bold text-green-600">{formatCurrency(incomeTotal)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-success">{formatCurrency(incomeTotal)}</div>
             <div className="text-sm text-muted-foreground">Доходы</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6 text-center">
-            <div className="text-2xl font-bold text-red-600">{formatCurrency(expenseTotal)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-destructive">{formatCurrency(expenseTotal)}</div>
             <div className="text-sm text-muted-foreground">Расходы</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6 text-center">
-            <div className={`text-2xl font-bold ${incomeTotal - expenseTotal >= 0 ? "text-green-600" : "text-red-600"}`}>
+            <div className={`signature-number break-words text-2xl font-semibold ${incomeTotal - expenseTotal >= 0 ? "text-success" : "text-destructive"}`}>
               {formatCurrency(incomeTotal - expenseTotal)}
             </div>
             <div className="text-sm text-muted-foreground">Баланс</div>
@@ -150,7 +150,7 @@ export default function TransactionListPage() {
       {/* Filters */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="text-sm text-muted-foreground">Тип</label>
               <Select value={typeFilter} onValueChange={(v) => { if (v) setTypeFilter(v as TypeFilter) }} items={{ all: "Все типы", income: "Доход", expense: "Расход" }}>
@@ -216,7 +216,7 @@ export default function TransactionListPage() {
       )}
 
       {!loading && !error && transactions.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
@@ -245,7 +245,7 @@ export default function TransactionListPage() {
                   </TableCell>
                   <TableCell>{tx.Category?.name ?? tx.categoryId}</TableCell>
                   <TableCell>{renderTypeBadge(tx.type)}</TableCell>
-                  <TableCell className="text-right font-medium">
+                  <TableCell className="signature-number text-right font-medium">
                     {formatCurrency(Number(tx.amount))}
                   </TableCell>
                   <TableCell>{renderStatusBadge(tx.status)}</TableCell>

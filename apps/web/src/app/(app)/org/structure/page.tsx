@@ -184,7 +184,7 @@ export default function OrgStructurePage() {
 
   if (meLoading || loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -195,7 +195,7 @@ export default function OrgStructurePage() {
 
   if (!isDirector) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card><CardContent className="pt-6">
           <p className="text-center text-muted-foreground py-8">
             Управление орг-структурой доступно только директору.
@@ -206,13 +206,13 @@ export default function OrgStructurePage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Орг-структура</h1>
+          <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ORGANIZATION</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Орг-структура</h1>
           <p className="text-sm text-muted-foreground">Отделы → функции → ответственные</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-md border overflow-hidden">
             <button
               onClick={() => setView("list")}
@@ -245,8 +245,8 @@ export default function OrgStructurePage() {
       {/* Добавить отдел */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex items-end gap-2">
-            <div className="flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-0 flex-1 space-y-1.5">
               <Label htmlFor="dept-name">Новый отдел</Label>
               <Input id="dept-name" value={newDeptName} onChange={(e) => setNewDeptName(e.target.value)}
                 placeholder="Напр. Маркетинг" onKeyDown={(e) => e.key === "Enter" && handleAddDept()} />
@@ -270,9 +270,9 @@ export default function OrgStructurePage() {
             return (
               <Card key={dept.id}>
                 <CardContent className="pt-6 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Building2Icon className="size-5 text-muted-foreground" />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Building2Icon className="size-5 text-primary" />
                       <h3 className="font-semibold text-lg">{dept.name}</h3>
                       <Badge variant="secondary">{deptFunctions.length} функц.</Badge>
                     </div>
@@ -286,8 +286,8 @@ export default function OrgStructurePage() {
                     </div>
                   </div>
                   {inlineDeptId === dept.id && (
-                    <div className="flex items-end gap-2">
-                      <div className="flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <Label htmlFor={`inline-fn-${dept.id}`}>Новая функция в отделе «{dept.name}»</Label>
                         <Input id={`inline-fn-${dept.id}`} value={inlineFnName} onChange={(e) => setInlineFnName(e.target.value)}
                           placeholder="Напр. Реклама, Налоги" autoFocus
@@ -303,11 +303,11 @@ export default function OrgStructurePage() {
                   {deptFunctions.length === 0 ? (
                     <p className="text-sm text-muted-foreground italic pl-7">Нет функций</p>
                   ) : (
-                    <div className="space-y-3 pl-7 border-l-2 border-muted ml-1">
+                    <div className="ml-1 space-y-3 border-l-2 border-primary/30 pl-2 sm:pl-7">
                       {deptFunctions.map((fn) => (
-                        <div key={fn.id} className="pl-4 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                        <div key={fn.id} className="space-y-2 pl-2 sm:pl-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <UsersIcon className="size-4 text-muted-foreground" />
                               <span className="font-medium">{fn.name}</span>
                             </div>

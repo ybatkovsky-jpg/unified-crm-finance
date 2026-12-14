@@ -38,21 +38,21 @@ const typeConfig: Record<
   string,
   { icon: React.ComponentType<{ className?: string }>; label: string; variant: "default" | "secondary" | "outline" | "ghost" }
 > = {
-  call: { icon: Phone, label: "Call", variant: "default" },
-  meeting: { icon: Calendar, label: "Meeting", variant: "secondary" },
-  email: { icon: Mail, label: "Email", variant: "outline" },
-  note: { icon: FileText, label: "Note", variant: "ghost" },
-  task: { icon: CheckSquare, label: "Task", variant: "outline" },
+  call: { icon: Phone, label: "Звонок", variant: "default" },
+  meeting: { icon: Calendar, label: "Встреча", variant: "secondary" },
+  email: { icon: Mail, label: "Письмо", variant: "outline" },
+  note: { icon: FileText, label: "Заметка", variant: "ghost" },
+  task: { icon: CheckSquare, label: "Задача", variant: "outline" },
 };
 
 const defaultTypeConfig = {
   icon: MessageSquare,
-  label: "Interaction",
+  label: "Взаимодействие",
   variant: "outline" as const,
 };
 
 function formatDate(dateStr: string): string {
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat("ru-RU", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -124,7 +124,7 @@ export function InteractionTimeline({ contactId }: InteractionTimelineProps) {
           <span className="text-sm">{error}</span>
         </div>
         <Button variant="outline" size="sm" onClick={fetchTimeline}>
-          Retry
+          Повторить
         </Button>
       </div>
     );
@@ -154,23 +154,21 @@ export function InteractionTimeline({ contactId }: InteractionTimelineProps) {
                   {config.label}
                 </Badge>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground">
                     <span>{formatDate(item.createdAt)}</span>
                     {item.author && <span>— {item.author.name}</span>}
                   </div>
                   {item.subject && (
-                    <p className="mt-0.5 text-sm font-medium truncate">
+                    <p className="mt-0.5 break-words text-sm font-medium">
                       {item.subject}
                     </p>
                   )}
                   {item.content && (
-                    <p className="mt-0.5 text-sm text-muted-foreground line-clamp-2">
-                      {contentPreview(item.content)}
-                    </p>
+                    <details className="mt-1 text-sm text-muted-foreground"><summary className="cursor-pointer break-words">{contentPreview(item.content)}</summary><p className="mt-2 whitespace-pre-wrap break-words">{item.content}</p></details>
                   )}
                   {item.direction && (
                     <span className="mt-1 inline-block text-xs text-muted-foreground capitalize">
-                      {item.direction}
+                      {item.direction === "inbound" ? "Входящее" : item.direction === "outbound" ? "Исходящее" : item.direction}
                     </span>
                   )}
                 </div>

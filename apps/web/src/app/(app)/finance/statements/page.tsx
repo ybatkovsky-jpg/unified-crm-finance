@@ -208,10 +208,10 @@ export default function BankStatementsPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Банк-выписки</h1>
+          <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · FINANCE</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Банк-выписки</h1></div>
           <p className="text-sm text-muted-foreground mt-1">
             Импорт выписки 1C/TXT и сверка платежей с проектами/счетами
           </p>
@@ -253,7 +253,7 @@ export default function BankStatementsPage() {
           )}
           {uploadMsg && (
             <div className="flex items-start gap-2 text-sm">
-              <Check className="size-4 text-green-600 mt-0.5 shrink-0" />
+              <Check className="size-4 text-success mt-0.5 shrink-0" />
               <span>{uploadMsg}</span>
             </div>
           )}
@@ -293,8 +293,8 @@ export default function BankStatementsPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
-                    <span className="text-green-600">+{formatRub(s.totalIncome)}</span>
-                    <span className="text-red-600">−{formatRub(s.totalExpense)}</span>
+                    <span className="text-success">+{formatRub(s.totalIncome)}</span>
+                    <span className="text-destructive">−{formatRub(s.totalExpense)}</span>
                   </div>
                 </button>
               ))}
@@ -307,7 +307,7 @@ export default function BankStatementsPage() {
       {selectedId && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center justify-between">
+            <CardTitle className="flex flex-wrap items-center justify-between gap-3">
               <span>Транзакции выписки</span>
               <Button size="sm" onClick={handleMatch} disabled={matching || detailLoading}>
                 <Sparkles className="size-3 mr-1" />

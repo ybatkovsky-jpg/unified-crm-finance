@@ -47,7 +47,7 @@ export default function ProcurementDashboardPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка панели...</span>
@@ -58,7 +58,7 @@ export default function ProcurementDashboardPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -76,55 +76,55 @@ export default function ProcurementDashboardPage() {
   const { summary } = data ?? { summary: { purchaseRequestCount: 0, invoiceCount: 0, deliveryCount: 0, totalProcurementSpend: 0, warehouseItemCount: 0, stockQuantity: 0 } }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Закупки</h1>
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PROCUREMENT</p><h1 className="signature-heading mt-2 text-3xl sm:text-4xl">Закупки</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Управление заявками, счетами, поставками и складом
         </p>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
         <Card>
-          <CardContent className="pt-6 text-center">
-            <FileTextIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-2xl font-bold">{summary.purchaseRequestCount}</div>
+          <CardContent className="pt-5 space-y-2">
+            <FileTextIcon className="size-5 mb-1 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{summary.purchaseRequestCount}</div>
             <div className="text-xs text-muted-foreground">Заявки</div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6 text-center">
-            <ShoppingCartIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-2xl font-bold">{summary.invoiceCount}</div>
+          <CardContent className="pt-5 space-y-2">
+            <ShoppingCartIcon className="size-5 mb-1 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{summary.invoiceCount}</div>
             <div className="text-xs text-muted-foreground">Счета</div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6 text-center">
-            <CheckSquareIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-2xl font-bold">{summary.deliveryCount}</div>
+          <CardContent className="pt-5 space-y-2">
+            <CheckSquareIcon className="size-5 mb-1 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{summary.deliveryCount}</div>
             <div className="text-xs text-muted-foreground">Поставки</div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6 text-center">
-            <PackageIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-2xl font-bold">{summary.warehouseItemCount}</div>
+          <CardContent className="pt-5 space-y-2">
+            <PackageIcon className="size-5 mb-1 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{summary.warehouseItemCount}</div>
             <div className="text-xs text-muted-foreground">Позиций</div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6 text-center">
-            <TruckIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-2xl font-bold">{summary.stockQuantity}</div>
+          <CardContent className="pt-5 space-y-2">
+            <TruckIcon className="size-5 mb-1 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{summary.stockQuantity}</div>
             <div className="text-xs text-muted-foreground">Единиц</div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6 text-center">
-            <ReceiptIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-2xl font-bold">{formatCurrency(summary.totalProcurementSpend)}</div>
+          <CardContent className="pt-5 space-y-2">
+            <ReceiptIcon className="size-5 mb-1 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{formatCurrency(summary.totalProcurementSpend)}</div>
             <div className="text-xs text-muted-foreground">Расходы</div>
           </CardContent>
         </Card>
@@ -151,10 +151,10 @@ function QuickLink({ href, icon: Icon, label, desc }: {
 }) {
   return (
     <Link href={href}>
-      <Card className="hover:border-primary transition-colors cursor-pointer h-full">
+      <Card className="hover:border-primary hover:bg-elevated transition-colors motion-reduce:transition-none cursor-pointer h-full">
         <CardContent className="pt-6">
-          <div className="flex items-center justify-between">
-            <Icon className="size-5 text-muted-foreground" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Icon className="size-5 text-primary" />
             <ArrowRightIcon className="size-4 text-muted-foreground" />
           </div>
           <div className="font-medium mt-2">{label}</div>

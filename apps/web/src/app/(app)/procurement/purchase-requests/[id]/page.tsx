@@ -177,7 +177,7 @@ export default function PurchaseRequestDetailPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 flex items-center py-12">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 flex items-center py-12">
         <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
         <span className="ml-2 text-muted-foreground">Загрузка...</span>
       </div>
@@ -186,7 +186,7 @@ export default function PurchaseRequestDetailPage() {
 
   if (error && !request) {
     return (
-      <div className="container mx-auto p-6 space-y-4">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-4">
         <BackLink />
         <p className="text-destructive">{error}</p>
         <Button variant="outline" onClick={fetchRequest}>
@@ -206,7 +206,7 @@ export default function PurchaseRequestDetailPage() {
   const receivedPct = items.length > 0 ? Math.round((receivedCount / items.length) * 100) : 0
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <BackLink />
 
       <div className="flex items-start justify-between gap-4">

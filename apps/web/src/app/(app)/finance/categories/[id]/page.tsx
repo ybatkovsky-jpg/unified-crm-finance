@@ -134,7 +134,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
   // ── Loading state ──────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка категории...</span>
@@ -146,12 +146,12 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
   // ── Error / not found state ───────────────────────────────────
   if (error || !category) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
               <p className="text-destructive">{error || "Категория не найдена"}</p>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <Button variant="outline" onClick={handleRetry}>
                   <RefreshCwIcon className="size-4" />
                   <span className="ml-1.5">Повторить</span>
@@ -172,7 +172,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
 
   // ── Main content ──────────────────────────────────────────────
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Breadcrumb */}
       <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Link href="/finance/categories" className="hover:text-primary transition-colors">
@@ -205,9 +205,9 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
       {/* Category details card */}
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1.5">
-              <CardTitle className="text-2xl">{category.name}</CardTitle>
+              <CardTitle className="signature-heading break-words text-2xl">{category.name}</CardTitle>
               <div className="flex items-center gap-2">
                 {renderTypeBadge(category.type)}
                 {renderStatusBadge(category.isActive)}

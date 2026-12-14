@@ -55,9 +55,9 @@ const STAGE_STATUS_LABELS: Record<string, string> = {
 
 const STAGE_STATUS_COLORS: Record<string, string> = {
   pending: "text-muted-foreground",
-  in_progress: "text-blue-600",
-  completed: "text-green-600",
-  blocked: "text-red-600",
+  in_progress: "text-info",
+  completed: "text-success",
+  blocked: "text-destructive",
 }
 
 function formatDate(date: string | Date | null | undefined): string {
@@ -165,10 +165,10 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
   const canComplete = production.status === "active"
 
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
       {/* Header - Always Visible */}
       <div className="p-4 space-y-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant="outline">{getTypeLabel()}</Badge>
             {production.materialMode && (
@@ -180,7 +180,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
               {STATUS_LABELS[production.status] || production.status}
             </Badge>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {/* Quick Actions */}
             {canStart && (
               <Button
@@ -246,9 +246,9 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
             {production.ProductionStage.map((stage: any) => {
               const statusColors: Record<string, string> = {
                 pending: "bg-muted",
-                in_progress: "bg-blue-500",
-                completed: "bg-green-500",
-                blocked: "bg-red-500",
+                in_progress: "bg-info",
+                completed: "bg-success",
+                blocked: "bg-destructive",
               }
               const colorClass = statusColors[stage.status] || "bg-muted"
               return (
@@ -273,7 +273,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
           {/* Edit/Save Actions */}
           <div className="flex justify-end">
             {editing ? (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={handleCancelEdit}>
                   <X className="size-3 mr-1" />
                   Отмена
@@ -294,7 +294,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
           {/* Edit Form or Display */}
           {editing ? (
             <div className="grid gap-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium">Плановая дата начала</label>
                   <Input
@@ -325,7 +325,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
           ) : (
             <div className="space-y-4">
               {/* Dates */}
-              <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div>
                   <span className="text-muted-foreground">План. начало:</span>{" "}
                   <span className="font-medium">{formatDate(production.plannedStartDate)}</span>

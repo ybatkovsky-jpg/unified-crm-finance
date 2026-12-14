@@ -11,51 +11,39 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
+import { signatureMotion } from "@/lib/signature-motion"
 import { Sofa, ChevronsLeft, ChevronsRight, X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { buttonVariants } from "@/components/ui/button"
 import { NAV_SECTIONS, getActiveSection } from "./nav-config"
 import { SECTION_HOME } from "./section-home"
 import { useMe } from "./use-me"
 import { useBrand } from "./use-brand"
 
-const COLLAPSE_KEY = "pm.sidebar.collapsed"
-
-export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; onMobileClose: () => void }) {
+export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse }: { mobileOpen: boolean; onMobileClose: () => void; collapsed: boolean; onToggleCollapse: () => void }) {
   const pathname = usePathname()
+  const reduceMotion = useReducedMotion()
   const { isDirector, isAdmin } = useMe()
   const { brand } = useBrand()
 
-  const [collapsed, setCollapsed] = useState(false)
   const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1")
-    setMounted(true)
-  }, [])
-
-  const toggleCollapse = () => {
-    const next = !collapsed
-    setCollapsed(next)
-    localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0")
-  }
+  useEffect(() => setMounted(true), [])
 
   const sections = NAV_SECTIONS.filter((s) => (s.directorOnly ? isDirector || isAdmin : true))
   const activeSection = getActiveSection(pathname)
 
-  const content = (
+  const renderContent = (compact: boolean) => (
     <div className="flex h-full flex-col">
       {/* Brand + collapse toggle */}
       <Link
         href="/"
         className={cn(
           "flex h-[var(--topbar-height)] shrink-0 items-center gap-2.5 border-b px-4",
-          collapsed && "justify-center px-0"
+          compact && "justify-center px-0"
         )}
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm overflow-hidden">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-sidebar-primary/35 bg-sidebar-accent text-sidebar-primary overflow-hidden">
           {brand?.logoUrl ? (
             <img
               src={brand.logoUrl}
@@ -66,16 +54,16 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
             <Sofa className="size-4.5" />
           )}
         </span>
-        {!collapsed && (
+        {!compact && (
           <span className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold tracking-tight">ПРО Мебель</span>
-            <span className="text-[10px] text-muted-foreground">ERP / CRM</span>
+            <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">ПРО Мебель</span>
+            <span className="text-[10px] tracking-wide text-sidebar-primary">SIGNATURE · ERP / CRM</span>
           </span>
         )}
       </Link>
 
       {/* Sections */}
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2.5">
+      <nav className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
         {sections.map((section) => {
           const isActive = activeSection.id === section.id
           const Icon = section.icon
@@ -83,28 +71,30 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
             <Link
               key={section.id}
               href={SECTION_HOME[section.id] ?? section.children[0].href}
-              title={collapsed ? section.label : undefined}
+              title={compact ? section.label : undefined}
+              aria-label={section.label}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => {
                 // Close mobile drawer on navigate
                 if (mobileOpen) onMobileClose()
               }}
               className={cn(
                 "group/section relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                collapsed && "justify-center px-0",
+                compact && "justify-center px-0",
                 isActive
-                  ? "text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  ? "text-sidebar-accent-foreground bg-sidebar-accent"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               )}
             >
               {isActive && mounted && (
                 <motion.span
                   layoutId="sidebar-active"
-                  className="absolute inset-0 rounded-lg bg-sidebar-primary shadow-sm"
-                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-sidebar-primary"
+                  transition={reduceMotion ? { duration: 0 } : signatureMotion.indicator}
                 />
               )}
               <Icon className="relative size-4.5 shrink-0" />
-              {!collapsed && <span className="relative truncate">{section.label}</span>}
+              {!compact && <span className="relative truncate">{section.label}</span>}
             </Link>
           )
         })}
@@ -113,15 +103,15 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
       {/* Collapse toggle (desktop only) — always visible */}
       <div className="hidden shrink-0 border-t p-2.5 lg:block">
         <button
-          onClick={toggleCollapse}
-          aria-label={collapsed ? "Развернуть меню" : "Свернуть меню"}
+          onClick={onToggleCollapse}
+          aria-label={compact ? "Развернуть меню" : "Свернуть меню"}
           className={cn(
             "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-            collapsed && "justify-center px-0"
+            compact && "justify-center px-0"
           )}
         >
-          {collapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
-          {!collapsed && <span>Свернуть</span>}
+          {compact ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
+          {!compact && <span>Свернуть</span>}
         </button>
       </div>
     </div>
@@ -134,11 +124,11 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
         data-slot="sidebar"
         className={cn(
           "fixed inset-y-0 left-0 z-30 hidden border-r bg-sidebar lg:block",
-          "transition-[width] duration-200 ease-out"
+          "transition-[width] duration-[var(--signature-panel)] ease-out motion-reduce:transition-none"
         )}
-        style={{ width: collapsed ? "var(--sidebar-width-collapsed)" : "var(--sidebar-width)" }}
+        style={{ width: "var(--active-sidebar-width)" }}
       >
-        {content}
+        {renderContent(collapsed)}
       </aside>
 
       {/* Mobile drawer */}
@@ -146,18 +136,19 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
         {mobileOpen && (
           <>
             <motion.div
-              initial={{ opacity: 0 }}
+              initial={reduceMotion ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={reduceMotion ? { duration: 0 } : signatureMotion.standard}
               onClick={onMobileClose}
-              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden"
+              className="fixed inset-0 z-40 bg-black/50 lg:hidden"
             />
             <motion.aside
               data-slot="sidebar"
-              initial={{ x: "-100%" }}
+              initial={reduceMotion ? false : { x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={{ type: "spring", stiffness: 320, damping: 34 }}
+              transition={reduceMotion ? { duration: 0 } : signatureMotion.panel}
               className="fixed inset-y-0 left-0 z-50 w-[var(--sidebar-width)] border-r bg-sidebar lg:hidden"
             >
               <button
@@ -167,7 +158,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; on
               >
                 <X className="size-4" />
               </button>
-              {content}
+              {renderContent(false)}
             </motion.aside>
           </>
         )}

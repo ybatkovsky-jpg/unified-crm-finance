@@ -83,7 +83,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка контрагента...</span>
@@ -94,7 +94,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
 
   if (error || !counterparty) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -272,7 +272,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
   ]
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Back navigation */}
       <Link href="/procurement/counterparties" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />

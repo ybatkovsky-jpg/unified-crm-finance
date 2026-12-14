@@ -120,14 +120,14 @@ export default function ProjectsPage() {
       return <Badge variant="outline" className="text-muted-foreground">Нет спецификации</Badge>
     }
     if (info.bomStatus === "draft") {
-      return <Badge variant="outline" className="text-yellow-600 border-yellow-300 bg-yellow-50 dark:text-yellow-400 dark:border-yellow-800 dark:bg-yellow-950">Черновик</Badge>
+      return <Badge variant="outline" className="text-warning border-warning/40 bg-warning/10">Черновик</Badge>
     }
     if (info.bomStatus === "locked") {
       if (info.total === 0) {
         return <Badge variant="outline" className="text-muted-foreground">Пустая</Badge>
       }
       // For locked BOMs without PR fetch, show as "Заблокирована"
-      return <Badge variant="secondary" className="text-blue-600 border-blue-300 bg-blue-50 dark:text-blue-400 dark:border-blue-800 dark:bg-blue-950">
+      return <Badge variant="secondary" className="text-info border-info/40 bg-info/10">
         <Package className="size-3 mr-1" />
         Заблокирована
       </Badge>
@@ -227,9 +227,9 @@ export default function ProjectsPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Заказы</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PRODUCTION</p><h1 className="signature-heading mt-2 text-3xl sm:text-4xl">Заказы</h1></div>
         <CreateProjectModal onCreate={handleProjectCreated} />
       </div>
 
@@ -242,7 +242,7 @@ export default function ProjectsPage() {
               setSearch(searchInput.trim())
             }}>
               <label htmlFor="order-list-search" className="block text-sm text-muted-foreground">Поиск по названию или номеру</label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Input id="order-list-search" type="search" maxLength={120} value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)} />
                 <Button type="submit" variant="outline">Найти</Button>
@@ -279,7 +279,7 @@ export default function ProjectsPage() {
                 value={managerFilter === "all" ? null : managerFilter}
                 onValueChange={(v) => setManagerFilter(v ?? "all")}
                 placeholder="Все менеджеры"
-                className="w-64"
+                className="w-full sm:w-64"
               />
             </div>
           </div>
@@ -287,7 +287,7 @@ export default function ProjectsPage() {
       </Card>
 
       {loading && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <div className="space-y-0">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex items-center gap-4 border-b last:border-b-0 px-4 py-3">
@@ -317,9 +317,9 @@ export default function ProjectsPage() {
       )}
 
       {!loading && !error && projects.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           {isAdmin && (
-            <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/40">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b bg-muted/40">
               <span className="text-sm text-muted-foreground">
                 {selected.size > 0 ? `Выбрано: ${selected.size}` : "Выберите проекты"}
               </span>
@@ -395,7 +395,7 @@ export default function ProjectsPage() {
                   <TableCell>{getContactName(project)}</TableCell>
                   <TableCell>{formatDate(project.startDate)}</TableCell>
                   <TableCell>{formatDate(project.endDate)}</TableCell>
-                  <TableCell>{formatCurrency(Number(project.contractAmount), project.currency || "RUB")}</TableCell>
+                  <TableCell className="signature-number font-medium">{formatCurrency(Number(project.contractAmount), project.currency || "RUB")}</TableCell>
                   <TableCell>{getCoverageBadge(coverageMap[project.id])}</TableCell>
                   {isAdmin && (
                     <TableCell>

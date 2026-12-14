@@ -8,7 +8,8 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useState, useRef, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
+import { signatureMotion } from "@/lib/signature-motion"
 import { Menu, LogOut, User as UserIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -22,6 +23,7 @@ import { useMe } from "./use-me"
 export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
   const pathname = usePathname()
   const router = useRouter()
+  const reduceMotion = useReducedMotion()
   const { me } = useMe()
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -36,8 +38,15 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
         setMenuOpen(false)
       }
     }
-    if (menuOpen) document.addEventListener("mousedown", handler)
-    return () => document.removeEventListener("mousedown", handler)
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false) }
+    if (menuOpen) {
+      document.addEventListener("mousedown", handler)
+      document.addEventListener("keydown", escape)
+    }
+    return () => {
+      document.removeEventListener("mousedown", handler)
+      document.removeEventListener("keydown", escape)
+    }
   }, [menuOpen])
 
   async function handleLogout() {
@@ -48,7 +57,7 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
 
   return (
     <header
-      className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md"
+      className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center gap-3 border-b bg-card px-3 sm:px-4 min-w-0"
     >
       {/* Mobile burger */}
       <button
@@ -67,18 +76,16 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
 
         {/* Sub-nav: child page links, animated on section change */}
         <div className="relative min-w-0 flex-1">
-          <AnimatePresence mode="wait">
             <motion.nav
               key={activeSection.id}
-              initial={{ opacity: 0, y: -4 }}
+              initial={reduceMotion ? false : { opacity: 0, y: -2 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 4 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+              transition={signatureMotion.standard}
               className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {activeSection.children.map((child) => {
                 const isActive =
-                  pathname === child.href || pathname.startsWith(child.href + "/")
+                  pathname === child.href || (pathname.startsWith(child.href + "/") && !activeSection.children.some(other => other.href !== child.href && other.href.startsWith(child.href + "/") && (pathname === other.href || pathname.startsWith(other.href + "/"))))
                 return (
                   <Link
                     key={child.href}
@@ -93,7 +100,6 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
                 )
               })}
             </motion.nav>
-          </AnimatePresence>
         </div>
       </div>
 
@@ -110,9 +116,10 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
           <button
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Меню пользователя"
+            aria-expanded={menuOpen}
             className="flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-muted"
           >
-            <span className="grid size-7 place-items-center rounded-full bg-primary/10 text-primary">
+            <span className="grid size-7 place-items-center rounded-md border border-primary/25 bg-primary/10 text-primary">
               <UserIcon className="size-4" />
             </span>
             {me?.name && (
@@ -125,10 +132,10 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
           <AnimatePresence>
             {menuOpen && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.99, y: -2 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: -4 }}
-                transition={{ duration: 0.14, ease: "easeOut" }}
+                exit={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.99, y: -2 }}
+                transition={reduceMotion ? { duration: 0 } : signatureMotion.standard}
                 className="absolute right-0 top-full mt-1.5 w-52 overflow-hidden rounded-lg border bg-popover shadow-lg"
               >
                 <div className="border-b px-3 py-2.5">

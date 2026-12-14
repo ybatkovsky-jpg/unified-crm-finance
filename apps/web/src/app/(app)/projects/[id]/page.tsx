@@ -360,7 +360,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div role="status" className="flex items-center justify-center py-12">
           <div className="text-muted-foreground">Загрузка проекта...</div>
         </div>
@@ -370,7 +370,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   if (error && !project) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -423,16 +423,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="size-4" />
           </Button>
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold">{project.name}</h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="signature-heading break-words text-2xl sm:text-3xl">{project.name}</h1>
               <Badge variant={getStatusVariant(project.status)}>
                 {ORDER_STATUS_LABELS[project.status] ?? project.status}
               </Badge>
@@ -442,7 +442,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {!isEditing ? (
             <>
               <CreateMeasurementTask
@@ -466,7 +466,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               {canCompleteProject && (
                 <AlertDialog open={closeDialogOpen} onOpenChange={handleOpenCloseDialog}>
                   <AlertDialogTrigger
-                    render={<Button variant="default" className="bg-green-600 hover:bg-green-700">
+                    render={<Button variant="default" className="bg-primary text-primary-foreground">
                       <CheckCircle2 className="size-4" />
                       <span className="ml-1.5">Закрыть заказ</span>
                     </Button>}
@@ -489,7 +489,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                           {readiness.conditions.map((c) => (
                             <div key={c.key} className="flex items-start gap-2 text-sm">
                               <CheckCircle2
-                                className={`size-4 mt-0.5 shrink-0 ${c.met ? "text-green-600" : "text-muted-foreground/40"}`}
+                                className={`size-4 mt-0.5 shrink-0 ${c.met ? "text-success" : "text-muted-foreground/40"}`}
                               />
                               <div>
                                 <span className={c.met ? "text-foreground" : "text-muted-foreground"}>
@@ -500,7 +500,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                             </div>
                           ))}
                           {!readiness.ready && (
-                            <p className="text-xs text-amber-600 dark:text-amber-400 pt-1">
+                            <p className="text-xs text-warning pt-1">
                               Завершите отмеченные этапы и проверьте оплаты перед закрытием.
                             </p>
                           )}
@@ -529,7 +529,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               )}
             </>
           ) : (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={handleSave} disabled={saving}>
                 <Save className="size-4" />
                 <span className="ml-1.5">{saving ? "Сохранение..." : "Сохранить"}</span>
@@ -552,11 +552,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       )}
 
       {successMessage && (
-        <Card className="border-green-500 bg-green-50 dark:bg-green-950/20">
+        <Card className="border-success/40 bg-success/10">
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-green-600 dark:text-green-400" />
-              <p className="text-green-700 dark:text-green-300">{successMessage}</p>
+              <CheckCircle2 className="size-4 text-success" />
+              <p className="text-success">{successMessage}</p>
             </div>
           </CardContent>
         </Card>
@@ -565,9 +565,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       {/* Main Content */}
       {!isEditing && (
         <nav aria-label="Разделы заказа" className="flex flex-wrap gap-2">
-          <a className="rounded-md border px-3 py-2 text-sm hover:bg-muted" href="#order-production">Производство</a>
-          <a className="rounded-md border px-3 py-2 text-sm hover:bg-muted" href="#order-installation">Монтаж</a>
-          {canSeeFinances && <a className="rounded-md border px-3 py-2 text-sm hover:bg-muted" href="#order-finances">Оплаты и обязательства</a>}
+          <a className="rounded-md border bg-card px-3 py-2 text-sm hover:border-primary hover:text-primary" href="#order-production">Производство</a>
+          <a className="rounded-md border bg-card px-3 py-2 text-sm hover:border-primary hover:text-primary" href="#order-installation">Монтаж</a>
+          {canSeeFinances && <a className="rounded-md border bg-card px-3 py-2 text-sm hover:border-primary hover:text-primary" href="#order-finances">Оплаты и обязательства</a>}
         </nav>
       )}
       {!isEditing && project.kickoff && (
@@ -591,9 +591,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </CardContent>
         </Card>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Project Details */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 min-w-0 space-y-5">
           <Card>
             <CardHeader>
               <CardTitle>Детали проекта</CardTitle>
@@ -630,7 +630,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="status">Статус</Label>
                       <Select
@@ -669,7 +669,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="contractAmount">Сумма контракта</Label>
                       <Input
@@ -692,7 +692,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="startDate">Дата начала</Label>
                       <Input
@@ -726,7 +726,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 </>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex items-center gap-2">
                       <User className="size-4 text-muted-foreground" />
                       <div>
@@ -748,7 +748,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex items-center gap-2">
                       <Calendar className="size-4 text-muted-foreground" />
                       <div>
@@ -766,7 +766,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {project.marginTarget != null && (
                       <div className="flex items-center gap-2">
                         <DollarSign className="size-4 text-muted-foreground" />
@@ -813,9 +813,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           />
 
           {/* Production */}
-          <Card id="order-production" className="scroll-mt-24">
+          <Card id="order-production" className="scroll-mt-24 border-t-2 border-t-primary/60">
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Package className="size-4" />
                   Производство
@@ -837,9 +837,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* Installation */}
-          <Card id="order-installation" className="scroll-mt-24">
+          <Card id="order-installation" className="scroll-mt-24 border-t-2 border-t-primary/60">
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Wrench className="size-4" />
                   Монтаж
@@ -864,7 +864,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           {/* Change Orders */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <FileText className="size-4" />
                   Доп. работы
@@ -890,7 +890,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           {canSeeFinances && (
             <OrderFinanceSummary key={`${project.id}:${financeRefresh}`} projectId={project.id} />
           )}
-          {canSeeFinances && <Card id="order-payment-stages" className="scroll-mt-24">
+          {canSeeFinances && <Card id="order-payment-stages" className="scroll-mt-24 border-t-2 border-t-primary/60">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <CreditCard className="size-4" />
@@ -1011,7 +1011,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Building2 className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Клиент</p>
@@ -1032,7 +1032,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <User className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Менеджер</p>
@@ -1044,7 +1044,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <FileText className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Сделка</p>
@@ -1061,7 +1061,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <FileText className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Контракт</p>
@@ -1095,7 +1095,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               {project.members && project.members.length > 0 ? (
                 <div className="space-y-3">
                   {project.members.map((member) => (
-                    <div key={member.id} className="flex items-center gap-3">
+                    <div key={member.id} className="flex flex-wrap items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
                         <span className="text-xs font-medium">
                           {member.User?.name?.[0] || member.User?.email?.[0] || "?"}

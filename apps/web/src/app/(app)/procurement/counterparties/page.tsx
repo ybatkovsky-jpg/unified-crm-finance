@@ -84,15 +84,15 @@ export default function CounterpartyListPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Контрагенты</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PROCUREMENT</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Контрагенты</h1></div>
         <Button onClick={() => setCreateOpen(true)}>Создать</Button>
       </div>
 
       <Card>
         <CardContent className="pt-6">
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="text-sm text-muted-foreground">Тип</label>
               <Select
@@ -114,7 +114,7 @@ export default function CounterpartyListPage() {
               </Select>
             </div>
 
-            <div className="flex flex-col gap-1.5 flex-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <label className="text-sm text-muted-foreground">Поиск</label>
               <Input
                 placeholder="Поиск по названию или ИНН..."
@@ -159,7 +159,7 @@ export default function CounterpartyListPage() {
       )}
 
       {!loading && !error && counterparties.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

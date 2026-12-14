@@ -1,0 +1,123 @@
+name: Signature baseline smoke
+
+on:
+  push:
+    branches: [release/signature-design-candidate]
+    paths: ['apps/web/**', '.github/workflows/signature-baseline.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_smoke
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_smoke"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mail:
+        image: greenmail/standalone:2.1.3
+        env:
+          GREENMAIL_OPTS: >-
+            -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
+            -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.users=crm:crm-ci-mail@pilot.test,partner:partner-ci-mail@pilot.test
+        ports:
+          - 3025/tcp
+          - 3143/tcp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build CRM image
+        run: docker build -f apps/web/Dockerfile -t crm-smoke .
+
+      - name: Check types and run tests in the image
+        run: |
+          docker run --rm crm-smoke ./node_modules/.bin/tsc --noEmit --incremental false
+          docker run --rm crm-smoke npm test
+          docker run --rm crm-smoke test -w /app/.local-uploads
+
+      - name: Run the pilot scenario and verify backup recovery
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_smoke
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          CRM_BOOTSTRAP_ADMIN_EMAIL: admin@smoke.test
+          PORT: '3026'
+          SESSION_COOKIE_SECURE: 'false'
+          PRODUCTION_MAIL_LOCAL_TEST: '1'
+          PRODUCTION_MAIL_ADDRESS: crm@pilot.test
+          PRODUCTION_MAIL_USER: crm
+          PRODUCTION_MAIL_PASSWORD: crm-ci-mail
+          PRODUCTION_MAIL_SMTP_HOST: 127.0.0.1
+          PRODUCTION_MAIL_SMTP_PORT: ${{ job.services.mail.ports[3025] }}
+          PRODUCTION_MAIL_IMAP_HOST: 127.0.0.1
+          PRODUCTION_MAIL_IMAP_PORT: ${{ job.services.mail.ports[3143] }}
+          CRM_PILOT_TEST: '1'
+          CRM_PILOT_URL: http://127.0.0.1:3026
+          CRM_PILOT_PARTNER_PASSWORD: partner-ci-mail
+        run: |
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          export CRM_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          docker run --rm --network host -e DATABASE_URL crm-smoke ./node_modules/.bin/prisma migrate deploy
+          docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL \
+            -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-smoke ./node_modules/.bin/tsx prisma/seed.ts --pilot
+          docker run --detach --name crm-smoke --network host \
+            -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT \
+            -e PRODUCTION_MAIL_LOCAL_TEST -e PRODUCTION_MAIL_ADDRESS -e PRODUCTION_MAIL_USER \
+            -e PRODUCTION_MAIL_PASSWORD -e PRODUCTION_MAIL_SMTP_HOST -e PRODUCTION_MAIL_SMTP_PORT \
+            -e PRODUCTION_MAIL_IMAP_HOST -e PRODUCTION_MAIL_IMAP_PORT crm-smoke
+          trap 'docker logs crm-smoke; docker rm -f crm-smoke' EXIT
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
+            "$CRM_PILOT_URL/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          docker run --rm --network host \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/web/scripts/smoke-pilot.mjs,target=/app/smoke-pilot.mjs,readonly" \
+            -e CRM_PILOT_TEST -e CRM_PILOT_URL -e CRM_PILOT_PARTNER_PASSWORD \
+            -e CRM_PILOT_ADMIN_EMAIL="$CRM_BOOTSTRAP_ADMIN_EMAIL" \
+            -e CRM_PILOT_ADMIN_PASSWORD="$CRM_BOOTSTRAP_ADMIN_PASSWORD" \
+            -e CRM_PILOT_SMTP_PORT="$PRODUCTION_MAIL_SMTP_PORT" \
+            -e CRM_PILOT_IMAP_PORT="$PRODUCTION_MAIL_IMAP_PORT" \
+            crm-smoke node smoke-pilot.mjs | tee "$RUNNER_TEMP/crm-pilot.log"
+
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres --format=custom crm_smoke > "$RUNNER_TEMP/crm-smoke.dump"
+          docker exec "$POSTGRES_CONTAINER" createdb -U postgres crm_restored
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error \
+            --dbname=crm_restored < "$RUNNER_TEMP/crm-smoke.dump"
+          docker run --detach --name crm-restored --network host \
+            -e DATABASE_URL="${DATABASE_URL%/*}/crm_restored" -e PORT=3027 \
+            -e AUTH_SECRET -e SESSION_COOKIE_SECURE crm-smoke
+          trap 'docker logs crm-restored; docker logs crm-smoke; docker rm -f crm-restored crm-smoke' EXIT
+
+          restored_url=http://127.0.0.1:3027
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
+            "$restored_url/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          jq -n '{email: env.CRM_BOOTSTRAP_ADMIN_EMAIL, password: env.CRM_BOOTSTRAP_ADMIN_PASSWORD}' |
+            curl --silent --show-error --fail --header 'Content-Type: application/json' --data-binary @- \
+              --cookie-jar "$RUNNER_TEMP/crm.cookies" --output /dev/null "$restored_url/api/auth/login"
+          project_id=$(awk '/^PASS / {sub(/:$/, "", $2); print $2}' "$RUNNER_TEMP/crm-pilot.log")
+          restored_get() { curl --silent --show-error --fail --cookie "$RUNNER_TEMP/crm.cookies" "$restored_url$1"; }
+          restored_get "/api/projects/$project_id" |
+            jq -e '.data | .status == "completed" and (.warrantyEndDate != null)'
+          restored_get "/api/projects/$project_id/finances" |
+            jq -e '.data | .received == 100000 and .payable == 0 and .result.profit == 25000 and .result.margin == 25'
+          restored_get "/api/projects/$project_id/productions" > "$RUNNER_TEMP/crm-productions.json"
+          jq -e '.data | length == 2' "$RUNNER_TEMP/crm-productions.json"
+          attachment_id=$(
+            for production_id in $(jq -r '.data[].id' "$RUNNER_TEMP/crm-productions.json"); do
+              restored_get "/api/productions/$production_id/mail" |
+                jq -r '.data.messages[].Attachment[]? | select(.name == "confirmation.txt") | .id'
+            done
+          )
+          test "$(restored_get "/api/productions/mail/attachments/$attachment_id")" = 'Manufacturing confirmed.'
+          echo 'Restored order, finances, and mail attachment verified.'

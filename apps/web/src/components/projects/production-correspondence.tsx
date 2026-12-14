@@ -129,7 +129,7 @@ export function ProductionCorrespondence({
         {!messages && !error && <p role="status" className="text-sm text-muted-foreground">Загружаем письма…</p>}
         {messages?.length === 0 && <p className="text-sm text-muted-foreground">Переписки по наряду пока нет.</p>}
         {messages?.map((message) => (
-          <article key={message.id} className="space-y-1 rounded-lg border p-3 text-sm">
+          <article key={message.id} className="min-w-0 space-y-1 rounded-lg border bg-card p-3 text-sm">
             <p className="break-words font-medium">{message.subject}</p>
             <p className="break-all text-xs text-muted-foreground">
               {mailStatus[message.status] ?? message.status} · {message.direction === "incoming" ? message.addressFrom : message.addressTo}
@@ -163,7 +163,7 @@ export function ProductionCorrespondence({
             <summary className="cursor-pointer py-2 text-sm font-medium">Письма без наряда · {unmatched.length}</summary>
             <ul className="space-y-2">
               {unmatched.map((message) => (
-                <li key={message.id} className="space-y-1 rounded-lg border p-3 text-sm">
+                <li key={message.id} className="min-w-0 space-y-1 rounded-lg border bg-card p-3 text-sm">
                   <p className="break-words font-medium">{message.subject}</p>
                   <p className="break-all text-muted-foreground">{message.addressFrom}</p>
                   <p className="line-clamp-2 whitespace-pre-wrap break-words">{message.body}</p>

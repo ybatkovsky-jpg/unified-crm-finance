@@ -39,19 +39,19 @@ export default function OfferPrintPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <p className="text-destructive">{error}</p>
       </div>
     )
   }
 
   if (!offer) {
-    return <div className="container mx-auto p-6 text-muted-foreground">Загрузка…</div>
+    return <div className="container mx-auto min-w-0 p-3 sm:p-6 text-muted-foreground">Загрузка…</div>
   }
 
   return (
-    <div className="container mx-auto max-w-3xl p-6">
-      <div className="mb-4 flex items-center justify-between no-print">
+    <div className="container mx-auto min-w-0 max-w-3xl p-3 sm:p-6 print:p-0">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <Link href={`/deals/${offer.dealId}`}>
           <Button variant="ghost" size="sm">
             <ArrowLeft className="size-4" />
@@ -65,7 +65,7 @@ export default function OfferPrintPage() {
       </div>
 
       <Card>
-        <CardContent className="space-y-6 p-8">
+        <CardContent className="space-y-6 p-4 sm:p-8 print:p-8">
           <header className="space-y-1">
             <p className="text-sm text-muted-foreground">ООО «ПРО Мебель»</p>
             <h1 className="text-2xl font-semibold">

@@ -75,19 +75,19 @@ export default function WarehouseListPage() {
   const lowCount = items.filter((i) => stockLevel(i) !== "ok").length
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Склад</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PROCUREMENT</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Склад</h1></div>
         {lowCount > 0 && (
-          <Badge variant="outline" className="text-amber-600 border-amber-400">
+          <Badge variant="outline" className="text-warning border-warning/40">
             <AlertTriangleIcon className="size-3.5 mr-1" /> {lowCount} позиций с низким остатком
           </Badge>
         )}
       </div>
 
       <Card>
-        <CardContent className="pt-6 flex gap-4 items-end">
-          <div className="flex flex-col gap-1.5 flex-1 max-w-xs">
+        <CardContent className="flex flex-wrap items-end gap-3 pt-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:max-w-xs">
             <label className="text-sm text-muted-foreground">Поиск</label>
             <Input
               placeholder="Название или артикул..."
@@ -133,7 +133,7 @@ export default function WarehouseListPage() {
       )}
 
       {!loading && !error && items.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

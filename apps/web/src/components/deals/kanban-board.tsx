@@ -7,6 +7,7 @@ import {
   type DragStartEvent,
   type DragEndEvent,
   PointerSensor,
+  KeyboardSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
@@ -28,7 +29,8 @@ export function KanbanBoard({ deals, stages, onMoveDeal }: KanbanBoardProps) {
       // Небольшое расстояние активации, чтобы клик по карточке (переход)
       // не превращался в перетаскивание.
       activationConstraint: { distance: 6 },
-    })
+    }),
+    useSensor(KeyboardSensor)
   )
 
   const activeDeal = activeId ? deals.find((d) => d.id === activeId) ?? null : null
@@ -65,7 +67,7 @@ export function KanbanBoard({ deals, stages, onMoveDeal }: KanbanBoardProps) {
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
-      <div className="flex gap-4 h-full overflow-x-auto pb-2">
+      <div data-testid="kanban-scroll" role="region" aria-label="Воронка продаж" tabIndex={0} className="kanban-scroll flex w-full min-w-0 max-w-full gap-3 h-full overflow-x-auto pb-3">
         {stages.map((stage) => (
           <KanbanColumn
             key={stage.id}
@@ -83,7 +85,7 @@ export function KanbanBoard({ deals, stages, onMoveDeal }: KanbanBoardProps) {
       {/* «Плавающая» карточка, следующая за мышью при перетаскивании. */}
       <DragOverlay dropAnimation={{ duration: 200, easing: "ease" }}>
         {activeDeal ? (
-          <div className="rotate-2 cursor-grabbing">
+          <div className="cursor-grabbing">
             <DealCard deal={activeDeal} isDragging />
           </div>
         ) : null}

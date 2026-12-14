@@ -79,9 +79,9 @@ export function StageManager({ projectId, stages, onUpdate }: Props) {
             return (
               <div
                 key={stage.id}
-                className={`flex items-center justify-between rounded-md border p-3 transition-colors ${
-                  isCompleted ? "border-green-300 bg-green-50/50 dark:border-green-800 dark:bg-green-950/20" :
-                  isActive ? "border-blue-300 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/20" :
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 transition-colors motion-reduce:transition-none ${
+                  isCompleted ? "border-success/30 bg-success/5" :
+                  isActive ? "border-primary/40 bg-primary/5" :
                   "border-muted"
                 }`}
               >
@@ -100,7 +100,7 @@ export function StageManager({ projectId, stages, onUpdate }: Props) {
                   </Badge>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {canActivate && (
                     <Button
                       variant="outline"
@@ -124,7 +124,7 @@ export function StageManager({ projectId, stages, onUpdate }: Props) {
                       size="sm"
                       onClick={() => handleSetStage(stage.id, "completed")}
                       disabled={isUpdating}
-                      className="border-green-300 text-green-700 hover:bg-green-50 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950"
+                      className="border-success/40 text-success hover:bg-success/10"
                     >
                       {isUpdating ? (
                         <Loader2 className="size-3.5 animate-spin" />
@@ -137,7 +137,7 @@ export function StageManager({ projectId, stages, onUpdate }: Props) {
                     </Button>
                   )}
                   {isCompleted && (
-                    <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+                    <span className="text-xs text-success flex items-center gap-1">
                       <CheckCircle2 className="size-3" />
                       {stage.completedAt
                         ? new Date(stage.completedAt).toLocaleDateString("ru-RU")

@@ -226,24 +226,24 @@ export default function DealsPage() {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex min-w-0 max-w-full flex-col h-full">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b shrink-0">
-        <div className="flex items-center gap-4">
-          <h1 className="text-xl font-semibold">Сделки</h1>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-3 py-4 border-b shrink-0 sm:px-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className="text-xl signature-heading">Сделки</h1>
           <FilterBar
             statusFilter={statusFilter}
             onStatusChange={(value) => setStatusFilter(value as StatusFilter)}
             onRefresh={() => fetchDeals(statusFilter)}
             loading={loading}
           />
-          <div className="relative">
+          <div className="relative w-full min-w-0 sm:w-48">
             <Search className="size-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Поиск по сделке…"
-              className="pl-8 w-48"
+              className="pl-8 w-full"
             />
           </div>
           <Button variant="outline" size="sm" onClick={saveView}>
@@ -254,7 +254,7 @@ export default function DealsPage() {
             <select
               value={activeView}
               onChange={(e) => e.target.value && applyView(e.target.value)}
-              className="rounded-md border bg-transparent px-2 py-1.5 text-sm"
+              className="max-w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
             >
               <option value="">Представления…</option>
               {savedViews.map((v) => (
@@ -282,7 +282,7 @@ export default function DealsPage() {
       </div>
 
       {/* Kanban — fills remaining height */}
-      <div className="flex-1 min-h-0 px-6 pb-4">
+      <div className="flex-1 min-h-0 min-w-0 max-w-full px-3 pb-4 sm:px-6">
         {stages.length > 0 ? (
           <KanbanBoard
             deals={filteredDeals}

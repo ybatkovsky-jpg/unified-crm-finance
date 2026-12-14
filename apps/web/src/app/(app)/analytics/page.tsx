@@ -62,8 +62,8 @@ export default function AnalyticsDashboardPage() {
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
-  if (loading) return <div className="container mx-auto p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка панели аналитики...</span></div>
-  if (error) return <div className="container mx-auto p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error}</p><Button variant="outline" onClick={fetchAll}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
+  if (loading) return <div className="container mx-auto min-w-0 p-3 sm:p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка панели аналитики...</span></div>
+  if (error) return <div className="container mx-auto min-w-0 p-3 sm:p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error}</p><Button variant="outline" onClick={fetchAll}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
 
   const fData = data?.finance
   const fuData = data?.funnel
@@ -72,59 +72,59 @@ export default function AnalyticsDashboardPage() {
   const pData = data?.procurement
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Аналитика</h1>
+          <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ANALYTICS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Аналитика</h1></div>
           <p className="text-sm text-muted-foreground mt-1">Ключевые показатели бизнеса</p>
         </div>
         <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
         <Card>
           <CardContent className="pt-4 text-center">
-            <WalletIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className={`text-xl font-bold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-green-600" : "text-red-600"}`}>{f(fData?.totals?.balance ?? 0)}</div>
+            <WalletIcon className="size-5 mx-auto mb-1 text-primary" />
+            <div className={`signature-number break-words text-xl font-semibold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>{f(fData?.totals?.balance ?? 0)}</div>
             <div className="text-xs text-muted-foreground">Баланс</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
-            <TrendingUpIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-xl font-bold text-green-600">{f(fData?.totals?.income ?? 0)}</div>
+            <TrendingUpIcon className="size-5 mx-auto mb-1 text-primary" />
+            <div className="signature-number break-words text-xl font-semibold text-success">{f(fData?.totals?.income ?? 0)}</div>
             <div className="text-xs text-muted-foreground">Доходы</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
-            <ShoppingCartIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-xl font-bold text-red-600">{f(fData?.totals?.expense ?? 0)}</div>
+            <ShoppingCartIcon className="size-5 mx-auto mb-1 text-primary" />
+            <div className="signature-number break-words text-xl font-semibold text-destructive">{f(fData?.totals?.expense ?? 0)}</div>
             <div className="text-xs text-muted-foreground">Расходы</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
-            <BarChart3Icon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-xl font-bold">{fuData?.summary?.totalDeals ?? "—"}</div>
+            <BarChart3Icon className="size-5 mx-auto mb-1 text-primary" />
+            <div className="signature-number break-words text-xl font-semibold">{fuData?.summary?.totalDeals ?? "—"}</div>
             <div className="text-xs text-muted-foreground">Активные сделки</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4 text-center">
-            <UsersIcon className="size-5 mx-auto mb-1 text-muted-foreground" />
-            <div className="text-xl font-bold">{tData?.summary?.managerCount ?? "—"}</div>
+            <UsersIcon className="size-5 mx-auto mb-1 text-primary" />
+            <div className="signature-number break-words text-xl font-semibold">{tData?.summary?.managerCount ?? "—"}</div>
             <div className="text-xs text-muted-foreground">Участники команды</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Widget Row 1: Funnel + Margin */}
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Mini Funnel */}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">Воронка продаж</CardTitle>
             <Link href="/analytics/funnel"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
@@ -137,7 +137,7 @@ export default function AnalyticsDashboardPage() {
                   return (
                     <div key={s.stageId} className="flex items-center gap-2">
                       <span className="w-20 text-xs text-right shrink-0 truncate">{s.stageName}</span>
-                      <div className="flex-1 h-5 bg-blue-400 rounded-r-sm" style={{ width: `${w}%` }} />
+                      <div className="h-5 bg-primary rounded-r-sm" style={{ width: `${w}%` }} />
                       <span className="text-xs font-medium w-8">{s.dealCount}</span>
                     </div>
                   )
@@ -149,7 +149,7 @@ export default function AnalyticsDashboardPage() {
 
         {/* Mini Margin */}
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">Прибыль и убытки проектов</CardTitle>
             <Link href="/analytics/margin"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
@@ -157,7 +157,7 @@ export default function AnalyticsDashboardPage() {
             {mData?.summary ? (
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between"><span>Выручка:</span><span className="font-medium">{f(mData.summary.totalRevenue)}</span></div>
-                <div className="flex justify-between"><span>Прибыль:</span><span className={`font-medium ${mData.summary.totalProfit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(mData.summary.totalProfit)}</span></div>
+                <div className="flex justify-between"><span>Прибыль:</span><span className={`font-medium ${mData.summary.totalProfit >= 0 ? "text-success" : "text-destructive"}`}>{f(mData.summary.totalProfit)}</span></div>
                 <div className="flex justify-between"><span>Средняя маржа:</span><Badge variant={mData.summary.avgMargin >= 20 ? "default" : "secondary"}>{mData.summary.avgMargin}%</Badge></div>
                 <div className="flex justify-between"><span>Прибыльные / убыточные:</span><span>{mData.summary.profitableCount} / {mData.summary.unprofitableCount}</span></div>
               </div>
@@ -167,9 +167,9 @@ export default function AnalyticsDashboardPage() {
       </div>
 
       {/* Widget Row 2: Team + Procurement */}
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">Эффективность команды</CardTitle>
             <Link href="/analytics/team"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>
@@ -187,7 +187,7 @@ export default function AnalyticsDashboardPage() {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">Закупки</CardTitle>
             <Link href="/analytics/procurement"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
           </CardHeader>

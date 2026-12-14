@@ -32,25 +32,25 @@ export function KanbanColumn({
   })
 
   const totalAmount = deals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0)
-  const accent = color || (isWonStage ? "#22c55e" : isLostStage ? "#ef4444" : "#6366f1")
+  const accent = color || (isWonStage ? "var(--success)" : isLostStage ? "var(--destructive)" : "var(--brand-gold)")
 
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        "flex flex-col w-72 min-w-72 h-full rounded-xl border bg-card/50 backdrop-blur-sm transition-[background-color,border-color,box-shadow,transform] duration-200",
-        isOver && "ring-2 ring-primary/60 bg-accent/40 scale-[1.01]"
+        "flex flex-col w-72 min-w-72 shrink-0 h-full rounded-lg border bg-card transition-[background-color,border-color] duration-180 motion-reduce:transition-none",
+        isOver && "ring-2 ring-primary bg-accent"
       )}
     >
       {/* Column header */}
-      <div className="shrink-0 px-3 py-2.5 border-b bg-muted/40 rounded-t-xl">
+      <div className="shrink-0 px-3 py-2.5 border-b bg-muted/40 rounded-t-lg">
         <div className="flex items-center gap-2">
           <span
             className="size-2.5 rounded-full shrink-0"
             style={{ backgroundColor: accent }}
           />
-          {isWonStage && <CheckCircle2 className="size-3.5 text-green-600 shrink-0" />}
-          {isLostStage && <XCircle className="size-3.5 text-red-600 shrink-0" />}
+          {isWonStage && <CheckCircle2 className="size-3.5 text-success shrink-0" />}
+          {isLostStage && <XCircle className="size-3.5 text-destructive shrink-0" />}
           <span className="text-sm font-semibold truncate">{title}</span>
           <Badge variant="secondary" className="ml-auto text-[10px] tabular-nums px-1.5">
             {deals.length}
@@ -79,7 +79,7 @@ export function KanbanColumn({
         ))}
         {deals.length === 0 && (
           <div className="flex flex-col items-center justify-center py-8 text-center">
-            <span className="text-xs text-muted-foreground/60">Пусто</span>
+            <span className="text-xs text-muted-foreground">Пусто</span>
           </div>
         )}
       </div>

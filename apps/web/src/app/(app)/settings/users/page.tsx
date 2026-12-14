@@ -215,25 +215,25 @@ export default function UsersAdminPage() {
 
   if (forbidden) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <p className="text-muted-foreground">Управление пользователями доступно только директору.</p>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Пользователи и роли</h1>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · SETTINGS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Пользователи и роли</h1></div>
         <p className="text-sm text-muted-foreground">
           У одного пользователя может быть несколько ролей — права объединяются.
         </p>
       </div>
 
       {err && <div className="text-sm text-destructive bg-destructive/10 rounded-md p-2">{err}</div>}
-      {msg && <div className="text-sm text-emerald-600 bg-emerald-50 rounded-md p-2">{msg}</div>}
+      {msg && <div className="text-sm text-success bg-success/10 rounded-md p-2">{msg}</div>}
 
-      <form onSubmit={create} className="space-y-3 bg-muted/30 p-4 rounded-lg">
+      <form onSubmit={create} className="space-y-3 bg-card border p-4 rounded-lg">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
           <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="эл. почта" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="ФИО" value={name} onChange={(e) => setName(e.target.value)} />
@@ -257,7 +257,7 @@ export default function UsersAdminPage() {
       {loading ? (
         <p className="text-muted-foreground">Загрузка…</p>
       ) : (
-        <table className="w-full text-sm">
+        <div className="max-w-full overflow-x-auto" role="region" aria-label="Пользователи и роли" tabIndex={0}><table className="w-full min-w-[760px] text-sm tabular-nums">
           <thead>
             <tr className="text-left text-muted-foreground border-b">
               <th className="py-2">Эл. почта</th>
@@ -327,13 +327,13 @@ export default function UsersAdminPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       {/* Диалог назначения на функцию */}
       {assignFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setAssignFor(null)}>
-          <div className="w-full max-w-md rounded-lg border bg-card p-5 shadow-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55" onClick={() => setAssignFor(null)}>
+          <div className="w-[calc(100%-2rem)] max-w-md rounded-lg border bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-lg">Назначить на функцию</h3>
             <p className="text-sm text-muted-foreground mb-4">{assignFor.name} ({assignFor.email})</p>
             <div className="space-y-3">
@@ -377,7 +377,7 @@ export default function UsersAdminPage() {
       {/* Диалог редактирования пользователя */}
       {editFor && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 overflow-y-auto p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 overflow-y-auto p-4"
           onClick={() => { if (!editBusy) { setEditFor(null); setEditErr(null); } }}
         >
           <form

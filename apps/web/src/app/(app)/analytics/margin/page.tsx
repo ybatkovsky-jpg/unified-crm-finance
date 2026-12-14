@@ -59,33 +59,33 @@ export default function MarginPage() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  if (loading) return <div className="container mx-auto p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка...</span></div>
-  if (error || !data) return <div className="container mx-auto p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Нет данных"}</p><Button variant="outline" onClick={fetchData}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
+  if (loading) return <div className="container mx-auto min-w-0 p-3 sm:p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка...</span></div>
+  if (error || !data) return <div className="container mx-auto min-w-0 p-3 sm:p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Нет данных"}</p><Button variant="outline" onClick={fetchData}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
 
   const { summary, top5, bottom5, projects, distribution, lowMarginAlerts, marginByStatus } = data
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Прибыль и убытки / Анализ маржинальности</h1>
-        <div className="flex gap-2">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ANALYTICS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Прибыль и убытки / Анализ маржинальности</h1></div>
+        <div className="flex flex-wrap gap-2">
           <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
           <Select value={sortBy} onValueChange={v => { if (v) setSortBy(v) }} items={{ profit: "По прибыли", margin: "По марже %", revenue: "По выручке" }}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="profit">По прибыли</SelectItem><SelectItem value="margin">По марже %</SelectItem><SelectItem value="revenue">По выручке</SelectItem></SelectGroup></SelectContent></Select>
         </div>
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-5 gap-4">
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{summary.projectCount}</div><div className="text-sm text-muted-foreground">Проектов</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-green-600">{f(summary.totalRevenue)}</div><div className="text-sm text-muted-foreground">Выручка</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-red-600">{f(summary.totalCost)}</div><div className="text-sm text-muted-foreground">Расходы</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className={`text-2xl font-bold ${summary.totalProfit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(summary.totalProfit)}</div><div className="text-sm text-muted-foreground">Прибыль</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{pct(summary.avgMargin)}</div><div className="text-sm text-muted-foreground">Ср. маржа</div></CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{summary.projectCount}</div><div className="text-sm text-muted-foreground">Проектов</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold text-success">{f(summary.totalRevenue)}</div><div className="text-sm text-muted-foreground">Выручка</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold text-destructive">{f(summary.totalCost)}</div><div className="text-sm text-muted-foreground">Расходы</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className={`signature-number break-words text-2xl font-semibold ${summary.totalProfit >= 0 ? "text-success" : "text-destructive"}`}>{f(summary.totalProfit)}</div><div className="text-sm text-muted-foreground">Прибыль</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{pct(summary.avgMargin)}</div><div className="text-sm text-muted-foreground">Ср. маржа</div></CardContent></Card>
       </div>
 
       {/* Distribution + Profit/Loss split */}
-      <div className="grid grid-cols-2 gap-4">
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-2 text-sm mb-1"><TrendingUpIcon className="size-4 text-green-600" />Прибыльных: <span className="font-bold">{summary.profitableCount}</span></div><div className="flex items-center gap-2 text-sm"><TrendingDownIcon className="size-4 text-red-600" />Убыточных: <span className="font-bold">{summary.unprofitableCount}</span></div></CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Card><CardContent className="pt-6"><div className="flex items-center gap-2 text-sm mb-1"><TrendingUpIcon className="size-4 text-success" />Прибыльных: <span className="font-bold">{summary.profitableCount}</span></div><div className="flex items-center gap-2 text-sm"><TrendingDownIcon className="size-4 text-destructive" />Убыточных: <span className="font-bold">{summary.unprofitableCount}</span></div></CardContent></Card>
         <Card>
           <CardContent className="pt-6">
             <div className="text-sm font-medium mb-2">Распределение маржи</div>
@@ -104,25 +104,25 @@ export default function MarginPage() {
       </div>
 
       {/* Top 5 Profitable + Bottom 5 Unprofitable */}
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader><CardTitle className="text-green-600 flex items-center gap-2"><TrendingUpIcon className="size-5" />Топ-5 прибыльных</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-success flex items-center gap-2"><TrendingUpIcon className="size-5" />Топ-5 прибыльных</CardTitle></CardHeader>
           <CardContent>
             <div className="space-y-2">{top5.map(p => (
               <div key={p.projectId} className="flex items-center justify-between text-sm border-b pb-2">
                 <div><span className="font-medium">{p.projectName}</span><Badge variant="outline" className="ml-2 text-xs">{p.status}</Badge></div>
-                <div className="text-right"><span className="text-green-600 font-medium">{f(p.profit)}</span><br /><span className="text-xs text-muted-foreground">маржа: {pct(p.margin)}</span></div>
+                <div className="text-right"><span className="text-success font-medium">{f(p.profit)}</span><br /><span className="text-xs text-muted-foreground">маржа: {pct(p.margin)}</span></div>
               </div>
             ))}</div>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle className="text-red-600 flex items-center gap-2"><TrendingDownIcon className="size-5" />Анти-топ 5 — требуют внимания</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-destructive flex items-center gap-2"><TrendingDownIcon className="size-5" />Анти-топ 5 — требуют внимания</CardTitle></CardHeader>
           <CardContent>
             <div className="space-y-2">{bottom5.filter(p => p.profit < 0).slice(0, 5).map(p => (
               <div key={p.projectId} className="flex items-center justify-between text-sm border-b pb-2">
                 <div><span className="font-medium">{p.projectName}</span><Badge variant="outline" className="ml-2 text-xs">{p.status}</Badge></div>
-                <div className="text-right"><span className="text-red-600 font-medium">{f(p.profit)}</span><br /><span className="text-xs text-muted-foreground">маржа: {pct(p.margin)}</span></div>
+                <div className="text-right"><span className="text-destructive font-medium">{f(p.profit)}</span><br /><span className="text-xs text-muted-foreground">маржа: {pct(p.margin)}</span></div>
               </div>
             ))}</div>
           </CardContent>
@@ -134,14 +134,14 @@ export default function MarginPage() {
         <Card>
           <CardHeader><CardTitle className="text-lg">Маржа: текущие и закрытые</CardTitle></CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 gap-6 text-sm">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-sm">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <TrendingUpIcon className="size-4" /> В работе
                   <Badge variant="outline">{marginByStatus.open.count}</Badge>
                 </div>
                 <div>Выручка: <span className="font-medium">{f(marginByStatus.open.revenue)}</span></div>
-                <div>Прибыль: <span className={`font-medium ${marginByStatus.open.profit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(marginByStatus.open.profit)}</span></div>
+                <div>Прибыль: <span className={`font-medium ${marginByStatus.open.profit >= 0 ? "text-success" : "text-destructive"}`}>{f(marginByStatus.open.profit)}</span></div>
                 <div>Ср. маржа: <span className="font-medium">{pct(marginByStatus.open.avgMargin)}</span></div>
               </div>
               <div className="space-y-1">
@@ -150,7 +150,7 @@ export default function MarginPage() {
                   <Badge variant="outline">{marginByStatus.closed.count}</Badge>
                 </div>
                 <div>Выручка: <span className="font-medium">{f(marginByStatus.closed.revenue)}</span></div>
-                <div>Прибыль: <span className={`font-medium ${marginByStatus.closed.profit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(marginByStatus.closed.profit)}</span></div>
+                <div>Прибыль: <span className={`font-medium ${marginByStatus.closed.profit >= 0 ? "text-success" : "text-destructive"}`}>{f(marginByStatus.closed.profit)}</span></div>
                 <div>Ср. маржа: <span className="font-medium">{pct(marginByStatus.closed.avgMargin)}</span></div>
               </div>
             </div>
@@ -162,7 +162,7 @@ export default function MarginPage() {
       {lowMarginAlerts.length > 0 && (
         <Card className="border-amber-500">
           <CardHeader>
-            <CardTitle className="text-amber-600 flex items-center gap-2">
+            <CardTitle className="text-warning flex items-center gap-2">
               <TrendingDownIcon className="size-5" />
               Низкомаржинальные проекты ({lowMarginAlerts.length})
             </CardTitle>
@@ -191,8 +191,8 @@ export default function MarginPage() {
       <Card>
         <CardHeader><CardTitle>Все проекты</CardTitle></CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="max-w-full overflow-x-auto">
+            <table className="w-full text-sm tabular-nums">
               <thead><tr className="border-b">
                 <th className="text-left py-2">Проект</th><th className="text-right py-2">Выручка</th><th className="text-right py-2">Расходы</th><th className="text-right py-2">Прибыль</th><th className="text-right py-2">Маржа</th><th className="text-right py-2">Бюджет</th><th className="text-right py-2">Транзакции</th>
               </tr></thead>
@@ -201,8 +201,8 @@ export default function MarginPage() {
                   <tr key={p.projectId} className="border-b hover:bg-muted/50">
                     <td className="py-2 font-medium">{p.projectName}</td>
                     <td className="py-2 text-right">{f(p.revenue)}</td>
-                    <td className="py-2 text-right text-red-600">{f(p.cost)}</td>
-                    <td className={`py-2 text-right font-medium ${p.profit >= 0 ? "text-green-600" : "text-red-600"}`}>{f(p.profit)}</td>
+                    <td className="py-2 text-right text-destructive">{f(p.cost)}</td>
+                    <td className={`py-2 text-right font-medium ${p.profit >= 0 ? "text-success" : "text-destructive"}`}>{f(p.profit)}</td>
                     <td className="py-2 text-right"><Badge variant={p.margin >= 20 ? "default" : p.margin < 0 ? "destructive" : "secondary"}>{pct(p.margin)}</Badge></td>
                     <td className="py-2 text-right text-muted-foreground">{p.budgetUsage > 0 ? `${p.budgetUsage}%` : "—"}</td>
                     <td className="py-2 text-right text-muted-foreground">{p.transactionCount}</td>

@@ -9,7 +9,7 @@ import {
 } from '@/lib/auth/roles';
 import { SECTION_HOME } from '@/components/layout/section-home';
 
-const PUBLIC = new Set(['/login', '/api/health']);
+const PUBLIC = new Set(['/login', '/api/health', '/signature/interior.webp', '/signature/brand.webp']);
 const PUBLIC_PREFIXES = ['/api/auth/', '/_next/', '/api/files/download'];
 
 function roleHome(rawRoleCodes: string[]): string {

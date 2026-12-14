@@ -1,24 +1,30 @@
 "use client"
-
-/**
- * App shell: composes the Sidebar (fixed) + Topbar (sticky) and manages the
- * mobile-drawer open state. The content offset is handled by the (app) layout
- * via CSS so this component is purely interactive chrome.
- */
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { MotionConfig } from "framer-motion"
 import { Sidebar } from "./sidebar"
 import { Topbar } from "./topbar"
 
+const COLLAPSE_KEY = "pm.sidebar.collapsed"
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
-
+  const [collapsed, setCollapsed] = useState(false)
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1") } catch { /* storage unavailable */ }
+  }, [])
+  function toggleCollapse() {
+    const next = !collapsed
+    setCollapsed(next)
+    try { localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0") } catch { /* storage unavailable */ }
+  }
   return (
     <MotionConfig reducedMotion="user">
-      <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
-      <div className="flex min-h-dvh flex-col bg-gradient-to-br from-indigo-50/60 via-background to-background dark:from-indigo-950/20 lg:pl-[var(--sidebar-width)]">
-        <Topbar onOpenMobile={() => setMobileOpen(true)} />
-        <main className="flex-1">{children}</main>
+      <div className="min-h-dvh min-w-0" style={{ "--active-sidebar-width": collapsed ? "var(--sidebar-width-collapsed)" : "var(--sidebar-width)" } as React.CSSProperties}>
+        <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapse} />
+        <div className="flex min-h-dvh min-w-0 flex-col bg-background lg:pl-[var(--active-sidebar-width)] lg:transition-[padding-left] lg:duration-[var(--signature-panel)] lg:ease-out motion-reduce:transition-none">
+          <Topbar onOpenMobile={() => setMobileOpen(true)} />
+          <main className="signature-workspace min-w-0 flex-1">{children}</main>
+        </div>
       </div>
     </MotionConfig>
   )

@@ -147,7 +147,7 @@ export default function InvoiceReconcilePage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 flex items-center py-12">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 flex items-center py-12">
         <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
         <span className="ml-2 text-muted-foreground">Загрузка...</span>
       </div>
@@ -156,7 +156,7 @@ export default function InvoiceReconcilePage() {
 
   if (error && !invoice) {
     return (
-      <div className="container mx-auto p-6 space-y-4">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-4">
         <BackLink />
         <p className="text-destructive">{error}</p>
         <Button variant="outline" onClick={fetchAll}>
@@ -174,7 +174,7 @@ export default function InvoiceReconcilePage() {
   const matchedOrderIds = new Set(items.map((i) => i.bomItemId).filter(Boolean))
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <BackLink />
 
       <div className="flex items-start justify-between gap-4">

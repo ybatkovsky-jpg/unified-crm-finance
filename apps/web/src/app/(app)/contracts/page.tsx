@@ -164,12 +164,12 @@ export default function ContractsPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Контракты</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · CONTRACTS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Контракты</h1></div>
 
       <Card>
         <CardContent className="pt-6">
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="text-sm text-muted-foreground">Статус</label>
               <Select
@@ -200,7 +200,7 @@ export default function ContractsPage() {
                 value={contactFilter || null}
                 onValueChange={(value) => setContactFilter(value ?? "")}
                 placeholder="Все контрагенты"
-                className="w-64"
+                className="w-full sm:w-64"
               />
             </div>
           </div>
@@ -239,9 +239,9 @@ export default function ContractsPage() {
       )}
 
       {!loading && !error && contracts.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           {isAdmin && (
-            <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/40">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b bg-muted/40">
               <span className="text-sm text-muted-foreground">
                 {selected.size > 0 ? `Выбрано: ${selected.size}` : "Выберите договоры"}
               </span>

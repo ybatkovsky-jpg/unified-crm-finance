@@ -126,7 +126,7 @@ export default function OrgBoardPage() {
 
   if (meLoading || loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -137,7 +137,7 @@ export default function OrgBoardPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -153,10 +153,10 @@ export default function OrgBoardPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Доска орг-задач</h1>
+          <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ORGANIZATION</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Доска орг-задач</h1>
           <p className="text-sm text-muted-foreground">
             Задачи функций компании: реклама, налоги, аренда и т.п.
             {!isDirector && " — видны ваши задачи и задачи ваших функций."}
@@ -173,7 +173,7 @@ export default function OrgBoardPage() {
           <FilterIcon className="size-4" /> Фильтры:
         </div>
         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v ?? "all")} items={{ all: "Все статусы", ...STATUS_LABELS }}>
-          <SelectTrigger className="w-[180px]"><SelectValue placeholder="Статус" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="Статус" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Все статусы</SelectItem>
             {Object.entries(STATUS_LABELS).map(([k, v]) => (
@@ -193,7 +193,7 @@ export default function OrgBoardPage() {
             ]),
           ])}
         >
-          <SelectTrigger className="w-[220px]"><SelectValue placeholder="Функция" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[220px]"><SelectValue placeholder="Функция" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Все функции</SelectItem>
             {functions.map((f) => (
@@ -212,7 +212,7 @@ export default function OrgBoardPage() {
             ...assignees.map((a) => [a.id, a.name]),
           ])}
         >
-          <SelectTrigger className="w-[200px]"><SelectValue placeholder="Исполнитель" /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Исполнитель" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Все исполнители</SelectItem>
             {assignees.map((a) => (
@@ -238,7 +238,7 @@ export default function OrgBoardPage() {
             if (items.length === 0) return null
             return (
               <div key={status} className="space-y-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-semibold">{STATUS_LABELS[status]}</h3>
                   <Badge variant="secondary">{items.length}</Badge>
                 </div>
@@ -249,7 +249,7 @@ export default function OrgBoardPage() {
                       <Card key={t.id} className={overdue ? "border-destructive" : ""}>
                         <CardContent className="pt-4 space-y-3">
                           <div className="flex items-start justify-between gap-2">
-                            <h4 className="font-medium leading-snug">{t.title}</h4>
+                            <h4 className="min-w-0 break-words font-medium leading-snug">{t.title}</h4>
                             {overdue && (
                               <Badge variant="destructive" className="shrink-0 gap-1">
                                 <CalendarClockIcon className="size-3" /> Просрочена
