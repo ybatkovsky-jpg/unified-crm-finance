@@ -118,7 +118,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка контакта...</span>
@@ -129,7 +129,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
 
   if (error || !contact) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -154,7 +154,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Back navigation */}
       <Link href="/crm/contacts" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />
@@ -164,7 +164,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
       {/* Contact details header */}
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 {contact.type === "company" ? (
@@ -172,7 +172,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
                 ) : (
                   <UserIcon className="size-5 text-muted-foreground" />
                 )}
-                <CardTitle className="text-2xl">{getDisplayName(contact)}</CardTitle>
+                <CardTitle className="signature-heading break-words text-2xl sm:text-3xl">{getDisplayName(contact)}</CardTitle>
               </div>
               <div className="flex items-center gap-2">
                 <Badge
@@ -277,7 +277,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
       {contact.type === "company" && (
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle>Сотрудники</CardTitle>
               <Button variant="outline" size="sm" onClick={() => setAddEmployeeOpen(true)}>
                 <UserPlus className="size-4" />
@@ -321,7 +321,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
       {/* Interactions section */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>Взаимодействия</CardTitle>
             <InteractionForm
               contactId={contactId}

@@ -74,7 +74,7 @@ export default function FinanceDashboardPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка панели...</span></div>
       </div>
     )
@@ -82,7 +82,7 @@ export default function FinanceDashboardPage() {
 
   if (error || !summary) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Не удалось загрузить"}</p><Button variant="outline" onClick={fetchSummary}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card>
       </div>
     )
@@ -91,8 +91,8 @@ export default function FinanceDashboardPage() {
   const { totals, budgets, payments, transactions, categoryBreakdown } = summary
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Финансовая панель</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · FINANCE</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Финансовая панель</h1>
       <section aria-labelledby="finance-order-title" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="finance-order-title" className="text-lg font-semibold">Финансы заказа</h2>
@@ -107,29 +107,29 @@ export default function FinanceDashboardPage() {
       </section>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><WalletIcon className="size-4" /> Баланс</div>
-            <div className={`text-2xl font-bold mt-1 ${totals.balance >= 0 ? "text-green-600" : "text-red-600"}`}>{formatCurrency(totals.balance)}</div>
+            <div className={`signature-number break-words text-2xl font-semibold mt-1 ${totals.balance >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(totals.balance)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingUpIcon className="size-4" /> Доходы</div>
-            <div className="text-2xl font-bold text-green-600 mt-1">{formatCurrency(totals.income)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-success mt-1">{formatCurrency(totals.income)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingDownIcon className="size-4" /> Расходы</div>
-            <div className="text-2xl font-bold text-red-600 mt-1">{formatCurrency(totals.expense)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-destructive mt-1">{formatCurrency(totals.expense)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><BarChart3Icon className="size-4" /> Бюджеты</div>
-            <div className="text-2xl font-bold mt-1">{budgets.budgetCount}</div>
+            <div className="signature-number break-words text-2xl font-semibold mt-1">{budgets.budgetCount}</div>
             <div className="text-xs text-muted-foreground">{formatCurrency(budgets.totalBudgeted)} всего</div>
           </CardContent>
         </Card>
@@ -139,7 +139,7 @@ export default function FinanceDashboardPage() {
         {/* Recent Transactions */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="text-lg">Последние транзакции</CardTitle>
               <Link href="/finance/transactions"><Button variant="outline" size="sm">Смотреть все</Button></Link>
             </div>
@@ -155,7 +155,7 @@ export default function FinanceDashboardPage() {
                       <Link href={`/finance/transactions/${tx.id}`} className="text-primary hover:underline truncate block">{formatTransactionDescription(tx.description) || tx.id.slice(0, 8)}</Link>
                       <span className="text-muted-foreground text-xs">{formatDate(tx.date)} · {tx.categoryName}</span>
                     </div>
-                    <span className={`font-medium shrink-0 ml-2 ${tx.type === "income" ? "text-green-600" : "text-red-600"}`}>
+                    <span className={`font-medium shrink-0 ml-2 ${tx.type === "income" ? "text-success" : "text-destructive"}`}>
                       {tx.type === "income" ? "+" : "−"}{formatCurrency(tx.amount)}
                     </span>
                   </div>
@@ -168,7 +168,7 @@ export default function FinanceDashboardPage() {
         {/* Upcoming Payments */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="text-lg">Предстоящие платежи</CardTitle>
               <Link href="/finance/payments"><Button variant="outline" size="sm">Смотреть все</Button></Link>
             </div>

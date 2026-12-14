@@ -76,7 +76,7 @@ export default function PnlPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -87,7 +87,7 @@ export default function PnlPage() {
 
   if (error || !data) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -105,9 +105,9 @@ export default function PnlPage() {
   const { summary, estimatedUsnTax } = data
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">P&L — прибыли и убытки</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">P&L — прибыли и убытки</h1>
         <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map((p) => [p.v, p.l]))}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent><SelectGroup>
@@ -117,30 +117,30 @@ export default function PnlPage() {
       </div>
 
       {/* KPI */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingUpIcon className="size-4" /> Доходы</div>
-            <div className="text-2xl font-bold text-green-600 mt-1">{formatCurrency(summary.totalIncome)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-success mt-1">{formatCurrency(summary.totalIncome)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingDownIcon className="size-4" /> Расходы</div>
-            <div className="text-2xl font-bold text-red-600 mt-1">{formatCurrency(summary.totalExpenses)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-destructive mt-1">{formatCurrency(summary.totalExpenses)}</div>
             <div className="text-xs text-muted-foreground mt-1">постоянные {formatCurrency(summary.totalConstantExpenses)} · проектные {formatCurrency(summary.totalProjectExpenses)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm"><ScaleIcon className="size-4" /> Прибыль / убыток</div>
-            <div className={`text-2xl font-bold mt-1 ${summary.netProfit >= 0 ? "text-green-600" : "text-red-600"}`}>{formatCurrency(summary.netProfit)}</div>
+            <div className={`signature-number break-words text-2xl font-semibold mt-1 ${summary.netProfit >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(summary.netProfit)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-muted-foreground text-sm">Маржа</div>
-            <div className="text-2xl font-bold mt-1">{summary.marginPct}%</div>
+            <div className="signature-number break-words text-2xl font-semibold mt-1">{summary.marginPct}%</div>
           </CardContent>
         </Card>
       </div>
@@ -161,7 +161,7 @@ export default function PnlPage() {
         {/* Постоянные расходы */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="text-lg">Постоянные расходы</CardTitle>
               <Badge variant="secondary">орг-учёт</Badge>
             </div>
@@ -180,7 +180,7 @@ export default function PnlPage() {
       {data.projectExpenses.length > 0 && (
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="text-lg">Проектные расходы</CardTitle>
               <Badge variant="outline">по проектам</Badge>
             </div>
@@ -231,7 +231,7 @@ function ArticleTable({ rows, positive }: { rows: ArticleRow[]; positive: boolea
             <span className="truncate">{r.categoryName}</span>
             <span className="text-muted-foreground text-xs ml-2">({r.transactionCount})</span>
           </span>
-          <span className={`font-medium shrink-0 ml-2 ${positive ? "text-green-600" : "text-red-600"}`}>
+          <span className={`font-medium shrink-0 ml-2 ${positive ? "text-success" : "text-destructive"}`}>
             {positive ? "+" : "−"}{formatCurrency(r.amount)}
           </span>
         </div>

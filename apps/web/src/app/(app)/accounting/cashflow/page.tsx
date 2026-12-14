@@ -81,7 +81,7 @@ export default function CashflowPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -92,7 +92,7 @@ export default function CashflowPage() {
 
   if (error || !data) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -110,9 +110,9 @@ export default function CashflowPage() {
   const { summary } = data
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
           <BanknoteIcon className="size-6" /> ДДС — движение денежных средств
         </h1>
         <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map((p) => [p.v, p.l]))}>
@@ -127,44 +127,44 @@ export default function CashflowPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card>
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-medium">План</h3>
               <Badge variant="outline">когда придут/уйдут</Badge>
             </div>
-            <div className="grid grid-cols-3 gap-4 mt-3 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 text-sm">
               <div>
                 <div className="text-muted-foreground">Приток</div>
-                <div className="font-bold text-green-600 mt-1">{formatCurrency(summary.planned.income)}</div>
+                <div className="font-bold text-success mt-1">{formatCurrency(summary.planned.income)}</div>
               </div>
               <div>
                 <div className="text-muted-foreground">Отток</div>
-                <div className="font-bold text-red-600 mt-1">{formatCurrency(summary.planned.expense)}</div>
+                <div className="font-bold text-destructive mt-1">{formatCurrency(summary.planned.expense)}</div>
               </div>
               <div>
                 <div className="text-muted-foreground">Сальдо</div>
-                <div className={`font-bold mt-1 ${summary.planned.net >= 0 ? "text-green-600" : "text-red-600"}`}>{formatCurrency(summary.planned.net)}</div>
+                <div className={`font-bold mt-1 ${summary.planned.net >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(summary.planned.net)}</div>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-medium">Факт</h3>
               <Badge variant="secondary">по факту движения</Badge>
             </div>
-            <div className="grid grid-cols-3 gap-4 mt-3 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 text-sm">
               <div>
                 <div className="text-muted-foreground">Приток</div>
-                <div className="font-bold text-green-600 mt-1">{formatCurrency(summary.actual.income)}</div>
+                <div className="font-bold text-success mt-1">{formatCurrency(summary.actual.income)}</div>
               </div>
               <div>
                 <div className="text-muted-foreground">Отток</div>
-                <div className="font-bold text-red-600 mt-1">{formatCurrency(summary.actual.expense)}</div>
+                <div className="font-bold text-destructive mt-1">{formatCurrency(summary.actual.expense)}</div>
               </div>
               <div>
                 <div className="text-muted-foreground">Сальдо</div>
-                <div className={`font-bold mt-1 ${summary.actual.net >= 0 ? "text-green-600" : "text-red-600"}`}>{formatCurrency(summary.actual.net)}</div>
+                <div className={`font-bold mt-1 ${summary.actual.net >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(summary.actual.net)}</div>
               </div>
             </div>
           </CardContent>
@@ -197,12 +197,12 @@ export default function CashflowPage() {
               {data.monthly.map((m) => (
                 <tr key={m.month} className="border-b last:border-0">
                   <td className="p-3 font-medium">{formatMonthLabel(m.month)}</td>
-                  <td className="p-2 text-right text-green-600">{formatCurrency(m.planned.income)}</td>
-                  <td className="p-2 text-right text-red-600">{formatCurrency(m.planned.expense)}</td>
-                  <td className={`p-2 text-right ${m.planned.net >= 0 ? "text-green-600" : "text-red-600"}`}>{formatCurrency(m.planned.net)}</td>
-                  <td className="p-2 text-right text-green-600">{formatCurrency(m.actual.income)}</td>
-                  <td className="p-2 text-right text-red-600">{formatCurrency(m.actual.expense)}</td>
-                  <td className={`p-2 text-right font-medium ${m.actual.net >= 0 ? "text-green-600" : "text-red-600"}`}>{formatCurrency(m.actual.net)}</td>
+                  <td className="p-2 text-right text-success">{formatCurrency(m.planned.income)}</td>
+                  <td className="p-2 text-right text-destructive">{formatCurrency(m.planned.expense)}</td>
+                  <td className={`p-2 text-right ${m.planned.net >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(m.planned.net)}</td>
+                  <td className="p-2 text-right text-success">{formatCurrency(m.actual.income)}</td>
+                  <td className="p-2 text-right text-destructive">{formatCurrency(m.actual.expense)}</td>
+                  <td className={`p-2 text-right font-medium ${m.actual.net >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(m.actual.net)}</td>
                 </tr>
               ))}
             </tbody>

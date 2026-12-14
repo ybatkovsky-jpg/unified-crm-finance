@@ -621,11 +621,11 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
-        <div className="flex items-center gap-4">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+        <div className="flex min-w-0 items-start gap-3">
           <Skeleton className="size-9 rounded-md" />
           <div className="space-y-2">
-            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-7 w-40 sm:w-64" />
             <Skeleton className="h-4 w-40" />
           </div>
         </div>
@@ -639,7 +639,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
   if (error && !deal) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <ErrorState message={error} onRetry={() => router.back()} />
       </div>
     )
@@ -671,16 +671,16 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => runGuarded(() => router.back())}>
             <ArrowLeft className="size-4" />
           </Button>
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold">{deal.title}</h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="signature-heading break-words text-2xl sm:text-3xl">{deal.title}</h1>
               <Badge
                 style={{
                   backgroundColor: stageColor,
@@ -950,7 +950,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Building2 className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Контакт</p>
@@ -972,7 +972,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <User className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Менеджер</p>
@@ -984,7 +984,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <FileText className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Договор</p>
@@ -1002,7 +1002,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Package className="size-4 text-muted-foreground" />
                 <div>
                   <p className="text-xs text-muted-foreground">Проект</p>
@@ -1061,7 +1061,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
                 {deal.drawingFile ? (
                   <div className="flex items-center justify-between rounded-lg border bg-card p-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <File className="size-8 text-muted-foreground" />
                       <div>
                         <p className="text-sm font-medium">{deal.drawingFile.fileName}</p>
@@ -1110,7 +1110,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
                 {deal.actFile ? (
                   <div className="flex items-center justify-between rounded-lg border bg-card p-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <File className="size-8 text-muted-foreground" />
                       <div>
                         <p className="text-sm font-medium">{deal.actFile.fileName}</p>
@@ -1246,7 +1246,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
           {/* Tasks Section */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <ListTodo className="size-4" />
                   Задачи по сделке
