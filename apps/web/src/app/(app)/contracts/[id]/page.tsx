@@ -314,12 +314,12 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-start gap-3">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="size-4" />
           </Button>
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · CONTRACTS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">{contract.title}</h1></div>
               <Badge
                 style={{
@@ -335,7 +335,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={handleGeneratePackage}
@@ -476,7 +476,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                     />
                   </div>
 
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2 pt-2">
                     <Button onClick={handleSave} disabled={saving}>
                       <Save className="size-4" />
                       <span className="ml-1.5">{saving ? "Сохранение..." : "Сохранить"}</span>
