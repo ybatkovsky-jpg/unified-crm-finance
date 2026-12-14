@@ -73,48 +73,48 @@ export default function AnalyticsDashboardPage() {
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="signature-executive-header flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ANALYTICS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Аналитика</h1></div>
+          <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · BUSINESS OVERVIEW</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Аналитика</h1></div>
           <p className="text-sm text-muted-foreground mt-1">Ключевые показатели бизнеса</p>
         </div>
         <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
-        <Card>
-          <CardContent className="pt-4 text-center">
-            <WalletIcon className="size-5 mx-auto mb-1 text-primary" />
-            <div className={`signature-number break-words text-xl font-semibold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>{f(fData?.totals?.balance ?? 0)}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
+        <Card className="signature-executive-metric signature-executive-metric-featured">
+          <CardContent className="space-y-2 pt-4">
+            <WalletIcon className="size-5 text-primary" />
+            <div className={`signature-number break-words text-2xl font-semibold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>{f(fData?.totals?.balance ?? 0)}</div>
             <div className="text-xs text-muted-foreground">Баланс</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4 text-center">
-            <TrendingUpIcon className="size-5 mx-auto mb-1 text-primary" />
-            <div className="signature-number break-words text-xl font-semibold text-success">{f(fData?.totals?.income ?? 0)}</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="space-y-2 pt-4">
+            <TrendingUpIcon className="size-5 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold text-success">{f(fData?.totals?.income ?? 0)}</div>
             <div className="text-xs text-muted-foreground">Доходы</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4 text-center">
-            <ShoppingCartIcon className="size-5 mx-auto mb-1 text-primary" />
-            <div className="signature-number break-words text-xl font-semibold text-destructive">{f(fData?.totals?.expense ?? 0)}</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="space-y-2 pt-4">
+            <ShoppingCartIcon className="size-5 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold text-destructive">{f(fData?.totals?.expense ?? 0)}</div>
             <div className="text-xs text-muted-foreground">Расходы</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4 text-center">
-            <BarChart3Icon className="size-5 mx-auto mb-1 text-primary" />
-            <div className="signature-number break-words text-xl font-semibold">{fuData?.summary?.totalDeals ?? "—"}</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="space-y-2 pt-4">
+            <BarChart3Icon className="size-5 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{fuData?.summary?.totalDeals ?? "—"}</div>
             <div className="text-xs text-muted-foreground">Активные сделки</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-4 text-center">
-            <UsersIcon className="size-5 mx-auto mb-1 text-primary" />
-            <div className="signature-number break-words text-xl font-semibold">{tData?.summary?.managerCount ?? "—"}</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="space-y-2 pt-4">
+            <UsersIcon className="size-5 text-primary" />
+            <div className="signature-number break-words text-2xl font-semibold">{tData?.summary?.managerCount ?? "—"}</div>
             <div className="text-xs text-muted-foreground">Участники команды</div>
           </CardContent>
         </Card>
@@ -137,7 +137,7 @@ export default function AnalyticsDashboardPage() {
                   return (
                     <div key={s.stageId} className="flex items-center gap-2">
                       <span className="w-20 text-xs text-right shrink-0 truncate">{s.stageName}</span>
-                      <div className="h-5 bg-primary rounded-r-sm" style={{ width: `${w}%` }} />
+                      <div className="min-w-0 flex-1 rounded-sm bg-muted"><div className="h-3 rounded-sm bg-primary" style={{ width: `${w}%` }} /></div>
                       <span className="text-xs font-medium w-8">{s.dealCount}</span>
                     </div>
                   )
@@ -156,10 +156,10 @@ export default function AnalyticsDashboardPage() {
           <CardContent>
             {mData?.summary ? (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Выручка:</span><span className="font-medium">{f(mData.summary.totalRevenue)}</span></div>
-                <div className="flex justify-between"><span>Прибыль:</span><span className={`font-medium ${mData.summary.totalProfit >= 0 ? "text-success" : "text-destructive"}`}>{f(mData.summary.totalProfit)}</span></div>
-                <div className="flex justify-between"><span>Средняя маржа:</span><Badge variant={mData.summary.avgMargin >= 20 ? "default" : "secondary"}>{mData.summary.avgMargin}%</Badge></div>
-                <div className="flex justify-between"><span>Прибыльные / убыточные:</span><span>{mData.summary.profitableCount} / {mData.summary.unprofitableCount}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Выручка:</span><span className="font-medium">{f(mData.summary.totalRevenue)}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Прибыль:</span><span className={`font-medium ${mData.summary.totalProfit >= 0 ? "text-success" : "text-destructive"}`}>{f(mData.summary.totalProfit)}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Средняя маржа:</span><Badge variant={mData.summary.avgMargin >= 20 ? "default" : "secondary"}>{mData.summary.avgMargin}%</Badge></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Прибыльные / убыточные:</span><span>{mData.summary.profitableCount} / {mData.summary.unprofitableCount}</span></div>
               </div>
             ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
           </CardContent>
@@ -177,7 +177,7 @@ export default function AnalyticsDashboardPage() {
             {tData?.managers?.length > 0 ? (
               <div className="space-y-1.5">
                 {tData.managers.slice(0, 5).map((m: any) => (
-                  <div key={m.userId} className="flex items-center justify-between text-sm border-b pb-1">
+                  <div key={m.userId} className="flex flex-wrap items-center justify-between gap-2 text-sm border-b pb-2">
                     <span className="truncate">{m.userName}</span>
                     <span className="text-muted-foreground">{m.dealCount} сделок · {f(m.totalAmount)}</span>
                   </div>
@@ -194,10 +194,10 @@ export default function AnalyticsDashboardPage() {
           <CardContent>
             {pData?.summary ? (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span>Всего расходов:</span><span className="font-medium">{f(pData.summary.totalProcurementSpend)}</span></div>
-                <div className="flex justify-between"><span>Заявки на закупку:</span><span>{pData.summary.purchaseRequestCount}</span></div>
-                <div className="flex justify-between"><span>Счета:</span><span>{pData.summary.invoiceCount}</span></div>
-                <div className="flex justify-between"><span>Поставки:</span><span>{pData.summary.deliveryCount}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Всего расходов:</span><span className="font-medium">{f(pData.summary.totalProcurementSpend)}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Заявки на закупку:</span><span>{pData.summary.purchaseRequestCount}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Счета:</span><span>{pData.summary.invoiceCount}</span></div>
+                <div className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>Поставки:</span><span>{pData.summary.deliveryCount}</span></div>
               </div>
             ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
           </CardContent>
@@ -208,14 +208,14 @@ export default function AnalyticsDashboardPage() {
       <Card>
         <CardHeader><CardTitle className="text-base">Подробные отчёты</CardTitle></CardHeader>
         <CardContent>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             {[
               { href: "/analytics/funnel", label: "Воронка продаж", desc: "Конверсия по стадиям" },
               { href: "/analytics/margin", label: "Прибыль и убытки / Маржа", desc: "Прибыльность проектов" },
               { href: "/analytics/team", label: "Команда", desc: "Метрики менеджеров" },
               { href: "/analytics/procurement", label: "Закупки", desc: "Показатели цепочки поставок" },
             ].map(link => (
-              <Link key={link.href} href={link.href} className="block rounded-lg border p-3 hover:bg-muted transition-colors">
+              <Link key={link.href} href={link.href} className="block min-w-0 rounded-lg border bg-card p-4 hover:border-primary transition-colors motion-reduce:transition-none">
                 <div className="font-medium text-sm">{link.label}</div>
                 <div className="text-xs text-muted-foreground">{link.desc}</div>
               </Link>
