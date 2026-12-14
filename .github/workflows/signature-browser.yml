@@ -95,6 +95,18 @@ jobs:
             fixtures.set('/procurement/deliveries/','/procurement/deliveries/'+delivery.id);
             const stock=await call('/api/warehouse',{name:'ДЕМО · ЛДСП дуб',quantity:24,minQuantity:5,article:'DEMO-01'});
             fixtures.set('/procurement/warehouse/','/procurement/warehouse/'+stock.id);
+            const category=await call('/api/categories',{name:'ДЕМО · Материалы',type:'expense'});
+            fixtures.set('/finance/categories/','/finance/categories/'+category.id);
+            const transaction=await call('/api/transactions',{categoryId:category.id,date:new Date().toISOString(),amount:25000,type:'expense',description:'ДЕМО · Оплата материалов'});
+            fixtures.set('/finance/transactions/','/finance/transactions/'+transaction.id);
+            const purchase=await call('/api/purchase-requests',{projectId:project.id,supplierId:supplier.id,notes:'ДЕМО · Комплект материалов'});
+            fixtures.set('/procurement/purchase-requests/','/procurement/purchase-requests/'+purchase.id);
+            const offer=await call('/api/deals/'+deal.id+'/offers',{title:'ДЕМО · Кухня Signature',amount:446200,status:'draft'});
+            fixtures.set('/offers/','/offers/'+offer.id);
+            const me=await call('/api/auth/me');
+            if(!me.user?.id)throw Error('Missing fixture user');
+            const approval=await call('/api/approvals',{type:'payment',entityId:invoice.id,amount:120000,requestedBy:me.user.id,notifyUserId:me.user.id,comment:'ДЕМО · Согласование материалов'});
+            fixtures.set('/procurement/approvals/','/procurement/approvals/'+approval.id);
             await call('/api/deals',{title:'ДЕМО · Гардеробная',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:185000});
           }
           try {
@@ -200,7 +212,7 @@ jobs:
             await fs.writeFile(path.join(out,'browser-baseline.json'),JSON.stringify({commit:process.env.GITHUB_SHA,node:process.version,browser:browser.version(),platform:os.platform(),cpu:os.cpus()[0]?.model,ram:os.totalmem(),method:'single navigation per route/theme/viewport; 1500ms observation; pilot seed plus synthetic fixtures; lab only, not field p75 or final baseline',rows,failures},null,2));
             await browser.close();
           }
-          if(failures.length)process.exitCode=1;
+          if(failures.length||visualIssues.length||missingDetails.length)process.exitCode=1;
           JS
           node audit.mjs
       - name: Upload synthetic screenshots and measurements
