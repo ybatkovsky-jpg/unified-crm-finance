@@ -1361,7 +1361,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       </div>
 
       {/* ═══ Липкая панель действий — всегда внизу при прокрутке ═══ */}
-      <div className="sticky bottom-0 z-20 -mx-6 mt-2 border-t bg-background/95 px-6 py-3 backdrop-blur">
+      <div className="sticky bottom-0 z-20 -mx-3 sm:-mx-6 mt-2 border-t bg-background px-3 sm:px-6 py-3">
         <div className="flex flex-wrap items-center gap-2">
           {isEditing ? (
             <>
