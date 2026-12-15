@@ -66,15 +66,15 @@ export function WarehouseIssueDialog({ item, onIssued }: { item: BOMItemData; on
             <span>Складская позиция</span>
             <select className="block w-full rounded-md border bg-background p-2" value={stockId} onChange={event => setStockId(event.target.value)} required disabled={busy}>
               <option value="">Выберите позицию</option>
-              {stock.map(row => <option key={row.id} value={row.id}>{row.name} · {row.location || "Без ячейки"} · доступно {row.availableQty} {row.unit}</option>)}
+              {stock.map(row => <option key={row.id} value={row.id}>{row.name} · {row.location || "Без ячейки"} · свободно {row.availableQty} · общий резерв {row.reservedQty} {row.unit}</option>)}
             </select>
           </label>
           <label className="block space-y-1 text-sm">
-            <span>Количество к списанию</span>
-            <Input type="number" step="any" min="0" max={selected?.availableQty} required value={quantity} onChange={event => setQuantity(event.target.value)} disabled={busy} />
+            <span>Количество к списанию (свой резерв используется первым)</span>
+            <Input type="number" step="any" min="0" max={selected?.quantity} required value={quantity} onChange={event => setQuantity(event.target.value)} disabled={busy} />
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" disabled={busy || !selected || amount <= 0 || amount > selected.availableQty || Number(item.price) <= 0}>
+          <Button type="submit" disabled={busy || !selected || amount <= 0 || amount > selected.quantity || Number(item.price) <= 0}>
             {busy ? "Подождите…" : "Подтвердить списание"}
           </Button>
           {Number(item.price) <= 0 && <p className="text-sm text-muted-foreground">Перед списанием укажите цену в спецификации.</p>}

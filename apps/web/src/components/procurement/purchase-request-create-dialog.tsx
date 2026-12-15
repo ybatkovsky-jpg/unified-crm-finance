@@ -58,19 +58,10 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
   const findWarehouseItem = async (
     item: { name: string; article?: string | null }
   ): Promise<WarehouseItemData | null> => {
-    try {
-      // Try article match first (more precise)
-      if (item.article) {
-        const res = await warehouseApi.getItems({ search: item.article })
-        if (res.data.length > 0) return res.data[0]
-      }
-      // Then try name match
-      const res = await warehouseApi.getItems({ search: item.name })
-      if (res.data.length > 0) return res.data[0]
-      return null
-    } catch {
-      return null
-    }
+    const res=await warehouseApi.getItems({search:item.article||item.name})
+    const matches=res.data.filter(row=>item.article?row.article===item.article:row.name===item.name)
+    if(matches.length>1)throw new Error("Неоднозначная складская карточка: "+item.name)
+    return matches[0]??null
   }
 
   const handlePreview = async () => {
@@ -125,37 +116,24 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
               bomItemId: it.id,
               quantity: it.quantity,
               price: Number(it.price ?? 0),
-              available: !!wh && wh.availableQty > 0,
-              availableQty: wh?.availableQty ?? 0,
+              available: false,
+              availableQty: 0,
+              warehouseReservation: wh && wh.availableQty > 0 ? {warehouseItemId:wh.id,quantity:Math.min(it.quantity,wh.availableQty)} : undefined,
               deliveryDays: 0,
             }
           }),
         })
         results.push(res.data)
 
-        // Reserve warehouse stock for items found in warehouse
-        for (let i = 0; i < g.items.length; i++) {
-          const wh = g.warehouseItems[i]
-          if (wh && wh.availableQty > 0) {
-            try {
-              const reserveQty = Math.min(g.items[i].quantity, wh.availableQty)
-              await warehouseApi.applyTransaction(wh.id, {
-                type: "reserve",
-                quantity: -reserveQty,
-                bomItemId: g.items[i].id,
-                notes: `Резерв под PR ${res.data.number}`,
-              })
-            } catch {
-              // Non-critical: reservation failure shouldn't block PR creation
-            }
-          }
-        }
+        // Each supplier request and its reservations commit together.
+        setGroups(prev=>prev?.filter(group=>group.supplierId!==g.supplierId)??null)
+        onSuccess?.()
       }
       setCreated(results)
       onSuccess?.()
     } catch (err) {
       setError(
-        err instanceof ApiClientError ? err.message : "Ошибка при создании запросов."
+        err instanceof Error ? err.message+" Проверьте уже созданные заявки перед повтором." : "Ошибка при создании запросов."
       )
     } finally {
       setCreating(false)
@@ -240,7 +218,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
                                   className="text-green-700 border-green-300 bg-green-50 dark:text-green-400 dark:border-green-800 dark:bg-green-950"
                                 >
                                   <Package className="size-3 mr-1" />
-                                  На складе: {wh.availableQty} {wh.unit || "шт"}
+                                  Свободно: {wh.availableQty} · резерв: {wh.reservedQty} {wh.unit || "шт"}
                                 </Badge>
                               ) : (
                                 <span className="text-xs text-muted-foreground">
@@ -266,7 +244,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
             <div className="flex flex-col items-center gap-2 py-4">
               <CheckCircle2 className="size-8 text-green-600" />
               <p className="text-sm text-green-600 dark:text-green-400">
-                Создано запросов: {created.length}. Складские позиции зарезервированы.
+                Создано запросов: {created.length}. Запрошенные складские резервы сохранены.
               </p>
               <p className="text-xs text-muted-foreground">
                 Перейдите в список запросов, чтобы отправить их поставщикам.

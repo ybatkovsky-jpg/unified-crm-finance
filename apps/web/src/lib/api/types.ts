@@ -1103,6 +1103,7 @@ export interface PurchaseRequestCreateInput {
  * PurchaseRequest item creation input
  */
 export interface PurchaseRequestItemCreateInput {
+  warehouseReservation?: {warehouseItemId:string;quantity:number};
   bomItemId: string;
   quantity: number;
   price?: number;

@@ -120,6 +120,16 @@ export default function PurchaseRequestDetailPage() {
     }
   }
 
+  const cancelReservation=async(itemId:string)=>{
+    setBusy(true);setError(null)
+    try{
+      const response=await fetch('/api/purchase-requests/items/'+itemId+'/reservation',{method:'DELETE'})
+      const json=await response.json()
+      if(!response.ok)throw new Error(json.message||json.error)
+      await fetchRequest()
+    }catch(err){setError(err instanceof Error?err.message:'Не удалось отменить резерв.')}
+    finally{setBusy(false)}
+  }
   const handleReceiveItem = async (itemId: string) => {
     setReceivingItems((prev) => new Set(prev).add(itemId))
     setError(null)
@@ -450,6 +460,7 @@ export default function PurchaseRequestDetailPage() {
                         )}
                       </TableCell>
                       <TableCell>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={()=>cancelReservation(it.id)}>Отменить резерв</Button>
                         {!isReceived && (
                           <Button
                             variant="outline"
