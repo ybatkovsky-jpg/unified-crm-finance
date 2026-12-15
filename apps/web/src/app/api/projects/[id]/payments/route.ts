@@ -6,7 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { projectPayments } from '@/lib/db/project-payments';
+import { projectPayments, validateProjectPaymentPlan } from '@/lib/db/project-payments';
+import { canRecordFinance } from '@/lib/auth/permissions';
 import type { ProjectPaymentType } from '@/lib/db/project-payments';
 import { getSession } from '@/lib/auth/session';
 import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
@@ -41,9 +42,14 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id: projectId } = await params;
-    const denied = await requireProjectPaymentAccess(await getSession(), { projectId });
+    const session=await getSession();
+    if(!session)return NextResponse.json({error:'Unauthorized'},{status:401});
+    if(!canRecordFinance(session))return NextResponse.json({error:'Forbidden'},{status:403});
+    const denied = await requireProjectPaymentAccess(session, { projectId });
     if (denied) return denied;
-    const body = await request.json();
+    const raw = await request.json().catch(()=>null);
+    validateProjectPaymentPlan(raw);
+    const body = raw;
 
     const created = await projectPayments.create(projectId, {
       paymentType: body.paymentType as ProjectPaymentType,

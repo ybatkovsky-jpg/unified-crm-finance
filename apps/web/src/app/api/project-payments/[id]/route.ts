@@ -6,7 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { projectPayments } from '@/lib/db/project-payments';
+import { projectPayments, validateProjectPaymentPlan } from '@/lib/db/project-payments';
+import { canRecordFinance } from '@/lib/auth/permissions';
 import { getSession } from '@/lib/auth/session';
 import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
 import { mapErrorToResponse } from '@/lib/api/error-mapping';
@@ -21,9 +22,14 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const denied = await requireProjectPaymentAccess(await getSession(), { paymentId: id });
+    const session=await getSession();
+    if(!session)return NextResponse.json({error:'Unauthorized'},{status:401});
+    if(!canRecordFinance(session))return NextResponse.json({error:'Forbidden'},{status:403});
+    const denied = await requireProjectPaymentAccess(session, { paymentId: id });
     if (denied) return denied;
-    const body = await request.json().catch(() => ({}));
+    const raw=await request.json().catch(()=>null);
+    validateProjectPaymentPlan(raw,true);
+    const body=raw;
 
     const updated = await projectPayments.update(id, {
       paymentType: body.paymentType,
@@ -53,7 +59,10 @@ export async function DELETE(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const denied = await requireProjectPaymentAccess(await getSession(), { paymentId: id });
+    const session=await getSession();
+    if(!session)return NextResponse.json({error:'Unauthorized'},{status:401});
+    if(!canRecordFinance(session))return NextResponse.json({error:'Forbidden'},{status:403});
+    const denied = await requireProjectPaymentAccess(session, { paymentId: id });
     if (denied) return denied;
     await projectPayments.delete(id);
     return NextResponse.json({ data: { id } });

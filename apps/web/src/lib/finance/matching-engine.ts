@@ -8,6 +8,7 @@
 import { prisma } from '@/lib/db/prisma';
 import type { BankTransaction, Counterparty, Invoice, Prisma } from '@prisma/client';
 import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization';
+import { lockProjectPayment } from '@/lib/db/project-payments';
 import { createHash, randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors';
 import { canViewAllProjects } from '@/lib/auth/roles';
@@ -194,10 +195,7 @@ export async function confirmMatch(
       where: { id: options.invoiceId },
       include: { Project: { select: { managerId: true, deletedAt: true } } },
     }) : null;
-    const stage = !outgoing ? await tx.projectPayment.findUnique({
-      where: { id: options.projectPaymentId },
-      include: { Project: { select: { managerId: true, deletedAt: true } } },
-    }) : null;
+    const stage = !outgoing ? await lockProjectPayment(tx as unknown as Prisma.TransactionClient,options.projectPaymentId!) : null;
     const target = invoice ?? stage;
     if (!target || target.Project.deletedAt) throw new NotFoundError('Счёт или этап оплаты не найден.');
     if (!canViewAllProjects(actor.roleCodes) && target.Project.managerId !== actor.id) {
@@ -222,7 +220,7 @@ export async function confirmMatch(
 
     if (!transactionId) {
       const category = await tx.category.findFirst({
-        where: { type },
+        where: { type, isActive:true },
         orderBy: [{ order: 'asc' }, { id: 'asc' }],
         select: { id: true },
       });

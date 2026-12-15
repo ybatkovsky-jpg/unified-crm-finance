@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { useMe } from "@/components/layout/use-me"
 import { CreditCard, Loader2, Check, Plus, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -51,6 +52,9 @@ function formatRub(n: number): string {
 }
 
 export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCardProps) {
+  const {me,isAdmin,isDirector}=useMe()
+  const canWrite=isAdmin||isDirector||!!me?.roleCodes?.includes('accountant')
+  const [requestKey,setRequestKey]=useState('')
   const [stages, setStages] = useState<ProjectPaymentData[]>([])
   const [coverage, setCoverage] = useState<PaymentCoverage | null>(null)
   const [loading, setLoading] = useState(true)
@@ -93,6 +97,8 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
   }, [fetchData])
 
   const openRecord = (stage: ProjectPaymentData) => {
+    if(!canWrite||stage.status==='paid')return
+    setRequestKey(crypto.randomUUID())
     setRecordFor(stage)
     const remaining = Number(stage.plannedAmount) - Number(stage.receivedAmount)
     setAmount(remaining > 0 ? String(Math.round(remaining * 100) / 100) : "")
@@ -100,7 +106,7 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
   }
 
   const handleRecord = async () => {
-    if (!recordFor) return
+    if (!recordFor||!canWrite||saving) return
     const value = parseFloat(amount)
     if (!value || value <= 0) {
       setError("Введите положительную сумму")
@@ -112,6 +118,7 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
       await projectPaymentsApi.recordPayment(recordFor.id, {
         amount: value,
         paymentMethod: method,
+        idempotencyKey: requestKey,
       })
       setRecordFor(null)
       await fetchData()
@@ -141,7 +148,7 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
   }
 
   const handleStageSubmit = async () => {
-    if (!stageForm) return
+    if (!stageForm||!canWrite) return
     setStageSaving(true)
     setError(null)
     try {
@@ -229,14 +236,14 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
                   </Badge>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <Button size="sm" variant="ghost" onClick={() => openEdit(stage)}>
+                  {canWrite && Number(stage.receivedAmount)===0 && <Button size="sm" variant="ghost" onClick={() => openEdit(stage)}>
                     <Pencil className="size-3 mr-1" />
                     Изменить
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => openRecord(stage)}>
+                  </Button>}
+                  {canWrite && stage.status!=="paid" && <Button size="sm" variant="outline" onClick={() => openRecord(stage)}>
                     <CreditCard className="size-3 mr-1" />
                     Платёж
-                  </Button>
+                  </Button>}
                 </div>
               </div>
 
@@ -257,10 +264,10 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
         })}
       </div>
 
-      <Button variant="outline" size="sm" onClick={openCreate}>
+      {canWrite && <Button variant="outline" size="sm" onClick={openCreate}>
         <Plus className="size-3.5 mr-1" />
         Добавить этап оплаты
-      </Button>
+      </Button>}
 
       {/* Диалог фиксации платежа */}
       <Dialog open={recordFor !== null} onOpenChange={(o) => !o && setRecordFor(null)}>

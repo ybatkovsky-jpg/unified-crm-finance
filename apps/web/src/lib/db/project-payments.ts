@@ -11,6 +11,8 @@ import type { ProjectPayment, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { projectPaymentDescription } from '@/lib/format';
 import { NotFoundError, ValidationError, ConflictError } from './errors';
+import { validBudgetAmount } from './budget-validation';
+import { validPaymentDate } from './cashflow-validation';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
@@ -36,6 +38,7 @@ export type RecordPaymentInput = {
   paymentMethod?: PaymentMethod;
   transactionDate?: Date | string;
   description?: string;
+  idempotencyKey?: string;
 };
 
 export type PaymentCoverage = {
@@ -46,11 +49,22 @@ export type PaymentCoverage = {
   fullyPaid: boolean;
 };
 
-/** Найти доходную категорию (type=income) — для создаваемой Transaction платежа. */
-async function findIncomeCategory(): Promise<string> {
-  const cat = await prisma.category.findFirst({ where: { type: 'income' } });
-  if (!cat) throw new ConflictError('Нет доходной категории (type=income) — заведите категорию «Выручка»');
-  return cat.id;
+export function validateProjectPaymentPlan(data: unknown, partial = false): asserts data is ProjectPaymentCreateInput {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new ValidationError('Некорректный план оплаты.');
+  const d=data as Record<string,unknown>;
+  if(Object.keys(d).some(k=>!['paymentType','plannedPercent','plannedAmount','dueDate','notes'].includes(k))) throw new ValidationError('Недопустимое поле плана.');
+  if((!partial||d.paymentType!==undefined)&&!['prepayment','final','other'].includes(d.paymentType as string)) throw new ValidationError('Некорректный тип этапа.');
+  if(d.plannedAmount!==undefined&&(!validBudgetAmount(d.plannedAmount)||d.plannedAmount<=0)) throw new ValidationError('Некорректная сумма этапа.');
+  if(d.plannedPercent!==undefined&&(typeof d.plannedPercent!=='number'||!Number.isFinite(d.plannedPercent)||d.plannedPercent<=0||d.plannedPercent>1)) throw new ValidationError('Процент должен быть больше 0 и не больше 100%.');
+  if(d.dueDate!==undefined&&d.dueDate!==null&&!(d.dueDate instanceof Date?Number.isFinite(d.dueDate.getTime()):validPaymentDate(d.dueDate))) throw new ValidationError('Некорректный срок.');
+  if(d.notes!==undefined&&d.notes!==null&&(typeof d.notes!=='string'||d.notes.length>2000)) throw new ValidationError('Некорректное примечание.');
+}
+export async function lockProjectPayment(tx:Prisma.TransactionClient,id:string) {
+  const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "ProjectPayment" WHERE "id"=${id} FOR UPDATE`;
+  if(!rows.length)throw new NotFoundError('Этап оплаты не найден.');
+  const stage=await tx.projectPayment.findUnique({where:{id},include:{Project:{select:{id:true,contactId:true,managerId:true,deletedAt:true,contractAmount:true}}}});
+  if(!stage||stage.Project.deletedAt)throw new NotFoundError('Этап оплаты не найден.');
+  return stage;
 }
 
 export class ProjectPaymentRepository {
@@ -79,8 +93,9 @@ export class ProjectPaymentRepository {
    * либо задаётся явно через plannedAmount (фиксированная сумма).
    */
   async create(projectId: string, data: ProjectPaymentCreateInput): Promise<ProjectPayment> {
+    validateProjectPaymentPlan(data);
     const project = await prisma.project.findUnique({
-      where: { id: projectId },
+      where: { id: projectId, deletedAt:null },
       select: { contractAmount: true },
     });
     if (!project) throw new NotFoundError('Project not found');
@@ -138,64 +153,37 @@ export class ProjectPaymentRepository {
     return this.findByProject(projectId);
   }
 
-  /**
-   * Зафиксировать платёж по этапу: создаёт Transaction(income) и обновляет этап.
-   * Принимает частичные платежи (receivedAmount накапливается). Платежи можно
-   * фиксировать неограниченное количество раз — этап не блокируется после полной оплаты.
-   */
-  async recordPayment(id: string, input: RecordPaymentInput, actorId: string): Promise<ProjectPayment> {
-    const stage = await prisma.projectPayment.findUnique({
-      where: { id },
-      include: { Project: { select: { id: true, contactId: true } } },
-    });
-    if (!stage) throw new NotFoundError('Project payment not found');
-    if (input.amount <= 0) {
-      throw new ValidationError('Сумма платежа должна быть положительной');
-    }
-
-    const now = new Date();
-    const txDate = input.transactionDate ? new Date(input.transactionDate) : now;
-    const categoryId = await findIncomeCategory();
-
-    // Создаём Transaction(income), связанную с проектом и этапом.
-    return prisma.$transaction(async (tx) => {
-      const transaction = await tx.transaction.create({
-        data: {
-          id: randomUUID(),
-          projectId: stage.Project.id,
-          categoryId,
-          counterpartyId: null, // клиентская сторона — через Contact; оставляем null на уровне Transaction
-          createdBy: actorId,
-          date: txDate,
-          amount: input.amount,
-          type: 'income',
-          description: input.description ?? projectPaymentDescription(stage.paymentType),
-          source: 'manual',
-          paymentMethod: input.paymentMethod ?? null,
-          paymentType: stage.paymentType,
-          updatedAt: now,
-        },
-      });
-
-      // Обновляем этап: накапливаем receivedAmount, пересчитываем статус.
-      const received = await tx.projectPayment.update({
-        where: { id },
-        data: { receivedAmount: { increment: input.amount }, transactionId: transaction.id },
-      });
-      const newReceived = Number(received.receivedAmount);
-      const planned = Number(received.plannedAmount);
-      const newStatus: ProjectPaymentStatus =
-        Math.round(newReceived * 100) >= Math.round(planned * 100) ? 'paid' : 'partial';
-
-      return tx.projectPayment.update({
-        where: { id },
-        data: {
-          paymentMethod: input.paymentMethod ?? received.paymentMethod,
-          status: newStatus,
-          receivedAt: newStatus === 'paid' ? (received.receivedAt ?? txDate) : received.receivedAt,
-          updatedAt: now,
-        },
-      });
+  /** Record an actual client receipt under the same stage lock as bank reconciliation. */
+  async recordPayment(id:string,input:RecordPaymentInput,actorId:string):Promise<ProjectPayment> {
+    if(!validBudgetAmount(input.amount)||input.amount<=0)throw new ValidationError('Некорректная сумма платежа.');
+    if(input.idempotencyKey!==undefined&&!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey))throw new ValidationError('Некорректный ключ запроса.');
+    const now=new Date(),date=input.transactionDate?new Date(input.transactionDate):now;
+    if(!Number.isFinite(date.getTime()))throw new ValidationError('Некорректная дата.');
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const stage=await lockProjectPayment(tx,id);
+      const planned=Math.round(Number(stage.plannedAmount)*100),paid=Math.round(Number(stage.receivedAmount)*100),amount=Math.round(input.amount*100);
+      const externalId=input.idempotencyKey===undefined?undefined:`client-payment:${id}:${input.idempotencyKey}`;
+      if(externalId&&await tx.transaction.findFirst({where:{source:'manual',externalId},select:{id:true}}))throw new ConflictError('Этот запрос оплаты уже проведён.');
+      const remainder=planned-paid;
+      if(stage.status==='paid'||remainder<=0)throw new ConflictError('Этап уже оплачен.');
+      if(amount>remainder)throw new ConflictError('Сумма превышает остаток этапа. Отдельно учтите переплату.');
+      if(amount<remainder&&!externalId)throw new ValidationError('Для частичной оплаты нужен уникальный ключ запроса.');
+      const category=await tx.category.findFirst({where:{type:'income',isActive:true},orderBy:[{order:'asc'},{id:'asc'}],select:{id:true}});
+      if(!category)throw new ConflictError('Нет активной доходной категории.');
+      const transaction=await tx.transaction.create({data:{
+        id:randomUUID(),projectId:stage.projectId,categoryId:category.id,createdBy:actorId,date,amount:input.amount,type:'income',status:'confirmed',
+        description:input.description??projectPaymentDescription(stage.paymentType),source:'manual',externalId,
+        paymentMethod:input.paymentMethod??null,paymentType:stage.paymentType,updatedAt:now,
+      }});
+      const updated=await tx.projectPayment.update({where:{id},data:{
+        receivedAmount:(paid+amount)/100,transactionId:transaction.id,paymentMethod:input.paymentMethod??stage.paymentMethod,
+        status:amount===remainder?'paid':'partial',receivedAt:amount===remainder?date:null,updatedAt:now,
+      }});
+      await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'project_payment',entityId:id,action:'record',
+        changes:{before:{receivedAmount:paid/100,status:stage.status},after:{receivedAmount:(paid+amount)/100,status:updated.status}},
+        metadata:{transactionId:transaction.id,amount:input.amount}}});
+      return updated;
     });
   }
 
@@ -213,12 +201,12 @@ export class ProjectPaymentRepository {
       notes?: string | null;
     }
   ): Promise<ProjectPayment> {
-    const stage = await prisma.projectPayment.findUnique({
-      where: { id },
-      include: { Project: { select: { contractAmount: true } } },
-    });
-    if (!stage) throw new NotFoundError('Project payment not found');
-
+    validateProjectPaymentPlan(data,true);
+    return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
+    const stage=await lockProjectPayment(tx,id);
+    if((Number(stage.receivedAmount)>0||stage.transactionId!==null) &&
+        (data.paymentType!==undefined||data.plannedPercent!==undefined||data.plannedAmount!==undefined))throw new ConflictError('Нельзя менять финансовые условия этапа после поступления оплаты.');
     const contractAmount = Number(stage.Project.contractAmount ?? 0);
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
 
@@ -235,7 +223,8 @@ export class ProjectPaymentRepository {
       updateData.plannedAmount = Math.round(contractAmount * data.plannedPercent * 100) / 100;
     }
 
-    return prisma.projectPayment.update({ where: { id }, data: updateData });
+    return tx.projectPayment.update({ where: { id }, data: updateData });
+    });
   }
 
   /**

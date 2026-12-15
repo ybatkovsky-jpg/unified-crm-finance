@@ -39,6 +39,7 @@ export async function POST(
     const body = await request.json().catch(()=>null);
     if (!body || typeof body !== 'object' || Array.isArray(body) || !validBudgetAmount(body.amount) || (body.transactionDate!==undefined&&!validPaymentDate(body.transactionDate)) || (body.paymentMethod!==undefined&&!['cash','bank','card'].includes(body.paymentMethod))) return NextResponse.json({error:'Validation failed'},{status:400});
 
+    if ((body.idempotencyKey!==undefined&&(typeof body.idempotencyKey!=='string'||!(/^[A-Za-z0-9_-]{16,128}$/).test(body.idempotencyKey))) || (body.description!==undefined&&(typeof body.description!=='string'||body.description.length>2000))) return NextResponse.json({error:'Validation failed'},{status:400});
     if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0 ||
         Math.abs(Math.round(body.amount * 100) / 100 - body.amount) > 0.000001) {
       return NextResponse.json(
@@ -52,6 +53,7 @@ export async function POST(
       paymentMethod: body.paymentMethod as PaymentMethod | undefined,
       transactionDate: body.transactionDate,
       description: body.description,
+      idempotencyKey: body.idempotencyKey,
     }, session.id);
 
     // PLAT-02: уведомление о поступлении оплаты клиента (директору + менеджеру).

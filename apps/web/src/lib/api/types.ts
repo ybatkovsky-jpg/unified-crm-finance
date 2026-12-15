@@ -937,6 +937,7 @@ export interface ProjectPaymentCreateInput {
 
 export interface RecordPaymentInput {
   amount: number;
+  idempotencyKey?: string;
   paymentMethod?: PaymentMethod;
   transactionDate?: string;
   description?: string;
