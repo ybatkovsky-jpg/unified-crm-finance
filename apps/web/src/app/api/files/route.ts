@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { files } from '../../../lib/db/files'
 import { uploadFile, generateStorageKey, storageMode } from '../../../lib/storage/s3'
 import { getSession } from '../../../lib/auth/session'
+import { isAdmin } from '@/lib/auth/permissions'
 
 // Max upload size from environment (default 50MB)
 const MAX_UPLOAD_SIZE = Number(process.env.MAX_UPLOAD_SIZE_MB || 50) * 1024 * 1024
@@ -147,13 +148,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const session=await getSession()
+    if(!session)return NextResponse.json({error:'Unauthorized'},{status:401})
     const searchParams = request.nextUrl.searchParams
     const uploadedBy = searchParams.get('uploadedBy')
-    const limit = Number(searchParams.get('limit')) || 50
-    const offset = Number(searchParams.get('offset')) || 0
+    const limit = Number(searchParams.get('limit')??50)
+    const offset = Number(searchParams.get('offset')??0)
+    if(!Number.isSafeInteger(limit)||limit<1||limit>200||!Number.isSafeInteger(offset)||offset<0)return NextResponse.json({error:'Validation failed'},{status:400})
+    if(!isAdmin(session)&&uploadedBy&&uploadedBy!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
 
     const where: Record<string, unknown> = {}
-    if (uploadedBy) where.uploadedBy = uploadedBy
+    if (!isAdmin(session)) where.uploadedBy=session.id
+    else if (uploadedBy) where.uploadedBy = uploadedBy
 
     const allFiles = await files.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,

@@ -14,6 +14,7 @@ import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { hasSection } from '@/lib/auth/roles'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
+import { canRecordFinance } from '@/lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -25,17 +26,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const searchParams = request.nextUrl.searchParams
     const projectId = searchParams.get('projectId')
-    const months = parseInt(searchParams.get('months') ?? '6')
+    const rawMonths=searchParams.get('months')??'6'
+    const months=Number(rawMonths)
+    if(!/^\d+$/.test(rawMonths)||!Number.isInteger(months)||months<1||months>36)return NextResponse.json({error:'Validation failed'},{status:400})
 
     // RBAC: не-viewAllProjects — только свои проекты.
     const managerScope = analyticsManagerScope(session)
 
     const now = new Date()
-    const endDate = new Date(now.getFullYear(), now.getMonth() + months, 0, 23, 59, 59)
+    const startDate=new Date(now.getFullYear(),now.getMonth(),now.getDate())
+    const endDate = new Date(now.getFullYear(), now.getMonth() + months, 1)
 
     const where: Record<string, unknown> = {
       status: { in: ['planned', 'scheduled'] },
-      date: { gte: now, lte: endDate },
+      date: { gte: startDate, lt: endDate },
     }
 
     if (projectId) {
@@ -43,9 +47,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     // RBAC: фильтр по менеджеру через связь Project.
-    if (managerScope) {
-      where.Project = { managerId: managerScope }
-    }
+    const projectScope={deletedAt:null,...(managerScope?{managerId:managerScope}:{})}
+    if(managerScope||!canRecordFinance(session))where.Project=projectScope
+    else where.OR=[{projectId:null},{Project:projectScope}]
 
     const payments = await prisma.cashFlowPayment.findMany({
       where,

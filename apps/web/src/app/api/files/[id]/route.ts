@@ -115,6 +115,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
       )
     }
 
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     // Check if file exists before deletion
     const existingFile = await files.findUnique(id)
     if (!existingFile) {
@@ -125,8 +127,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
     }
 
     // Админ — всё; остальные — только свои файлы (uploadedBy может быть null).
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (!canModify(session, !!existingFile.uploadedBy && existingFile.uploadedBy === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
@@ -138,9 +138,11 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
     // Delete metadata first: RESTRICT must succeed before any irreversible storage deletion.
     const deletedFile = await files.softDelete(id)
 
+    let removedFromStorage=false
     if (removeFromStorage) {
       try {
         await deleteFromStorage(existingFile.storageKey)
+        removedFromStorage=true
       } catch (storageError) {
         console.error('Failed to delete file from storage:', storageError)
         // Continue with soft-delete even if storage deletion fails
@@ -152,7 +154,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
       {
         data: deletedFile,
         message: 'File soft-deleted successfully',
-        removedFromStorage: removeFromStorage,
+        removedFromStorage,
+        storageDeletionFailed:removeFromStorage&&!removedFromStorage,
       },
       { status: 200 }
     )

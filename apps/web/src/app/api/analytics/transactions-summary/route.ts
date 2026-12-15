@@ -14,6 +14,7 @@ import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { hasSection } from '@/lib/auth/roles'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
+import { canRecordFinance } from '@/lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -29,10 +30,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const dateFrom = searchParams.get('dateFrom')
     const dateTo = searchParams.get('dateTo')
 
+    if(!['category','project'].includes(groupBy)||[dateFrom,dateTo].some(v=>v!==null&&!Number.isFinite(Date.parse(v)))||(dateFrom&&dateTo&&Date.parse(dateFrom)>Date.parse(dateTo)))return NextResponse.json({error:'Validation failed'},{status:400})
     // RBAC: не-viewAllProjects — только свои проекты.
     const managerScope = analyticsManagerScope(session)
 
-    const where: Record<string, unknown> = { deletedAt: null }
+    const where: Record<string, unknown> = { deletedAt: null, status:'confirmed' }
 
     if (projectId) where.projectId = projectId
     if (dateFrom || dateTo) {
@@ -43,9 +45,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     // RBAC: фильтр по менеджеру через связь Project.
-    if (managerScope) {
-      where.Project = { managerId: managerScope }
-    }
+    const projectScope={deletedAt:null,...(managerScope?{managerId:managerScope}:{})}
+    if(managerScope||!canRecordFinance(session))where.Project=projectScope
+    else where.OR=[{projectId:null},{Project:projectScope}]
 
     // Fetch all matching transactions with relations
     const transactions = await prisma.transaction.findMany({
@@ -62,7 +64,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const groups: Record<
       string,
       { income: number; expense: number; count: number; transactions: unknown[] }
-    > = {}
+    > = Object.create(null)
 
     for (const tx of transactions) {
       let key: string

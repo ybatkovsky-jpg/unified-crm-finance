@@ -11,12 +11,14 @@ import { parsePeriodToDateRange } from '@/lib/periods'
 import { LOSS_REASONS } from '@/lib/loss-reasons'
 import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
+import { hasSection } from '@/lib/auth/roles'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+    if(!hasSection(session.roleCodes,'analytics')||!hasSection(session.roleCodes,'crm'))return NextResponse.json({error:'Forbidden'},{status:403})
     const searchParams = request.nextUrl.searchParams
     const pipelineId = searchParams.get('pipelineId')
     const period = searchParams.get('period') ?? 'all'
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // RBAC-fix: не-viewAllProjects видят только свои сделки.
     const managerScope = analyticsManagerScope(session)
-    const dealWhere: Record<string, unknown> = {}
+    const dealWhere: Record<string, unknown> = {deletedAt:null}
     if (range) dealWhere.createdAt = { gte: range.start, lte: range.end }
     if (managerScope) dealWhere.managerId = managerScope
 
