@@ -57,7 +57,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
         {!compact && (
           <span className="flex flex-col leading-tight">
             <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">ПРО Мебель</span>
-            <span className="text-[10px] tracking-wide text-sidebar-primary">SIGNATURE · ERP / CRM</span>
+            <span className="text-[10px] tracking-wide text-sidebar-primary">СИСТЕМА УПРАВЛЕНИЯ</span>
           </span>
         )}
       </Link>

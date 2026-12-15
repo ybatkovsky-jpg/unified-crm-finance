@@ -58,11 +58,11 @@ function LoginForm() {
       <SpaceControls paused={paused || loading} speed={speed} onPause={()=>setPaused(v=>!v)} onSpeed={setSpeed}/>
       <div className="luxe-brand">
         <img src="/signature/brand.webp" alt="Фирменный знак ПРО Мебель" width={220} height={220} decoding="async"/>
-        <h1>PROМЕБЕЛЬ</h1><p>КАЧЕСТВО И ИНДИВИДУАЛЬНОСТЬ</p>
+        <h1>ПРО МЕБЕЛЬ</h1><p>КАЧЕСТВО И ИНДИВИДУАЛЬНОСТЬ</p>
       </div>
       <div className="luxe-form-wrap">
         <form className="luxe-form" onSubmit={handleSubmit} aria-busy={loading}>
-          <div className="luxe-eyebrow">SIGNATURE BUSINESS OS</div>
+          <div className="luxe-eyebrow">ЕДИНАЯ СИСТЕМА УПРАВЛЕНИЯ</div>
           <h2>Рабочее пространство</h2>
           <p className="luxe-sub">Единая система управления компанией</p>
           {error && <div role="alert" className="luxe-error">{error}</div>}

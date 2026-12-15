@@ -8,7 +8,7 @@ import { ThemeProvider } from "@/components/layout/theme-provider"
 export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
-  title: "ПРО Мебель — ERP/CRM",
+  title: "ПРО Мебель — система управления",
   description: "Единая система управления производством мебели",
 }
 

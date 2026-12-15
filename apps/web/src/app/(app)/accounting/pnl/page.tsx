@@ -68,7 +68,7 @@ export default function PnlPage() {
       const json = await parseJson<{ data: PnlData }>(res)
       setData(json.data)
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить P&L.")
+      setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить отчёт о прибылях и убытках.")
     } finally { setLoading(false) }
   }, [period])
 
@@ -107,7 +107,7 @@ export default function PnlPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">P&L — прибыли и убытки</h1>
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Прибыли и убытки</h1>
         <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map((p) => [p.v, p.l]))}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent><SelectGroup>

@@ -106,7 +106,7 @@ export default function PlanFactPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
           <GitCompareArrowsIcon className="size-6" /> План / факт по статьям
         </h1>
         <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(monthOptions().map((p) => [p.v, p.l]))}>

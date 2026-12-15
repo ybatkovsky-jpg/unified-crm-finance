@@ -92,7 +92,7 @@ export default function FinanceDashboardPage() {
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
-      <header className="signature-executive-header"><p className="signature-dashboard-kicker">SIGNATURE · FINANCE</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Баланс, операции и обязательства</p></header>
+      <header className="signature-executive-header"><p className="signature-dashboard-kicker">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Баланс, операции и обязательства</p></header>
       <section aria-labelledby="finance-order-title" className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="finance-order-title" className="text-lg font-semibold">Финансы заказа</h2>

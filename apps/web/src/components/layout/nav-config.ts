@@ -65,7 +65,7 @@ export interface NavSection {
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "crm",
-    label: "CRM",
+    label: "Клиенты и продажи",
     matchPrefix: "/crm",
     icon: LayoutDashboard,
     children: [
@@ -132,7 +132,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: Calculator,
     children: [
       { label: "Обзор", href: "/accounting", icon: LayoutDashboard },
-      { label: "P&L", href: "/accounting/pnl", icon: FileBarChart },
+      { label: "Прибыли и убытки", href: "/accounting/pnl", icon: FileBarChart },
       { label: "План/факт", href: "/accounting/plan-fact", icon: GitCompareArrows },
       { label: "ДДС", href: "/accounting/cashflow", icon: Banknote },
       { label: "Статьи расходов", href: "/accounting/articles", icon: Tags },

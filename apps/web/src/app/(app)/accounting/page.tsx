@@ -102,11 +102,11 @@ export default function AccountingOverviewPage() {
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
       <div className="signature-executive-header flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="signature-dashboard-kicker">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Управленческий учёт</h1>
+          <p className="signature-dashboard-kicker">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Управленческий учёт</h1>
           <p className="text-muted-foreground text-sm">Здоровье организации — доходы, расходы, прибыль, план/факт</p>
         </div>
         <Link href="/accounting/pnl">
-          <Button variant="outline" size="sm"><FileBarChartIcon className="size-4" />Детальный P&L</Button>
+          <Button variant="outline" size="sm"><FileBarChartIcon className="size-4" />Отчёт о прибылях и убытках</Button>
         </Link>
       </div>
 
@@ -114,7 +114,7 @@ export default function AccountingOverviewPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
-            <div className="signature-kpi-label"><TrendingUpIcon className="size-4" /> Доходы ({PERIOD})</div>
+            <div className="signature-kpi-label"><TrendingUpIcon className="size-4" /> Доходы (3 мес.)</div>
             <div className="signature-number break-words text-2xl font-semibold text-success mt-1">{formatCurrency(s?.totalIncome ?? 0)}</div>
           </CardContent>
         </Card>
@@ -189,7 +189,7 @@ export default function AccountingOverviewPage() {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="signature-panel-title">Топ постоянных расходов</CardTitle>
-              <Badge variant="secondary">{PERIOD}</Badge>
+              <Badge variant="secondary">3 мес.</Badge>
             </div>
           </CardHeader>
           <CardContent>
@@ -252,7 +252,7 @@ export default function AccountingOverviewPage() {
 
       {/* Быстрые ссылки */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <QuickLink href="/accounting/pnl" icon={FileBarChartIcon} label="P&L" desc="Прибыли и убытки" />
+        <QuickLink href="/accounting/pnl" icon={FileBarChartIcon} label="Прибыли и убытки" desc="Финансовый результат" />
         <QuickLink href="/accounting/plan-fact" icon={GitCompareArrowsIcon} label="План/факт" desc="По статьям" />
         <QuickLink href="/accounting/cashflow" icon={BanknoteIcon} label="ДДС" desc="Движение денег" />
         <QuickLink href="/accounting/articles" icon={TagsIcon} label="Статьи" desc="12 расходов" />

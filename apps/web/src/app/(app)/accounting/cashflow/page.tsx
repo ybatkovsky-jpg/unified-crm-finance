@@ -112,7 +112,7 @@ export default function CashflowPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
           <BanknoteIcon className="size-6" /> ДДС — движение денежных средств
         </h1>
         <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map((p) => [p.v, p.l]))}>
@@ -210,7 +210,7 @@ export default function CashflowPage() {
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">
-        ДДС отражает момент движения денег и не совпадает с P&L (начисления). План — плановые/запланированные платежи; факт — подтверждённые транзакции.
+        ДДС отражает момент движения денег и не совпадает с отчётом о прибылях и убытках (начисления). План — плановые/запланированные платежи; факт — подтверждённые транзакции.
       </p>
     </div>
   )
