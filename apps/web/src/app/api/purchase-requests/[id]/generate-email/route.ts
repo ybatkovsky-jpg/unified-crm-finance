@@ -5,6 +5,7 @@
  *   (Re)builds the request email subject/body from the current supplier/items/project.
  */
 
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../../lib/db/purchase-requests'
 
@@ -18,10 +19,12 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const content = await purchaseRequests.generateEmailContent(id)
+    const content = await purchaseRequests.generateEmailContent(id,await purchaseAccess(id,'request',true))
     const updated = await purchaseRequests.findById(id)
     return NextResponse.json({ data: updated, email: content })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
+    if((error as {statusCode?:number}).statusCode===409)return NextResponse.json({error:'Conflict',message:(error as Error).message},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404) {

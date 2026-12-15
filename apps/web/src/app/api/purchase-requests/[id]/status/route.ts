@@ -1,3 +1,4 @@
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 /**
  * PurchaseRequest Status Transition API (PROC-17)
  *
@@ -28,6 +29,7 @@ interface RouteParams {
 export async function PATCH(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const { id } = await params
+    await purchaseAccess(id,'request',true)
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
@@ -50,6 +52,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     const updated = await purchaseRequests.transitionStatus(id, status)
     return NextResponse.json({ data: updated })
   } catch (error) {
+    const access=purchaseAccessResponse(error);if(access)return access
     const statusCode = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (statusCode === 400 || statusCode === 404 || statusCode === 409) {

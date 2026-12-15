@@ -1,7 +1,7 @@
 "use client"
 export const dynamic = "force-dynamic"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeftIcon, RefreshCwIcon, SendIcon, MailIcon, Package, CheckCircle2, Loader2, AlertTriangle } from "lucide-react"
@@ -51,6 +51,7 @@ export default function PurchaseRequestDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const mailBusy=useRef(false)
   const [receivingItems, setReceivingItems] = useState<Set<string>>(new Set())
   const [linkedInvoices, setLinkedInvoices] = useState<InvoiceData[]>([])
   const [editingMatch, setEditingMatch] = useState<Record<string, { availableQty: number; deliveryDays: number; available: boolean }>>({})
@@ -87,6 +88,8 @@ export default function PurchaseRequestDetailPage() {
   }, [request, id])
 
   const handleAction = async (action: "generate" | "send" | "resend") => {
+    if(mailBusy.current)return
+    mailBusy.current=true
     setBusy(true)
     setError(null)
     try {
@@ -103,6 +106,7 @@ export default function PurchaseRequestDetailPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Действие не удалось.")
     } finally {
+      mailBusy.current=false
       setBusy(false)
     }
   }

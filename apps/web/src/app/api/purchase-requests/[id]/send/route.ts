@@ -5,6 +5,7 @@
  *   Builds email if missing, writes an EmailLog (outbound), flips draft→sent.
  */
 
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../../lib/db/purchase-requests'
 
@@ -18,9 +19,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const { request } = await purchaseRequests.send(id)
+    const { request } = await purchaseRequests.send(id,await purchaseAccess(id,'request',true))
     return NextResponse.json({ data: request })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
+    if((error as {statusCode?:number}).statusCode===409)return NextResponse.json({error:'Conflict',message:(error as Error).message},{status:409})
     return mapActionError(error, 'send purchase request')
   }
 }

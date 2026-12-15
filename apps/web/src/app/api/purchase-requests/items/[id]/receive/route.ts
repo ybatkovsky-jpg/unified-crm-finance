@@ -1,3 +1,4 @@
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
 import { receivePurchaseItem, ReceiptForbiddenError } from '@/lib/db/purchase-receipt'
@@ -8,6 +9,7 @@ export async function PATCH(_request: NextRequest, { params }: { params: Promise
     const session = await getSession()
     if (!session) return NextResponse.json({error:'Unauthorized'},{status:401})
     const {id} = await params
+    await purchaseAccess(id,'item',true)
     if (!id) return NextResponse.json({error:'Validation failed',message:'id is required'},{status:400})
     const updated = await receivePurchaseItem(id,session)
     return NextResponse.json({data:updated})

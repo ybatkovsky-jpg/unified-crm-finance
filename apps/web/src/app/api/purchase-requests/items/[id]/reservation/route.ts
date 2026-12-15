@@ -1,3 +1,4 @@
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import {NextRequest,NextResponse} from 'next/server'
 import {getSession} from '@/lib/auth/session'
 import {canModify} from '@/lib/auth/permissions'
@@ -10,6 +11,7 @@ export async function DELETE(_request:NextRequest,{params}:{params:Promise<{id:s
  const actor=await getSession()
  if(!actor)return NextResponse.json({error:'Unauthorized'},{status:401})
  const {id}=await params
+ await purchaseAccess(id,'item',true)
  return await prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
  await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${id} FOR UPDATE`
@@ -19,5 +21,5 @@ export async function DELETE(_request:NextRequest,{params}:{params:Promise<{id:s
  await releaseRequestReservations(tx,[id])
  return NextResponse.json({data:{id}})
  })
- }catch(error){return mapErrorToResponse(error,'release reservation')}
+ }catch(error){const access=purchaseAccessResponse(error);if(access)return access;return mapErrorToResponse(error,'release reservation')}
 }

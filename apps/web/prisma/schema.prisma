@@ -476,6 +476,7 @@ model Delivery {
 }
 
 model EmailLog {
+  purchaseRequestId String?
   id           String        @id
   projectId    String?
   supplierId   String?
@@ -490,6 +491,7 @@ model EmailLog {
   Counterparty Counterparty? @relation(fields: [supplierId], references: [id])
   Project      Project?      @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
+  @@index([purchaseRequestId])
   @@index([sentAt])
   @@index([supplierId])
   @@index([projectId])

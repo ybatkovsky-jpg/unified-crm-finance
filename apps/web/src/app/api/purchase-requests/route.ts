@@ -5,6 +5,8 @@
  * - POST /api/purchase-requests                                  → create (optionally from a group)
  */
 
+import { purchaseActor,checkPurchaseProject,purchaseAccessResponse } from '@/lib/auth/purchase-access'
+import { canViewAllProjects } from '@/lib/auth/roles'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../lib/db/purchase-requests'
 import type { PurchaseRequestCreateInput } from '../../../lib/db/purchase-requests'
@@ -14,14 +16,18 @@ import { requireSectionWrite } from '../../../lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const actor=await purchaseActor()
     const sp = request.nextUrl.searchParams
+    if(sp.get('projectId'))await checkPurchaseProject(actor,sp.get('projectId')!,false)
     const data = await purchaseRequests.findMany({
       projectId: sp.get('projectId') ?? undefined,
       supplierId: sp.get('supplierId') ?? undefined,
       status: sp.get('status') ?? undefined,
+      managerId: canViewAllProjects(actor.roleCodes)?undefined:actor.id,
     })
     return NextResponse.json({ data, count: data.length })
   } catch (error) {
+    const access=purchaseAccessResponse(error);if(access)return access
     console.error('Failed to list purchase requests:', error)
     return NextResponse.json(
       { error: 'Failed to list purchase requests', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -42,6 +48,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       )
     }
+    const actor=await purchaseActor()
+    await checkPurchaseProject(actor,body.projectId,false)
     const createData: PurchaseRequestCreateInput = {
       projectId: body.projectId,
       supplierId: body.supplierId,
@@ -59,6 +67,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const created = await purchaseRequests.create(createData)
     return NextResponse.json({ data: created }, { status: 201 })
   } catch (error) {
+    const access=purchaseAccessResponse(error);if(access)return access
     return mapRepoError(error, 'create purchase request')
   }
 }

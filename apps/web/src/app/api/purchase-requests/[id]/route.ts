@@ -6,6 +6,7 @@
  * - DELETE /api/purchase-requests/[id]   → delete (cascades items)
  */
 
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../lib/db/purchase-requests'
 import type { PurchaseRequestUpdateInput } from '../../../../lib/db/purchase-requests'
@@ -23,6 +24,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
+    await purchaseAccess(id,'request',false)
     const result = await purchaseRequests.findById(id, true)
     if (!result) {
       return NextResponse.json(
@@ -32,6 +34,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     }
     return NextResponse.json({ data: { ...result, items: (result.PurchaseRequestItem ?? []).map(item => ({ ...item, bomItem: item.BOMItem ?? null })), supplier: result.Counterparty ?? null, project: result.Project ?? null } })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
     console.error('Failed to fetch purchase request:', error)
     return NextResponse.json(
       { error: 'Failed to fetch purchase request', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -47,6 +50,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
     const body = await request.json()
+    await purchaseAccess(id,'request',true)
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const existing = await purchaseRequests.findById(id)
@@ -62,6 +66,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     const updated = await purchaseRequests.update(id, updateData)
     return NextResponse.json({ data: updated })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404) {
@@ -81,6 +86,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
+    await purchaseAccess(id,'request',true)
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const existing = await purchaseRequests.findById(id)
@@ -92,6 +98,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     const deleted = await purchaseRequests.delete(id)
     return NextResponse.json({ data: deleted, message: 'Purchase request deleted' })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
     if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Документ связан с другими финансовыми записями и не может быть удалён.' }, { status: 409 })
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {

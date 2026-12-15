@@ -5,6 +5,7 @@
  * - POST /api/purchase-requests/[id]/items  → add an item
  */
 
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../../lib/db/purchase-requests'
 
@@ -18,9 +19,11 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
+    await purchaseAccess(id,'request',false)
     const items = await purchaseRequests.findItems(id)
     return NextResponse.json({ data: items, count: items.length })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
     console.error('Failed to list purchase request items:', error)
     return NextResponse.json(
       { error: 'Failed to list items', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -35,6 +38,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
+    await purchaseAccess(id,'request',true)
     const body = await request.json()
     if (!body.bomItemId || body.quantity === undefined) {
       return NextResponse.json(
@@ -53,6 +57,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     })
     return NextResponse.json({ data: item }, { status: 201 })
   } catch (error) {
+    const denied=purchaseAccessResponse(error);if(denied)return denied
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404) {

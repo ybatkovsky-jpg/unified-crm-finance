@@ -20,7 +20,9 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError, ValidationError } from './errors';
+import { purchaseAccess } from '@/lib/auth/purchase-access';
+import type { SessionUser } from '@/lib/auth/session';
+import { NotFoundError, ValidationError, ConflictError } from './errors';
 import { reserveLine,releaseRequestReservations } from './warehouse-reservations';
 
 export type PurchaseRequestStatus =
@@ -128,6 +130,7 @@ export class PurchaseRequestRepository {
     projectId?: string;
     supplierId?: string;
     status?: PurchaseRequestStatus | string;
+    managerId?: string;
   } = {}): Promise<PurchaseRequestWithRelations[]> {
     // Явная аннотация типа нужна, чтобы разорвать рекурсивный вывод типов
     // (query-extension $extends → TS2321 excessive stack depth).
@@ -136,6 +139,7 @@ export class PurchaseRequestRepository {
         projectId: filters.projectId,
         supplierId: filters.supplierId,
         status: filters.status,
+        Project: {deletedAt:null,...(filters.managerId?{managerId:filters.managerId}:{})},
       },
       orderBy: { createdAt: 'desc' },
       include: { Counterparty: true, Project: true },
@@ -205,134 +209,47 @@ export class PurchaseRequestRepository {
    * Build the request email subject + body and persist them onto the request.
    * Idempotent — regenerates from current supplier/items/project each call.
    */
-  async generateEmailContent(
-    requestId: string
-  ): Promise<{ subject: string; body: string; emailTo: string | null }> {
-    const request = await prisma.purchaseRequest.findUnique({
-      where: { id: requestId },
-      include: {
-        Counterparty: true,
-        Project: true,
-        PurchaseRequestItem: { include: { BOMItem: true } },
-      },
-    });
-    if (!request) throw new NotFoundError('PurchaseRequest not found');
-    if (!request.Counterparty) throw new ValidationError('Request has no supplier');
-
-    const bomItems = request.PurchaseRequestItem.map((pri) => pri.BOMItem);
-    const { subject, body } = buildEmailContent(
-      request.Counterparty,
-      bomItems,
-      request.Project?.name ?? request.projectId
-    );
-
-    const updated = await prisma.purchaseRequest.update({
-      where: { id: requestId },
-      data: {
-        emailTo: request.Counterparty.email ?? null,
-        emailSubject: subject,
-        emailBody: body,
-        updatedAt: new Date(),
-      },
-    });
-
-    return {
-      subject: updated.emailSubject!,
-      body: updated.emailBody!,
-      emailTo: updated.emailTo,
-    };
+  private async lockedMailRequest(tx:Prisma.TransactionClient,requestId:string,actor:SessionUser,nowait=false){
+    if(nowait){
+      // A concurrent mail action is rejected, not queued into a second send.
+      const rows=await tx.$queryRaw<{locked:boolean}[]>`SELECT pg_try_advisory_xact_lock(hashtextextended(${'purchase-mail:' + requestId},0)) AS locked`;
+      if(!rows[0].locked)throw new ConflictError('Отправка уже выполняется.');
+    }
+    await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
+    const request=await tx.purchaseRequest.findUnique({where:{id:requestId},include:{Counterparty:true,Project:true,PurchaseRequestItem:{include:{BOMItem:true}}}});
+    if(!request)throw new NotFoundError('PurchaseRequest not found');
+    await purchaseAccess(requestId,'request',true,actor,tx);
+    return request;
   }
 
-  /**
-   * "Send" the request: ensure email content exists, write an EmailLog row
-   * (direction='outbound', linked to project + supplier), flip status draft→sent.
-   * Throws if supplier has no email or status is not 'draft'.
-   */
-  async send(
-    requestId: string
-  ): Promise<{ request: PurchaseRequest; emailLog: EmailLogRow }> {
-    const request = await prisma.purchaseRequest.findUnique({
-      where: { id: requestId },
-      include: { Counterparty: true },
-    });
-    if (!request) throw new NotFoundError('PurchaseRequest not found');
-    if (!request.Counterparty) throw new ValidationError('Request has no supplier');
-    if (!request.Counterparty.email) {
-      throw new ValidationError('Supplier has no email address');
-    }
-
-    // (Re)generate content if missing
-    if (!request.emailSubject || !request.emailBody) {
-      await this.generateEmailContent(requestId);
-    }
-    const fresh = await prisma.purchaseRequest.findUnique({
-      where: { id: requestId },
-    });
-    if (!fresh) throw new NotFoundError('PurchaseRequest not found');
-
-    const now = new Date();
-    const emailLog = await prisma.emailLog.create({
-      data: {
-        id: randomUUID(),
-        projectId: fresh.projectId,
-        supplierId: fresh.supplierId,
-        direction: 'outbound',
-        subject: fresh.emailSubject!,
-        body: fresh.emailBody!,
-        from: COMPANY_EMAIL,
-        to: fresh.emailTo ?? request.Counterparty.email,
-        sentAt: now,
-      },
-    });
-
-    const updated = await this.transitionStatus(requestId, 'sent', { sentAt: now });
-    return { request: updated, emailLog };
+  async generateEmailContent(requestId:string,actor:SessionUser){
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const request=await this.lockedMailRequest(tx,requestId,actor);
+      if(!request.Counterparty)throw new ValidationError('Request has no supplier');
+      const {subject,body}=buildEmailContent(request.Counterparty,request.PurchaseRequestItem.map(i=>i.BOMItem),request.Project?.name??request.projectId);
+      const updated=await tx.purchaseRequest.update({where:{id:requestId},data:{emailTo:request.Counterparty.email??null,emailSubject:subject,emailBody:body,updatedAt:new Date()}});
+      return {subject,body,emailTo:updated.emailTo};
+    },{isolationLevel:'ReadCommitted'});
   }
 
-  /**
-   * Resend an already-sent request: writes a new EmailLog and refreshes sentAt.
-   * Allowed from sent/responded/partial (PROC-16).
-   */
-  async resend(
-    requestId: string
-  ): Promise<{ request: PurchaseRequest; emailLog: EmailLogRow }> {
-    const request = await prisma.purchaseRequest.findUnique({
-      where: { id: requestId },
-      include: { Counterparty: true },
-    });
-    if (!request) throw new NotFoundError('PurchaseRequest not found');
-    if (!['sent', 'responded', 'partial'].includes(request.status)) {
-      throw new ValidationError(
-        `Can only resend requests in sent/responded/partial (current: ${request.status})`
-      );
-    }
-    if (!request.emailSubject || !request.emailBody) {
-      await this.generateEmailContent(requestId);
-    }
-    const fresh = await prisma.purchaseRequest.findUnique({ where: { id: requestId } });
-    if (!fresh) throw new NotFoundError('PurchaseRequest not found');
-
-    const now = new Date();
-    const emailLog = await prisma.emailLog.create({
-      data: {
-        id: randomUUID(),
-        projectId: fresh.projectId,
-        supplierId: fresh.supplierId,
-        direction: 'outbound',
-        subject: fresh.emailSubject!,
-        body: fresh.emailBody!,
-        from: COMPANY_EMAIL,
-        to: fresh.emailTo ?? request.Counterparty?.email ?? '',
-        sentAt: now,
-      },
-    });
-
-    const updated = await prisma.purchaseRequest.update({
-      where: { id: requestId },
-      data: { sentAt: now, status: 'sent', updatedAt: now },
-    });
-    return { request: updated, emailLog };
+  private async mail(requestId:string,actor:SessionUser,resend:boolean):Promise<{request:PurchaseRequest;emailLog:EmailLogRow}>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const request=await this.lockedMailRequest(tx,requestId,actor,true);
+      if(resend?!['sent','responded','partial'].includes(request.status):request.status!=='draft')throw new ConflictError('Отправка недоступна в текущем статусе: '+request.status);
+      if(!request.Counterparty?.email)throw new ValidationError('Supplier has no email address');
+      const generated=!request.emailSubject||!request.emailBody;
+      const content=generated?buildEmailContent(request.Counterparty,request.PurchaseRequestItem.map(i=>i.BOMItem),request.Project?.name??request.projectId):{subject:request.emailSubject!,body:request.emailBody!};
+      const to=(generated?request.Counterparty.email:request.emailTo??request.Counterparty.email);
+      const now=new Date();
+      const emailLog=await tx.emailLog.create({data:{id:randomUUID(),purchaseRequestId:requestId,projectId:request.projectId,supplierId:request.supplierId,direction:'outbound',subject:content.subject,body:content.body,from:COMPANY_EMAIL,to,sentAt:now}});
+      const updated=await tx.purchaseRequest.update({where:{id:requestId},data:{emailSubject:content.subject,emailBody:content.body,emailTo:to,status:'sent',sentAt:now,updatedAt:now}});
+      return {request:updated,emailLog};
+    },{isolationLevel:'ReadCommitted'});
   }
+  async send(requestId:string,actor:SessionUser){return this.mail(requestId,actor,false)}
+  async resend(requestId:string,actor:SessionUser){return this.mail(requestId,actor,true)}
 
   // ─── Status machine (PROC-17) ──────────────────────────
 

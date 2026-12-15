@@ -1,3 +1,4 @@
+import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 /**
  * Single PurchaseRequest Item API
  *
@@ -19,6 +20,7 @@ interface RouteParams {
 export async function PATCH(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const { id } = await params
+    await purchaseAccess(id,'item',true)
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
@@ -53,6 +55,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
 
     return NextResponse.json({ data: updated })
   } catch (error) {
+    const access=purchaseAccessResponse(error);if(access)return access
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to update not found')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })
@@ -65,6 +68,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
 export async function DELETE(_request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
     const { id } = await params
+    await purchaseAccess(id,'item',true)
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
@@ -84,6 +88,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     await purchaseRequests.removeItem(id)
     return NextResponse.json({ data: { id }, message: 'Item removed' })
   } catch (error) {
+    const access=purchaseAccessResponse(error);if(access)return access
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })
