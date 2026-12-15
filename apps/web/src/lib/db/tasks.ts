@@ -53,7 +53,7 @@ export class TaskRepository {
   /** Одна задача по id (с исполнителем). */
   async findById(id: string): Promise<Task | null> {
     return prisma.task.findUnique({
-      where: { id },
+      where: { id,deletedAt:null },
       include: ASSIGNEE_INCLUDE,
     })
   }

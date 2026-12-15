@@ -10,7 +10,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
-import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { requireSectionAccess } from '@/lib/auth/permissions'
+import {canEditTask,validateTaskAssignment} from '@/lib/auth/task-scope'
+import {budgetId} from '@/lib/db/budget-validation'
 
 export async function POST(
   request: NextRequest,
@@ -19,20 +21,25 @@ export async function POST(
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const denied=requireSectionAccess(session,'tasks');if(denied)return denied
 
     const { id } = await params
 
     // IDOR-fix: проверка владения.
     const existing = await tasks.findById(id)
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    const isDirector = isAdminOrDirector(session)
-    if (!isDirector && existing.assigneeId !== session.id && existing.createdBy !== session.id) {
+    if (!existing||existing.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!canEditTask(session,existing)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     const body = await request.json()
+    if(body.assigneeId!==undefined&&body.assigneeId!==existing.assigneeId){
+      if(body.assigneeId!==null&&!budgetId(body.assigneeId))return NextResponse.json({error:'Validation failed'},{status:400})
+      const deniedAssignment=await validateTaskAssignment(session,existing,body.assigneeId);if(deniedAssignment)return deniedAssignment
+    }
 
-    if (!body.dueDate) {
+    if(body.assigneeId===null)return NextResponse.json({error:'Validation failed',message:'При переносе нельзя удалить исполнителя.'},{status:400})
+    if (!body.dueDate||!Number.isFinite(Date.parse(body.dueDate))) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'dueDate is required' },
         { status: 400 }

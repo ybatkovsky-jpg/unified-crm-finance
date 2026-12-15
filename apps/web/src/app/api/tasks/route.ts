@@ -11,13 +11,16 @@ import { tasks, TASK_TYPES, TASK_STATUSES } from '@/lib/db/tasks'
 import { notifyTaskOverdue, notifyProjectDeadline } from '@/lib/notifications/events'
 import { taskTemplates } from '@/lib/db/task-templates'
 import { getSession } from '@/lib/auth/session'
-import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { isAdminOrDirector,requireSectionAccess } from '@/lib/auth/permissions'
+import {validateNewTaskLinks} from '@/lib/auth/task-scope'
+import {budgetId} from '@/lib/db/budget-validation'
 import { prisma } from '@/lib/db/prisma'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const denied=requireSectionAccess(session,'tasks');if(denied)return denied
 
     const sp = request.nextUrl.searchParams
     const overdue = sp.get('overdue') === '1'
@@ -123,6 +126,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const denied=requireSectionAccess(session,'tasks');if(denied)return denied
 
     const body = await request.json()
 
@@ -133,6 +137,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
+    if(['projectId','dealId','contactId','assigneeId'].some(k=>body[k]!=null&&!budgetId(body[k])))return NextResponse.json({error:'Validation failed'},{status:400})
+    const assigneeId=body.assigneeId??(isAdminOrDirector(session)?null:session.id)
+    const invalid=await validateNewTaskLinks(session,{projectId:body.projectId,dealId:body.dealId,contactId:body.contactId,assigneeId});if(invalid)return invalid
     const createData = {
       title: body.title,
       description: body.description ?? null,
@@ -143,7 +150,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       contactId: body.contactId ?? null,
       projectId: body.projectId ?? null,
       dealId: body.dealId ?? null,
-      assigneeId: body.assigneeId ?? null,
+      assigneeId,
       // IDOR-fix: createdBy всегда из сессии (раньше 'system' — несуществующий FK).
       createdBy: session.id,
     }
