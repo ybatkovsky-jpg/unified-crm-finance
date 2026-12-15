@@ -35,7 +35,7 @@ try {
   const [pipeline]=await call('/api/pipelines')
   const stages=(await call('/api/pipelines/'+pipeline.id)).DealStage
   const stage=stages.find(x=>!x.isWonStage&&!x.isLostStage&&x.code!=='contract')
-  const client=await call('/api/contacts',{type:'person',firstName:'E02',lastName:'Browser',phone:'+70000000001',email:'e02@example.invalid'})
+  const client=await call('/api/contacts',{type:'person',firstName:'Тестовый',lastName:'Заказчик',phone:'+70000000001',email:'e02@example.invalid'})
   const deal=await call('/api/deals',{title:'E02 Browser Budget',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:1000})
   const {project}=await call('/api/deals/'+deal.id+'/convert-to-project',{})
   const category=await call('/api/categories',{name:'E02 Browser Expense',type:'expense'})
