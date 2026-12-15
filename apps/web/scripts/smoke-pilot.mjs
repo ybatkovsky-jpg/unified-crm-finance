@@ -242,6 +242,43 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+assert.equal(client.ownerId,manager.id)
+assert.equal((await call('/api/contacts/'+client.id,undefined,200,'GET',managerAuth)).id,client.id)
+assert.equal((await call('/api/contracts/'+contract.id,undefined,200,'GET',managerAuth)).id,contract.id)
+assert.ok((await call('/api/contacts',undefined,200,'GET',managerAuth)).some(c=>c.id===client.id))
+assert.ok((await call('/api/deals',undefined,200,'GET',managerAuth)).some(d=>d.id===deal.id))
+assert.ok((await call('/api/contracts',undefined,200,'GET',managerAuth)).some(c=>c.id===contract.id))
+for(const [path,id] of [['contacts',client.id],['deals',deal.id],['contracts',contract.id]]){
+  assert.ok(!(await call('/api/'+path,undefined,200,'GET',otherManagerAuth)).some(x=>x.id===id))
+  await supplyCall('/api/'+path,undefined,403,'GET')
+}
+await call('/api/contacts/'+client.id,undefined,403,'GET',otherManagerAuth)
+await call('/api/contacts/'+client.id+'/interactions',undefined,404,'GET',otherManagerAuth)
+await call('/api/contacts/'+client.id,{ownerId:'forged'},403,'PUT',managerAuth)
+await call('/api/deals/'+deal.id,{managerId:'forged'},403,'PATCH',managerAuth)
+for(const suffix of ['', '/signers','/versions','/documents/package','/documents/sale-contract']){
+  await call('/api/contracts/'+contract.id+suffix,undefined,404,'GET',otherManagerAuth)
+  await supplyCall('/api/contracts/'+contract.id+suffix,undefined,403,'GET')
+}
+await call('/api/contracts/'+contract.id,{amount:1},404,'PATCH',otherManagerAuth)
+await call('/api/contracts/'+contract.id+'/versions',{contentMd:'Подмена',createdBy:manager.id},404,'POST',otherManagerAuth)
+await call('/api/contracts/'+contract.id+'/signers',{name:'Подмена'},404,'POST',otherManagerAuth)
+const versionByManager=await call('/api/contracts/'+contract.id+'/versions',{contentMd:'Проверка автора версии',createdBy:'forged'},201,'POST',managerAuth)
+assert.equal(versionByManager.createdBy,manager.id)
+for(const suffix of ['contacts','comments','offers']){
+  await call('/api/deals/'+deal.id+'/'+suffix,undefined,404,'GET',otherManagerAuth)
+  await supplyCall('/api/deals/'+deal.id+'/'+suffix,undefined,403,'GET')
+}
+for(const [type,id] of [['contact',client.id],['deal',deal.id],['contract',contract.id]]){
+  const found=await call('/api/search/entities?type='+type+'&ids='+encodeURIComponent(id),undefined,200,'GET',managerAuth)
+  assert.ok(found.some(x=>x.id===id))
+  const hidden=await call('/api/search/entities?type='+type+'&ids='+encodeURIComponent(id),undefined,200,'GET',otherManagerAuth)
+  assert.ok(!hidden.some(x=>x.id===id))
+  await supplyCall('/api/search/entities?type='+type+'&ids='+encodeURIComponent(id),undefined,403,'GET')
+}
+const foreignSearch=await call('/api/search?q='+encodeURIComponent(stamp),undefined,200,'GET',otherManagerAuth)
+assert.ok(!foreignSearch.deals.some(x=>x.id===deal.id)&&!foreignSearch.contracts.some(x=>x.id===contract.id))
+
 await call('/api/analytics/funnel',undefined,403,'GET',supplyAuth)
 await call('/api/files?uploadedBy=foreign-user',undefined,403,'GET',otherManagerAuth)
 await supplyCall('/api/analytics/cashflow?months=37',undefined,400)
