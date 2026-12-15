@@ -1322,6 +1322,37 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const audit=await debtDb.auditLog.findMany({where:{entityType:'commercial_offer',entityId:last.id}})
  assert.equal(audit.length,3);assert.ok(audit.every(a=>a.userId===manager.id))
  assert.equal(audit.find(a=>a.action==='delete').changes.before.status,'sent')
+ const conditions=o=>({amount:String(o.amount),status:o.status,validUntil:o.validUntil})
+ const updatedAudit=audit.find(a=>a.action==='update').changes
+ assert.deepEqual(conditions(updatedAudit.before),conditions(last))
+ assert.deepEqual(conditions(updatedAudit.after),{amount:'12.34',status:'sent',validUntil:'2030-01-01T00:00:00.000Z'})
+ assert.deepEqual(audit.find(a=>a.action==='delete').changes.before,updatedAudit.after)
+ const extraDeals=await Promise.all(Array.from({length:3},(_,i)=>call('/api/deals',{title:'E03-03 distinct '+stamp+' '+i,contactId:deal.contactId,pipelineId:deal.pipelineId,stageId:deal.stageId,amount:0},201,'POST',managerAuth)))
+ const globalOffers=await Promise.all(extraDeals.flatMap(d=>[0,1].map(i=>call('/api/deals/'+d.id+'/offers',{title:'Global '+i},201,'POST',managerAuth))))
+ assert.deepEqual(globalOffers.map(o=>Number(o.number.slice(prefix.length))).sort((a,b)=>a-b),[90007,90008,90009,90010,90011,90012])
+ for(const d of extraDeals)assert.deepEqual(globalOffers.filter(o=>o.dealId===d.id).map(o=>o.version).sort((a,b)=>a-b),[1,2])
+ // Direct duplicate version, distinct number: must fail specifically on the composite index.
+ await assert.rejects(debtDb.commercialOffer.create({data:{id:crypto.randomUUID(),dealId:deal.id,number:prefix+'999999',version:96,title:'Duplicate test',updatedAt:new Date()}}),e=>e.code==='P2002' && String(e.meta?.target).includes('dealId') && String(e.meta?.target).includes('version'))
+ // Inject a real uniqueness violation at INSERT, after the allocator increments.
+ // Only the disposable pilot DB is touched; remove trigger even on assertion failure.
+ const sequenceBefore=await debtDb.$queryRaw`SELECT "lastValue" FROM "CommercialOfferNumberSequence" WHERE "year"=${year}`
+ const countBefore=await debtDb.commercialOffer.count()
+ const auditBefore=await debtDb.auditLog.count({where:{entityType:'commercial_offer'}})
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_offer_conflict() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.title = 'E03-03 injected conflict' THEN NEW.number := (SELECT number FROM "CommercialOffer" ORDER BY number LIMIT 1); END IF; RETURN NEW; END $`)
+ try {
+   await debtDb.$executeRawUnsafe('CREATE TRIGGER e03_offer_conflict BEFORE INSERT ON "CommercialOffer" FOR EACH ROW EXECUTE FUNCTION e03_offer_conflict()')
+   await call(url,{title:'E03-03 injected conflict'},409,'POST',managerAuth)
+   assert.equal(await debtDb.commercialOffer.count(),countBefore)
+   assert.equal(await debtDb.auditLog.count({where:{entityType:'commercial_offer'}}),auditBefore)
+   assert.deepEqual(await debtDb.$queryRaw`SELECT "lastValue" FROM "CommercialOfferNumberSequence" WHERE "year"=${year}`,sequenceBefore)
+ } finally {
+   await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e03_offer_conflict ON "CommercialOffer"')
+   await debtDb.$executeRawUnsafe('DROP FUNCTION e03_offer_conflict()')
+ }
+ const retry=await call(url,{title:'E03-03 conflict retry'},201,'POST',managerAuth)
+ assert.equal(retry.number,prefix+'90013');assert.equal(retry.version,97)
+ console.log('E03-03: cross-deal sequence, composite unique constraint, audit snapshots and actual P2002 HTTP 409 rollback verified.')
+
  for(const invalid of [{amount:-1},{amount:1.234},{amount:'1'},{amount:1e13},{status:'invalid'},{validUntil:'2026-02-30'},{title:[]},{notes:42}]) {
    await call(url,invalid,400,'POST',managerAuth)
    await call('/api/offers/'+next.id,invalid,400,'PATCH',managerAuth)
