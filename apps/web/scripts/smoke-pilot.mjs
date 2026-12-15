@@ -1163,10 +1163,10 @@ try {
    high:(await debtDb.orderNumberSequence.findUnique({where:{year:orderYear}}))?.lastValue,
  })
  const beforeLate=await snapshot()
- await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_test_late_failure() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_test_late_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
    IF NEW.comment='Auto: created project & contract' AND EXISTS(SELECT 1 FROM "Deal" WHERE id=NEW."dealId" AND title LIKE 'E03 injected late failure %') THEN
      RAISE EXCEPTION 'E03_TEST_LATE_FAILURE';
-   END IF; RETURN NEW; END $`)
+   END IF; RETURN NEW; END $$`)
  try{
    await debtDb.$executeRawUnsafe('CREATE TRIGGER e03_test_late_failure BEFORE INSERT ON "DealHistory" FOR EACH ROW EXECUTE FUNCTION e03_test_late_failure()')
    const failed=await invokeOrder(late,'convert-to-project')
