@@ -49,6 +49,7 @@ export class InstallationRepository {
   async create(data: InstallationCreateInput,actor:SessionUser): Promise<Installation> {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await lockLogisticsProject(tx,data.projectId,actor,'create');
     // Auto-increment number within project
     const max = await tx.installation.aggregate({where:{projectId:data.projectId},_max:{number:true}});
@@ -174,7 +175,8 @@ export class InstallationRepository {
           where: { projectId: inst.projectId, type: 'income', status: 'confirmed', deletedAt: null },
           _sum: { amount: true },
         });
-        const due = Math.round(Number(inst.Project.contractAmount ?? 0) * 100);
+        const project = await tx.project.findUniqueOrThrow({where:{id:inst.projectId},select:{contractAmount:true}});
+        const due = Math.round(Number(project.contractAmount ?? 0) * 100);
         const received = Math.round(Number(_sum.amount ?? 0) * 100);
         if (received < due) {
           if (newStatus !== 'started' || !exception) {

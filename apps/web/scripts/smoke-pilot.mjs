@@ -1047,6 +1047,14 @@ try {
  const completedDelivery=await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},200,'PATCH')
  assert.equal(completedDelivery.status,'delivered')
  assert.equal(await debtDb.warehouseTransaction.count({where:{bomItemId:deliveryPart.id,type:'in'}}),1)
+ const tracedDelivery=await debtDb.warehouseTransaction.findFirstOrThrow({where:{deliveryId:liveDelivery.id}})
+ assert.equal(tracedDelivery.projectId,dp)
+ assert.equal(tracedDelivery.bomItemId,deliveryPart.id)
+ assert.ok(tracedDelivery.deliveryInvoiceItemId)
+ assert.equal(tracedDelivery.unitCost,null)
+ await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},409,'PATCH')
+ assert.equal(await debtDb.warehouseTransaction.count({where:{deliveryId:liveDelivery.id}}),1)
+
  // Open-period payment of an old unpaid invoice is allowed; actual closed period remains unchanged.
  const closedBankPnl=(await financeCall('/api/accounting/pnl?period=2095-02')).summary
  await financeCall('/api/invoices/'+ambiguousB+'/pay',{amount:0.31,date:'2095-03-15T12:00:00Z'},200)
@@ -1960,6 +1968,46 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await supplyCall(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
  await confirm(agreedDate)
  console.log('E04-06: real incoming mail, no-reply and RBAC denial, calendar/range validation, both serial orders and concurrent date changes verified.')
+ }
+
+ // E05-01 isolated logistics access, transition races and lifecycle.
+ {
+ const d=await call('/api/deals',{title:'E05 logistics '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const list='/api/projects/'+p.id+'/installations'
+ const inst=await call(list,{cost:0},201,'POST',managerAuth)
+ const root='/api/installations/'+inst.id
+ const delivery=await call('/api/deliveries',{projectId:p.id,supplierId:supplier.id},201,'POST',managerAuth)
+ const dr='/api/deliveries/'+delivery.id
+ for(const [url,method,body] of [[dr,'GET',undefined],[root,'GET',undefined],[list,'GET',undefined],[list,'POST',{cost:0}]]){
+   await call(url,body,401,method,{})
+   await call(url,body,403,method,otherManagerAuth)
+ }
+ assert.equal((await call(dr,undefined,200,'GET',managerAuth)).id,delivery.id)
+ assert.equal((await supplyCall(root)).id,inst.id)
+ assert.equal((await call(list,undefined,200,'GET',managerAuth)).length,1)
+ assert.ok(!(await call('/api/deliveries',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===delivery.id))
+ for(const body of [{status:'completed'},{cost:-1},{advancePercent:101},{advanceAmount:'5'},{plannedStartDate:'2099-02-29'},{cost:0.001}])await call(list,body,400,'POST',managerAuth)
+ for(const body of [{cost:-1},{advancePercent:-1},{plannedStartDate:'invalid'},{actualEndDate:'2099-01-01'}])await call(root,body,400,'PATCH',managerAuth)
+ const before=await debtDb.installation.findUnique({where:{id:inst.id}})
+ await call(root+'/status',{status:'started'},409,'PATCH',managerAuth)
+ await call(root+'/status',{status:'started',paymentExceptionReason:'not allowed'},403,'PATCH',managerAuth)
+ assert.deepEqual(await debtDb.installation.findUnique({where:{id:inst.id}}),before)
+ const race=async(url,payloads,headers)=>Promise.all(payloads.map(async body=>{
+   const res=await fetch(new URL(url,base),{method:'PATCH',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)})
+   return {status:res.status,json:await res.json()}
+ }))
+ const ds=await race(dr+'/status',[{status:'shipped'},{status:'shipped'}],supplyAuth)
+ assert.deepEqual(ds.map(x=>x.status).sort(),[200,409],JSON.stringify(ds))
+ const terminal=await race(dr+'/status',[{status:'delivered'},{status:'cancelled'}],supplyAuth)
+ assert.deepEqual(terminal.map(x=>x.status).sort(),[200,409],JSON.stringify(terminal))
+ const ir=await race(root+'/status',[{status:'cancelled'},{status:'cancelled'}],managerAuth)
+ assert.deepEqual(ir.map(x=>x.status).sort(),[200,409],JSON.stringify(ir))
+ await call(root,undefined,409,'DELETE',managerAuth)
+ const spare=await call(list,{cost:0},201,'POST',managerAuth)
+ await call('/api/installations/'+spare.id,undefined,200,'DELETE',managerAuth)
+ assert.equal(await debtDb.installation.findUnique({where:{id:spare.id}}),null)
+ console.log('E05-01: logistics access, validated input, kickoff rollback, serialized delivery/install transitions and deletion verified.')
  }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.

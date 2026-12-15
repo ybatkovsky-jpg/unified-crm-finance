@@ -103,10 +103,18 @@ export class DeliveryRepository {
     return prisma.delivery.findMany(args) as Promise<DeliveryWithRelations[]>;
   }
 
-  async update(id: string, data: DeliveryUpdateInput): Promise<Delivery> {
-    return prisma.delivery.update({
+  async update(id: string, data: DeliveryUpdateInput,actor:SessionUser): Promise<Delivery> {
+    return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+    await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
+    const current=await tx.delivery.findUnique({where:{id}});
+    if(!current)throw new NotFoundError('Delivery not found');
+    await lockLogisticsProject(tx,current.projectId,actor,'metadata');
+    return tx.delivery.update({
       where: { id },
       data: { ...data, updatedAt: new Date() },
+    });
     });
   }
 

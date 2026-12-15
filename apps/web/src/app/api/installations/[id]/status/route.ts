@@ -26,7 +26,7 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const body = objectBody(await request.json().catch(() => null),['status','paymentExceptionReason']);
+    const body = objectBody(await request.json().catch(() => null),['status','paymentExceptionReason','userId']);
 
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
