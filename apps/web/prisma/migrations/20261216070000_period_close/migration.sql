@@ -220,3 +220,43 @@ CREATE TRIGGER aa_period_bonus BEFORE INSERT OR UPDATE OR DELETE ON "DesignerBon
 CREATE TRIGGER aa_period_cashflow BEFORE INSERT OR UPDATE OR DELETE ON "CashFlowPayment" FOR EACH ROW EXECUTE FUNCTION guard_dated_financial_fact('status','paid','date');
 CREATE TRIGGER aa_period_warehouse BEFORE INSERT OR UPDATE OR DELETE ON "WarehouseTransaction" FOR EACH ROW EXECUTE FUNCTION guard_warehouse_period();
 CREATE TRIGGER aa_period_bom_price BEFORE UPDATE OR DELETE ON "BOMItem" FOR EACH ROW EXECUTE FUNCTION guard_legacy_bom_price();
+
+CREATE FUNCTION guard_stage_period() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE d timestamp;
+BEGIN
+  IF TG_OP='DELETE' THEN
+    IF OLD."receivedAmount"<>0 THEN
+      FOR d IN SELECT date FROM "Transaction" WHERE "projectId"=OLD."projectId" AND "paymentType"=OLD."paymentType" AND type='income' AND status='confirmed' AND "deletedAt" IS NULL LOOP
+        PERFORM assert_financial_period_open(d);
+      END LOOP;
+      PERFORM assert_financial_period_open(OLD."receivedAt");
+    END IF;
+    RETURN OLD;
+  END IF;
+  IF TG_OP='UPDATE' AND (OLD."receivedAmount",OLD."transactionId",OLD."receivedAt",OLD."paymentType",OLD."projectId",OLD."paymentMethod",OLD.status) IS NOT DISTINCT FROM
+    (NEW."receivedAmount",NEW."transactionId",NEW."receivedAt",NEW."paymentType",NEW."projectId",NEW."paymentMethod",NEW.status) THEN RETURN NEW; END IF;
+  IF NEW."receivedAmount"<>0 THEN
+    -- A new open receipt can extend the cumulative stage without changing old facts.
+    IF TG_OP='UPDATE' AND NEW."receivedAmount">OLD."receivedAmount" AND NEW."transactionId" IS DISTINCT FROM OLD."transactionId"
+      AND NEW."projectId"=OLD."projectId" AND NEW."paymentType"=OLD."paymentType" AND EXISTS(
+        SELECT 1 FROM "Transaction" t WHERE t.id=NEW."transactionId" AND t."projectId"=NEW."projectId" AND t."paymentType"=NEW."paymentType"
+        AND t.type='income' AND t.status='confirmed' AND t."deletedAt" IS NULL AND t.amount=NEW."receivedAmount"-OLD."receivedAmount") THEN
+      SELECT date INTO d FROM "Transaction" WHERE id=NEW."transactionId";
+      PERFORM assert_financial_period_open(d);
+      RETURN NEW;
+    END IF;
+    FOR d IN SELECT date FROM "Transaction" WHERE "projectId"=NEW."projectId" AND "paymentType"=NEW."paymentType" AND type='income' AND status='confirmed' AND "deletedAt" IS NULL LOOP
+      PERFORM assert_financial_period_open(d);
+    END LOOP;
+    PERFORM assert_financial_period_open(NEW."receivedAt");
+  END IF;
+  IF TG_OP='UPDATE' AND OLD."receivedAmount"<>0 THEN
+    FOR d IN SELECT date FROM "Transaction" WHERE "projectId"=OLD."projectId" AND "paymentType"=OLD."paymentType" AND type='income' AND status='confirmed' AND "deletedAt" IS NULL LOOP
+      PERFORM assert_financial_period_open(d);
+    END LOOP;
+    PERFORM assert_financial_period_open(OLD."receivedAt");
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER period_writer_lock BEFORE INSERT OR UPDATE OR DELETE ON "ProjectPayment" FOR EACH STATEMENT EXECUTE FUNCTION financial_period_writer();
+CREATE TRIGGER aa_period_stage BEFORE INSERT OR UPDATE OR DELETE ON "ProjectPayment" FOR EACH ROW EXECUTE FUNCTION guard_stage_period();

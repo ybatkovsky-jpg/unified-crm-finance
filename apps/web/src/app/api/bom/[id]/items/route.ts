@@ -44,6 +44,7 @@ export async function GET(
 
     return NextResponse.json({ data: items, count: items.length })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to fetch BOM items:', error)
     return NextResponse.json(
       {
@@ -125,6 +126,7 @@ export async function POST(
 
     return NextResponse.json({ data: { count } }, { status: 201 })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to add BOM items:', error)
     return NextResponse.json(
       {

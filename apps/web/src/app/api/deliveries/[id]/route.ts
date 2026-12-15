@@ -28,6 +28,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     }
     return NextResponse.json({ data: result })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to fetch delivery:', error)
     return NextResponse.json(
       { error: 'Failed to fetch delivery', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -64,6 +65,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     const updated = await deliveries.update(id, updateData)
     return NextResponse.json({ data: updated })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to update not found')) {
       return NextResponse.json({ error: 'Not found', message: 'Delivery not found' }, { status: 404 })

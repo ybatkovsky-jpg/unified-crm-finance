@@ -31,6 +31,7 @@ export async function GET(
     }
     return NextResponse.json({ data: result });
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to fetch installation:', error);
     return NextResponse.json(
       { error: 'Failed to fetch installation', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -67,6 +68,7 @@ export async function PATCH(
     const result = await installations.findById(updated.id);
     return NextResponse.json({ data: result });
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to update installation:', error);
     return NextResponse.json(
       { error: 'Failed to update installation', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -92,6 +94,7 @@ export async function DELETE(
     await installations.delete(id);
     return NextResponse.json({ data: { deleted: true } });
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to delete installation:', error);
     return NextResponse.json(
       { error: 'Failed to delete installation', message: error instanceof Error ? error.message : 'Unknown error' },

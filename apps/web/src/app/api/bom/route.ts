@@ -45,6 +45,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({ data: { ...result, items: result.BOMItem ?? [] } })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to fetch BOM:', error)
     return NextResponse.json(
       {
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({ data: { ...newBOM, items: newBOM.BOMItem ?? [] } }, { status: 201 })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to create BOM:', error)
     return NextResponse.json(
       {

@@ -66,10 +66,10 @@ export type WarehouseItemWithTransactions = WarehouseItem & {
 export class WarehouseRepository {
   // ─── Items ─────────────────────────────────────────────
 
-  async create(data: WarehouseItemCreateInput): Promise<WarehouseItem> {
+  async create(data: WarehouseItemCreateInput, tx: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient): Promise<WarehouseItem> {
     const quantity = data.quantity ?? 0;
     const reservedQty = data.reservedQty ?? 0;
-    return prisma.warehouseItem.create({
+    return tx.warehouseItem.create({
       data: {
         id: randomUUID(),
         name: data.name,
@@ -153,7 +153,9 @@ export class WarehouseRepository {
    */
   async applyTransaction(
     itemId: string,
-    input: TransactionInput
+    input: TransactionInput,
+    existingTx?: Prisma.TransactionClient,
+    effectiveDate?: Date
   ): Promise<{ item: WarehouseItem; transaction: WarehouseTransaction }> {
     if (!VALID_TYPES.includes(input.type)) {
       throw new ValidationError(`Invalid transaction type: ${input.type}`);
@@ -162,7 +164,7 @@ export class WarehouseRepository {
       throw new ValidationError('quantity must be positive');
     }
 
-    return prisma.$transaction(async (tx) => {
+    const apply=async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundError('WarehouseItem not found');
@@ -229,11 +231,13 @@ export class WarehouseRepository {
           type: input.type,
           quantity: input.quantity,
           notes: input.notes,
+          ...(effectiveDate?{createdAt:effectiveDate}:{}),
         },
       });
 
       return { item: updated, transaction };
-    });
+    };
+    return existingTx?apply(existingTx):prisma.$transaction(tx=>apply(tx as unknown as Prisma.TransactionClient));
   }
 
   /** Transaction history for an item. */

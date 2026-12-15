@@ -138,18 +138,21 @@ export class DeliveryRepository {
    * (match by article, then name) and applies an `in` transaction.
    */
   async deliver(delivery: Delivery): Promise<Delivery> {
-    // Process invoice items first (may throw on stock errors — but 'in' never does)
-    if (delivery.invoiceId) {
-      await this.updateWarehouseFromInvoice(delivery.invoiceId);
-    }
-    return prisma.delivery.update({
-      where: { id: delivery.id },
-      data: { status: 'delivered', actualDate: new Date(), updatedAt: new Date() },
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${delivery.id} FOR UPDATE`;
+      const current=await tx.delivery.findUnique({where:{id:delivery.id}});
+      if(!current)throw new NotFoundError('Delivery not found');
+      if(!VALID_TRANSITIONS[current.status as DeliveryStatus]?.includes('delivered'))throw new ValidationError('Invalid status transition');
+      const now=new Date();
+      const delivered=await tx.delivery.update({where:{id:current.id},data:{status:'delivered',actualDate:now,updatedAt:now}});
+      if(current.invoiceId)await this.updateWarehouseFromInvoice(tx,current.invoiceId,now);
+      return delivered;
     });
   }
 
-  private async updateWarehouseFromInvoice(invoiceId: string): Promise<void> {
-    const invoice = await prisma.invoice.findUnique({
+  private async updateWarehouseFromInvoice(tx:Prisma.TransactionClient,invoiceId:string,now:Date):Promise<void> {
+    const invoice = await tx.invoice.findUnique({
       where: { id: invoiceId },
       include: { InvoiceItem: { include: { BOMItem: true } } },
     });
@@ -162,10 +165,10 @@ export class DeliveryRepository {
       // find-or-create a matching WarehouseItem (by article, then name)
       let whItem = null;
       if (bomItem.article) {
-        whItem = await prisma.warehouseItem.findFirst({ where: { article: bomItem.article } });
+        whItem = await tx.warehouseItem.findFirst({ where: { article: bomItem.article } });
       }
       if (!whItem) {
-        whItem = await prisma.warehouseItem.findFirst({ where: { name: bomItem.name } });
+        whItem = await tx.warehouseItem.findFirst({ where: { name: bomItem.name } });
       }
       if (!whItem) {
         whItem = await warehouse.create({
@@ -173,7 +176,7 @@ export class DeliveryRepository {
           article: bomItem.article,
           unit: bomItem.unit,
           quantity: 0,
-        });
+        },tx);
       }
 
       await warehouse.applyTransaction(whItem.id, {
@@ -181,7 +184,7 @@ export class DeliveryRepository {
         quantity: item.quantity,
         bomItemId: bomItem.id,
         notes: `Delivery from invoice ${invoice.number ?? invoice.id}`,
-      });
+      },tx,now);
     }
   }
 }

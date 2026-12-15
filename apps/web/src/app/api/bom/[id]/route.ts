@@ -61,6 +61,7 @@ export async function GET(
 
     return NextResponse.json({ data: result, total })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to fetch BOM:', error)
     return NextResponse.json(
       {
@@ -105,6 +106,7 @@ export async function PATCH(
 
     return NextResponse.json({ data: updated }, { status: 200 })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const message = error instanceof Error ? error.message : 'Unknown error'
 
     if (message.includes('Record to update not found')) {
@@ -152,6 +154,7 @@ export async function DELETE(
       { status: 200 }
     )
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Документ связан с другими финансовыми записями и не может быть удалён.' }, { status: 409 })
     const message = error instanceof Error ? error.message : 'Unknown error'
 
