@@ -1705,6 +1705,79 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.deepEqual(await balances(),[3,0,3])
  console.log('E04-02: positive addressed reservation, atomic PR rollback, concurrent over-reserve rejection, foreign stock protection, closed-period issue rollback, own consumption and replay-safe cancellation verified.')
  }
+
+ // E04-03: transactional BOM lifecycle and real PostgreSQL obligation checks.
+ {
+ const make=async(label)=>{
+   const d=await call('/api/deals',{title:'E04 BOM '+label+' '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+   const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+   const b=await call('/api/bom',{projectId:p.id,items:[{name:'E04 BOM part '+label+' '+stamp,quantity:2,price:25,unit:'шт',rowNumber:1}]},201,'POST',managerAuth)
+   return {p,b,i:b.items[0],root:'/api/bom/'+b.id,item:'/api/bom/items/'+b.items[0].id}
+ }
+ const clean=await make('clean')
+ await call(clean.root+'/lock',{},403,'POST',otherManagerAuth)
+ await call(clean.item,{name:'foreign edit'},403,'PATCH',otherManagerAuth)
+ await call(clean.root,{status:'locked'},409,'PATCH',managerAuth)
+ await call(clean.root+'/lock',{},200,'POST',managerAuth)
+ const locked=await debtDb.bOM.findUnique({where:{id:clean.b.id}})
+ await call(clean.root+'/lock',{},200,'POST',managerAuth)
+ assert.deepEqual(await debtDb.bOM.findUnique({where:{id:clean.b.id}}),locked)
+ await call(clean.root,{status:'draft'},409,'PATCH',managerAuth)
+ await call(clean.item,{quantity:9},409,'PATCH',managerAuth)
+ await call(clean.root+'/items',{items:[{name:'blocked',quantity:1}]},409,'POST',managerAuth)
+ await call(clean.item,undefined,409,'DELETE',managerAuth)
+ await call(clean.root,undefined,409,'DELETE',managerAuth)
+ await call(clean.root+'/unlock',{},200,'POST',managerAuth)
+ const draft=await debtDb.bOM.findUnique({where:{id:clean.b.id}})
+ await call(clean.root+'/unlock',{},200,'POST',managerAuth)
+ assert.deepEqual(await debtDb.bOM.findUnique({where:{id:clean.b.id}}),draft)
+ await call(clean.item,{quantity:3},200,'PATCH',managerAuth)
+ await call(clean.root+'/items',{items:[{name:'safe add',quantity:1}]},201,'POST',managerAuth)
+ await call(clean.item,undefined,200,'DELETE',managerAuth)
+ await call(clean.root,undefined,200,'DELETE',managerAuth)
+ assert.equal(await debtDb.bOM.findUnique({where:{id:clean.b.id}}),null)
+ for(const kind of ['pr','reservation','movement','invoice']){
+   const x=await make(kind)
+   if(kind==='pr'){
+     await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),projectId:x.p.id,supplierId:supplier.id,number:'E04-BOM-'+stamp,updatedAt:new Date(),PurchaseRequestItem:{create:{id:crypto.randomUUID(),bomItemId:x.i.id,quantity:1}}}})
+   }else if(kind==='invoice'){
+     await debtDb.invoice.create({data:{id:crypto.randomUUID(),number:'E04-BOM-INV-'+stamp,projectId:x.p.id,supplierId:supplier.id,totalAmount:25,updatedAt:new Date(),InvoiceItem:{create:{id:crypto.randomUUID(),bomItemId:x.i.id,name:x.i.name,quantity:1,price:25,totalPrice:25}}}})
+   }else{
+     const w=await supplyCall('/api/warehouse',{name:x.i.name,quantity:10},201)
+     if(kind==='reservation')await debtDb.warehouseReservation.create({data:{id:crypto.randomUUID(),purchaseRequestItemId:crypto.randomUUID(),warehouseItemId:w.id,projectId:x.p.id,bomItemId:x.i.id,quantity:1,remaining:0}})
+     else await debtDb.warehouseTransaction.create({data:{id:crypto.randomUUID(),warehouseItemId:w.id,projectId:x.p.id,bomItemId:x.i.id,type:'in',quantity:1}})
+   }
+   const before=await debtDb.bOMItem.findUnique({where:{id:x.i.id}})
+   await call(x.item,{quantity:99},409,'PATCH',managerAuth)
+   await call(x.root+'/items',{items:[{name:'blocked used',quantity:1}]},409,'POST',managerAuth)
+   await call(x.item,undefined,409,'DELETE',managerAuth)
+   await call(x.root,undefined,409,'DELETE',managerAuth)
+   await call(x.root+'/lock',{},200,'POST',managerAuth)
+   await call(x.root+'/unlock',{},409,'POST',managerAuth)
+   assert.equal((await debtDb.bOM.findUnique({where:{id:x.b.id}})).status,'locked')
+   assert.deepEqual(await debtDb.bOMItem.findUnique({where:{id:x.i.id}}),before)
+ }
+ // Hold the real BOM row lock, queue HTTP mutations, then commit locked status.
+ for(const op of ['edit','add','delete']){
+   const x=await make('race-'+op)
+   let pending
+   await debtDb.$transaction(async tx=>{
+     await tx.$queryRaw`SELECT id FROM "BOM" WHERE id=${x.b.id} FOR UPDATE`
+     const url=op==='add'?x.root+'/items':x.item
+     const method=op==='add'?'POST':op==='edit'?'PATCH':'DELETE'
+     const body=op==='add'?{items:[{name:'race add',quantity:1}]}:op==='edit'?{quantity:77}:undefined
+     pending=fetch(new URL(url,base),{method,headers:{...managerAuth,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})
+     await new Promise(resolve=>setTimeout(resolve,150))
+     await tx.bOM.update({where:{id:x.b.id},data:{status:'locked',updatedAt:new Date()}})
+   })
+   const response=await pending
+   assert.equal(response.status,409,await response.text())
+   assert.equal((await debtDb.bOM.findUnique({where:{id:x.b.id}})).status,'locked')
+   const rows=await debtDb.bOMItem.findMany({where:{bomId:x.b.id}})
+   assert.equal(rows.length,1);assert.equal(rows[0].quantity,2)
+ }
+ console.log('E04-03: locked and used BOM mutation rejection, four independent obligation types, ownership, safe draft deletion and concurrent lock/edit/add/delete verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
