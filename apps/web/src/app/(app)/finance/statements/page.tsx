@@ -238,13 +238,17 @@ export default function BankStatementsPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
+            <label className="inline-flex cursor-pointer items-center rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+              {uploading ? "Загрузка…" : "Выбрать выписку"}
             <input
+              aria-label="Выбрать выписку"
               type="file"
               accept=".txt,.1c,.csv,text/plain"
               onChange={handleUpload}
               disabled={uploading}
-              className="text-sm"
+              className="sr-only"
             />
+            </label>
           </div>
           {uploading && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">

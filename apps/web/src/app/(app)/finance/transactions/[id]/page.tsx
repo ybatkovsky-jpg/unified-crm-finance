@@ -48,7 +48,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
       setTransaction(response.data)
     } catch (err) {
       if (err instanceof ApiClientError) {
-        if (err.statusCode === 404) setError("Transaction not found")
+        if (err.statusCode === 404) setError("Транзакция не найдена")
         else setError(err.message)
       } else {
         setError("Не удалось загрузить транзакцию.")
@@ -141,7 +141,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
               <div className="flex items-center gap-2">
                 {renderTypeBadge(transaction.type)}
                 {renderStatusBadge(transaction.status)}
-                <Badge variant="outline">{transaction.source}</Badge>
+                <Badge variant="outline">{({ manual: "Вручную", bank_import: "Импорт выписки", import: "Импорт", automatic: "Автоматически", bank: "Банк" } as Record<string,string>)[transaction.source] ?? "Другой источник"}</Badge>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
             </div>
             <div className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">Источник:</span>
-              <span>{transaction.source}</span>
+              <span>{({ manual: "Вручную", bank_import: "Импорт выписки", import: "Импорт", automatic: "Автоматически", bank: "Банк" } as Record<string,string>)[transaction.source] ?? "Другой источник"}</span>
             </div>
             {transaction.Project && (
               <div className="flex items-center gap-2 text-sm">

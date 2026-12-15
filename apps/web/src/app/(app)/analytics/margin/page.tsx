@@ -114,7 +114,7 @@ export default function MarginPage() {
           <CardContent>
             <div className="space-y-2">{top5.map(p => (
               <div key={p.projectId} className="flex items-center justify-between text-sm border-b pb-2">
-                <div><span className="font-medium">{p.projectName}</span><Badge variant="outline" className="ml-2 text-xs">{p.status}</Badge></div>
+                <div><span className="font-medium">{p.projectName}</span><Badge variant="outline" className="ml-2 text-xs">{({ lead: "Заявка", active: "В работе", completed: "Завершён", paused: "Приостановлен", cancelled: "Отменён" } as Record<string,string>)[p.status] ?? "Не определён"}</Badge></div>
                 <div className="text-right"><span className="text-success font-medium">{f(p.profit)}</span><br /><span className="text-xs text-muted-foreground">маржа: {pct(p.margin)}</span></div>
               </div>
             ))}</div>
@@ -125,7 +125,7 @@ export default function MarginPage() {
           <CardContent>
             <div className="space-y-2">{bottom5.filter(p => p.profit < 0).slice(0, 5).map(p => (
               <div key={p.projectId} className="flex items-center justify-between text-sm border-b pb-2">
-                <div><span className="font-medium">{p.projectName}</span><Badge variant="outline" className="ml-2 text-xs">{p.status}</Badge></div>
+                <div><span className="font-medium">{p.projectName}</span><Badge variant="outline" className="ml-2 text-xs">{({ lead: "Заявка", active: "В работе", completed: "Завершён", paused: "Приостановлен", cancelled: "Отменён" } as Record<string,string>)[p.status] ?? "Не определён"}</Badge></div>
                 <div className="text-right"><span className="text-destructive font-medium">{f(p.profit)}</span><br /><span className="text-xs text-muted-foreground">маржа: {pct(p.margin)}</span></div>
               </div>
             ))}</div>

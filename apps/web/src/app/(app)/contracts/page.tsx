@@ -312,7 +312,7 @@ export default function ContractsPage() {
                   <TableCell>{formatDate(contract.endDate)}</TableCell>
                   <TableCell>
                     <Badge variant={getStatusVariant(contract.status)}>
-                      {contract.status}
+                      {({ draft: "Черновик", active: "Активный", signed: "Подписан", expired: "Истёк", cancelled: "Отменён", terminated: "Расторгнут" } as Record<string,string>)[contract.status] ?? "Не определён"}
                     </Badge>
                   </TableCell>
                   {isAdmin && (

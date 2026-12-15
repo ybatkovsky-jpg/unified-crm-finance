@@ -322,3 +322,11 @@ aside,
 .signature-gantt .vis-time-axis .vis-text { color:var(--muted-foreground); }
 .signature-gantt .vis-time-axis .vis-grid.vis-minor, .signature-gantt .vis-time-axis .vis-grid.vis-major, .signature-gantt .vis-panel { border-color:var(--border); }
 .signature-gantt .vis-timeline { border-color:var(--border); background:var(--card); }
+
+/* VP-07: compact mobile summary panels; preserve full readable values. */
+@media (min-width:360px) and (max-width:639px) {
+  .signature-dashboard .signature-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.625rem; }
+  .signature-dashboard .signature-kpi-grid [data-slot="card"] { --card-spacing:.75rem; }
+  .signature-dashboard .signature-kpi-body .signature-number { font-size:1.125rem; line-height:1.3; }
+  .signature-dashboard .signature-kpi-label { font-size:.8125rem; gap:.375rem; }
+}

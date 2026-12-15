@@ -82,7 +82,7 @@ export default function AnalyticsDashboardPage() {
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+      <div className="signature-kpi-grid grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         <Card className="signature-executive-metric signature-executive-metric-featured">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><WalletIcon className="size-5 text-primary" /><span>Баланс</span></div>
@@ -203,7 +203,7 @@ export default function AnalyticsDashboardPage() {
       <Card>
         <CardHeader><CardTitle className="signature-panel-title">Подробные отчёты</CardTitle></CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="signature-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             {[
               { href: "/analytics/funnel", label: "Воронка продаж", desc: "Конверсия по стадиям" },
               { href: "/analytics/margin", label: "Прибыль и убытки / Маржа", desc: "Прибыльность проектов" },

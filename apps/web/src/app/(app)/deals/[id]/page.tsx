@@ -879,7 +879,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                       <div className="min-w-0">
                         <p className="text-sm text-muted-foreground">Сумма</p>
                         <p className="signature-number break-words text-xl font-semibold">
-                          {deal.amount.toLocaleString("ru-RU")} {deal.currency}
+                          {new Intl.NumberFormat("ru-RU", { style: "currency", currency: deal.currency }).format(deal.amount)}
                         </p>
                       </div>
                     </div>

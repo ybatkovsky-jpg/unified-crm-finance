@@ -111,7 +111,7 @@ export default function AccountingOverviewPage() {
       </div>
 
       {/* KPI */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="signature-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><TrendingUpIcon className="size-4" /> Доходы (3 мес.)</div>

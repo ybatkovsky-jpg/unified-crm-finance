@@ -327,7 +327,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                   color: "#fff",
                 }}
               >
-                {contract.status}
+                {({ draft: "Черновик", active: "Активный", signed: "Подписан", expired: "Истёк", cancelled: "Отменён", terminated: "Расторгнут" } as Record<string,string>)[contract.status] ?? "Не определён"}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
@@ -495,7 +495,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                       <div>
                         <p className="text-xs text-muted-foreground">Сумма</p>
                         <p className="font-medium">
-                          {contract.amount.toLocaleString("ru-RU")} {contract.currency}
+                          {new Intl.NumberFormat("ru-RU", { style: "currency", currency: contract.currency }).format(contract.amount)}
                         </p>
                       </div>
                     </div>

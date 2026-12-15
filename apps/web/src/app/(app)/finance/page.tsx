@@ -107,7 +107,7 @@ export default function FinanceDashboardPage() {
       </section>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="signature-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card className="signature-executive-metric signature-executive-metric-featured">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><WalletIcon className="size-4" /> Баланс</div>
