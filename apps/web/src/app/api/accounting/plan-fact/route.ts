@@ -19,6 +19,7 @@ import { requireSectionAccess } from '@/lib/auth/permissions'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../../../lib/db/prisma'
 import { parsePeriodToDateRange } from '../../../../lib/periods'
+import { validBudgetPeriod } from '@/lib/db/budget-validation'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const period = searchParams.get('period')
       ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
-    const range = parsePeriodToDateRange(period)
+    const range = validBudgetPeriod(period) ? parsePeriodToDateRange(period) : null
     if (!range) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'Unsupported period format' },
@@ -42,10 +43,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       )
     }
 
-    const isOrg = scope !== 'project'
+    if (!['org','project'].includes(scope)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректный scope' }, { status: 400 })
+    const isOrg = scope === 'org'
 
     // --- План ---
-    const budgetWhere: Prisma.BudgetWhereInput = { period }
+    const budgetWhere: Prisma.BudgetWhereInput = { period, Category: { type: 'expense' } }
     if (isOrg) {
       budgetWhere.projectId = null
     } else {

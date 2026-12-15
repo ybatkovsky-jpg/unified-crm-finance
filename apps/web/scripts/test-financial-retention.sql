@@ -72,6 +72,8 @@ BEGIN
     THEN RAISE EXCEPTION 'Direct database change not audited or masked'; END IF;
   IF EXISTS (SELECT 1 FROM "AuditLog" WHERE "entityId" = supplier_id AND changes::text LIKE '%99999999999999991234%')
     THEN RAISE EXCEPTION 'Full bank account leaked into audit log'; END IF;
-  RAISE NOTICE 'Financial retention and payment audit checks passed';
+  IF (SELECT count(*) FROM "AuditLog" WHERE "entityType" = 'budget' AND "userId" IS NOT NULL AND action IN ('create','update','delete')) < 5
+    THEN RAISE EXCEPTION 'Missing authenticated budget audit records'; END IF;
+  RAISE NOTICE 'Financial retention, payment and budget audit checks passed';
 END $$;
 ROLLBACK;

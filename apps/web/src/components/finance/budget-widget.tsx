@@ -38,9 +38,10 @@ import {
 interface BudgetWidgetProps {
   projectId: string
   canEdit?: boolean
+  canDelete?: boolean
 }
 
-export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
+export function BudgetWidget({ projectId, canEdit = false, canDelete = false }: BudgetWidgetProps) {
   const [budgets, setBudgets] = useState<BudgetData[]>([])
   const [categories, setCategories] = useState<CategoryData[]>([])
   const [loading, setLoading] = useState(true)
@@ -120,6 +121,7 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!canEdit) return
     setFormError(null)
 
     if (!formCategoryId) {
@@ -130,8 +132,8 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
       setFormError("Period is required")
       return
     }
-    if (!formAmount || isNaN(Number(formAmount)) || Number(formAmount) <= 0) {
-      setFormError("Amount must be a positive number")
+    if (!formAmount || isNaN(Number(formAmount)) || Number(formAmount) < 0) {
+      setFormError("Укажите неотрицательную сумму")
       return
     }
 
@@ -167,7 +169,7 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
   }
 
   const handleDelete = async (budget: BudgetData) => {
-    if (!window.confirm(`Delete budget "${budget.period}"?`)) return
+    if (!canDelete || !window.confirm(`Удалить бюджет за период "${budget.period}"?`)) return
     setDeletingId(budget.id)
     try {
       await budgetsApi.deleteBudget(budget.id)
@@ -207,7 +209,11 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
     return period
   }
 
-  const totalBudget = budgets.reduce((sum, b) => sum + Number(b.amount), 0)
+  // Annual, quarterly and monthly plans may overlap; never add them as one total.
+  const periodTotals = sortedPeriods.map(period => ({ period, income: groupedBudgets[period].filter(b => getCategoryType(b.categoryId) === "income").reduce((sum,b) => sum + Number(b.amount),0), expense: groupedBudgets[period].filter(b => getCategoryType(b.categoryId) === "expense").reduce((sum,b) => sum + Number(b.amount),0) }))
+
+  const year = new Date().getFullYear()
+  const periodOptions = Array.from(new Set([...sortedPeriods, ...[year-1,year,year+1].flatMap(y => [String(y), ...Array.from({length:4},(_,i)=>`${y}-Q${i+1}`), ...Array.from({length:12},(_,i)=>`${y}-${String(i+1).padStart(2,"0")}`)])]))
 
   const formatCurrency = (amount: number): string => {
     return new Intl.NumberFormat("ru-RU", {
@@ -225,10 +231,10 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
               <DollarSign className="size-4" />
               Бюджет проекта
             </CardTitle>
-            <Button variant="outline" size="sm" onClick={openCreate}>
+            {canEdit && <Button variant="outline" size="sm" onClick={openCreate}>
               <Plus className="size-4" />
               <span className="ml-1.5">Добавить</span>
-            </Button>
+            </Button>}
           </div>
         </CardHeader>
         <CardContent>
@@ -257,9 +263,8 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
           {!loading && !error && budgets.length > 0 && (
             <div className="space-y-4">
               {/* Total */}
-              <div className="rounded-lg bg-muted p-3 text-center">
-                <span className="text-sm text-muted-foreground">Общий бюджет: </span>
-                <span className="font-semibold">{formatCurrency(totalBudget)}</span>
+              <div className="rounded-lg bg-muted p-3 space-y-1 text-sm">
+                {periodTotals.map(p => <div key={p.period}><span className="text-muted-foreground">{getPeriodLabel(p.period)}: </span>доход {formatCurrency(p.income)} · расход {formatCurrency(p.expense)}</div>)}
               </div>
 
               {/* By period */}
@@ -301,7 +306,6 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                             {formatCurrency(Number(budget.amount))}
                           </span>
                           {canEdit && (
-                          <>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -310,8 +314,8 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                             title="Изменить"
                           >
                             <Pencil className="size-3.5" />
-                          </Button>
-                          <Button
+                          </Button>)}
+                          {canDelete && <Button
                             variant="ghost"
                             size="icon"
                             className="size-7 text-destructive hover:text-destructive"
@@ -320,9 +324,7 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                             title="Удалить"
                           >
                             <Trash2 className="size-3.5" />
-                          </Button>
-                          </>
-                          )}
+                          </Button>}
                         </div>
                       </div>
                     ))}
@@ -396,36 +398,14 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                 <Select
                   value={formPeriod}
                   onValueChange={(v) => { if (v) setFormPeriod(v) }}
-                  items={{
-                    "2026": "2026 (год)",
-                    "2026-Q1": "1 кв. 2026",
-                    "2026-Q2": "2 кв. 2026",
-                    "2026-Q3": "3 кв. 2026",
-                    "2026-Q4": "4 кв. 2026",
-                    "2026-01": "Январь 2026",
-                    "2026-02": "Февраль 2026",
-                    "2026-03": "Март 2026",
-                    "2026-04": "Апрель 2026",
-                    "2026-05": "Май 2026",
-                    "2026-06": "Июнь 2026",
-                  }}
+                  items={Object.fromEntries(periodOptions.map(p => [p, getPeriodLabel(p)]))}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Выберите период" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="2026">2026 (год)</SelectItem>
-                      <SelectItem value="2026-Q1">1 кв. 2026</SelectItem>
-                      <SelectItem value="2026-Q2">2 кв. 2026</SelectItem>
-                      <SelectItem value="2026-Q3">3 кв. 2026</SelectItem>
-                      <SelectItem value="2026-Q4">4 кв. 2026</SelectItem>
-                      <SelectItem value="2026-01">Январь 2026</SelectItem>
-                      <SelectItem value="2026-02">Февраль 2026</SelectItem>
-                      <SelectItem value="2026-03">Март 2026</SelectItem>
-                      <SelectItem value="2026-04">Апрель 2026</SelectItem>
-                      <SelectItem value="2026-05">Май 2026</SelectItem>
-                      <SelectItem value="2026-06">Июнь 2026</SelectItem>
+                      {periodOptions.map(p => <SelectItem key={p} value={p}>{getPeriodLabel(p)}</SelectItem>)}
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -443,7 +423,7 @@ export function BudgetWidget({ projectId, canEdit = true }: BudgetWidgetProps) {
                   onChange={(e) => setFormAmount(e.target.value)}
                   placeholder="0"
                   min="0"
-                  step="any"
+                  step="0.01"
                 />
               </div>
 

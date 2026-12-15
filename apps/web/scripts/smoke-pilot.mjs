@@ -76,6 +76,33 @@ const { project, contract }=await call('/api/deals/'+deal.id+'/convert-to-projec
 assert.equal(project.externalNumber,contract.number)
 assert.equal(project.managerId, manager.id)
 const prefix='/api/projects/'+project.id
+const budgetCategory = (await financeCall('/api/categories?type=expense')).find(c => c.isActive)
+assert.ok(budgetCategory)
+const budgetPayload = { projectId: project.id, categoryId: budgetCategory.id, amount: 10000.25, period: '2026-12', note: 'Пилот проверки бюджета' }
+await supplyCall('/api/budgets', budgetPayload, 403)
+await financeCall('/api/budgets', {...budgetPayload, amount: -1}, 400)
+await financeCall('/api/budgets', {...budgetPayload, amount: 1.001}, 400)
+await financeCall('/api/budgets', {...budgetPayload, period: '2026-13'}, 400)
+const pilotBudget = await financeCall('/api/budgets', budgetPayload, 201)
+const budgetUrl = '/api/budgets/'+pilotBudget.id
+await financeCall('/api/budgets', budgetPayload, 409)
+assert.equal((await call(budgetUrl,undefined,200,'GET',managerAuth)).id,pilotBudget.id)
+await call(budgetUrl,{amount:1},403,'PATCH',managerAuth)
+await supplyCall(budgetUrl,{amount:1},403,'PATCH')
+await financeCall(budgetUrl,{projectId:null},409,'PATCH')
+await financeCall(budgetUrl,{amount:0},200,'PATCH')
+await financeCall(budgetUrl,undefined,403,'DELETE')
+await call(budgetUrl,undefined,200,'DELETE')
+await call(budgetUrl,undefined,404)
+const orgPayload = {...budgetPayload,projectId:null,period:'2099-12'}
+const orgResults = await Promise.all(Array.from({length:4},async()=>{const res=await fetch(new URL('/api/budgets',base),{method:'POST',headers:{...accountantAuth,'content-type':'application/json'},body:JSON.stringify(orgPayload)});return {status:res.status,body:await res.json()}}))
+assert.deepEqual(orgResults.map(x=>x.status).sort(),[201,409,409,409],JSON.stringify(orgResults))
+const orgBudget = orgResults.find(x=>x.status===201).body.data
+await supplyCall('/api/budgets/'+orgBudget.id,undefined,404)
+await call('/api/budgets/'+orgBudget.id,undefined,404,'GET',managerAuth)
+await supplyCall('/api/budgets?org=1&period=2099-12',undefined,403)
+await call('/api/budgets/'+orgBudget.id,undefined,200,'DELETE')
+console.log('Budget permissions, amount, scope, duplicate and concurrent org creation verified.')
 const plan=await call(prefix+'/payments')
 assert.deepEqual(plan.map(item => item.paymentType), ['prepayment', 'final'])
 const advance=plan.find(item=>item.paymentType==='prepayment')

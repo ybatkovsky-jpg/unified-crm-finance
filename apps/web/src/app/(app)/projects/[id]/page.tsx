@@ -942,7 +942,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <BOMSection projectId={project.id} canEdit={canWriteBom(me?.roleCodes?.filter(isRoleCode) ?? [], project.managerId === me?.id)} onWarehouseIssue={() => setFinanceRefresh(value => value + 1)} />
 
           {/* Budget */}
-          <BudgetWidget projectId={project.id} canEdit={isAdmin || project.managerId === me?.id} />
+          <BudgetWidget projectId={project.id} canEdit={isAdmin || isDirector || !!me?.roleCodes?.includes("accountant")} canDelete={isAdmin || isDirector} />
 
           {/* File Attachments */}
           <Card>
