@@ -4,6 +4,8 @@ name: deploy
 on:
   push:
     branches: ["main"]
+    paths:
+      - "apps/worker/**"
   workflow_dispatch:
 
 jobs:
