@@ -136,11 +136,13 @@ jobs:
           # E02-05: restore the lock state and its immutable transition history, and
           # prove the restored database still rejects a closed-period financial write.
           for db in crm_smoke crm_restored; do
-            docker exec "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d "$db" -v ON_ERROR_STOP=1 -c 'SELECT jsonb_build_object('"'periods'"', (SELECT jsonb_agg(to_jsonb(p) ORDER BY period) FROM "PeriodClose" p), '"'audit'"', (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM "AuditLog" a WHERE "entityType"='"'period_close'"'));' > "$RUNNER_TEMP/$db-period-history.json"
+            docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d "$db" -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/$db-period-history.json" <<'SQL'
+          SELECT jsonb_build_object('periods', (SELECT jsonb_agg(to_jsonb(p) ORDER BY period) FROM "PeriodClose" p), 'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM "AuditLog" a WHERE "entityType"='period_close'));
+          SQL
           done
           diff -u "$RUNNER_TEMP/crm_smoke-period-history.json" "$RUNNER_TEMP/crm_restored-period-history.json"
           docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d crm_restored -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           DECLARE tx_id text;
           BEGIN
             IF NOT EXISTS(SELECT 1 FROM "PeriodClose" WHERE period='2093-05' AND "isClosed") THEN
@@ -154,7 +156,7 @@ jobs:
               IF SQLERRM NOT LIKE 'CRM_PERIOD_CLOSED:%' THEN RAISE; END IF;
             END;
             RAISE NOTICE 'E02-05 restored period lock and audit history verified';
-          END $;
+          END $$;
           SQL
           # Deliberately dirty only the disposable restored database after all recovery checks.
           docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 <<'SQL'
