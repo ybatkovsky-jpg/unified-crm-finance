@@ -18,6 +18,13 @@ import { ApiClientError, parseApiError, parseJson, bindMethods } from './shared'
 
 export { ApiClientError } from './shared';
 
+export type ProjectBudgetView = {
+  rule: string; overriddenMonthShares: number; invalidBudgetIds: string[]; effectiveBudgetCount: number;
+  years: { year: string; income: number; expense: number }[];
+  rows: { budgetId: string; effectiveAmount: number; overriddenMonths: string[]; invalidPeriod: boolean }[];
+};
+type BudgetListResponse = ApiListResponse<BudgetData> & { effectivePlan?: ProjectBudgetView };
+
 const DEFAULT_BASE_URL = '/api';
 
 export class BudgetApiClient {
@@ -59,7 +66,7 @@ export class BudgetApiClient {
    * List budgets with optional filters: projectId, categoryId, period.
    * At least one of projectId or period must be provided.
    */
-  async getBudgets(params: BudgetListParams): Promise<ApiListResponse<BudgetData>> {
+  async getBudgets(params: BudgetListParams): Promise<BudgetListResponse> {
     const queryParams: Record<string, string | undefined> = {};
 
     if (params?.projectId) queryParams.projectId = params.projectId;
@@ -75,7 +82,7 @@ export class BudgetApiClient {
       return parseApiError(response);
     }
 
-    return parseJson<ApiListResponse<BudgetData>>(response);
+    return parseJson<BudgetListResponse>(response);
   }
 
   /**

@@ -6,6 +6,7 @@ import { canViewAllProjects } from '@/lib/auth/roles';
 import { mapErrorToResponse } from '@/lib/api/error-mapping';
 import { budgetId, validBudgetPeriod, validateBudgetBody } from '@/lib/db/budget-validation';
 import { prisma } from '@/lib/db/prisma';
+import { projectBudgetView } from '@/lib/finance/effective-budget';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, ...(scope.managerId ? { managerId: scope.managerId } : {}) }, select: { id: true } });
       if (!project) return NextResponse.json({ error: 'Not found' }, { status: 404 });
       const data = await budgets.findByProject(projectId, { categoryId: categoryId ?? undefined, period: period ?? undefined }, scope);
-      return NextResponse.json({ data, count: data.length });
+      return NextResponse.json({ data, count: data.length, ...(!period ? { effectivePlan: projectBudgetView(data) } : {}) });
     }
     const data = org ? await budgets.findOrgByPeriod(period!) : await budgets.findByPeriod(period!, scope);
     const filtered = categoryId ? data.filter(row => row.categoryId === categoryId) : data;

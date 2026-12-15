@@ -98,7 +98,7 @@ export default function FinanceDashboardPage() {
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
-      <header className="signature-executive-header"><p className="signature-dashboard-kicker">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Доходы, расходы и эффективный бюджет за {summary.period === "all" ? "всё время" : summary.period}. Последние операции и ближайшие обязательства — отдельно.</p></header>
+      <header className="signature-executive-header"><p className="signature-dashboard-kicker">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Подтверждённые проводки (кассовый контур) и эффективный бюджет за {summary.period === "all" ? "всё время" : summary.period}. Последние операции и ближайшие обязательства — отдельно.</p></header>
       <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">Отчётный период</span><Select value={period} onValueChange={v=>{if(v)setPeriod(v)}} items={Object.fromEntries(periods.map(p=>[p.v,p.l]))}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{periods.map(p=><SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select></div>
       <section aria-labelledby="finance-order-title" className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

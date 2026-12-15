@@ -77,3 +77,23 @@ export function compareBudgetRows(budgets:readonly BudgetInput[],actuals:readonl
   });
   return {rows,plan,allocatedActual,actualByBudget,unallocated,unallocatedByType};
 }
+
+/** Project widget: exact effective amounts from the same resolver, grouped by calendar year and category type. */
+export function projectBudgetView(budgets: readonly (BudgetInput & { Category?: { type: string } | null })[]) {
+  const comparison = compareBudgetRows(budgets, [])
+  const types = new Map(budgets.map(b => [b.id, b.Category?.type]))
+  const years = new Map<string, { income: bigint; expense: bigint }>()
+  for (const share of comparison.plan.allocations) {
+    const year = share.month.slice(0, 4)
+    const totals = years.get(year) ?? { income: 0n, expense: 0n }
+    const type = types.get(share.budgetId)
+    if (type !== 'income' && type !== 'expense') throw new Error('Invalid budget category type')
+    totals[type] += share.amount
+    years.set(year, totals)
+  }
+  return {
+    ...budgetMeta(comparison.plan),
+    years: [...years].sort(([a],[b]) => b.localeCompare(a)).map(([year,t]) => ({ year, income: fromKopecks(t.income), expense: fromKopecks(t.expense) })),
+    rows: comparison.rows.map(row => ({ budgetId: row.budgetId, effectiveAmount: row.budgeted, overriddenMonths: row.overriddenMonths, invalidPeriod: row.invalidPeriod })),
+  }
+}

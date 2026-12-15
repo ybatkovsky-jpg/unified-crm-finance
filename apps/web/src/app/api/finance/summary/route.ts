@@ -129,6 +129,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       data: {
         period,
+        expenseBasis: 'confirmed_transactions_direct_scope',
         range:window?.range??null,
         totals: {
           income: fromKopecks(toKopecks(totalIncome)),
@@ -154,7 +155,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             projectName: p.Project?.name ?? null,
             dueDate: p.dueDate,
           })),
-          upcomingTotal: upcomingPayments.reduce((s, p) => s + Number(p.amount), 0),
+          upcomingTotal: fromKopecks(upcomingPayments.reduce((s, p) => s + toKopecks(p.amount), 0n)),
         },
         transactions: {
           recent: recentTransactions.map((tx) => ({

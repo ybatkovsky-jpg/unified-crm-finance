@@ -10,7 +10,7 @@ import {
   Loader2,
 } from "lucide-react"
 
-import { budgetsApi, ApiClientError } from "@/lib/api/budgets"
+import { budgetsApi, ApiClientError, type ProjectBudgetView } from "@/lib/api/budgets"
 import { categoriesApi } from "@/lib/api/categories"
 import type { BudgetData, CategoryData } from "@/lib/api/types"
 import { Button } from "@/components/ui/button"
@@ -43,6 +43,7 @@ interface BudgetWidgetProps {
 
 export function BudgetWidget({ projectId, canEdit = false, canDelete = false }: BudgetWidgetProps) {
   const [budgets, setBudgets] = useState<BudgetData[]>([])
+  const [effectivePlan, setEffectivePlan] = useState<ProjectBudgetView | null>(null)
   const [categories, setCategories] = useState<CategoryData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -67,6 +68,7 @@ export function BudgetWidget({ projectId, canEdit = false, canDelete = false }: 
         categoriesApi.getCategories(),
       ])
       setBudgets(budgetsRes.data)
+      setEffectivePlan(budgetsRes.effectivePlan ?? null)
       setCategories(categoriesRes.data)
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -209,9 +211,6 @@ export function BudgetWidget({ projectId, canEdit = false, canDelete = false }: 
     return period
   }
 
-  // Annual, quarterly and monthly plans may overlap; never add them as one total.
-  const periodTotals = sortedPeriods.map(period => ({ period, income: groupedBudgets[period].filter(b => getCategoryType(b.categoryId) === "income").reduce((sum,b) => sum + Number(b.amount),0), expense: groupedBudgets[period].filter(b => getCategoryType(b.categoryId) === "expense").reduce((sum,b) => sum + Number(b.amount),0) }))
-
   const year = new Date().getFullYear()
   const periodOptions = Array.from(new Set([...sortedPeriods, ...[year-1,year,year+1].flatMap(y => [String(y), ...Array.from({length:4},(_,i)=>`${y}-Q${i+1}`), ...Array.from({length:12},(_,i)=>`${y}-${String(i+1).padStart(2,"0")}`)])]))
 
@@ -264,7 +263,12 @@ export function BudgetWidget({ projectId, canEdit = false, canDelete = false }: 
             <div className="space-y-4">
               {/* Total */}
               <div className="rounded-lg bg-muted p-3 space-y-1 text-sm">
-                {periodTotals.map(p => <div key={p.period}><span className="text-muted-foreground">{getPeriodLabel(p.period)}: </span>доход {formatCurrency(p.income)} · расход {formatCurrency(p.expense)}</div>)}
+                <p className="font-medium">Эффективный план по годам</p>
+                {effectivePlan ? <>
+                  {effectivePlan.years.map(p => <div key={p.year} data-testid="effective-budget-year"><span className="text-muted-foreground">{p.year}: </span>доход {formatCurrency(p.income)} · расход {formatCurrency(p.expense)}</div>)}
+                  <p className="text-muted-foreground">Месяц заменяет квартал, квартал — год. Замещено долей: {effectivePlan.overriddenMonthShares}.</p>
+                  {effectivePlan.invalidBudgetIds.length > 0 && <p className="text-destructive">Некорректные периоды исключены: {effectivePlan.invalidBudgetIds.length}.</p>}
+                </> : <p className="text-muted-foreground">Эффективный план недоступен.</p>}
               </div>
 
               {/* By period */}
@@ -304,6 +308,7 @@ export function BudgetWidget({ projectId, canEdit = false, canDelete = false }: 
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-sm font-medium">
                             {formatCurrency(Number(budget.amount))}
+                            {effectivePlan?.rows.find(r => r.budgetId === budget.id) && <span className="block text-xs text-muted-foreground" data-testid="effective-budget-row">Эффективно: {formatCurrency(effectivePlan.rows.find(r => r.budgetId === budget.id)!.effectiveAmount)} · замещено: {effectivePlan.rows.find(r => r.budgetId === budget.id)!.overriddenMonths.length}{effectivePlan.rows.find(r => r.budgetId === budget.id)!.invalidPeriod ? ' · некорректный период' : ''}</span>}
                           </span>
                           {canEdit && (
                           <Button

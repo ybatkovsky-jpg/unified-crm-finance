@@ -13,7 +13,7 @@ import { parsePeriodToDateRange,validReportPeriod } from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
 import { hasSection } from '@/lib/auth/roles'
-import { projectResult } from '@/lib/finance/project-result'
+import { projectResultKopecks, serializeProjectResult } from '@/lib/finance/project-result'
 import {budgetWindow,effectiveBudget,budgetMeta} from '@/lib/finance/effective-budget'
 import {fromKopecks,toKopecks,percent} from '@/lib/finance/money'
 import { warehouseIssueSelect } from '@/lib/db/warehouse'
@@ -75,22 +75,26 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // Compute P&L per project
     const pnlData = projects.map((p) => {
-      const { warehouseIssues, ...result } = projectResult({
+      const result = projectResultKopecks({
         ...p, Transaction: [...p.Transaction, ...p.Invoice.flatMap((invoice) => invoice.Transaction)],
       }, range)
       const plan=window?effectiveBudget(p.Budget,window.months):null
       const totalBudgeted=plan?fromKopecks(plan.total):null
-      const budgetUsage=plan&&plan.total>0n?percent(toKopecks(result.expense),plan.total):null
+      const budgetUsage=plan&&plan.total>0n?percent(result.expense,plan.total):null
+      const directLedger = p.Transaction.filter(t => t.type === 'expense' && (!range || (t.date >= range.start && t.date <= range.end))).reduce((sum,t) => sum + toKopecks(t.amount), 0n)
+      const linkedOrgLedger = result.expenseBreakdown.ledger - directLedger
+      const operationalAdditions = result.expense - result.expenseBreakdown.ledger
 
       // FIN-04: порог маржи и флаг низкомаржинальности.
       const marginTargetPct = Math.round((p.marginTarget ?? 0.25) * 100)
-      const lowMargin = result.income > 0 && result.margin < marginTargetPct
+      const lowMargin = result.income > 0n && result.margin < marginTargetPct
 
       return {
         projectId: p.id,
         projectName: p.name,
         status: p.status,
         ...result,
+        expenseBridge: { directLedger, linkedOrgLedger, operationalAdditions, managementExpense: result.expense },
         revenue: result.income,
         cost: result.expense,
         marginTargetPct,
@@ -101,24 +105,33 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
     })
 
+    const serializeBridge = (b: (typeof pnlData)[number]['expenseBridge']) => ({
+      directLedger: fromKopecks(b.directLedger), linkedOrgLedger: fromKopecks(b.linkedOrgLedger),
+      operationalAdditions: fromKopecks(b.operationalAdditions), managementExpense: fromKopecks(b.managementExpense),
+    })
+    const serializeRow = (p: (typeof pnlData)[number]) => {
+      const { warehouseIssues, ...result } = serializeProjectResult(p)
+      return { ...p, ...result, warehouseIssues: undefined, revenue: fromKopecks(p.revenue), cost: fromKopecks(p.cost), expenseBridge: serializeBridge(p.expenseBridge) }
+    }
+    const compareMoney = (a: bigint, b: bigint) => a < b ? -1 : a > b ? 1 : 0
     // Sort
     pnlData.sort((a, b) => {
       switch (sortBy) {
         case 'margin': return b.margin - a.margin
-        case 'revenue': return b.revenue - a.revenue
-        default: return b.profit - a.profit
+        case 'revenue': return compareMoney(b.revenue, a.revenue)
+        default: return compareMoney(b.profit, a.profit)
       }
     })
 
     // Summary
-    const totalRevenue = pnlData.reduce((s, p) => s + p.revenue, 0)
-    const totalCost = pnlData.reduce((s, p) => s + p.cost, 0)
-    const totalProfit = pnlData.reduce((s, p) => s + p.profit, 0)
+    const totalRevenue = pnlData.reduce((s, p) => s + p.revenue, 0n)
+    const totalCost = pnlData.reduce((s, p) => s + p.cost, 0n)
+    const totalProfit = pnlData.reduce((s, p) => s + p.profit, 0n)
     const avgMargin = pnlData.length > 0
       ? Math.round(pnlData.reduce((s, p) => s + p.margin, 0) / pnlData.length)
       : 0
-    const profitableCount = pnlData.filter((p) => p.profit > 0).length
-    const unprofitableCount = pnlData.filter((p) => p.profit < 0).length
+    const profitableCount = pnlData.filter((p) => p.profit > 0n).length
+    const unprofitableCount = pnlData.filter((p) => p.profit < 0n).length
 
     // Distribution buckets
     const distribution = {
@@ -148,14 +161,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const marginByStatus = {
       closed: {
         count: closed.length,
-        revenue: closed.reduce((s, p) => s + p.revenue, 0),
-        profit: closed.reduce((s, p) => s + p.profit, 0),
+        revenue: fromKopecks(closed.reduce((s, p) => s + p.revenue, 0n)),
+        profit: fromKopecks(closed.reduce((s, p) => s + p.profit, 0n)),
         avgMargin: closed.length > 0 ? Math.round(closed.reduce((s, p) => s + p.margin, 0) / closed.length) : 0,
       },
       open: {
         count: open.length,
-        revenue: open.reduce((s, p) => s + p.revenue, 0),
-        profit: open.reduce((s, p) => s + p.profit, 0),
+        revenue: fromKopecks(open.reduce((s, p) => s + p.revenue, 0n)),
+        profit: fromKopecks(open.reduce((s, p) => s + p.profit, 0n)),
         avgMargin: open.length > 0 ? Math.round(open.reduce((s, p) => s + p.margin, 0) / open.length) : 0,
       },
     }
@@ -164,15 +177,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       data: {
         period,
         budgetComparisonAvailable:window!==null,
-        projects: pnlData.slice(0, limit),
-        top5: pnlData.slice(0, 5),
-        bottom5: pnlData.slice(-5).reverse(),
+        expenseBasis: 'management_project_cost',
+        expenseBridge: serializeBridge(pnlData.reduce((b, p) => ({
+          directLedger: b.directLedger + p.expenseBridge.directLedger,
+          linkedOrgLedger: b.linkedOrgLedger + p.expenseBridge.linkedOrgLedger,
+          operationalAdditions: b.operationalAdditions + p.expenseBridge.operationalAdditions,
+          managementExpense: b.managementExpense + p.expenseBridge.managementExpense,
+        }), { directLedger: 0n, linkedOrgLedger: 0n, operationalAdditions: 0n, managementExpense: 0n })),
+        projects: pnlData.slice(0, limit).map(serializeRow),
+        top5: pnlData.slice(0, 5).map(serializeRow),
+        bottom5: pnlData.slice(-5).reverse().map(serializeRow),
         lowMarginAlerts,
         marginByStatus,
         summary: {
-          totalRevenue,
-          totalCost,
-          totalProfit,
+          totalRevenue: fromKopecks(totalRevenue),
+          totalCost: fromKopecks(totalCost),
+          totalProfit: fromKopecks(totalProfit),
           avgMargin,
           projectCount: pnlData.length,
           profitableCount,
