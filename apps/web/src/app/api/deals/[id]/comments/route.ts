@@ -8,7 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { comments } from '@/lib/db/comments'
 import { deals } from '@/lib/db/deals'
-import { getSession } from '@/lib/auth/session'
+import {crmActor,canUseContact} from '@/lib/auth/crm-scope'
+import {isAdminOrDirector} from '@/lib/auth/permissions'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -20,12 +21,11 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     // Проверяем что сделка существует.
     const deal = await deals.findUnique(id)
-    if (!deal) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if(!deal||(!isAdminOrDirector(session)&&deal.managerId!==session.id))return NextResponse.json({error:'Not found'},{status:404})
 
     const list = await comments.findByEntity('deal', id)
     return NextResponse.json({ data: list })
@@ -44,12 +44,11 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     // Проверяем что сделка существует.
     const deal = await deals.findUnique(id)
-    if (!deal) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if(!deal||(!isAdminOrDirector(session)&&deal.managerId!==session.id))return NextResponse.json({error:'Not found'},{status:404})
 
     const body = await request.json()
     const content = typeof body.content === 'string' ? body.content.trim() : ''

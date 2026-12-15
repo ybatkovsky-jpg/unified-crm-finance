@@ -15,7 +15,8 @@ import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { getSession } from '@/lib/auth/session'
-import { canModify, isAdmin } from '@/lib/auth/permissions'
+import { isAdmin,isAdminOrDirector } from '@/lib/auth/permissions'
+import {crmActor,canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -34,8 +35,7 @@ export async function GET(
     const { id } = await params
 
     // IDOR-fix: проверка сессии и прав доступа
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const deal = await deals.findUnique(id, {
       DealStage: { select: { id: true, name: true, code: true, color: true, order: true, isWonStage: true, isLostStage: true, probability: true } },
@@ -67,7 +67,7 @@ export async function GET(
     }
 
     // Проверка владельца: менеджер сделки или админ
-    if (!canModify(session, deal.managerId === session.id)) {
+    if (!(isAdminOrDirector(session)||deal.managerId===session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -127,8 +127,7 @@ export async function PATCH(
     const { id } = await params
     const body = await request.json()
 
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     // Verify deal exists
     const existing = await deals.findUnique(id)
@@ -140,10 +139,13 @@ export async function PATCH(
     }
 
     // Админ — всё; остальные — только свои сделки.
-    if (!canModify(session, existing.managerId === session.id)) {
+    if (!(isAdminOrDirector(session)||existing.managerId===session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    if(body.managerId!==undefined&&!isAdminOrDirector(session)&&body.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
+    if(body.contactId&&body.contactId!==existing.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
+    for(const key of ['drawingFileId','actFileId'] as const)if(body[key]&&body[key]!==existing[key]&&!await canAttachFile(session,body[key]))return NextResponse.json({error:'Not found'},{status:404})
     // Prepare update data (coerce types from form values)
     const updateData: Record<string, unknown> = {}
     if (body.title !== undefined) updateData.title = body.title
@@ -194,8 +196,7 @@ export async function DELETE(
   try {
     const { id } = await params
 
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const existing = await deals.findUnique(id)
     if (!existing) {

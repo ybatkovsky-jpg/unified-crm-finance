@@ -116,6 +116,7 @@ function linkDealContact(
 export async function addIndividualToDeal(
   dealId: string,
   dto: AddIndividualDto,
+  ownerId?:string,
 ): Promise<DealContactWithContact> {
   return prisma.$transaction(async (tx) => {
     let contactId: string;
@@ -136,7 +137,7 @@ export async function addIndividualToDeal(
     } else {
       // Создаём новое физлицо
       const created = await tx.contact.create({
-        data: personToContactCreate(dto.person),
+        data: {...personToContactCreate(dto.person),ownerId},
       });
       contactId = created.id;
     }
@@ -171,6 +172,7 @@ export async function addIndividualToDeal(
 export async function addCompanyWithEmployeesToDeal(
   dealId: string,
   dto: AddCompanyWithEmployeesDto,
+  ownerId?:string,
 ): Promise<DealContactWithContact> {
   return prisma.$transaction(async (tx) => {
     // 1. Разрешаем ID организации
@@ -195,7 +197,7 @@ export async function addCompanyWithEmployeesToDeal(
         throw new Error('Название организации обязательно');
       }
       const created = await tx.contact.create({
-        data: companyToContactCreate(dto.company),
+        data: {...companyToContactCreate(dto.company),ownerId},
       });
       companyId = created.id;
     }
@@ -234,7 +236,7 @@ export async function addCompanyWithEmployeesToDeal(
       } else {
         // Создаём нового сотрудника с привязкой к компании
         const created = await tx.contact.create({
-          data: personToContactCreate(emp.person, companyId),
+          data: {...personToContactCreate(emp.person, companyId),ownerId},
         });
         empContactId = created.id;
       }

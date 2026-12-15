@@ -11,7 +11,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { canViewAllProjects } from '@/lib/auth/roles'
+import { canViewAllProjects,hasSection } from '@/lib/auth/roles'
+import {contactScope,contractScope,dealScope} from '@/lib/auth/crm-scope'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -25,34 +26,36 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const viewAll = canViewAllProjects(session.roleCodes)
     const scope = viewAll ? {} : { managerId: session.id }
+    const crm=hasSection(session.roleCodes,'crm')
+    const projectAccess=hasSection(session.roleCodes,'projects')||hasSection(session.roleCodes,'finance')
 
     // Берём недавние записи и фильтруем в JS по регистронезависимому совпадению
     // (кириллица не складывается ILIKE под текущей collation).
     const [contacts, deals, projects, contracts] = await Promise.all([
-      prisma.contact.findMany({
-        where: { deletedAt: null },
+      crm?prisma.contact.findMany({
+        where: contactScope(session),
         select: { id: true, firstName: true, lastName: true, companyName: true, type: true, phone: true },
         take: 200,
         orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.deal.findMany({
-        where: { deletedAt: null, ...scope },
+      }):Promise.resolve([]),
+      crm?prisma.deal.findMany({
+        where: dealScope(session),
         select: { id: true, title: true, number: true, amount: true, currency: true },
         take: 200,
         orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.project.findMany({
+      }):Promise.resolve([]),
+      projectAccess?prisma.project.findMany({
         where: { deletedAt: null, ...scope },
         select: { id: true, name: true, externalNumber: true },
         take: 200,
         orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.contract.findMany({
-        where: { deletedAt: null },
+      }):Promise.resolve([]),
+      crm?prisma.contract.findMany({
+        where: contractScope(session),
         select: { id: true, title: true, number: true },
         take: 200,
         orderBy: { updatedAt: 'desc' },
-      }),
+      }):Promise.resolve([]),
     ])
 
     const match = (s: string | null | undefined) => (s ?? '').toLowerCase().includes(q)

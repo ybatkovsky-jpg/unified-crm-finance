@@ -16,7 +16,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { canViewAllProjects } from '@/lib/auth/roles'
+import { canViewAllProjects,hasSection } from '@/lib/auth/roles'
+import {contactScope,contractScope,dealScope} from '@/lib/auth/crm-scope'
 
 const TYPES = ['contact', 'counterparty', 'contract', 'project', 'user', 'deal'] as const
 type EntityType = (typeof TYPES)[number]
@@ -63,6 +64,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       )
     }
 
+    const has=(section:Parameters<typeof hasSection>[1])=>hasSection(session.roleCodes,section)
+    if((['contact','contract','deal'].includes(type)&&!has('crm'))||(type==='project'&&!has('projects')&&!has('finance')&&!has('procurement'))||(type==='counterparty'&&!has('procurement')&&!has('finance')&&!has('crm')))return NextResponse.json({error:'Forbidden'},{status:403})
     const q = (sp.get('q') ?? '').trim().toLowerCase()
     const ids = (sp.get('ids') ?? '')
       .split(',')
@@ -79,7 +82,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // ── Контакты ──────────────────────────────────────────────────────────────
     if (type === 'contact') {
-      const contactWhere: Record<string, unknown> = { deletedAt: null }
+      const contactWhere: Record<string, unknown> = {...contactScope(session)}
       if (contactType === 'person' || contactType === 'company') contactWhere.type = contactType
 
       const [all, byIds] = await Promise.all([
@@ -94,7 +97,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         }),
         ids.length
           ? prisma.contact.findMany({
-              where: { id: { in: ids } },
+              where: { ...contactWhere,id: { in: ids } },
               select: {
                 id: true, type: true, firstName: true, lastName: true, companyName: true,
                 phone: true, email: true, inn: true,
@@ -145,7 +148,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         }),
         ids.length
           ? prisma.counterparty.findMany({
-              where: { id: { in: ids } },
+              where: {...where,id: { in: ids } },
               select: { id: true, name: true, inn: true },
             })
           : Promise.resolve([]),
@@ -175,14 +178,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (type === 'contract') {
       const [all, byIds] = await Promise.all([
         prisma.contract.findMany({
-          where: { deletedAt: null },
+          where: contractScope(session),
           select: { id: true, number: true, title: true },
           take: 500,
           orderBy: { updatedAt: 'desc' },
         }),
         ids.length
           ? prisma.contract.findMany({
-              where: { id: { in: ids } },
+              where: {...contractScope(session),id: { in: ids } },
               select: { id: true, number: true, title: true },
             })
           : Promise.resolve([]),
@@ -219,7 +222,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         }),
         ids.length
           ? prisma.project.findMany({
-              where: { id: { in: ids }, ...managerScope },
+              where: { id: { in: ids }, deletedAt:null,...managerScope },
               select: { id: true, name: true, externalNumber: true },
             })
           : Promise.resolve([]),
@@ -256,7 +259,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         }),
         ids.length
           ? prisma.user.findMany({
-              where: { id: { in: ids } },
+              where: { id: { in: ids },deletedAt:null,isActive:true },
               select: { id: true, name: true, email: true },
             })
           : Promise.resolve([]),
@@ -285,14 +288,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // ── Сделки ────────────────────────────────────────────────────────────────
     const [all, byIds] = await Promise.all([
       prisma.deal.findMany({
-        where: { deletedAt: null, ...managerScope },
+        where: dealScope(session),
         select: { id: true, title: true, number: true },
         take: 500,
         orderBy: { updatedAt: 'desc' },
       }),
       ids.length
         ? prisma.deal.findMany({
-            where: { id: { in: ids }, ...managerScope },
+            where: {...dealScope(session),id: { in: ids } },
             select: { id: true, title: true, number: true },
           })
         : Promise.resolve([]),

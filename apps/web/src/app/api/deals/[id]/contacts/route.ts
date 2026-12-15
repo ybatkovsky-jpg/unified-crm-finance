@@ -13,7 +13,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { dealContacts } from '@/lib/db/deal-contacts'
 import { deals } from '@/lib/db/deals'
-import { getSession } from '@/lib/auth/session'
+import {crmActor,canUseContact} from '@/lib/auth/crm-scope'
+import {isAdminOrDirector} from '@/lib/auth/permissions'
 import {
   addIndividualToDeal,
   addCompanyWithEmployeesToDeal,
@@ -25,12 +26,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const { id } = await params
     const deal = await deals.findUnique(id)
-    if (!deal) return NextResponse.json({ error: 'Deal not found' }, { status: 404 })
+    if(!deal||(!isAdminOrDirector(session)&&deal.managerId!==session.id))return NextResponse.json({error:'Not found'},{status:404})
 
     const items = await dealContacts.listByDeal(id)
     return NextResponse.json({ data: items })
@@ -48,24 +48,26 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const { id } = await params
     const deal = await deals.findUnique(id)
-    if (!deal) return NextResponse.json({ error: 'Deal not found' }, { status: 404 })
+    if(!deal||(!isAdminOrDirector(session)&&deal.managerId!==session.id))return NextResponse.json({error:'Not found'},{status:404})
 
     const body = await request.json()
 
     // ── Режим: создание физлица с паспортом ──
     if (body.mode === 'individual') {
-      const result = await addIndividualToDeal(id, body)
+      if(body.existingContactId&&!await canUseContact(session,body.existingContactId))return NextResponse.json({error:'Not found'},{status:404})
+      const result = await addIndividualToDeal(id, body,deal.managerId??session.id)
       return NextResponse.json({ data: result }, { status: 201 })
     }
 
     // ── Режим: организация + сотрудники ──
     if (body.mode === 'company') {
-      const result = await addCompanyWithEmployeesToDeal(id, body)
+      const ids=[body.company?.existingCompanyId,...(Array.isArray(body.employees)?body.employees.map((e:{existingContactId?:string})=>e.existingContactId):[])].filter(Boolean)
+      for(const contactId of ids)if(!await canUseContact(session,contactId))return NextResponse.json({error:'Not found'},{status:404})
+      const result = await addCompanyWithEmployeesToDeal(id, body,deal.managerId??session.id)
       return NextResponse.json({ data: result }, { status: 201 })
     }
 
@@ -77,6 +79,7 @@ export async function POST(
       return NextResponse.json({ error: 'contactId is required' }, { status: 400 })
     }
 
+    if(!await canUseContact(session,contactId))return NextResponse.json({error:'Not found'},{status:404})
     // Контактное лицо сделки — только физлицо (юрлицо контактным быть не может).
     const contact = await prisma.contact.findUnique({
       where: { id: contactId },
@@ -114,12 +117,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const { id } = await params
     const deal = await deals.findUnique(id)
-    if (!deal) return NextResponse.json({ error: 'Deal not found' }, { status: 404 })
+    if(!deal||(!isAdminOrDirector(session)&&deal.managerId!==session.id))return NextResponse.json({error:'Not found'},{status:404})
 
     const { searchParams } = new URL(request.url)
     const contactId = searchParams.get('contactId')

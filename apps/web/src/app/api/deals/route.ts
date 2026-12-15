@@ -16,6 +16,7 @@ import { mapErrorToResponse } from '../../../lib/api/error-mapping'
 import { notifyNewLead } from '@/lib/notifications/events'
 import { prisma } from '../../../lib/db/prisma'
 import { getSession } from '../../../lib/auth/session'
+import {crmActor,dealScope,canUseContact} from '@/lib/auth/crm-scope'
 import { canCreateDealsAndProjects, isAdminOrDirector } from '../../../lib/auth/permissions'
 
 /**
@@ -26,6 +27,7 @@ import { canCreateDealsAndProjects, isAdminOrDirector } from '../../../lib/auth/
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const {actor,denied}=await crmActor();if(denied)return denied
     const searchParams = request.nextUrl.searchParams
     const pipelineId = searchParams.get('pipelineId')
     const stageId = searchParams.get('stageId')
@@ -33,9 +35,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const contactId = searchParams.get('contactId')
     const status = searchParams.get('status') // For filtering open/closed deals
 
-    const where: Record<string, unknown> = {}
+    const where: Record<string, unknown> = {...dealScope(actor)}
     if (pipelineId) where.pipelineId = pipelineId
     if (stageId) where.stageId = stageId
+    if(managerId&&!isAdminOrDirector(actor)&&managerId!==actor.id)return NextResponse.json({error:'Forbidden'},{status:403})
     if (managerId) where.managerId = managerId
     if (contactId) where.contactId = contactId
 
@@ -138,6 +141,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
+    if(body.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
     // Prepare creation data
     const createData = {
       title: body.title,
