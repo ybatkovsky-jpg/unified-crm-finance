@@ -1424,3 +1424,20 @@ model ProjectStatusHistory {
 
   @@index([projectId, changedAt])
 }
+
+
+/// Independent calendar locks; reopening one period never overrides another.
+model PeriodClose {
+  id          String   @id
+  period      String   @unique
+  isClosed    Boolean  @default(true)
+  isReopened  Boolean  @default(false)
+  closedBy    String
+  closedAt    DateTime
+  reopenedBy  String?
+  reopenedAt  DateTime?
+  note        String?
+  reason      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime
+}
