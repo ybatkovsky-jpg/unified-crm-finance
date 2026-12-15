@@ -19,6 +19,7 @@ import { canViewAllProjects } from '@/lib/auth/roles'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 import type { Prisma } from '@prisma/client'
+import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization'
 import { currentPaymentFingerprint, assertPaymentFingerprint } from '@/lib/db/payment-fingerprint'
 
 interface RouteParams {
@@ -146,25 +147,7 @@ export async function POST(
         },
       })
 
-      // 2. Realize linked planned payment → paid (не создаём дубль)
-      const planned = fullyPaid ? await tx.cashFlowPayment.findFirst({
-        where: {
-          invoiceId: invoice.id,
-          status: { in: ['planned', 'scheduled'] },
-        },
-        orderBy: { date: 'asc' },
-      }) : null
-      const payment = planned
-        ? await tx.cashFlowPayment.update({
-            where: { id: planned.id },
-            data: {
-              status: 'paid',
-              amount: total / 100,
-              date,
-              updatedAt: new Date(),
-            },
-          })
-        : null
+      const payment = await syncInvoiceCashflow(tx as unknown as Prisma.TransactionClient, locked.id, transaction.id, session.id, date)
 
       // 3. Update invoice
       const updatedInvoice = await tx.invoice.update({

@@ -96,6 +96,7 @@ async function assertEditable(tx: InvoiceTx, invoice: Invoice) {
     throw new ConflictError('Счёт заблокирован. Требуется отзыв согласования.');
   }
   await assertUnpaid(tx, invoice);
+  if (await tx.cashFlowPayment.findFirst({ where: { invoiceId: invoice.id, status: { in: ['planned','scheduled'] } }, select: { id: true } })) throw new ConflictError('Перед изменением счёта отмените связанный план оплаты.');
   if (await tx.approvalRequest.findFirst({
     where: { type: 'payment', entityId: invoice.id, status: { in: ['pending', 'approved'] } },
     select: { id: true },

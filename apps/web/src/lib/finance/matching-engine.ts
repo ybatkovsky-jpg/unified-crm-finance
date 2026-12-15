@@ -6,7 +6,8 @@
  */
 
 import { prisma } from '@/lib/db/prisma';
-import type { BankTransaction, Counterparty, Invoice } from '@prisma/client';
+import type { BankTransaction, Counterparty, Invoice, Prisma } from '@prisma/client';
+import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization';
 import { createHash, randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors';
 import { canViewAllProjects } from '@/lib/auth/roles';
@@ -228,10 +229,11 @@ export async function confirmMatch(
       if (!category) throw new ConflictError('Добавьте в справочник категорию для этой операции.');
 
       if (invoice) {
-        const [locked] = await tx.$queryRaw<Array<{ totalAmount: unknown; paidAt: Date | null; status: string }>>`
-          SELECT "totalAmount", "paidAt", "status" FROM "Invoice" WHERE "id" = ${invoice.id} FOR UPDATE
+        const [locked] = await tx.$queryRaw<Array<{ totalAmount: unknown; paidAt: Date | null; status: string; projectId: string; supplierId: string }>>`
+          SELECT "totalAmount", "paidAt", "status", "projectId", "supplierId" FROM "Invoice" WHERE "id" = ${invoice.id} FOR UPDATE
         `;
         if (!locked || locked.status === 'cancelled') throw new ConflictError('Этот счёт недоступен для оплаты.');
+        if (locked.projectId !== invoice.projectId || locked.supplierId !== invoice.supplierId) throw new ConflictError('Реквизиты счёта изменились. Повторите сверку.');
         const { _sum } = await tx.transaction.aggregate({
           where: { invoiceId: invoice.id, type: 'expense', status: 'confirmed', deletedAt: null },
           _sum: { amount: true },
@@ -256,6 +258,7 @@ export async function confirmMatch(
         },
       });
       transactionId = transaction.id;
+      if (invoice) await syncInvoiceCashflow(tx as unknown as Prisma.TransactionClient, invoice.id, transaction.id, actor.id, bt.transactionDate);
 
       if (stage) {
         const updated = await tx.projectPayment.update({

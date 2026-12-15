@@ -74,6 +74,19 @@ BEGIN
     THEN RAISE EXCEPTION 'Full bank account leaked into audit log'; END IF;
   IF (SELECT count(*) FROM "AuditLog" WHERE "entityType" = 'budget' AND "userId" IS NOT NULL AND action IN ('create','update','delete')) < 5
     THEN RAISE EXCEPTION 'Missing authenticated budget audit records'; END IF;
-  RAISE NOTICE 'Financial retention, payment and budget audit checks passed';
+  IF NOT EXISTS (SELECT 1 FROM "CashFlowPayment" WHERE "invoiceId" = invoice_id AND status='paid' AND amount=55000)
+    THEN RAISE EXCEPTION 'Calendar did not realize paid invoice'; END IF;
+  IF (SELECT count(*) FROM "AuditLog" WHERE "entityType"='cashflow_payment' AND action='realize' AND "userId" IS NOT NULL) < 3
+    THEN RAISE EXCEPTION 'Missing calendar realization audit'; END IF;
+  BEGIN
+    UPDATE "CashFlowPayment" SET status='planned' WHERE "invoiceId"=invoice_id AND status='paid';
+    RAISE EXCEPTION 'Paid calendar plan was reopened';
+  EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected calendar immutability rejection'; END;
+  BEGIN
+    INSERT INTO "CashFlowPayment" ("id","date","amount","type","status","updatedAt")
+      VALUES ('fake-paid-ci',now(),100,'expense','paid',now());
+    RAISE EXCEPTION 'Fictitious paid calendar entry accepted';
+  EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected rejection of fictitious paid plan'; END;
+  RAISE NOTICE 'Financial retention, payment, budget and cashflow checks passed';
 END $$;
 ROLLBACK;
