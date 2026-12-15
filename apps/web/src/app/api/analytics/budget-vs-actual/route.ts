@@ -68,8 +68,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Unbudgeted actuals are separate and counted once, not assigned to a broader overridden row.
     const byType=['income','expense'].map(type=>{
       const ids=new Set(budgets.filter(b=>b.Category.type===type).map(b=>b.id))
-      const rows=data.filter(row=>ids.has(row.budgetId))
-      return {type,planned:fromKopecks(comparison.plan.allocations.filter(s=>ids.has(s.budgetId)).reduce((sum,s)=>sum+s.amount,0n)),allocatedActual:fromKopecks(rows.reduce((sum,row)=>sum+BigInt(Math.round(row.actual*100)),0n))}
+      return {type,planned:fromKopecks(comparison.plan.allocations.filter(s=>ids.has(s.budgetId)).reduce((sum,s)=>sum+s.amount,0n)),allocatedActual:fromKopecks([...comparison.actualByBudget].filter(([id])=>ids.has(id)).reduce((sum,[,amount])=>sum+amount,0n))}
     })
     return NextResponse.json({data,summary:{period,basis:window?'selected_calendar_months':'budget_covered_months_only',plan:budgetMeta(comparison.plan),byType,unallocatedActual:fromKopecks(comparison.unallocated.amount),unallocatedTransactionCount:comparison.unallocated.count}})
   } catch (error) {

@@ -13,7 +13,7 @@ interface ProjectPnL {
   projectId: string; projectName: string; status: string
   revenue: number; cost: number; profit: number; margin: number
   marginTargetPct: number; lowMargin: boolean
-  income: number; expense: number; budgeted: number; budgetUsage: number
+  income: number; expense: number; budgeted: number|null; budgetUsage: number|null
   transactionCount: number
 }
 
@@ -208,7 +208,7 @@ export default function MarginPage() {
                     <td className="py-2 text-right text-destructive">{f(p.cost)}</td>
                     <td className={`py-2 text-right font-medium ${p.profit >= 0 ? "text-success" : "text-destructive"}`}>{f(p.profit)}</td>
                     <td className="py-2 text-right"><Badge variant={p.margin >= 20 ? "default" : p.margin < 0 ? "destructive" : "secondary"}>{pct(p.margin)}</Badge></td>
-                    <td className="py-2 text-right text-muted-foreground">{p.budgetUsage > 0 ? `${p.budgetUsage}%` : "—"}</td>
+                    <td className="py-2 text-right text-muted-foreground">{p.budgetUsage !== null ? `${p.budgetUsage}%` : "—"}</td>
                     <td className="py-2 text-right text-muted-foreground">{p.transactionCount}</td>
                   </tr>
                 ))}

@@ -601,6 +601,47 @@ for(const path of ['/api/accounting/pnl','/api/accounting/cashflow','/api/accoun
   await financeCall(path+'?period=2098-13',undefined,400,'GET')
 }
 console.log('E02-01: real financial reports reconcile exact kopecks and reject invalid periods.')
+// E02-02: isolated 2097 fixture, same category in project and org scopes.
+const overlapCat=await call('/api/categories',{name:'Пересечение планов '+stamp,type:'expense'},201)
+const overlapIncome=await call('/api/categories',{name:'План доходов '+stamp,type:'income'},201)
+const noPlanCat=await call('/api/categories',{name:'Без плана '+stamp,type:'expense'},201)
+const overlapIds={}
+for(const [period,amount] of [['2097',120.05],['2097-Q1',60.01],['2097-02',30.03]]){
+  const row=await financeCall('/api/budgets',{categoryId:overlapCat.id,projectId:project.id,period,amount},201)
+  overlapIds[period]=row.id
+  await financeCall('/api/budgets',{categoryId:overlapCat.id,projectId:null,period,amount},201)
+}
+await financeCall('/api/budgets',{categoryId:overlapIncome.id,projectId:project.id,period:'2097',amount:1000},201)
+for(const [month,amount] of [['01',0.1],['02',0.2],['03',0.3],['04',0.4]]){
+  for(const projectId of [project.id,null])await financeCall('/api/transactions',{projectId,categoryId:overlapCat.id,date:'2097-'+month+'-15T12:00:00Z',type:'expense',amount,status:'confirmed',description:'Эталон пересечения'},201)
+}
+await financeCall('/api/transactions',{projectId:project.id,categoryId:noPlanCat.id,date:'2097-02-15T12:00:00Z',type:'expense',amount:0.5,status:'confirmed'},201)
+for(const [period,planned,actual] of [['2097-02',30.03,0.2],['2097-Q1',70.04,0.6],['2097',160.06,1]]){
+  const org=await financeCall('/api/accounting/plan-fact?scope=org&period='+period)
+  const proj=await financeCall('/api/accounting/plan-fact?scope=project&projectId='+project.id+'&period='+period)
+  assert.equal(org.summary.totalPlanned,planned);assert.equal(org.summary.totalActual,actual)
+  assert.equal(proj.summary.totalPlanned,planned);assert.equal(proj.summary.totalActual,Math.round((actual+0.5)*100)/100)
+  const margin=await financeCall('/api/analytics/margin?period='+period+'&limit=100')
+  const projectMargin=margin.projects.find(x=>x.projectId===project.id)
+  assert.equal(projectMargin.budgeted,planned);assert.equal(projectMargin.expense,proj.summary.totalActual)
+  const fin=await financeCall('/api/finance/summary?projectId='+project.id+'&period='+period)
+  assert.equal(fin.budgets.totalBudgeted,planned);assert.equal(fin.totals.expense,proj.summary.totalActual)
+}
+const comparisonResponse=await fetch(new URL('/api/analytics/budget-vs-actual?projectId='+project.id+'&period=2097',base),{headers:accountantAuth})
+assert.equal(comparisonResponse.status,200)
+const comparison=await comparisonResponse.json()
+const expenseRows=comparison.data.filter(x=>x.categoryId===overlapCat.id)
+assert.deepEqual(expenseRows.map(x=>[x.period,x.budgeted,x.actual]).sort((a,b)=>a[0].localeCompare(b[0])),[['2097',90.02,0.4],['2097-02',30.03,0.2],['2097-Q1',40.01,0.4]])
+assert.equal(comparison.summary.byType.find(x=>x.type==='expense').allocatedActual,1)
+assert.equal(comparison.summary.unallocatedActual,0.5)
+assert.equal((await financeCall('/api/budgets/'+overlapIds['2097'])).amount,120.05)
+const unlimited=await financeCall('/api/finance/summary?projectId='+project.id+'&period=all')
+assert.equal(unlimited.budgets.totalBudgeted,null);assert.equal(unlimited.budgets.budgetHealth,null)
+assert.equal((await financeCall('/api/analytics/margin?period=all&limit=100')).projects.find(x=>x.projectId===project.id).budgetUsage,null)
+for(const path of ['/api/accounting/plan-fact?scope=org','/api/analytics/budget-vs-actual?projectId='+project.id,'/api/analytics/margin?limit=100','/api/finance/summary?projectId='+project.id])await financeCall(path+'&period=2097-13',undefined,400,'GET')
+await call('/api/accounting/plan-fact?scope=project&projectId='+project.id+'&period=2097',undefined,403,'GET',managerAuth)
+await call('/api/analytics/budget-vs-actual?projectId='+project.id+'&period=2097',undefined,403,'GET',otherManagerAuth)
+console.log('E02-02: 2097 annual/quarter/month override, exact plan/fact, separate scope, no duplicate actual and unbounded comparison disabled.')
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
 const adminId=currentAdmin.user?.id??currentAdmin.id

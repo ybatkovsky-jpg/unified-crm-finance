@@ -26,6 +26,7 @@ interface PlanFactData {
   scope: string
   period: string
   rows: PlanFactRow[]
+  budgetPlan?: {overriddenMonthShares:number;invalidBudgetIds:string[]}
   summary: {
     totalPlanned: number
     totalActual: number
@@ -37,18 +38,20 @@ interface PlanFactData {
 
 function thisMonthString(offset = 0): string {
   const d = new Date()
+  d.setDate(1)
   d.setMonth(d.getMonth() + offset)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
 }
 
-// Список месяцев для выбора (текущий − 5 ... текущий + 1).
-function monthOptions(): { v: string; l: string }[] {
+// Календарные месяцы, кварталы и годы; существующий Select.
+function periodOptions(): { v: string; l: string }[] {
   const names = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"]
   const out: { v: string; l: string }[] = []
   const d = new Date()
-  for (let i = -5; i <= 1; i++) {
-    const t = new Date(d.getFullYear(), d.getMonth() + i, 1)
-    out.push({ v: `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`, l: `${names[t.getMonth()]} ${t.getFullYear()}` })
+  for(let year=d.getFullYear()+1;year>=d.getFullYear()-2;year--){
+    out.push({v:String(year),l:`Год ${year}`})
+    for(let q=1;q<=4;q++)out.push({v:`${year}-Q${q}`,l:`${q} квартал ${year}`})
+    for(let month=0;month<12;month++)out.push({v:`${year}-${String(month+1).padStart(2,'0')}`,l:`${names[month]} ${year}`})
   }
   return out
 }
@@ -109,14 +112,16 @@ export default function PlanFactPage() {
         <p className="text-xs font-semibold tracking-[.18em] text-primary">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
           <GitCompareArrowsIcon className="size-6" /> План / факт по статьям
         </h1>
-        <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(monthOptions().map((p) => [p.v, p.l]))}>
+        <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(periodOptions().map((p) => [p.v, p.l]))}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent><SelectGroup>
-            {monthOptions().map((p) => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}
+            {periodOptions().map((p) => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}
           </SelectGroup></SelectContent>
         </Select>
       </div>
 
+      <p className="text-sm text-muted-foreground">План распределяется по месяцам: месяц заменяет квартал, квартал — год. Остаток копеек относится на первые месяцы. Пересекающиеся суммы не складываются.{data.budgetPlan?.overriddenMonthShares ? ` Замещено долей: ${data.budgetPlan.overriddenMonthShares}.` : ""}</p>
+      {!!data.budgetPlan?.invalidBudgetIds.length && <p className="text-sm text-destructive">Есть бюджеты с некорректными периодами. Они исключены из расчёта.</p>}
       {/* Итоги */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card><CardContent className="pt-6">

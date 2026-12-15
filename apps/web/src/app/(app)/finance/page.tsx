@@ -15,7 +15,8 @@ import { OrderFinanceSummary } from "@/components/projects/order-finance-summary
 
 interface FinanceSummary {
   totals: { income: number; expense: number; balance: number }
-  budgets: { totalBudgeted: number; budgetCount: number; budgetHealth: number }
+  period: string
+  budgets: { totalBudgeted: number|null; budgetCount: number|null; budgetHealth: number|null; comparisonAvailable:boolean }
   payments: {
     upcoming: Array<{
       id: string; date: string; amount: number; type: string
@@ -92,7 +93,7 @@ export default function FinanceDashboardPage() {
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
-      <header className="signature-executive-header"><p className="signature-dashboard-kicker">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Баланс, операции и обязательства</p></header>
+      <header className="signature-executive-header"><p className="signature-dashboard-kicker">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Доходы, расходы и эффективный бюджет за {summary.period === "all" ? "всё время" : summary.period}. Последние операции и ближайшие обязательства — отдельно.</p></header>
       <section aria-labelledby="finance-order-title" className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="finance-order-title" className="text-lg font-semibold">Финансы заказа</h2>
@@ -110,7 +111,7 @@ export default function FinanceDashboardPage() {
       <div className="signature-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card className="signature-executive-metric signature-executive-metric-featured">
           <CardContent className="signature-kpi-body">
-            <div className="signature-kpi-label"><WalletIcon className="size-4" /> Баланс</div>
+            <div className="signature-kpi-label"><WalletIcon className="size-4" /> Сальдо периода</div>
             <div className={`signature-number break-words text-2xl font-semibold mt-1 ${totals.balance >= 0 ? "text-success" : "text-destructive"}`}>{formatCurrency(totals.balance)}</div>
           </CardContent>
         </Card>
@@ -129,8 +130,8 @@ export default function FinanceDashboardPage() {
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><BarChart3Icon className="size-4" /> Бюджеты</div>
-            <div className="signature-number break-words text-2xl font-semibold mt-1">{budgets.budgetCount}</div>
-            <div className="text-xs text-muted-foreground">{formatCurrency(budgets.totalBudgeted)} всего</div>
+            <div className="signature-number break-words text-2xl font-semibold mt-1">{budgets.budgetCount ?? "—"}</div>
+            <div className="text-xs text-muted-foreground">{budgets.totalBudgeted===null ? "Нет ограниченного периода" : `${formatCurrency(budgets.totalBudgeted)} эффективный план`}</div>
           </CardContent>
         </Card>
       </div>

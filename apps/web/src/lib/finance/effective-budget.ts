@@ -26,6 +26,7 @@ export function effectiveBudget(budgets:readonly BudgetInput[],months?:readonly 
   const selected=months?new Set(months):null;
   const winners=new Map<string,BudgetShare>();
   const candidates:BudgetShare[]=[];
+  const levels=new Set<string>();
   const invalidBudgetIds:string[]=[];
   for(const budget of budgets){
     const shares=distributeBudget(budget);
@@ -34,8 +35,10 @@ export function effectiveBudget(budgets:readonly BudgetInput[],months?:readonly 
       if(selected&&!selected.has(share.month))continue;
       candidates.push(share);
       const k=key(share.projectId,share.categoryId,share.month);
+      const level=JSON.stringify([k,share.priority]);
+      if(levels.has(level))throw new Error('Duplicate budget for scope, category and period');
+      levels.add(level);
       const prior=winners.get(k);
-      if(prior?.priority===share.priority)throw new Error('Duplicate budget for scope, category and period');
       if(!prior||prior.priority<share.priority)winners.set(k,share);
     }
   }
@@ -65,5 +68,5 @@ export function compareBudgetRows(budgets:readonly BudgetInput[],actuals:readonl
     const budgeted=byBudget.get(b.id)??0n,actual=actualByBudget.get(b.id)??0n;
     return {budgetId:b.id,originalBudgeted:fromKopecks(toKopecks(b.amount)),budgeted:fromKopecks(budgeted),actual:fromKopecks(actual),variance:fromKopecks(budgeted-actual),percentUsed:percent(actual,budgeted),invalidPeriod:plan.invalidBudgetIds.includes(b.id),effectiveMonths:plan.allocations.filter(s=>s.budgetId===b.id).map(s=>s.month).sort(),overriddenMonths:plan.overridden.filter(s=>s.budgetId===b.id).map(s=>s.month).sort()};
   });
-  return {rows,plan,allocatedActual,unallocated};
+  return {rows,plan,allocatedActual,actualByBudget,unallocated};
 }
