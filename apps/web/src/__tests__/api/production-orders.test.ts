@@ -7,10 +7,14 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   findProduction: vi.fn(),
   update: vi.fn(),
+  queryRaw: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: { project: { findFirst: mocks.findProject } } }))
+vi.mock('@/lib/db/prisma', () => {
+ const tx={project:{findFirst:mocks.findProject},production:{findFirst:mocks.findProduction,update:({where,data}:any)=>mocks.update(where.id,data)},$queryRaw:mocks.queryRaw}
+ return {prisma:{...tx,$transaction:async(fn:any)=>fn(tx)}}
+})
 vi.mock('@/lib/db/projects', () => ({ getProjectManagerId: async () => 'manager-1' }))
 vi.mock('@/lib/db/order-kickoff', () => ({ requireOrderKickoff: vi.fn() }))
 vi.mock('@/lib/db/production', () => ({
@@ -37,6 +41,7 @@ beforeEach(() => {
     status: 'planning',
     materialMode: 'our_materials',
     materialsReceivedAt: null,
+    plannedStartDate:null,plannedEndDate:null,
   })
 })
 
@@ -83,7 +88,7 @@ it('разрешает запуск после доставки и фиксир�
     materialMode: 'our_materials',
     materialsReceivedAt: new Date(),
   })
-  mocks.update.mockResolvedValue({ id: 'production-1' })
+  mocks.update.mockResolvedValue({ id: 'production-1',projectId:'project-1' })
   const response = await PATCH(request('PATCH', { status: 'active' }), {
     params: Promise.resolve({ id: 'production-1' }),
   })

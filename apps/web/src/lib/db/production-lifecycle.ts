@@ -62,7 +62,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  const tx=extended as unknown as Prisma.TransactionClient
  const p=await lockedProduction(tx,id,actor)
  const data:Prisma.ProductionUncheckedUpdateInput={}
- if(b.status!==undefined&&(typeof b.status!=='string'||!Object.hasOwn(transitions,b.status)))throw new ValidationError('Некорректный статус наряда.')
+ if(b.status!==undefined&&(typeof b.status!=='string'||!Object.prototype.hasOwnProperty.call(transitions,b.status)))throw new ValidationError('Некорректный статус наряда.')
  if(b.progress!==undefined)data.progress=validateProgress(b.progress)
  if(p.status==='completed'&&(b.status!==undefined&&b.status!=='completed'||b.progress!==undefined&&b.progress!==100))throw new ConflictError('Наряд завершён.')
  const changing=b.status!==undefined&&b.status!==p.status
@@ -72,6 +72,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.materialMode!==undefined)data.materialMode=b.materialMode as string
  if(b.materialsReceived===true&&!p.materialsReceivedAt)data.materialsReceivedAt=new Date()
  if(changing&&b.status==='active'){
+ await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.projectId} FOR UPDATE`
  if((b.materialMode??p.materialMode??'our_materials')==='our_materials'&&!p.materialsReceivedAt&&b.materialsReceived!==true)throw new ConflictError('Подтвердите доставку наших материалов партнёру.')
  await requireOrderKickoff(p.projectId,tx)
  if(!p.actualStartDate)data.actualStartDate=new Date()

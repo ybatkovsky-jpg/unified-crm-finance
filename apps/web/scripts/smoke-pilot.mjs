@@ -1848,6 +1848,62 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.emailLog.count({where:{purchaseRequestId:rollback.id}}),1)
  console.log('E04-04: purchase scope, owner send/resend, concurrent rejection, traced mail and late failure rollback verified.')
  }
+
+ // E04-05: production/stage authorization, validation and serialized lifecycle.
+ {
+ const d=await call('/api/deals',{title:'E04 production '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const order=await call('/api/projects/'+p.id+'/productions',{title:'E04 lifecycle',materialMode:'our_materials'},201,'POST',managerAuth)
+ const root='/api/productions/'+order.id,stagesUrl=root+'/stages'
+ const stage=order.ProductionStage[0],stageUrl='/api/stages/'+stage.id
+ for(const [url,method,body] of [[root,'GET',undefined],[stagesUrl,'GET',undefined],[stageUrl,'GET',undefined],[stagesUrl,'POST',{code:'extra',name:'Extra',order:9}]]){
+   await call(url,body,401,method,{})
+   await call(url,body,403,method,otherManagerAuth)
+ }
+ assert.equal((await call(stagesUrl,undefined,200,'GET',managerAuth)).length,8)
+ await call(stageUrl,{status:'completed'},403,'PATCH',managerAuth)
+ for(const body of [{name:'x'},{code:'x',name:'',order:9},{code:'x',name:'x',order:1.5},{code:'x',name:'x',order:9,productionId:order.id},{code:'x',name:'x',order:9,status:'fake'},{code:'x',name:'x',order:9,completedAt:'2026-12-01'}])await call(stagesUrl,body,400,'POST',managerAuth)
+ const extra=await call(stagesUrl,{code:'extra',name:'Extra',order:9},201,'POST',managerAuth)
+ const extraUrl='/api/stages/'+extra.id
+ await call(extraUrl,{startDate:'2026-02-30'},400,'PATCH')
+ await call(extraUrl,{startDate:'2026-12-20',endDate:'2026-12-19'},400,'PATCH')
+ const done=await call(extraUrl,{status:'completed'},200,'PATCH')
+ assert.ok(done.completedAt)
+ await call(extraUrl,{status:'pending'},409,'PATCH')
+ await call(extraUrl,undefined,409,'DELETE')
+ for(const body of [{progress:-1},{progress:101},{progress:'NaN'},{progress:null},{plannedStartDate:'2026-02-30'},{plannedStartDate:'2026-12-20',plannedEndDate:'2026-12-19'},{status:'fake'}])await call(root,body,400,'PATCH',managerAuth)
+ await call(root,{status:'active'},409,'PATCH',managerAuth)
+ await call(root,{status:'active',materialsReceived:true},409,'PATCH',managerAuth)
+ assert.equal((await debtDb.production.findUnique({where:{id:order.id}})).materialsReceivedAt,null)
+ await call(root,{progress:25},200,'PATCH',managerAuth)
+ // Use the already signed/prepaid project from the cumulative pilot for valid transitions.
+ const live=await supplyCall(prefix+'/productions',{title:'E04 race',materialMode:'partner_materials'},201)
+ const liveUrl='/api/productions/'+live.id
+ await supplyCall(liveUrl,{status:'active'},200,'PATCH')
+ const racers=await Promise.all([{status:'paused'},{status:'completed'}].map(async body=>{
+   const res=await fetch(new URL(liveUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify(body)})
+   return {status:res.status,json:await res.json()}
+ }))
+ assert.deepEqual(racers.map(r=>r.status).sort(),[200,409],JSON.stringify(racers))
+ let current=await debtDb.production.findUnique({where:{id:live.id}})
+ if(current.status==='paused'){await supplyCall(liveUrl,{status:'active'},200,'PATCH');await supplyCall(liveUrl,{status:'completed'},200,'PATCH')}
+ current=await debtDb.production.findUnique({where:{id:live.id}})
+ assert.equal(current.status,'completed');assert.equal(current.progress,100);assert.ok(current.actualEndDate)
+ await supplyCall(liveUrl,{status:'active'},409,'PATCH')
+ await supplyCall(liveUrl,{progress:99},409,'PATCH')
+ // Parent lock serializes stage completion against deletion.
+ const race=await call(stagesUrl,{code:'race',name:'Race',order:10},201,'POST',managerAuth)
+ const raceUrl='/api/stages/'+race.id
+ const outcomes=await Promise.all([['PATCH',{status:'completed'}],['DELETE',undefined]].map(async([method,body])=>{
+  const res=await fetch(new URL(raceUrl,base),{method,headers:{...auth,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})
+  return res.status
+ }))
+ assert.equal(outcomes.filter(x=>x===200).length,1)
+ assert.ok(outcomes.some(x=>x===404||x===409),JSON.stringify(outcomes))
+ const last=await debtDb.productionStage.findUnique({where:{id:race.id}})
+ if(last){assert.equal(last.status,'completed');assert.ok(last.completedAt)}
+ console.log('E04-05: scoped stage access, validation, kickoff rollback, production terminal state and stage races verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
