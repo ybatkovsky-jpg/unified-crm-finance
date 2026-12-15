@@ -1,238 +1,131 @@
-/**
- * BudgetRepository — CRUD with project/category relation validation
- *
- * Provides typed methods for Budget queries with projectId and categoryId
- * existence validation, period-based filtering, and unique constraint handling.
- * All errors propagate to caller for handling at API layer.
- */
-
 import { prisma } from './prisma';
 import type { Budget, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { ConflictError, NotFoundError, ValidationError } from './errors';
+import { validateBudgetBody } from './budget-validation';
 
-export type BudgetCreateInput = Omit<
-  Prisma.BudgetUncheckedCreateInput,
-  'id' | 'updatedAt'
-> &
-  Partial<Pick<Prisma.BudgetUncheckedCreateInput, 'id' | 'updatedAt'>>;
+export type BudgetCreateInput = { projectId?: string | null; categoryId: string; amount: number; period: string; note?: string | null };
+export type BudgetUpdateInput = Partial<BudgetCreateInput>;
+type Scope = { managerId?: string; includeOrg?: boolean };
 
-export type BudgetUpdateInput = Omit<
-  Prisma.BudgetUncheckedUpdateInput,
-  'id' | 'createdAt'
->;
+function scopeWhere(scope?: Scope): Prisma.BudgetWhereInput {
+  const project = { deletedAt: null, ...(scope?.managerId ? { managerId: scope.managerId } : {}) };
+  return scope?.includeOrg === false || scope?.managerId
+    ? { Project: project }
+    : { OR: [{ projectId: null }, { Project: project }] };
+}
+
+function snapshot(row: Budget) {
+  return { projectId: row.projectId, categoryId: row.categoryId, amount: Number(row.amount).toFixed(2), period: row.period, note: row.note };
+}
+type Tx = Prisma.TransactionClient;
+
+async function validateLinks(tx: Tx, data: BudgetCreateInput) {
+  if (data.projectId) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Project" WHERE "id" = ${data.projectId} AND "deletedAt" IS NULL FOR SHARE
+    `;
+    if (!rows.length) throw new ValidationError('Проект не найден или архивирован.');
+  }
+  const categories = await tx.$queryRaw<Array<{ id: string; type: string }>>`
+    SELECT "id", "type" FROM "Category" WHERE "id" = ${data.categoryId} AND "isActive" = true FOR SHARE
+  `;
+  if (!categories.length) throw new ValidationError('Категория не найдена или неактивна.');
+  if (!['income','expense'].includes(categories[0].type)) throw new ValidationError('Некорректный тип категории.');
+}
+
+async function audit(tx: Tx, actorId: string | undefined, action: string, id: string, before: Budget | null, after: Budget | null) {
+  await tx.auditLog.create({ data: {
+    id: randomUUID(), userId: actorId, entityType: 'budget', entityId: id, action,
+    changes: { before: before ? snapshot(before) : null, after: after ? snapshot(after) : null },
+  } });
+}
+async function lockedBudget(tx: Tx, id: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Budget" WHERE "id" = ${id} FOR UPDATE`;
+  if (!rows.length) throw new NotFoundError('Бюджет не найден.');
+  const row = await tx.budget.findUnique({ where: { id } });
+  if (!row) throw new NotFoundError('Бюджет не найден.');
+  return row;
+}
+async function rejectDuplicate(tx: Tx, data: BudgetCreateInput, exclude?: string) {
+  const existing = await tx.budget.findFirst({ where: { projectId: data.projectId ?? null, categoryId: data.categoryId, period: data.period, ...(exclude ? { id: { not: exclude } } : {}) }, select: { id: true } });
+  if (existing) throw new ConflictError('Бюджет по этой статье и периоду уже существует.');
+}
 
 export class BudgetRepository {
-  /**
-   * Find a single budget by ID.
-   */
-  async findById(id: string): Promise<Budget | null> {
-    return prisma.budget.findUnique({ where: { id } });
+  async findById(id: string, scope?: Scope): Promise<Budget | null> {
+    return prisma.budget.findFirst({ where: { id, ...scopeWhere(scope) } });
   }
-
-  /**
-   * Find budgets for a specific project, optionally filtered by category or period.
-   */
-  async findByProject(
-    projectId: string,
-    filters?: { categoryId?: string; period?: string }
-  ): Promise<Budget[]> {
-    const where: Prisma.BudgetWhereInput = { projectId };
-
-    if (filters?.categoryId) {
-      where.categoryId = filters.categoryId;
-    }
-    if (filters?.period) {
-      where.period = filters.period;
-    }
-
-    // Явная аннотация типа нужна, чтобы разорвать рекурсивный вывод типов
-    // (query-extension $extends → TS2321 excessive stack depth).
+  async findByProject(projectId: string, filters?: { categoryId?: string; period?: string }, scope?: Scope): Promise<Budget[]> {
     const args: Prisma.BudgetFindManyArgs = {
-      where,
-      include: {
-        Category: { select: { id: true, name: true, type: true } },
-      },
+      where: { projectId, categoryId: filters?.categoryId, period: filters?.period, ...scopeWhere(scope) },
+      include: { Category: { select: { id: true, name: true, type: true } } },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
     };
     return prisma.budget.findMany(args);
   }
-
-  /**
-   * Find budgets by period (across all projects).
-   */
-  async findByPeriod(period: string): Promise<Budget[]> {
-    return prisma.budget.findMany({
-      where: { period },
-      include: {
-        Category: { select: { id: true, name: true, type: true } },
-        Project: { select: { id: true, name: true } },
-      },
+  async findByPeriod(period: string, scope?: Scope): Promise<Budget[]> {
+    const args: Prisma.BudgetFindManyArgs = {
+      where: { period, ...scopeWhere(scope) },
+      include: { Category: { select: { id: true, name: true, type: true } }, Project: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
-    });
+    };
+    return prisma.budget.findMany(args);
   }
-
-  /**
-   * Find organizational budgets (constant expenses, projectId = null) for a period.
-   * ACCT-01/03: план постоянных расходов организации по периоду.
-   */
   async findOrgByPeriod(period: string): Promise<Budget[]> {
     const args: Prisma.BudgetFindManyArgs = {
       where: { period, projectId: null },
-      include: {
-        Category: { select: { id: true, name: true, type: true } },
-      },
+      include: { Category: { select: { id: true, name: true, type: true } } },
       orderBy: [{ Category: { order: 'asc' } }, { createdAt: 'desc' }],
     };
     return prisma.budget.findMany(args);
   }
 
-  /**
-   * Create a new budget.
-   * projectId может быть null — это организационный бюджет (постоянные расходы).
-   * Validates: project exists (если указан), categoryId exists and is active.
-   * Handles unique constraint violation (projectId + categoryId + period), в т.ч.
-   * для орг-бюджетов — ручная проверка (partial unique index в БД).
-   */
-  async create(data: BudgetCreateInput): Promise<Budget> {
-    // Validate project exists (только для проектного бюджета)
-    if (data.projectId) {
-      const project = await prisma.project.findUnique({
-        where: { id: data.projectId },
-        select: { id: true },
-      });
-      if (!project) {
-        throw new Error(`Project with id ${data.projectId} not found`);
-      }
-    }
-
-    // Validate category exists and is active
-    const category = await prisma.category.findFirst({
-      where: { id: data.categoryId, isActive: true },
-      select: { id: true },
-    });
-    if (!category) {
-      throw new Error(
-        `Category with id ${data.categoryId} not found or is inactive`
-      );
-    }
-
-    // Check unique constraint.
-    // Для проектного бюджета — композитный unique. Для орг-бюджета (projectId=null)
-    // — ручная проверка, т.к. обычный unique не ловит NULL (partial index в БД страхует).
-    if (data.projectId) {
-      const existing = await prisma.budget.findUnique({
-        where: {
-          projectId_categoryId_period: {
-            projectId: data.projectId,
-            categoryId: data.categoryId,
-            period: data.period,
-          },
-        },
-      });
-      if (existing) {
-        throw new Error(
-          `Budget for project ${data.projectId}, category ${data.categoryId}, period ${data.period} already exists`
-        );
-      }
-    } else {
-      const existing = await prisma.budget.findFirst({
-        where: { categoryId: data.categoryId, period: data.period, projectId: null },
-        select: { id: true },
-      });
-      if (existing) {
-        throw new Error(
-          `Org budget for category ${data.categoryId}, period ${data.period} already exists`
-        );
-      }
-    }
-
-    return prisma.budget.create({
-      data: {
-        ...data,
-        id: data.id ?? randomUUID(),
-        updatedAt: data.updatedAt ?? new Date(),
-      },
+  async create(data: BudgetCreateInput, actorId?: string): Promise<Budget> {
+    validateBudgetBody(data);
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as Tx;
+      await validateLinks(tx, data);
+      await rejectDuplicate(tx, data);
+      const created = await tx.budget.create({ data: {
+        id: randomUUID(), projectId: data.projectId ?? null, categoryId: data.categoryId, amount: data.amount,
+        period: data.period, note: data.note, updatedAt: new Date(),
+      } });
+      await audit(tx, actorId, 'create', created.id, null, created);
+      return created;
     });
   }
 
-  /**
-   * Update an existing budget.
-   * Validates: target exists, new categoryId if changed, new projectId if changed.
-   */
-  async update(id: string, data: BudgetUpdateInput): Promise<Budget> {
-    const existing = await this.findById(id);
-    if (!existing) {
-      throw new Error(`Budget with id ${id} not found`);
-    }
-
-    // If projectId changed, validate it exists (если задан непустой id;
-    // null допустим — это орг-бюджет).
-    if (data.projectId !== undefined && data.projectId !== null) {
-      const project = await prisma.project.findUnique({
-        where: { id: String(data.projectId) },
-        select: { id: true },
-      });
-      if (!project) {
-        throw new Error(`Project with id ${data.projectId} not found`);
+  async update(id: string, data: BudgetUpdateInput, actorId?: string): Promise<Budget> {
+    validateBudgetBody(data, true);
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as Tx;
+      const existing = await lockedBudget(tx, id);
+      // A budget's project and organizational scope cannot be silently reassigned.
+      if (data.projectId !== undefined && data.projectId !== existing.projectId) {
+        throw new ConflictError('Нельзя перенести бюджет в другой проект. Создайте отдельный бюджет.');
       }
-    }
-
-    if (data.categoryId !== undefined) {
-      const category = await prisma.category.findFirst({
-        where: { id: String(data.categoryId), isActive: true },
-        select: { id: true },
-      });
-      if (!category) {
-        throw new Error(
-          `Category with id ${data.categoryId} not found or is inactive`
-        );
-      }
-    }
-
-    // Check unique constraint if changing project/category/period
-    const newProjectId = (data.projectId as string) ?? existing.projectId;
-    const newCategoryId = (data.categoryId as string) ?? existing.categoryId;
-    const newPeriod = (data.period as string) ?? existing.period;
-
-    if (
-      data.projectId !== undefined ||
-      data.categoryId !== undefined ||
-      data.period !== undefined
-    ) {
-      const conflict = await prisma.budget.findFirst({
-        where: {
-          projectId: newProjectId,
-          categoryId: newCategoryId,
-          period: newPeriod,
-          id: { not: id },
-        },
-      });
-      if (conflict) {
-        throw new Error(
-          `Budget for project ${newProjectId}, category ${newCategoryId}, period ${newPeriod} already exists`
-        );
-      }
-    }
-
-    return prisma.budget.update({
-      where: { id },
-      data: { ...data, updatedAt: new Date() },
+      const target = { projectId: existing.projectId, categoryId: data.categoryId ?? existing.categoryId,
+        amount: data.amount ?? Number(existing.amount), period: data.period ?? existing.period, note: data.note === undefined ? existing.note : data.note };
+      await validateLinks(tx, target);
+      await rejectDuplicate(tx, target, id);
+      const updated = await tx.budget.update({ where: { id }, data: {
+        categoryId: target.categoryId, amount: target.amount, period: target.period, note: target.note, updatedAt: new Date(),
+      } });
+      await audit(tx, actorId, 'update', id, existing, updated);
+      return updated;
     });
   }
 
-  /**
-   * Delete a budget permanently.
-   */
-  async delete(id: string): Promise<Budget> {
-    const existing = await this.findById(id);
-    if (!existing) {
-      throw new Error(`Budget with id ${id} not found`);
-    }
-
-    return prisma.budget.delete({ where: { id } });
+  async delete(id: string, actorId?: string): Promise<Budget> {
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as Tx;
+      const existing = await lockedBudget(tx, id);
+      const deleted = await tx.budget.delete({ where: { id } });
+      await audit(tx, actorId, 'delete', id, existing, null);
+      return deleted;
+    });
   }
 }
-
-/** Singleton instance */
 export const budgets = new BudgetRepository();
 export default budgets;
