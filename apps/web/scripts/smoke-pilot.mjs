@@ -165,6 +165,31 @@ for(const url of [plateUrl,topUrl]){
  await supplyCall(url,{status:'completed'},200,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
+// E01-05: real HTTP requests against the isolated PostgreSQL pilot.
+// The existing invoice is used, so the financial fixture totals are unchanged.
+const approvalPayload = { type: 'payment', entityId: invoice.id }
+await supplyCall('/api/approvals', approvalPayload, 409)
+await call('/api/invoices/'+invoice.id+'/status', { status: 'verified' }, 200, 'PATCH')
+await call('/api/invoices/'+invoice.id+'/approve', {})
+await supplyCall('/api/approvals', { ...approvalPayload, amount: 1 }, 409)
+const simultaneous = await Promise.all(Array.from({ length: 4 }, async () => {
+ const response = await fetch(new URL('/api/approvals', base), {
+  method: 'POST', headers: { ...supplyAuth, 'content-type': 'application/json' },
+  body: JSON.stringify(approvalPayload),
+ })
+ return { status: response.status, body: await response.json() }
+}))
+assert.deepEqual(simultaneous.map(item => item.status).sort(), [201,409,409,409], JSON.stringify(simultaneous))
+const firstApproval = simultaneous.find(item => item.status === 201).body.data
+assert.equal(Number(firstApproval.amount), 55000)
+assert.equal((await supplyCall('/api/approvals?type=payment')).filter(item => item.entityId === invoice.id).length, 1)
+await supplyCall('/api/approvals/'+firstApproval.id+'/decide', { decision: 'approved' }, 403)
+await call('/api/approvals/'+firstApproval.id+'/decide', { decision: 'rejected' })
+const nextApproval = await supplyCall('/api/approvals', approvalPayload, 201)
+await call('/api/approvals/'+nextApproval.id+'/decide', { decision: 'approved' })
+await supplyCall('/api/approvals', approvalPayload, 409)
+console.log('Approval integrity: real concurrent requests, invoice amount, role and repeat creation verified.')
+
 const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
 await financeCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},403,'PATCH')
 await supplyCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
