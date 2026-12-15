@@ -6,7 +6,7 @@
  * Обёрнут withDecimalNumbers — денежные поля (Decimal(15,2)) возвращаются как number.
  */
 
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import { withDecimalNumbers, DecimalNormalizedClient } from './decimal-extension';
 
 // Global singleton pattern
@@ -21,7 +21,8 @@ const globalForPrisma = globalThis as unknown as {
 export const prisma =
   globalForPrisma.prisma ??
   withDecimalNumbers(
-    new PrismaClient({
+    // Keep the existing extension's PrismaClientOptions type boundary; omit remains active at runtime.
+    new PrismaClient<Prisma.PrismaClientOptions>({
       // Explicit passwordHash selection is used by login only; never return it in relation includes.
       omit: { user: { passwordHash: true }, refreshToken: { token: true } },
       log: process.env.PRISMA_LOG_QUERY === '1'

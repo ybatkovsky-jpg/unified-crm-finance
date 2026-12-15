@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type {Prisma} from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { getSession } from '@/lib/auth/session';
 import { hashPassword } from '@/lib/auth/password';
@@ -43,7 +44,8 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
   }
   if(!Object.keys(data).length&&!requestedRoles)return error('Нечего обновлять',400);
   try{
-    return await prisma.$transaction(async tx=>{
+    return await prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
       await lockUserAdministration(tx);
       if(!await hasLiveLeadership(tx,actor.id))return error('Forbidden',403);
       const target=await tx.user.findUnique({where:{id},select:targetSelect});
@@ -69,7 +71,8 @@ export async function DELETE(_request:Request,{params}:{params:Promise<{id:strin
   if(!isAdminOrDirector(actor))return error('Forbidden',403);
   const {id}=await params;
   if(id===actor.id)return error('Нельзя удалить самого себя',400);
-  return prisma.$transaction(async tx=>{
+  return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
     await lockUserAdministration(tx);
     if(!await hasLiveLeadership(tx,actor.id))return error('Forbidden',403);
     const target=await tx.user.findUnique({where:{id},select:targetSelect});
