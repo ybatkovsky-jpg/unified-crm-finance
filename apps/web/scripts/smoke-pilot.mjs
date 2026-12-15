@@ -242,6 +242,23 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+for(const link of [{projectId:project.id},{dealId:deal.id},{contactId:client.id}]){
+  await call('/api/tasks',{title:'Чужая задача',...link},404,'POST',otherManagerAuth)
+}
+await call('/api/tasks',{title:'Чужой исполнитель',assigneeId:supplyUser.id},403,'POST',managerAuth)
+const scopedTask=await call('/api/tasks',{title:'Проверка полномочий задачи',projectId:project.id,dealId:deal.id,contactId:client.id},201,'POST',managerAuth)
+assert.equal(scopedTask.assigneeId,manager.id)
+assert.equal(scopedTask.createdBy,manager.id)
+await call('/api/tasks/'+scopedTask.id,{title:'Чужая правка'},403,'PATCH',otherManagerAuth)
+await call('/api/tasks/'+scopedTask.id,{assigneeId:supplyUser.id},403,'PATCH',managerAuth)
+for(const suffix of ['recreate','reschedule']){
+  await call('/api/tasks/'+scopedTask.id+'/'+suffix,{dueDate:'2027-01-15',failedReason:'Проверка',assigneeId:supplyUser.id},403,'POST',managerAuth)
+}
+await call('/api/tasks/'+scopedTask.id,{status:'done'},200,'PATCH',managerAuth)
+await call('/api/tasks/'+scopedTask.id,undefined,200,'DELETE',managerAuth)
+await call('/api/tasks/'+scopedTask.id,{status:'todo'},404,'PATCH',managerAuth)
+await call('/api/tasks/'+scopedTask.id+'/reschedule',{dueDate:'2027-01-15'},404,'POST',managerAuth)
+
 for(const suffix of ['convert','create-project','move']){
   const body=suffix==='move'?{stageId:initialStage.id}:{name:'Недопустимый чужой проект'}
   await call('/api/deals/'+deal.id+'/'+suffix,body,404,'POST',otherManagerAuth)

@@ -1,0 +1,26 @@
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+const {db}=vi.hoisted(()=>({db:{project:{findFirst:vi.fn()},user:{findFirst:vi.fn()},deal:{findFirst:vi.fn()},contact:{findFirst:vi.fn()}}}));
+vi.mock('@/lib/db/prisma',()=>({prisma:db}));
+import {validateNewTaskLinks,validateTaskAssignment,canEditTask} from '@/lib/auth/task-scope';
+import type {SessionUser} from '@/lib/auth/session';
+const manager:SessionUser={id:'m1',email:'m@test.local',name:'Manager',roleCodes:['manager_designer'],isActive:true};
+const director:SessionUser={...manager,id:'d1',roleCodes:['director']};
+const project={managerId:'m1',dealId:'d',contactId:'c',ProjectMember:[{userId:'member'}]};
+beforeEach(()=>{vi.resetAllMocks();db.project.findFirst.mockResolvedValue(project);db.user.findFirst.mockResolvedValue({id:'m1'});db.deal.findFirst.mockResolvedValue({id:'d'});db.contact.findFirst.mockResolvedValue({id:'c'});});
+describe('task object scope and delegation',()=>{
+ it('permits personal task',async()=>expect(await validateNewTaskLinks(manager,{assigneeId:'m1'})).toBeNull());
+ it('rejects foreign project',async()=>{db.project.findFirst.mockResolvedValue({...project,managerId:'other',ProjectMember:[]});expect((await validateNewTaskLinks(manager,{projectId:'p'}))?.status).toBe(404);});
+ it('permits project manager to use own matching links',async()=>expect(await validateNewTaskLinks(manager,{projectId:'p',dealId:'d',contactId:'c',assigneeId:'m1'})).toBeNull());
+ it('rejects inconsistent project/deal link',async()=>expect((await validateNewTaskLinks(manager,{projectId:'p',dealId:'foreign'}))?.status).toBe(400));
+ it('rejects inconsistent project/contact link',async()=>expect((await validateNewTaskLinks(manager,{projectId:'p',contactId:'foreign'}))?.status).toBe(400));
+ it('rejects foreign deal',async()=>{db.deal.findFirst.mockResolvedValue(null);expect((await validateNewTaskLinks(manager,{dealId:'foreign'}))?.status).toBe(404);});
+ it('rejects foreign contact',async()=>{db.contact.findFirst.mockResolvedValue(null);expect((await validateNewTaskLinks(manager,{contactId:'foreign'}))?.status).toBe(404);});
+ it('rejects unscoped delegation',async()=>expect((await validateTaskAssignment(manager,{},'other'))?.status).toBe(403));
+ it('rejects delegation to nonmember',async()=>{db.project.findFirst.mockResolvedValue(null);expect((await validateTaskAssignment(manager,{projectId:'p'},'other'))?.status).toBe(403);});
+ it('permits delegation by project manager to active member',async()=>{expect(await validateTaskAssignment(manager,{projectId:'p'},'member')).toBeNull();expect(db.project.findFirst).toHaveBeenCalledWith({where:{id:'p',deletedAt:null,managerId:'m1',ProjectMember:{some:{userId:'member',leftAt:null}}},select:{id:true}});});
+ it('rejects inactive/missing assignee',async()=>{db.user.findFirst.mockResolvedValue(null);expect((await validateTaskAssignment(director,{},'other'))?.status).toBe(404);});
+ it('permits leadership delegation to active employee',async()=>expect(await validateTaskAssignment(director,{},'other')).toBeNull());
+ it('denies editing deleted task even to leadership',()=>expect(canEditTask(director,{deletedAt:new Date(),createdBy:'d1',assigneeId:'d1'})).toBe(false));
+ it('preserves assigned workflow task access',()=>expect(canEditTask(manager,{deletedAt:null,createdBy:'other',assigneeId:'m1'})).toBe(true));
+ it('rejects foreign task mutation',()=>expect(canEditTask(manager,{deletedAt:null,createdBy:'other',assigneeId:'other'})).toBe(false));
+});
