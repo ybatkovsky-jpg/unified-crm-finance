@@ -11,7 +11,8 @@ async function audit(tx: Prisma.TransactionClient, actor: SessionUser, action: s
   await tx.auditLog.create({data:{id:randomUUID(),userId:actor.id,entityType:'commercial_offer',entityId:(after??before)!.id,action,changes:{before:before?snapshot(before):null,after:after?snapshot(after):null}}})
 }
 export async function createOfferAtomic(dealId:string, actor:SessionUser, data:Prisma.CommercialOfferUncheckedUpdateInput) {
-  return prisma.$transaction(async tx=>{
+  return prisma.$transaction(async extended=>{
+    const tx = extended as unknown as Prisma.TransactionClient
     await lockDealForTransition(tx,dealId,dealScope(actor))
     const year=new Date().getFullYear()
     const prefix='КП'+year+'-'
@@ -29,7 +30,8 @@ export async function createOfferAtomic(dealId:string, actor:SessionUser, data:P
   },{isolationLevel:'ReadCommitted'})
 }
 export async function changeOfferAtomic(id:string,dealId:string,actor:SessionUser,data:Prisma.CommercialOfferUncheckedUpdateInput|null) {
-  return prisma.$transaction(async tx=>{
+  return prisma.$transaction(async extended=>{
+    const tx = extended as unknown as Prisma.TransactionClient
     await lockDealForTransition(tx,dealId,dealScope(actor))
     const existing=await tx.commercialOffer.findUnique({where:{id}})
     if(!existing||existing.dealId!==dealId)throw new NotFoundError('Offer not found')
