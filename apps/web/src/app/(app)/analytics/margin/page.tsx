@@ -34,7 +34,7 @@ interface MarginData {
 }
 
 function f(a: number): string {
-  return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(a)
+  return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(a)
 }
 function pct(v: number): string { return `${v}%` }
 
@@ -208,7 +208,7 @@ export default function MarginPage() {
                     <td className="py-2 text-right text-destructive">{f(p.cost)}</td>
                     <td className={`py-2 text-right font-medium ${p.profit >= 0 ? "text-success" : "text-destructive"}`}>{f(p.profit)}</td>
                     <td className="py-2 text-right"><Badge variant={p.margin >= 20 ? "default" : p.margin < 0 ? "destructive" : "secondary"}>{pct(p.margin)}</Badge></td>
-                    <td className="py-2 text-right text-muted-foreground">{p.budgetUsage !== null ? `${p.budgetUsage}%` : "—"}</td>
+                    <td className="py-2 text-right text-muted-foreground"><span data-testid="margin-budget-usage">{p.budgetUsage !== null ? `${p.budgetUsage}%` : "—"}</span></td>
                     <td className="py-2 text-right text-muted-foreground">{p.transactionCount}</td>
                   </tr>
                 ))}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { projectResult } from '@/lib/finance/project-result'
+import { projectResult, projectResultKopecks } from '@/lib/finance/project-result'
 
 const date = new Date('2026-12-10')
 const entry = (type: string, amount: number, invoiceId: string | null = null) =>
@@ -55,4 +55,47 @@ it('учитывает стоимость выданного со склада �
   expect(result.warehouseIssues.map(issue => [issue.id, issue.quantity, issue.unitCost, issue.amount])).toEqual([
     ['hinges', 12, 350, 4200], ['boards', 2, 4200, 8400], ['invoiced', 1, 100, 100], ['unpriced', 1, null, 0],
   ])
+})
+
+const emptyCosts = { Invoice: [], Delivery: [], Installation: [], DesignerBonus: null }
+
+it('keeps kopecks exact through sums and negative margin', () => {
+  const data = { ...emptyCosts, Transaction: [entry('income', 0.1), entry('income', 0.2), entry('expense', 0.4)] }
+  expect(projectResultKopecks(data)).toMatchObject({income: 30n, expense: 40n, profit: -10n, margin: -33})
+  expect(projectResult(data)).toMatchObject({income: 0.3, expense: 0.4, profit: -0.1, margin: -33})
+})
+it('rounds margin ties as Math.round, including negative ties', () => {
+  expect(projectResult({...emptyCosts,Transaction:[entry('income',2),entry('expense',1.99)]}).margin).toBe(1)
+  expect(projectResult({...emptyCosts,Transaction:[entry('income',2),entry('expense',2.01)]}).margin).toBe(0)
+  expect(projectResult({...emptyCosts,Transaction:[entry('income',2),entry('expense',2.03)]}).margin).toBe(-1)
+})
+it('preserves a large exact aggregate and fails closed at JSON overflow', () => {
+  const amount=9999999999999.99
+  const safe={...emptyCosts,Transaction:Array.from({length:8},()=>entry('expense',amount))}
+  expect(projectResultKopecks(safe).expense).toBe(7999999999999992n)
+  // 8 rows may exceed exact numeric RUB round-trip even below MAX_SAFE_INTEGER.
+  const overflow={...emptyCosts,Transaction:Array.from({length:10},()=>entry('expense',amount))}
+  expect(projectResultKopecks(overflow).expense).toBe(9999999999999990n)
+  expect(()=>projectResult(overflow)).toThrow(/exact numeric range/)
+  const exact={...emptyCosts,Transaction:[entry('expense',9999999999999.99),entry('expense',0.01)]}
+  expect(projectResult(exact).expense).toBe(10000000000000)
+})
+it('rounds each fractional warehouse issue exactly once', () => {
+  const rows=[{id:'one',quantity:1.005,unitCost:1},{id:'two',quantity:0.5,unitCost:0.01}].map(row=>({...row,bomItemId:null,createdAt:date,WarehouseItem:{id:row.id,name:row.id,unit:'m'},BOMItem:null}))
+  const result=projectResult({...emptyCosts,Transaction:[],WarehouseTransaction:rows})
+  expect(result.warehouseIssues.map(i=>i.amount)).toEqual([1.01,0.01])
+  expect(result.expense).toBe(1.02)
+})
+it('does not duplicate linked expenses and separates every surviving fallback', () => {
+  const linked=(source:string,externalId:string,amount:number)=>({...entry('expense',amount),source,externalId})
+  const result=projectResult({...emptyCosts,
+    Transaction:[entry('expense',0.1,'paid'),linked('delivery_cost','d1',0.2),linked('installation_cost','i1',0.3),linked('designer_bonus','b1',0.4)],
+    Invoice:[{id:'paid',totalAmount:0.1,paidAt:date},{id:'fallback',totalAmount:0.5,paidAt:date}],
+    Delivery:[{id:'d1',cost:0.2,status:'delivered',actualDate:date},{id:'d2',cost:0.6,status:'delivered',actualDate:date}],
+    Installation:[{id:'i1',cost:0.3,status:'completed',actualEndDate:date},{id:'i2',cost:0.7,status:'completed',actualEndDate:date}],
+    DesignerBonus:{id:'b1',amount:0.4,status:'paid',paidAt:date},
+    WarehouseTransaction:[{id:'w',bomItemId:null,quantity:1,unitCost:0.8,createdAt:date,WarehouseItem:{id:'w',name:'w',unit:'шт'},BOMItem:null}],
+  })
+  expect(result.expenseBreakdown).toEqual({ledger:1,invoiceFallback:0.5,delivery:0.6,installation:0.7,designerBonus:0,warehouseMaterials:0.8})
+  expect(result.expense).toBe(3.6)
 })

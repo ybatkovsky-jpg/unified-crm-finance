@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {budgetWindow,distributeBudget,effectiveBudget,compareBudgetRows,budgetMeta,type BudgetInput} from '@/lib/finance/effective-budget';
+import {budgetWindow,distributeBudget,effectiveBudget,compareBudgetRows,budgetMeta,projectBudgetView,type BudgetInput} from '@/lib/finance/effective-budget';
 import {fromKopecks,sumKopecks} from '@/lib/finance/money';
 const b=(id:string,period:string,amount:number,projectId:string|null='p',categoryId='c'):BudgetInput=>({id,period,amount,projectId,categoryId});
 const annual=b('y','2097',120.05),quarter=b('q','2097-Q1',60.01),month=b('m','2097-02',30.03);
@@ -24,3 +24,12 @@ describe('effective budget',()=>{
  it('bounded comparison ignores facts outside months',()=>{const c=compareBudgetRows([annual,quarter,month],[tx(1,1),tx(2,2),tx(3,3)],selected('2097-02'));expect(c.allocatedActual).toBe(200n);expect(c.rows[0].budgeted).toBe(0);expect(c.unallocated.count).toBe(0)});
  it('all rows keep covered facts separate from unbudgeted history',()=>{const c=compareBudgetRows([month],[tx(2,0.2),tx(3,0.3)]);expect(fromKopecks(c.allocatedActual)).toBe(0.2);expect(fromKopecks(c.unallocated.amount)).toBe(0.3)});
 });
+
+it('project widget reports effective annual totals, explicit zero and invalid legacy rows',()=>{
+ const view=projectBudgetView([annual,quarter,month,b('invalid','2097-13',1),b('zero','2097-03',0),b('income','2097',100,'p','income'),b('previous','2096',2)].map(row=>({...row,Category:{type:row.categoryId==='income'?'income':'expense'}})))
+ expect(view.years).toEqual([{year:'2097',income:100,expense:140.06},{year:'2096',income:0,expense:2}])
+ expect(view.invalidBudgetIds).toEqual(['invalid'])
+ expect(view.rows.find(r=>r.budgetId==='y')).toMatchObject({effectiveAmount:90.02,overriddenMonths:['2097-01','2097-02','2097-03']})
+ expect(view.rows.find(r=>r.budgetId==='zero')).toMatchObject({effectiveAmount:0,invalidPeriod:false})
+ expect(view.rows.find(r=>r.budgetId==='invalid')).toMatchObject({effectiveAmount:0,invalidPeriod:true})
+})

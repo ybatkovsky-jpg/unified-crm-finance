@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+
+const origin='http://127.0.0.1:3028'
+if(process.env.GITHUB_ACTIONS!=='true') throw Error('Run only in isolated GitHub Actions CRM')
+const out=path.join(process.env.RUNNER_TEMP,'signature-report')
+await fs.mkdir(out,{recursive:true})
+const browser=await chromium.launch()
+const context=await browser.newContext({viewport:{width:1440,height:900},locale:'ru-RU'})
+const page=await context.newPage()
+const failures=[]
+page.on('pageerror',e=>failures.push(String(e)))
+const call=async(url,data)=>{
+  const response=data===undefined?await context.request.get(origin+url):await context.request.post(origin+url,{data})
+  if(!response.ok()) throw Error(url+' HTTP '+response.status()+' '+await response.text())
+  const json=await response.json();return json.data??json
+}
+const waitReport=async(endpoint,period,action)=>{
+  const responsePromise=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname===endpoint&&u.searchParams.get('period')===period&&r.request().method()==='GET'})
+  await action()
+  const response=await responsePromise;assert.equal(response.status(),200)
+  return (await response.json()).data
+}
+const choose=async(label,endpoint,period)=>waitReport(endpoint,period,async()=>{
+  await page.locator('main [data-slot="select-trigger"]').first().click()
+  await page.getByRole('option',{name:label,exact:true}).click()
+})
+const show=async(route,endpoint,period)=>waitReport(endpoint,period,()=>page.goto(origin+route,{waitUntil:'domcontentloaded'}))
+const capture=async(name)=>{await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true)}
+try {
+  const login=await context.request.post(origin+'/api/auth/login',{data:{email:process.env.CRM_BOOTSTRAP_ADMIN_EMAIL,password:process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD}})
+  assert.equal(login.status(),200)
+  const [pipeline]=await call('/api/pipelines')
+  const stages=(await call('/api/pipelines/'+pipeline.id)).DealStage
+  const stage=stages.find(x=>!x.isWonStage&&!x.isLostStage&&x.code!=='contract')
+  const client=await call('/api/contacts',{type:'person',firstName:'E02',lastName:'Browser'})
+  const deal=await call('/api/deals',{title:'E02 Browser Budget',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:1000})
+  const {project}=await call('/api/deals/'+deal.id+'/convert-to-project',{})
+  const category=await call('/api/categories',{name:'E02 Browser Expense',type:'expense'})
+  const year=new Date().getFullYear()
+  const now=new Date(),current=year+'-'+String(now.getMonth()+1).padStart(2,'0')
+  for(const [period,amount] of [[String(year),120.05],[year+'-Q1',60.01],[year+'-02',30.03]]){
+    for(const projectId of [project.id,null])await call('/api/budgets',{categoryId:category.id,projectId,period,amount})
+  }
+  const planEndpoint='/api/accounting/plan-fact'
+  await show('/accounting/plan-fact',planEndpoint,current)
+  for(const [label,period,expected] of [['Февраль '+year,year+'-02',30.03],['1 квартал '+year,year+'-Q1',70.04],['Год '+year,String(year),160.06]]){
+    const data=await choose(label,planEndpoint,period)
+    assert.equal(data.summary.totalPlanned,expected)
+    await page.getByText('E02 Browser Expense',{exact:true}).waitFor()
+    await page.getByText(/Месяц заменяет квартал/i).first().waitFor()
+    await capture('plan-fact-'+period)
+  }
+  const financeEndpoint='/api/finance/summary'
+  await show('/finance',financeEndpoint,current)
+  for(const [label,period,expected] of [['Февраль '+year,year+'-02',60.06],['1 квартал '+year,year+'-Q1',140.08],['Год '+year,String(year),320.12],['Всё время (без плана)','all',null]]){
+    const data=await choose(label,financeEndpoint,period)
+    assert.equal(data.budgets.totalBudgeted,expected)
+    await page.getByText(/Подтверждённые проводки \(кассовый контур\)/).waitFor()
+    if(period==='all')await page.getByText('Нет ограниченного периода',{exact:true}).waitFor()
+    await capture('finance-'+period)
+  }
+  const margin=await show('/analytics/margin','/api/analytics/margin','all')
+  assert.equal(margin.budgetComparisonAvailable,false)
+  assert.equal(margin.projects.find(p=>p.projectId===project.id).budgetUsage,null)
+  const row=page.getByRole('row').filter({hasText:'E02 Browser Budget'})
+  await row.getByTestId('margin-budget-usage').waitFor()
+  assert.equal((await row.getByTestId('margin-budget-usage').textContent()).trim(),'—')
+  await capture('margin-all')
+  const widgetResponse=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/budgets'&&u.searchParams.get('projectId')===project.id})
+  await page.goto(origin+'/projects/'+project.id,{waitUntil:'domcontentloaded'})
+  const wr=await widgetResponse;assert.equal(wr.status(),200)
+  const plan=(await wr.json()).effectivePlan
+  assert.deepEqual(plan.years,[{year:String(year),income:0,expense:160.06}])
+  assert.equal(plan.overriddenMonthShares,4)
+  await page.getByText('Эффективный план по годам',{exact:true}).waitFor()
+  assert.match(await page.getByTestId('effective-budget-year').textContent(),/160,06/)
+  assert.equal(await page.getByTestId('effective-budget-row').count(),3)
+  await page.getByText(/Замещено долей: 4/).waitFor()
+  await page.getByTestId('effective-budget-year').scrollIntoViewIfNeeded()
+  await capture('budget-widget')
+  assert.deepEqual(failures,[])
+  console.log('E02-02 browser: month/quarter/year plan and finance, all margin, effective widget verified')
+}finally{
+  await context.close()
+  await browser.close()
+}

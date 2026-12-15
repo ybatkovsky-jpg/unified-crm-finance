@@ -1,0 +1,68 @@
+name: E02 budget browser
+on:
+  push:
+    branches: [feature/crm-engineering]
+    paths: ['apps/web/**', '.github/workflows/e02-budget-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_visual
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_visual"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build production image
+        run: docker build -f apps/web/Dockerfile -t crm-visual .
+      - name: Install isolated browser tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/signature-tools" "$RUNNER_TEMP/signature-report"
+          cd "$RUNNER_TEMP/signature-tools"
+          npm init -y
+          npm install --save-exact playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Run isolated E02 budget browser checks
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_visual
+          CRM_BOOTSTRAP_ADMIN_EMAIL: visual@pilot.test
+          SESSION_COOKIE_SECURE: 'false'
+          PORT: '3028'
+        run: |
+          set -euo pipefail
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          export CRM_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$AUTH_SECRET"
+          echo "::add-mask::$CRM_BOOTSTRAP_ADMIN_PASSWORD"
+          docker run --rm --network host -e DATABASE_URL crm-visual ./node_modules/.bin/prisma migrate deploy
+          docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-visual ./node_modules/.bin/tsx prisma/seed.ts --pilot
+          docker run -d --name crm-visual --network host -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT crm-visual
+          trap 'docker rm -f crm-visual >/dev/null 2>&1 || true' EXIT
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:3028/api/health | jq -e '.status == "UP" and .services.db == "OK"'
+          cd "$RUNNER_TEMP/signature-tools"
+          cp "$GITHUB_WORKSPACE/apps/web/scripts/e02-budget-browser.mjs" ./e02-budget-browser.mjs
+          node e02-budget-browser.mjs
+      - name: Upload E02 browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e02-budget-browser
+          path: ${{ runner.temp }}/signature-report
+          retention-days: 7
+          if-no-files-found: warn
