@@ -1185,7 +1185,10 @@ try {
  assert.equal((await debtDb.project.findUnique({where:{id:archivedProject.id}})).externalNumber,archivedProject.externalNumber)
  assert.equal((await debtDb.contract.findUnique({where:{id:archivedContract.id}})).number,archivedContract.number)
  console.log('E03-01: cross-route same-deal race, distinct-deal numbering, legacy/archived high-water, 7 stages/70-30/10%, repeated conflict IDs and rollback verified.')
+ {
  // E03-02: deterministic concurrent transitions on a fresh isolated deal.
+ let director=await debtDb.user.findFirst({where:{deletedAt:null,isActive:true,UserRole:{some:{Role:{code:'director'}}}},select:{id:true}})
+ if(!director)director=(await call('/api/users',{name:'Директор E03-02',email:'e03-02-'+stamp+'@pilot.test',password:crypto.randomUUID(),roleCodes:['director']},201)).user
  const funnelDeal=await call('/api/deals',{title:'E03-02 transitions '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const targetStages=stages.filter(x=>x.id!==initialStage.id&&!x.isWonStage&&!x.isLostStage).slice(0,2)
  assert.equal(targetStages.length,2)
@@ -1205,7 +1208,8 @@ try {
    }
    throw Error('E03-02 expected two waiting transitions')
  },{timeout:10000})
- await pendingMoves
+ const committedMoves=await pendingMoves
+ assert.deepEqual(new Set(committedMoves.map(x=>x.stageId)),new Set(targetStages.map(x=>x.id)))
  const transitions=await history()
  assert.equal(transitions.length,2)
  assert.equal(transitions[0].fromStageId,initialStage.id)
@@ -1216,6 +1220,8 @@ try {
  assert.ok(transitions.every(x=>x.changedBy===manager.id))
  const originalNotifications=await stageNotifications()
  assert.equal(originalNotifications.length,2)
+ assert.ok(originalNotifications.every(n=>n.userId===manager.id))
+ for(const row of transitions){const from=stages.find(x=>x.id===row.fromStageId),to=stages.find(x=>x.id===row.toStageId);assert.ok(originalNotifications.some(n=>n.message.includes(from.name+' → '+to.name)))}
  const replay=await move(finalDeal.stageId,{comment:'no-op'})
  assert.equal(replay.stageId,finalDeal.stageId)
  assert.equal((await history()).length,2)
@@ -1240,7 +1246,46 @@ try {
  await move(targetStages[0].id,{},otherManagerAuth,404)
  await move(targetStages[0].id,{},supplyAuth,403)
  assert.equal((await history()).length,6)
+ const audits=()=>debtDb.auditLog.findMany({where:{entityType:'deal',entityId:funnelDeal.id,action:'stage_transition'}})
+ const initialAudits=await audits()
+ assert.equal(initialAudits.length,6)
+ assert.ok(initialAudits.every(a=>a.userId===manager.id))
+ const lostAudit=initialAudits.find(a=>a.changes.after.lossReason==='competitor')
+ const reopenAudit=initialAudits.find(a=>a.changes.before.lossReason==='competitor'&&a.changes.after.lossReason===null)
+ assert.ok(lostAudit&&reopenAudit);assert.equal(reopenAudit.changes.before.closedAt,lostResult.closedAt)
+ assert.ok((await history()).every(h=>initialAudits.some(a=>a.metadata.historyId===h.id)))
+ const notifications=await stageNotifications()
+ assert.equal(notifications.length,6)
+ assert.equal(notifications.filter(n=>n.type==='deal_lost').length,1)
+ assert.equal(notifications.find(n=>n.type==='deal_lost').userId,director.id)
+ assert.match(notifications.find(n=>n.type==='deal_lost').message,/Выбрал конкурента/)
+ // Same target concurrently: exactly one transition, one history, one audit and one notification.
+ await Promise.all([move(targetStages[0].id),move(targetStages[0].id)])
+ assert.equal((await history()).length,7);assert.equal((await audits()).length,7);assert.equal((await stageNotifications()).length,7)
+ // Cross-pipeline and bad creation rejected by shared repository rules.
+ const foreignPipeline=await debtDb.pipeline.create({data:{id:crypto.randomUUID(),code:'e03-02-'+stamp,name:'Чужая воронка'}})
+ const foreignStage=await debtDb.dealStage.create({data:{id:crypto.randomUUID(),pipelineId:foreignPipeline.id,code:'foreign',name:'Чужая стадия',order:0}})
+ await move(foreignStage.id,{},managerAuth,400)
+ for(const invalid of ['',42,[],{},null])await move(invalid,{},managerAuth,400)
+ await call('/api/deals',{title:'Некорректная стадия',pipelineId:pipeline.id,stageId:foreignStage.id},400,'POST',managerAuth)
+ await call('/api/deals',{title:'Отказ без причины',pipelineId:pipeline.id,stageId:lost.id},400,'POST',managerAuth)
+ const bornLost=await call('/api/deals',{title:'Отказ при создании',pipelineId:pipeline.id,stageId:lost.id,lossReason:'other'},201,'POST',managerAuth)
+ assert.equal(bornLost.lossReason,'other');assert.ok(bornLost.closedAt);assert.equal(bornLost.closedAt,bornLost.actualCloseDate)
+ await move(lost.id,{lossReason:'too_expensive'})
+ const directWin=await move(won.id,{lossReason:'other'})
+ assert.equal(directWin.lossReason,null);assert.ok(directWin.closedAt)
+ assert.equal((await history()).length,9);assert.equal((await audits()).length,9)
+ assert.equal((await stageNotifications()).length,9)
+ await call('/api/deals/'+funnelDeal.id,{closedAt:null},409,'PATCH',managerAuth)
+ await call('/api/deals/'+funnelDeal.id,{lossReason:'other'},409,'PATCH',managerAuth)
+ assert.equal((await history()).length,9)
+ // Conversion when already at contract stage must not create a pseudo-transition.
+ const alreadyContract=await call('/api/deals',{title:'E03-02 already contract '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:stages.find(s=>s.code==='contract').id,amount:0},201,'POST',managerAuth)
+ await call('/api/deals/'+alreadyContract.id+'/convert-to-project',{},201,'POST',managerAuth)
+ assert.equal(await debtDb.dealHistory.count({where:{dealId:alreadyContract.id}}),0)
+ assert.equal(await debtDb.auditLog.count({where:{entityType:'deal',entityId:alreadyContract.id,action:'stage_transition'}}),0)
  console.log('E03-02: deterministic concurrent stage history, same-stage replay, closed/reopened fields, immutable loss reason and RBAC verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
