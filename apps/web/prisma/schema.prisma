@@ -1290,6 +1290,7 @@ model WarehouseTransaction {
   warehouseItemId String
   bomItemId       String?
   projectId       String?
+  purchaseRequestItemId String? @unique
   type            String
   quantity        Float
   unitCost        Decimal?      @db.Decimal(15, 2)

@@ -155,15 +155,19 @@ export class WarehouseRepository {
     itemId: string,
     input: TransactionInput,
     existingTx?: Prisma.TransactionClient,
-    effectiveDate?: Date
+    effectiveDate?: Date,
+    receipt?: { projectId: string; unitCost: number | null; purchaseRequestItemId: string }
   ): Promise<{ item: WarehouseItem; transaction: WarehouseTransaction }> {
     if (!VALID_TYPES.includes(input.type)) {
       throw new ValidationError(`Invalid transaction type: ${input.type}`);
     }
-    if (!(input.quantity > 0)) {
+    if (!Number.isFinite(input.quantity) || !(input.quantity > 0)) {
       throw new ValidationError('quantity must be positive');
     }
 
+    if (receipt && (input.type !== 'in' || !input.bomItemId || !existingTx)) {
+      throw new ValidationError('Некорректная трассировка прихода.');
+    }
     const apply=async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
@@ -226,8 +230,9 @@ export class WarehouseRepository {
           id: randomUUID(),
           warehouseItemId: itemId,
           bomItemId: input.bomItemId,
-          projectId: specification?.BOM.projectId,
-          unitCost: specification ? Number(specification.price) : undefined,
+          projectId: receipt?.projectId ?? specification?.BOM.projectId,
+          unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
+          purchaseRequestItemId: receipt?.purchaseRequestItemId,
           type: input.type,
           quantity: input.quantity,
           notes: input.notes,
