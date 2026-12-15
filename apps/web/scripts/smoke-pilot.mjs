@@ -1904,6 +1904,63 @@ console.log('Last admin/director protection and concurrent deactivation verified
  if(last){assert.equal(last.status,'completed');assert.ok(last.completedAt)}
  console.log('E04-05: scoped stage access, validation, kickoff rollback, production terminal state and stage races verified.')
  }
+
+ // E04-06: use existing real incoming mail and original production fixtures;
+ // do not add another production to the backup/restore baseline.
+ {
+ const mailUrl=topUrl+'/mail'
+ const confirm=(date,status=200,headers=supplyAuth)=>call(mailUrl,{action:'confirm-date',date},status,'POST',headers)
+ const snapshot=id=>debtDb.production.findUnique({where:{id}})
+ const noReply=await snapshot(plate.id)
+ await supplyCall(plateUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
+ assert.deepEqual(await snapshot(plate.id),noReply)
+ await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ const before=await snapshot(top.id)
+ await confirm('2099-06-20',401,{})
+ await confirm('2099-06-20',404,otherManagerAuth)
+ for(const date of ['2099-02-29','2099-05-31','2099-06-20T00:00:00Z',null])await confirm(date,400)
+ assert.deepEqual(await snapshot(top.id),before)
+ await confirm('2099-06-20',200,managerAuth)
+ const confirmed=await snapshot(top.id)
+ assert.equal(confirmed.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
+ assert.ok(confirmed.partnerConfirmedAt)
+ assert.ok(confirmed.partnerConfirmedAt>=before.partnerConfirmedAt)
+ // Both operations are valid against the initial row, but mutually incompatible.
+ // Exercise both serial orders explicitly, then race two actual HTTP writers.
+ for(const first of ['patch','mail','race']){
+   await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
+   const mail=()=>fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
+   let responses
+   if(first==='patch')responses=[await patch(),await mail()]
+   else if(first==='mail')responses=[await mail(),await patch()]
+   else responses=await Promise.all([patch(),mail()])
+   assert.deepEqual(responses.map(r=>r.status).sort(),[200,400])
+   const stored=await snapshot(top.id)
+   assert.ok(stored.plannedEndDate>=stored.plannedStartDate)
+   if(stored.plannedStartDate.toISOString().slice(0,10)==='2099-06-25')assert.equal(stored.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
+   else assert.equal(stored.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
+ }
+ // Deterministically hold the same row lock while changing the start date.
+ // The request may read the old row before waiting; it must re-read after lock.
+ await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ let pending
+ await debtDb.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${top.id} FOR UPDATE`
+   pending=fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
+   await new Promise(resolve=>setTimeout(resolve,150))
+   await tx.production.update({where:{id:top.id},data:{plannedStartDate:new Date('2099-06-25'),updatedAt:new Date()}})
+ })
+ const rejected=await pending
+ assert.equal(rejected.status,400,await rejected.text())
+ const after=await snapshot(top.id)
+ assert.equal(after.plannedStartDate.toISOString().slice(0,10),'2099-06-25')
+ assert.equal(after.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
+ // Restore the original fixture dates through the same validated API.
+ await supplyCall(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
+ await confirm(agreedDate)
+ console.log('E04-06: real incoming mail, no-reply and RBAC denial, calendar/range validation, both serial orders and concurrent date changes verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)

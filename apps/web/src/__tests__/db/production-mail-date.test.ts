@@ -1,0 +1,20 @@
+import {beforeEach,describe,it,expect,vi} from 'vitest'
+import type {SessionUser} from '@/lib/auth/session'
+const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),update:vi.fn(),transaction:vi.fn()}))
+vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction}}))
+import {confirmProductionMailDate} from '@/lib/db/production-mail'
+const actor={id:'owner',roleCodes:['manager_designer']} as SessionUser
+const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.update},productionMail:{findFirst:mocks.reply}}
+beforeEach(()=>{
+ vi.resetAllMocks()
+ mocks.transaction.mockImplementation(async fn=>fn(tx))
+ mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'owner'},plannedStartDate:new Date('2099-06-01')})
+ mocks.reply.mockResolvedValue({id:'reply'})
+})
+describe('production mail date transaction',()=>{
+ it('rejects invalid date before writes',async()=>{await expect(confirmProductionMailDate('x','2099-02-29',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.transaction).not.toHaveBeenCalled()})
+ it('checks current dates and refuses invalid range',async()=>{await expect(confirmProductionMailDate('x','2099-05-31',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.update).not.toHaveBeenCalled()})
+ it('rechecks ownership under lock',async()=>{mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'other'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
+ it('requires incoming mail',async()=>{mocks.reply.mockResolvedValue(null);await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409});expect(mocks.update).not.toHaveBeenCalled()})
+ it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(2);expect(mocks.query.mock.invocationCallOrder[0]).toBeLessThan(mocks.find.mock.invocationCallOrder[0]);expect(mocks.reply.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);expect(mocks.update).toHaveBeenCalledWith({where:{id:'x',deletedAt:null},data:{plannedEndDate:new Date('2099-06-20'),partnerConfirmedAt:expect.any(Date),updatedAt:expect.any(Date)}})})
+})
