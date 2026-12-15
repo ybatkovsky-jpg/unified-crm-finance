@@ -51,6 +51,7 @@ export async function DELETE(
     await bankStatements.delete(id);
     return NextResponse.json({ data: { deleted: true } });
   } catch (error) {
+    if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Выписка связана с банковскими операциями.' }, { status: 409 });
     console.error('Failed to delete bank statement:', error);
     const status =
       typeof error === 'object' && error !== null && 'statusCode' in error

@@ -9,7 +9,7 @@
 import { prisma } from './prisma';
 import type { BankStatement, BankTransaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError } from './errors';
+import { ConflictError, NotFoundError } from './errors';
 import type { ParsedStatement } from '@/lib/finance/statement-parser';
 
 export type BankStatementWithTx = Prisma.BankStatementGetPayload<{
@@ -87,7 +87,16 @@ export class BankStatementRepository {
   }
 
   async delete(id: string): Promise<BankStatement> {
-    return prisma.bankStatement.delete({ where: { id } });
+    return prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "BankStatement" WHERE "id" = ${id} FOR UPDATE
+      `;
+      if (!locked.length) throw new NotFoundError('Выписка не найдена.');
+      if (await tx.bankTransaction.findFirst({ where: { statementId: id }, select: { id: true } })) {
+        throw new ConflictError('Нельзя удалить выписку с банковскими операциями. Сохраните историю сверки.');
+      }
+      return tx.bankStatement.delete({ where: { id } });
+    });
   }
 }
 

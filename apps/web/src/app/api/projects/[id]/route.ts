@@ -251,6 +251,8 @@ export async function DELETE(
 
     return NextResponse.json({ data: deletedProject })
   } catch (error) {
+    if (error instanceof ConflictError || (error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Проект связан с финансовыми документами и не может быть удалён.' }, { status: 409 })
+    if ((error as { statusCode?: number }).statusCode === 404) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     console.error('Failed to delete project:', error)
     return NextResponse.json(
       { error: 'Failed to delete project', message: error instanceof Error ? error.message : 'Unknown error' },

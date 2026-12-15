@@ -234,6 +234,23 @@ export class ProjectRepository {
     }
 
     return prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "Project" WHERE "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE
+      `;
+      if (!locked.length) throw new NotFoundError('Проект не найден.');
+      const [retained] = await tx.$queryRaw<Array<{ present: boolean }>>`
+        SELECT (EXISTS (SELECT 1 FROM "Invoice" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "Budget" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "ProjectPayment" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "CashFlowPayment" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "Transaction" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "PurchaseRequest" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "AcceptanceAct" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "DesignerBonus" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "ChangeOrder" WHERE "projectId" = ${id})
+          OR EXISTS (SELECT 1 FROM "WarehouseTransaction" WHERE "projectId" = ${id})) AS present
+      `;
+      if (retained?.present) throw new ConflictError('Нельзя удалить проект с финансовыми документами или планом оплаты. Используйте закрытие проекта.');
       const deleted = await tx.project.update({
         where: { id },
         data: { deletedAt: new Date() },

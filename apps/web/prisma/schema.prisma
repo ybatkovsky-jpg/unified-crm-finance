@@ -100,7 +100,7 @@ model Budget {
   createdAt  DateTime @default(now())
   updatedAt  DateTime
   Category   Category @relation(fields: [categoryId], references: [id])
-  Project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  Project    Project? @relation(fields: [projectId], references: [id], onDelete: Restrict)
 
   @@unique([projectId, categoryId, period])
 }
@@ -118,8 +118,8 @@ model CashFlowPayment {
   dueDate        DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime
-  Project        Project?      @relation(fields: [projectId], references: [id])
-  Counterparty   Counterparty? @relation(fields: [counterpartyId], references: [id])
+  Project        Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  Counterparty   Counterparty? @relation(fields: [counterpartyId], references: [id], onDelete: Restrict)
 
   @@index([status, date])
   @@index([projectId, date])
@@ -239,7 +239,7 @@ model Contract {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime
   deletedAt        DateTime?
-  FileEntity       FileEntity?       @relation(fields: [signedFileId], references: [id])
+  FileEntity       FileEntity?       @relation(fields: [signedFileId], references: [id], onDelete: Restrict)
   ContractTemplate ContractTemplate? @relation(fields: [templateId], references: [id])
   Contact          Contact           @relation(fields: [contactId], references: [id])
   ContractSigner   ContractSigner[]
@@ -468,7 +468,7 @@ model Delivery {
   notes          String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime
-  Invoice        Invoice?     @relation(fields: [invoiceId], references: [id])
+  Invoice        Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   Counterparty   Counterparty @relation(fields: [supplierId], references: [id])
   Project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -562,11 +562,11 @@ model Invoice {
   createdAt                DateTime                   @default(now())
   updatedAt                DateTime
   Delivery                 Delivery?
-  RawFile                  FileEntity?                @relation("Invoice_RawFile", fields: [rawFileId], references: [id])
-  FileEntity               FileEntity?                @relation(fields: [sourceFileId], references: [id])
+  RawFile                  FileEntity?                @relation("Invoice_RawFile", fields: [rawFileId], references: [id], onDelete: Restrict)
+  FileEntity               FileEntity?                @relation(fields: [sourceFileId], references: [id], onDelete: Restrict)
   Counterparty             Counterparty               @relation(fields: [supplierId], references: [id])
-  PurchaseRequest          PurchaseRequest?           @relation(fields: [purchaseRequestId], references: [id])
-  Project                  Project                    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  PurchaseRequest          PurchaseRequest?           @relation(fields: [purchaseRequestId], references: [id], onDelete: Restrict)
+  Project                  Project                    @relation(fields: [projectId], references: [id], onDelete: Restrict)
   InvoiceItem              InvoiceItem[]
   Transaction              Transaction[]
   TransactionMatchingAudit TransactionMatchingAudit[]
@@ -586,7 +586,7 @@ model InvoiceItem {
   totalPrice     Decimal? @db.Decimal(15, 2)
   isMatch        Boolean  @default(false)
   mismatchReason String?
-  BOMItem        BOMItem? @relation(fields: [bomItemId], references: [id])
+  BOMItem        BOMItem? @relation(fields: [bomItemId], references: [id], onDelete: Restrict)
   Invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
@@ -716,9 +716,9 @@ model AcceptanceAct {
   notes      String?
   createdAt  DateTime    @default(now())
   updatedAt  DateTime
-  Project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  Project    Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   SignedBy   User?       @relation("AcceptanceAct_SignedBy", fields: [signedById], references: [id])
-  ActFile    FileEntity? @relation("AcceptanceAct_ActFile", fields: [actFileId], references: [id])
+  ActFile    FileEntity? @relation("AcceptanceAct_ActFile", fields: [actFileId], references: [id], onDelete: Restrict)
 
   @@index([projectId])
   @@index([status])
@@ -737,7 +737,7 @@ model DesignerBonus {
   notes      String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime
-  Project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  Project    Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
   Designer   User?     @relation("DesignerBonus_Designer", fields: [designerId], references: [id])
 
   @@index([projectId])
@@ -913,8 +913,8 @@ model ChangeOrder {
   notes       String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime
-  Project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  Contract    Contract? @relation(fields: [contractId], references: [id])
+  Project     Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  Contract    Contract? @relation(fields: [contractId], references: [id], onDelete: Restrict)
 
   @@index([projectId, number])
   @@index([status])
@@ -935,7 +935,7 @@ model PurchaseRequest {
   createdAt           DateTime              @default(now())
   updatedAt           DateTime
   Counterparty        Counterparty          @relation(fields: [supplierId], references: [id])
-  Project             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  Project             Project               @relation(fields: [projectId], references: [id], onDelete: Restrict)
   PurchaseRequestItem PurchaseRequestItem[]
   Invoice             Invoice[]
 
@@ -1168,10 +1168,10 @@ model Transaction {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime
   deletedAt      DateTime?
-  Invoice        Invoice?        @relation(fields: [invoiceId], references: [id])
-  Counterparty   Counterparty?   @relation(fields: [counterpartyId], references: [id])
+  Invoice        Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  Counterparty   Counterparty?   @relation(fields: [counterpartyId], references: [id], onDelete: Restrict)
   Category       Category        @relation(fields: [categoryId], references: [id])
-  Project        Project?        @relation(fields: [projectId], references: [id])
+  Project        Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
   ProjectPayment ProjectPayment?
 
   @@unique([externalId, source, date])
@@ -1203,8 +1203,8 @@ model ProjectPayment {
   notes          String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime
-  Project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  Transaction    Transaction? @relation(fields: [transactionId], references: [id])
+  Project        Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  Transaction    Transaction? @relation(fields: [transactionId], references: [id], onDelete: Restrict)
 
   @@index([projectId])
   @@index([status])
@@ -1295,9 +1295,9 @@ model WarehouseTransaction {
   unitCost        Decimal?      @db.Decimal(15, 2)
   notes           String?
   createdAt       DateTime      @default(now())
-  BOMItem         BOMItem?      @relation(fields: [bomItemId], references: [id])
-  Project         Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  WarehouseItem   WarehouseItem @relation(fields: [warehouseItemId], references: [id], onDelete: Cascade)
+  BOMItem         BOMItem?      @relation(fields: [bomItemId], references: [id], onDelete: Restrict)
+  Project         Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  WarehouseItem   WarehouseItem @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict)
 
   @@index([warehouseItemId])
   @@index([projectId])
@@ -1318,7 +1318,7 @@ model BankStatement {
   parsedAt        DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime
-  FileEntity      FileEntity?       @relation("BankStatement_SourceFile", fields: [sourceFileId], references: [id])
+  FileEntity      FileEntity?       @relation("BankStatement_SourceFile", fields: [sourceFileId], references: [id], onDelete: Restrict)
   BankTransaction BankTransaction[]
 
   @@index([statementDate])
@@ -1342,7 +1342,7 @@ model BankTransaction {
   externalId               String?
   createdAt                DateTime                   @default(now())
   updatedAt                DateTime
-  BankStatement            BankStatement              @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  BankStatement            BankStatement              @relation(fields: [statementId], references: [id], onDelete: Restrict)
   TransactionMatchingAudit TransactionMatchingAudit[]
   UnresolvedTransaction    UnresolvedTransaction[]
 
@@ -1363,8 +1363,8 @@ model TransactionMatchingAudit {
   matchedBy         String?
   notes             String?
   createdAt         DateTime        @default(now())
-  BankTransaction   BankTransaction @relation(fields: [bankTransactionId], references: [id], onDelete: Cascade)
-  Invoice           Invoice?        @relation(fields: [invoiceId], references: [id])
+  BankTransaction   BankTransaction @relation(fields: [bankTransactionId], references: [id], onDelete: Restrict)
+  Invoice           Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
 
   @@index([bankTransactionId])
   @@index([invoiceId])
