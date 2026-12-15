@@ -1327,7 +1327,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.deepEqual(conditions(updatedAudit.before),conditions(last))
  assert.deepEqual(conditions(updatedAudit.after),{amount:'12.34',status:'sent',validUntil:'2030-01-01T00:00:00.000Z'})
  assert.deepEqual(audit.find(a=>a.action==='delete').changes.before,updatedAudit.after)
- const extraDeals=await Promise.all(Array.from({length:3},(_,i)=>call('/api/deals',{title:'E03-03 distinct '+stamp+' '+i,contactId:deal.contactId,pipelineId:deal.pipelineId,stageId:deal.stageId,amount:0},201,'POST',managerAuth)))
+ const extraDeals=await Promise.all(Array.from({length:3},(_,i)=>call('/api/deals',{title:'E03-03 distinct '+stamp+' '+i,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)))
  const globalOffers=await Promise.all(extraDeals.flatMap(d=>[0,1].map(i=>call('/api/deals/'+d.id+'/offers',{title:'Global '+i},201,'POST',managerAuth))))
  assert.deepEqual(globalOffers.map(o=>Number(o.number.slice(prefix.length))).sort((a,b)=>a-b),[90007,90008,90009,90010,90011,90012])
  for(const d of extraDeals)assert.deepEqual(globalOffers.filter(o=>o.dealId===d.id).map(o=>o.version).sort((a,b)=>a-b),[1,2])
@@ -1368,6 +1368,40 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.ok(versions.every(v=>v.createdBy===manager.id))
  for(const contentMd of ['', '  ', 42, {}, null]) await call(versionsUrl,{contentMd},400,'POST',managerAuth)
  assert.equal(await debtDb.commercialOffer.count({where:{dealId:deal.id,version:96}}),1)
+ // Historical duplicate migration branch on the disposable pilot database.
+ const historicalDeal=extraDeals[0]
+ const historicalOffer=globalOffers.find(o=>o.dealId===historicalDeal.id&&o.version===2)
+ const duplicateId=crypto.randomUUID()
+ const migration=readFileSync('/app/prisma/migrations/20261216090000_offer_sequences/migration.sql','utf8')
+ const tableDDL=migration.slice(0,migration.indexOf('-- Inspect historical duplicates'))
+ const indexDDL=migration.slice(migration.indexOf('DO $$'))
+ assert.ok(tableDDL.includes('CREATE TABLE')&&indexDDL.startsWith('DO $$'))
+ const sequenceSnapshot=await debtDb.$queryRaw`SELECT "year","lastValue" FROM "CommercialOfferNumberSequence"`
+ const indexExists=async()=> (await debtDb.$queryRaw`SELECT to_regclass('public."CommercialOffer_dealId_version_key"') IS NOT NULL AS present`)[0].present
+ assert.equal(await indexExists(),true)
+ try {
+   await debtDb.$executeRawUnsafe('DROP INDEX "CommercialOffer_dealId_version_key"')
+   await debtDb.commercialOffer.create({data:{id:duplicateId,dealId:historicalDeal.id,version:2,number:prefix+'90020',title:'Historical duplicate fixture',updatedAt:new Date()}})
+   const historicalRows=()=>debtDb.commercialOffer.findMany({where:{id:{in:[historicalOffer.id,duplicateId]}},orderBy:{id:'asc'}})
+   const original=await historicalRows()
+   assert.equal(original.length,2)
+   await debtDb.$executeRawUnsafe('DROP TABLE "CommercialOfferNumberSequence"')
+   await debtDb.$executeRawUnsafe(tableDDL.trim())
+   await debtDb.$executeRawUnsafe(indexDDL.trim())
+   assert.equal(await indexExists(),false,'Migration must defer index if historical duplicates exist')
+   assert.deepEqual(await historicalRows(),original,'Migration must not rewrite history')
+   const fallback=await Promise.all(Array.from({length:4},(_,i)=>call('/api/deals/'+historicalDeal.id+'/offers',{title:'Fallback '+i},201,'POST',managerAuth)))
+   assert.deepEqual(fallback.map(o=>o.version).sort((a,b)=>a-b),[3,4,5,6])
+   assert.deepEqual(fallback.map(o=>Number(o.number.slice(prefix.length))).sort((a,b)=>a-b),[90021,90022,90023,90024])
+   assert.deepEqual(await historicalRows(),original,'Allocator must preserve both historical duplicate rows')
+ } finally {
+   // Remove only synthetic duplicate fixture.
+   await debtDb.commercialOffer.deleteMany({where:{id:duplicateId}})
+   if(!await indexExists())await debtDb.$executeRawUnsafe(indexDDL.trim())
+   for(const row of sequenceSnapshot)await debtDb.$executeRaw`INSERT INTO "CommercialOfferNumberSequence" ("year","lastValue") VALUES (${row.year},${row.lastValue}) ON CONFLICT ("year") DO UPDATE SET "lastValue"=GREATEST("CommercialOfferNumberSequence"."lastValue",EXCLUDED."lastValue")`
+ }
+ assert.equal(await indexExists(),true)
+ console.log('E03-03: actual migration duplicate branch preserves history; concurrent HTTP fallback remains unique; index restored.')
  console.log('E03-03: concurrent numbering and versions, legacy high-water, deletion audit and validation verified.')
  }
 } finally { await debtDb.$disconnect() }
