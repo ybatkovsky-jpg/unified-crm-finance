@@ -612,8 +612,59 @@ await call(stagePath,{startDate:null,endDate:null},200,'PATCH',managerAuth)
   await check('client_paid',()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:Number(before.project.contractAmount)+1}}),()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:before.project.contractAmount}}))
   const tempInvoiceId=crypto.randomUUID()
   await check('supplier_invoices_paid',()=>checkDb.invoice.create({data:{id:tempInvoiceId,number:'E05-close-'+stamp,projectId:project.id,supplierId:supplier.id,totalAmount:1,status:'received',updatedAt:new Date()}}),()=>checkDb.invoice.delete({where:{id:tempInvoiceId}}))
+  const bonusRow=await checkDb.designerBonus.findUniqueOrThrow({where:{projectId:project.id}})
+  await check('designer_bonus_paid',()=>checkDb.designerBonus.update({where:{id:bonusRow.id},data:{status:'pending',paidAt:null}}),()=>checkDb.designerBonus.update({where:{id:bonusRow.id},data:{status:bonusRow.status,paidAt:bonusRow.paidAt}}))
   const tempJobId=crypto.randomUUID()
   await check('work_completed',()=>checkDb.installation.create({data:{id:tempJobId,projectId:project.id,number:999,status:'planned',updatedAt:new Date()}}),()=>checkDb.installation.delete({where:{id:tempJobId}}))
+  // Hold a real writer transaction before invoking closure, then commit the invalidating fact.
+  // No timing-based winner selection: the writer owns the common lock before HTTP starts.
+  const heldWriter=async(mutate,restore,key,financial=true)=>{
+   let ready,release
+   const locked=new Promise(resolve=>{ready=resolve})
+   const gate=new Promise(resolve=>{release=resolve})
+   const writer=checkDb.$transaction(async tx=>{
+    if(financial)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
+    else await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${project.id} FOR UPDATE`
+    await mutate(tx)
+    ready()
+    await gate
+   },{timeout:15000})
+   try{
+    await Promise.race([locked,writer.then(()=>{throw Error('writer ended before release')})])
+    const closing=fetch(new URL(prefix+'/complete',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:'{}'})
+    // Confirm the server is waiting for the actual PostgreSQL lock, rather than relying on sleep.
+    let waiting=false
+    for(let i=0;i<80;i++){
+     const rows=await checkDb.$queryRaw`SELECT pid FROM pg_stat_activity WHERE wait_event_type='Lock' AND pid<>pg_backend_pid() AND (query LIKE '%pg_advisory_xact_lock(19261216,45)%' OR query LIKE '%FOR UPDATE%')`
+     if(rows.length){waiting=true;break}
+     await new Promise(resolve=>setTimeout(resolve,25))
+    }
+    release();await writer
+    const response=await closing
+    assert.ok(waiting,'closure must wait for writer: '+key)
+    assert.equal(response.status,409,await response.text())
+    assert.equal((await call(prefix+'/closure-readiness')).conditions.find(c=>c.key===key).met,false)
+    const after=await snapshot()
+    assert.deepEqual({...after,project:{...after.project,contractAmount:before.project.contractAmount}},before)
+   }finally{release();await writer.catch(()=>{});await restore()}
+  }
+  await heldWriter(tx=>tx.invoice.create({data:{id:tempInvoiceId,number:'E05-close-race-'+stamp,projectId:project.id,supplierId:supplier.id,totalAmount:1,status:'received',updatedAt:new Date()}}),()=>checkDb.invoice.delete({where:{id:tempInvoiceId}}),'supplier_invoices_paid')
+  await heldWriter(tx=>tx.installation.create({data:{id:tempJobId,projectId:project.id,number:999,status:'planned',updatedAt:new Date()}}),()=>checkDb.installation.delete({where:{id:tempJobId}}),'work_completed')
+  await heldWriter(tx=>tx.project.update({where:{id:project.id},data:{contractAmount:Number(before.project.contractAmount)+1}}),()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:before.project.contractAmount}}),'client_paid',false)
+  // Failure at the last deal-history write, after project/warranty/history and deal update.
+  // Test-only trigger, scoped to this disposable order, removed even on assertion failure.
+  await checkDb.$executeRawUnsafe(`CREATE FUNCTION e05_fail_won_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."dealId" = '${deal.id}' THEN RAISE EXCEPTION 'E05_TEST_LATE_FAILURE'; END IF; RETURN NEW; END $$`)
+  try{
+   await checkDb.$executeRawUnsafe('CREATE TRIGGER e05_fail_won_history BEFORE INSERT ON "DealHistory" FOR EACH ROW EXECUTE FUNCTION e05_fail_won_history()')
+   await call(prefix+'/complete',{},500,'POST',managerAuth)
+   assert.deepEqual(await snapshot(),before)
+  }finally{
+   await checkDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e05_fail_won_history ON "DealHistory"')
+   await checkDb.$executeRawUnsafe('DROP FUNCTION IF EXISTS e05_fail_won_history()')
+  }
+  // Existing contractual warranty is deliberately preserved, not recalculated.
+  await checkDb.project.update({where:{id:project.id},data:{warrantyStartDate:new Date('2026-01-15T00:00:00Z'),warrantyEndDate:new Date('2028-01-15T00:00:00Z'),warrantyNotes:'E05 existing warranty'}})
+
  }finally{await checkDb.$disconnect()}
 }
 const readiness=await call(prefix+'/closure-readiness')
@@ -634,6 +685,9 @@ if(closeRace[0].status===200){
  await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
  closed=await call(prefix+'/complete',{})
 }
+assert.equal(closed.project.warrantyStartDate,'2026-01-15T00:00:00.000Z')
+assert.equal(closed.project.warrantyEndDate,'2028-01-15T00:00:00.000Z')
+assert.equal(closed.project.warrantyNotes,'E05 existing warranty')
 const closedStage=(await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id)
 assert.equal(closedStage.status,'completed')
 assert.ok(closedStage.completedAt)
@@ -2184,6 +2238,31 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call(url,{status:'blocked'},200,'PATCH',managerAuth)
  await call(url,{status:'pending'},200,'PATCH')
  await call('/api/projects/'+p.id+'/stages/'+crypto.randomUUID(),{status:'pending'},404,'PATCH',managerAuth)
+ }
+ // E05-04: independent ready order, concurrent first closure.
+ {
+ const d=await call('/api/deals',{title:'E05 close duplicate '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p,contract:c}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ await debtDb.contract.update({where:{id:c.id},data:{status:'signed',signedAt:new Date()}})
+ await debtDb.projectStage.updateMany({where:{projectId:p.id},data:{status:'completed',completedAt:new Date()}})
+ const url='/api/projects/'+p.id
+ const draft=await call(url+'/acceptance-act',{},201,'POST',managerAuth)
+ await call('/api/acceptance-acts/'+draft.id+'/sign',{},200,'PATCH',managerAuth)
+ await debtDb.designerBonus.create({data:{id:crypto.randomUUID(),projectId:p.id,designerId:manager.id,amount:0,status:'paid',paidAt:new Date(),updatedAt:new Date()}})
+ assert.equal((await call(url+'/closure-readiness')).ready,true)
+ const responses=await Promise.all([auth,managerAuth].map(headers=>fetch(new URL(url+'/complete',base),{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'})))
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409])
+ const bodies=await Promise.all(responses.map(r=>r.json()))
+ const winner=bodies[responses.findIndex(r=>r.status===200)].data
+ assert.equal(winner.project.status,'completed')
+ assert.equal(await debtDb.projectStatusHistory.count({where:{projectId:p.id,toStatus:'completed'}}),1)
+ assert.equal(await debtDb.dealHistory.count({where:{dealId:d.id,toStageId:winner.deal.stageId}}),1)
+ const stored=await debtDb.project.findUniqueOrThrow({where:{id:p.id}})
+ assert.equal(stored.warrantyStartDate.toISOString(),winner.project.warrantyStartDate)
+ assert.equal(stored.warrantyEndDate.toISOString(),winner.project.warrantyEndDate)
+ assert.equal(stored.warrantyNotes,winner.project.warrantyNotes)
+ await call(url+'/complete',{},409)
+ assert.deepEqual(await debtDb.project.findUniqueOrThrow({where:{id:p.id}}),stored)
  }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
