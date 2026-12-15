@@ -8,6 +8,8 @@
 import { prisma } from './prisma';
 import type { BOM, BOMItem, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { lockBom,assertEditable,assertUnused } from './bom-guard';
+import { ConflictError,NotFoundError } from './errors';
 
 /**
  * BOM creation input — projectId is required, items are optional
@@ -102,41 +104,53 @@ export class BOMRepository {
   /**
    * Update BOM fields. Always sets updatedAt to now.
    */
-  async update(id: string, data: BOMUpdateInput): Promise<BOM> {
-    return prisma.bOM.update({
-      where: { id },
-      data: {
-        ...data,
-        updatedAt: new Date(),
-      },
-    });
+  async update(id:string,data:BOMUpdateInput):Promise<BOM>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const row=await lockBom(tx,id);
+      if(data.status!==undefined)throw new ConflictError('Используйте блокировку или разблокировку спецификации.');
+      await assertEditable(tx,row);
+      return tx.bOM.update({where:{id},data:{sourceFileId:data.sourceFileId,updatedAt:new Date()}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**
    * Hard-delete a BOM (cascades to BOMItems)
    */
-  async delete(id: string): Promise<BOM> {
-    return prisma.bOM.delete({ where: { id } });
+  async delete(id:string):Promise<BOM>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await assertEditable(tx,await lockBom(tx,id,'delete'));
+      return tx.bOM.delete({where:{id}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**
    * Lock a BOM by setting status='locked'
    */
-  async lock(id: string): Promise<BOM> {
-    return prisma.bOM.update({
-      where: { id },
-      data: { status: 'locked', updatedAt: new Date() },
-    });
+  async lock(id:string):Promise<BOM>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const row=await lockBom(tx,id);
+      
+      if(row.status==='locked')return row;
+      if(row.status!=='draft')throw new ConflictError('Недопустимый статус спецификации.');
+      return tx.bOM.update({where:{id},data:{status:'locked',updatedAt:new Date()}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**
    * Unlock a BOM by setting status='draft'
    */
-  async unlock(id: string): Promise<BOM> {
-    return prisma.bOM.update({
-      where: { id },
-      data: { status: 'draft', updatedAt: new Date() },
-    });
+  async unlock(id:string):Promise<BOM>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const row=await lockBom(tx,id);
+      await assertUnused(tx,id);
+      if(row.status==='draft')return row;
+      if(row.status!=='locked')throw new ConflictError('Недопустимый статус спецификации.');
+      return tx.bOM.update({where:{id},data:{status:'draft',updatedAt:new Date()}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   // ─── BOMItem CRUD ────────────────────────────────────────
@@ -144,14 +158,12 @@ export class BOMRepository {
   /**
    * Create a single BOMItem
    */
-  async createItem(data: BOMItemCreateInput): Promise<BOMItem> {
-    return prisma.bOMItem.create({
-      data: {
-        ...data,
-        id: data.id ?? randomUUID(),
-        updatedAt: data.updatedAt ?? new Date(),
-      },
-    });
+  async createItem(data:BOMItemCreateInput):Promise<BOMItem>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await assertEditable(tx,await lockBom(tx,data.bomId));
+      return tx.bOMItem.create({data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**
@@ -170,21 +182,31 @@ export class BOMRepository {
   /**
    * Update a BOMItem. Always sets updatedAt to now.
    */
-  async updateItem(id: string, data: BOMItemUpdateInput): Promise<BOMItem> {
-    return prisma.bOMItem.update({
-      where: { id },
-      data: {
-        ...data,
-        updatedAt: new Date(),
-      },
-    });
+  async updateItem(id:string,data:BOMItemUpdateInput):Promise<BOMItem>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const item=await tx.bOMItem.findUnique({where:{id}});
+      if(!item)throw new NotFoundError('Строка спецификации не найдена.');
+      await assertEditable(tx,await lockBom(tx,item.bomId));
+      if(!await tx.bOMItem.findUnique({where:{id}}))throw new NotFoundError('Строка спецификации не найдена.');
+      if(data.bomId!==undefined||data.id!==undefined)throw new ConflictError('Нельзя изменить идентификатор строки или спецификации.');
+      return tx.bOMItem.update({where:{id},data:{...data,updatedAt:new Date()}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**
    * Delete a single BOMItem
    */
-  async deleteItem(id: string): Promise<BOMItem> {
-    return prisma.bOMItem.delete({ where: { id } });
+  async deleteItem(id:string):Promise<BOMItem>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const item=await tx.bOMItem.findUnique({where:{id}});
+      if(!item)throw new NotFoundError('Строка спецификации не найдена.');
+      await assertEditable(tx,await lockBom(tx,item.bomId));
+      if(!await tx.bOMItem.findUnique({where:{id}}))throw new NotFoundError('Строка спецификации не найдена.');
+      
+      return tx.bOMItem.delete({where:{id}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**
@@ -196,7 +218,10 @@ export class BOMRepository {
     items: (Omit<BOMItemCreateInput, 'bomId'> &
       Partial<Pick<BOMItemCreateInput, 'id' | 'updatedAt'>>)[]
   ): Promise<number> {
-    const result = await prisma.bOMItem.createMany({
+    return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
+    await assertEditable(tx,await lockBom(tx,bomId));
+    const result = await tx.bOMItem.createMany({
       data: items.map((item, index) => ({
         ...item,
         id: item.id ?? randomUUID(),
@@ -206,6 +231,7 @@ export class BOMRepository {
       })),
     });
     return result.count;
+    },{isolationLevel:'ReadCommitted'});
   }
 }
 

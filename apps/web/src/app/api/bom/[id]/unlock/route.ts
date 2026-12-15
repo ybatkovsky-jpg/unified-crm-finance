@@ -7,6 +7,7 @@
  * POST /api/bom/[id]/unlock
  */
 
+import { BomAccessError } from '@/lib/db/bom-guard'
 import { NextRequest, NextResponse } from 'next/server'
 import { bom } from '../../../../../lib/db/bom'
 import { requireBomAccess } from '@/lib/auth/bom-access'
@@ -48,6 +49,9 @@ export async function POST(
       { status: 200 }
     )
   } catch (error) {
+    if(error instanceof BomAccessError)return error.response as NextResponse
+    if((error as {statusCode?:number})?.statusCode===404)return NextResponse.json({error:'Not found',message:(error as Error).message},{status:404})
+    if((error as {statusCode?:number})?.statusCode===409)return NextResponse.json({error:'Conflict',message:(error as Error).message},{status:409})
     const message = error instanceof Error ? error.message : 'Unknown error'
 
     if (message.includes('Record to update not found')) {
