@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { nextProjectNumber } from './sequence';
 import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
+import { lockStageProject } from './project-stage-lifecycle';
 import { getOrderFinances } from './order-finances';
 import { getOrderKickoff } from './order-kickoff';
 import { lockDealForTransition,transitionLockedDeal } from './deal-transition';
@@ -538,6 +539,9 @@ export class ProjectRepository {
 
     // Use transaction to ensure atomic updates
     return prisma.$transaction(async (tx) => {
+      // Coordinate with stage PATCH before reading the final stage snapshot.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await lockStageProject(tx as unknown as Prisma.TransactionClient,projectId);
       // 1. Fetch project with stages to validate completion
       const project = await tx.project.findFirst({
         where: { id: projectId, deletedAt: null },
