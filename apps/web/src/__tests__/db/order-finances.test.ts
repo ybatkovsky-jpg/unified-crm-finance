@@ -80,3 +80,14 @@ it('returns no balances for deleted or missing project',async()=>{
   expect(await getOrderFinances('deleted')).toBeNull()
   expect(mocks.findProject).toHaveBeenLastCalledWith(expect.objectContaining({where:{id:'deleted',deletedAt:null}}))
 })
+
+it('uses the supplied transaction client for all finance reads',async()=>{
+ const project={contractAmount:1,currency:'RUB',managerId:'m',Delivery:[],Installation:[],DesignerBonus:null,Invoice:[]}
+ const db={project:{findFirst:vi.fn().mockResolvedValue(project)},transaction:{findMany:vi.fn().mockResolvedValue([{type:'income',amount:1}])}}
+ mocks.findProject.mockClear();mocks.findOperations.mockClear()
+ expect((await getOrderFinances('p',db as unknown as NonNullable<Parameters<typeof getOrderFinances>[1]>))?.data.receivable).toBe(0)
+ expect(db.project.findFirst).toHaveBeenCalledOnce()
+ expect(db.transaction.findMany).toHaveBeenCalledOnce()
+ expect(mocks.findProject).not.toHaveBeenCalled()
+ expect(mocks.findOperations).not.toHaveBeenCalled()
+})

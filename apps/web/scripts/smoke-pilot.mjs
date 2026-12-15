@@ -577,6 +577,45 @@ for(const response of dates)await response.arrayBuffer()
 const afterDates=(await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id)
 assert.ok(new Date(afterDates.endDate)>=new Date(afterDates.startDate))
 await call(stagePath,{startDate:null,endDate:null},200,'PATCH',managerAuth)
+// E05-04: force each readiness failure on the existing disposable ready order.
+// Restore exact fixture values before continuing the cumulative pilot.
+{
+ const {PrismaClient}=await import('@prisma/client')
+ const checkDb=new PrismaClient()
+ try{
+  const snapshot=async()=>({
+   project:await checkDb.project.findUnique({where:{id:project.id},select:{status:true,completedAt:true,warrantyStartDate:true,warrantyEndDate:true,warrantyNotes:true,contractAmount:true}}),
+   deal:await checkDb.deal.findUnique({where:{id:deal.id}}),
+   histories:await checkDb.projectStatusHistory.count({where:{projectId:project.id,toStatus:'completed'}}),
+   dealHistories:await checkDb.dealHistory.count({where:{dealId:deal.id}})
+  })
+  const before=await snapshot()
+  const check=async(key,mutate,restore)=>{
+   await mutate()
+   try{
+    const readiness=await call(prefix+'/closure-readiness')
+    assert.equal(readiness.conditions.find(c=>c.key===key).met,false,JSON.stringify(readiness))
+    await call(prefix+'/complete',{},409,'POST',managerAuth)
+    const after=await snapshot()
+    assert.deepEqual({...after,project:{...after.project,contractAmount:before.project.contractAmount}},before)
+   }finally{await restore()}
+  }
+  const stage=await checkDb.projectStage.findUniqueOrThrow({where:{id:stageProbe.id}})
+  await check('stages_completed',()=>checkDb.projectStage.update({where:{id:stage.id},data:{status:'blocked',completedAt:null}}),()=>checkDb.projectStage.update({where:{id:stage.id},data:{status:stage.status,completedAt:stage.completedAt}}))
+  const contractRow=await checkDb.contract.findUniqueOrThrow({where:{id:contract.id}})
+  await check('contract_signed',()=>checkDb.contract.update({where:{id:contract.id},data:{status:'draft',signedAt:null}}),()=>checkDb.contract.update({where:{id:contract.id},data:{status:contractRow.status,signedAt:contractRow.signedAt}}))
+  // Legacy unsigned state is simulated only in the disposable DB; production APIs remain immutable.
+  const actRow=await checkDb.acceptanceAct.findUniqueOrThrow({where:{id:act.id}})
+  await check('act_signed',()=>checkDb.acceptanceAct.update({where:{id:act.id},data:{status:'draft',signedAt:null,signedById:null}}),()=>checkDb.acceptanceAct.update({where:{id:act.id},data:{status:actRow.status,signedAt:actRow.signedAt,signedById:actRow.signedById}}))
+  // Avoid altering protected confirmed ledger evidence: add a temporary unpaid invoice instead,
+  // and test customer balance by changing the project contract amount then restoring it.
+  await check('client_paid',()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:Number(before.project.contractAmount)+1}}),()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:before.project.contractAmount}}))
+  const tempInvoiceId=crypto.randomUUID()
+  await check('supplier_invoices_paid',()=>checkDb.invoice.create({data:{id:tempInvoiceId,number:'E05-close-'+stamp,projectId:project.id,supplierId:supplier.id,totalAmount:1,status:'received',updatedAt:new Date()}}),()=>checkDb.invoice.delete({where:{id:tempInvoiceId}}))
+  const tempJobId=crypto.randomUUID()
+  await check('work_completed',()=>checkDb.installation.create({data:{id:tempJobId,projectId:project.id,number:999,status:'planned',updatedAt:new Date()}}),()=>checkDb.installation.delete({where:{id:tempJobId}}))
+ }finally{await checkDb.$disconnect()}
+}
 const readiness=await call(prefix+'/closure-readiness')
 assert.equal(readiness.ready,true,JSON.stringify(readiness))
 // Race reopening an already completed stage with the actual closure endpoint.
@@ -604,6 +643,26 @@ console.log('E05-03: merged date validation, concurrent PATCH, actual closure ra
 
 assert.equal(closed.project.status,'completed')
 assert(closed.project.warrantyEndDate)
+assert.ok(closed.project.completedAt&&closed.project.warrantyStartDate&&closed.project.warrantyNotes)
+assert.equal(closed.deal.stageId,stages.find(s=>s.isWonStage).id)
+{
+ const {PrismaClient}=await import('@prisma/client')
+ const db=new PrismaClient()
+ try{
+  const snapshot=async()=>({
+   project:await db.project.findUnique({where:{id:project.id}}),
+   closureHistory:await db.projectStatusHistory.findMany({where:{projectId:project.id,toStatus:'completed'}}),
+   wonHistory:await db.dealHistory.findMany({where:{dealId:deal.id,toStageId:closed.deal.stageId}})
+  })
+  const before=await snapshot()
+  assert.equal(before.closureHistory.length,1)
+  assert.equal(before.wonHistory.length,1)
+  await Promise.all([call(prefix+'/complete',{},409,'POST',managerAuth),call(prefix+'/complete',{},409,'POST',auth)])
+  await call(prefix+'/complete',{},403,'POST',otherManagerAuth)
+  assert.deepEqual(await snapshot(),before)
+ }finally{await db.$disconnect()}
+}
+
 const summary=await financeCall(prefix+'/finances')
 assert.equal(summary.received,100000)
 assert.equal(summary.spent,55000)
