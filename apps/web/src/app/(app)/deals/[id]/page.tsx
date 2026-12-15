@@ -283,7 +283,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         expectedCloseDate: editForm.expectedCloseDate || undefined,
         description: editForm.description || undefined,
         objectAddress: editForm.objectAddress || undefined,
-        lossReason: editForm.lossReason || undefined,
         sourceId: editForm.sourceId || undefined,
         contactId: editForm.contactId || undefined,
         managerId: editForm.managerId || null,
@@ -340,7 +339,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       editForm.expectedCloseDate !== dateStr ||
       editForm.description !== (deal.description || "") ||
       editForm.objectAddress !== ((deal as any).objectAddress || "") ||
-      editForm.lossReason !== (deal.lossReason || "") ||
       editForm.sourceId !== (deal.source?.id || "") ||
       editForm.managerId !== (deal.managerId || "")
     )
@@ -862,12 +860,8 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                   {isLost && (
                   <div className="grid gap-2">
                     <Label htmlFor="lossReason">Причина проигрыша</Label>
-                    <Textarea
-                      id="lossReason"
-                      value={editForm.lossReason}
-                      onChange={(e) => setEditForm({ ...editForm, lossReason: e.target.value })}
-                      rows={2}
-                    />
+                    <p id="lossReason" className="text-sm" data-testid="deal-loss-reason-readonly">{getLossReasonLabel(deal.lossReason || '')}</p>
+                    <p className="text-xs text-muted-foreground">Причина фиксируется при переходе в отказ.</p>
                   </div>
                   )}
                 </>

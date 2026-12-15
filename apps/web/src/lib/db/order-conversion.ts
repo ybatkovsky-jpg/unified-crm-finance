@@ -9,6 +9,7 @@ import { fromKopecks,toKopecks,roundRatio } from '@/lib/finance/money'
 import { nextProjectNumber } from './sequence'
 import { DEFAULT_PROJECT_STAGES } from './project-stages'
 import { randomUUID } from 'node:crypto'
+import { transitionLockedDeal } from './deal-transition'
 
 export type OrderMode='canonical'|'convert'|'create-project'|'projects'|'contracts'
 export class OrderExistsError extends ConflictError{
@@ -94,8 +95,8 @@ export async function convertOrder(dealId:string,input:unknown,actor:SessionUser
       {id:randomUUID(),projectId:project.id,paymentType:'final',plannedPercent:0.3,plannedAmount:fromKopecks(cents-pre),updatedAt:now},
     ]})
     await tx.designerBonus.create({data:{id:randomUUID(),projectId:project.id,designerId:project.managerId??null,percent:0.1,amount:fromKopecks(bonus),status:'pending',updatedAt:now}})
-    await tx.dealHistory.create({data:{id:randomUUID(),dealId,fromStageId:deal.stageId,toStageId:stage.id,comment:'Auto: created project & contract',changedBy:actor.id,changedAt:now}})
-    await tx.deal.update({where:{id:dealId},data:{projectId:project.id,contractId:contract.id,contactId,stageId:stage.id,updatedAt:now}})
+    await transitionLockedDeal(tx,deal,stage.id,actor.id,'Auto: created project & contract')
+    await tx.deal.update({where:{id:dealId},data:{projectId:project.id,contractId:contract.id,contactId}})
     return {project,contract,sharedNumber}
   })
 }

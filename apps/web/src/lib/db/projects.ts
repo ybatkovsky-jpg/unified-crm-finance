@@ -19,6 +19,7 @@ import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
 import { getOrderFinances } from './order-finances';
 import { getOrderKickoff } from './order-kickoff';
+import { lockDealForTransition,transitionLockedDeal } from './deal-transition';
 
 /** Результат проверки готовности проекта к закрытию (PROJ-13). */
 export interface ClosureCondition {
@@ -566,15 +567,7 @@ export class ProjectRepository {
       let deal: Deal | null = null;
 
       if (project.dealId) {
-        // Fetch the deal to get its pipeline
-        const existingDeal = await tx.deal.findFirst({
-          where: { id: project.dealId, deletedAt: null },
-          include: { DealStage: true },
-        });
-
-        if (!existingDeal) {
-          throw new Error(`Deal with id ${project.dealId} not found`);
-        }
+        const existingDeal=await lockDealForTransition(tx as unknown as Prisma.TransactionClient,project.dealId);
 
         // Find the won stage in the same pipeline
         const wonStage = await tx.dealStage.findFirst({
@@ -628,30 +621,7 @@ export class ProjectRepository {
       // 5. If deal exists, move it to won stage and set closedAt
       let updatedDeal: Deal | null = null;
       if (deal && wonStageId) {
-        const fromStageId = deal.stageId;
-
-        // Record deal history for the stage move
-        await tx.dealHistory.create({
-          data: {
-            id: randomUUID(),
-            dealId: deal.id,
-            fromStageId,
-            toStageId: wonStageId,
-            changedBy: userId,
-            changedAt: now,
-          },
-        });
-
-        // Update deal to won stage and set closed timestamps
-        updatedDeal = await tx.deal.update({
-          where: { id: deal.id },
-          data: {
-            stageId: wonStageId,
-            actualCloseDate: now,
-            closedAt: now,
-            updatedAt: now,
-          },
-        });
+        updatedDeal=(await transitionLockedDeal(tx as unknown as Prisma.TransactionClient,deal,wonStageId,userId)).deal;
       }
 
       return {

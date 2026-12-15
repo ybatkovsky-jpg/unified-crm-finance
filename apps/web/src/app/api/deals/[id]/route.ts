@@ -12,6 +12,7 @@
  */
 
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { getSession } from '@/lib/auth/session'
@@ -154,6 +155,7 @@ export async function PATCH(
     if (body.expectedCloseDate !== undefined) updateData.expectedCloseDate = body.expectedCloseDate ? new Date(body.expectedCloseDate) : null
     if (body.description !== undefined) updateData.description = body.description || null
     if (body.lossReason !== undefined) updateData.lossReason = body.lossReason || null
+    for(const key of ['closedAt','actualCloseDate','pipelineId'] as const)if(body[key]!==undefined)return NextResponse.json({error:'Conflict',message:'Поля закрытия и воронки меняются только через переход сделки.'},{status:409})
     if (body.sourceId !== undefined) updateData.sourceId = body.sourceId || null
     if (body.attributes !== undefined) updateData.attributes = body.attributes
     if (body.objectAddress !== undefined) updateData.objectAddress = body.objectAddress || null
@@ -176,11 +178,7 @@ export async function PATCH(
     await syncDealWorkflowAfterChange({ dealId: id }, session.id)
     return NextResponse.json({ data: updatedDeal })
   } catch (error) {
-    console.error('Failed to update deal:', error)
-    return NextResponse.json(
-      { error: 'Failed to update deal', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    )
+    return mapErrorToResponse(error,'update deal')
   }
 }
 

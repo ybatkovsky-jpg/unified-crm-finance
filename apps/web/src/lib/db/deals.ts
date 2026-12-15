@@ -12,7 +12,9 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { isValidLossReason, getLossReasonLabel } from '../loss-reasons';
+import { getLossReasonLabel } from '../loss-reasons';
+import { ConflictError,ValidationError } from './errors';
+import { lockDealForTransition,transitionLockedDeal,stageCloseFields,validStageId,type StageTransitionResult } from './deal-transition';
 import { notifyDealStageChange, notifyDealLost } from '../notifications/events';
 
 /**
@@ -138,17 +140,14 @@ export class DealRepository {
    * Generates UUID, number, and timestamps if not provided
    */
   async create(data: DealCreateInput): Promise<Deal> {
-    const now = new Date();
-
-    return prisma.deal.create({
-      data: {
-        ...data,
-        id: data.id ?? randomUUID(),
-        number: data.number ?? this.generateNumber(),
-        createdAt: data.createdAt ?? now,
-        updatedAt: data.updatedAt ?? now,
-      },
-    });
+    if(!validStageId(data.stageId)||typeof data.pipelineId!=='string')throw new ValidationError('Укажите воронку и стадию.')
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const stage=await tx.dealStage.findUnique({where:{id:data.stageId}})
+      if(!stage||stage.pipelineId!==data.pipelineId)throw new ValidationError('Стадия не принадлежит воронке сделки.')
+      const now=new Date()
+      return tx.deal.create({data:{...data,...stageCloseFields(stage,data.lossReason,now),id:data.id??randomUUID(),number:data.number??this.generateNumber(),createdAt:data.createdAt??now,updatedAt:now}})
+    })
   }
 
   /**
@@ -159,19 +158,15 @@ export class DealRepository {
     id: string,
     data: DealUpdateInput
   ): Promise<Deal> {
-    // Verify deal exists and not deleted
-    const existing = await this.findUnique(id);
-    if (!existing) {
-      throw new Error(`Deal with id ${id} not found`);
-    }
-
-    return prisma.deal.update({
-      where: { id },
-      data: {
-        ...data,
-        updatedAt: new Date(),
-      },
-    });
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const existing=await lockDealForTransition(tx,id)
+      for(const field of ['stageId','pipelineId','closedAt','actualCloseDate','lossReason'] as const){
+        if(data[field]!==undefined&&data[field]!==existing[field])throw new ConflictError('Стадия, даты закрытия и причина отказа меняются только через переход сделки.')
+      }
+      const {stageId,pipelineId,closedAt,actualCloseDate,lossReason,...safe}=data
+      return tx.deal.update({where:{id},data:{...safe,updatedAt:new Date()}})
+    })
   }
 
   /**
@@ -180,108 +175,37 @@ export class DealRepository {
    * When moving to a lost stage, lossReason is mandatory (CRM-06).
    */
   async moveStage(
-    dealId: string,
-    toStageId: string,
-    changedBy: string,
-    comment?: string,
-    lossReason?: string
-  ): Promise<Deal> {
-    const deal = await this.findUnique(dealId);
-    if (!deal) {
-      throw new Error(`Deal with id ${dealId} not found`);
-    }
+    dealId:string,toStageId:string,changedBy:string,comment?:string,lossReason?:string
+  ):Promise<Deal>{
+    return (await this.moveStageWithResult(dealId,toStageId,changedBy,comment,lossReason)).deal
+  }
 
-    const fromStageId = deal.stageId;
+  async moveStageWithResult(
+    dealId:string,toStageId:unknown,changedBy:string,comment?:unknown,lossReason?:unknown,
+    scope:Prisma.DealWhereInput={}
+  ):Promise<StageTransitionResult>{
+    if(!validStageId(toStageId))throw new ValidationError('Укажите корректную стадию.')
+    const result=await prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const current=await lockDealForTransition(tx,dealId,scope)
+      return transitionLockedDeal(tx,current,toStageId,changedBy,comment,lossReason)
+    })
+    // Only the committing real transition emits a notification. Await delivery
+    // attempt after commit; the existing best-effort notification policy remains.
+    if(result.changed)await this.notifyTransition(result)
+    return result
+  }
 
-    // Resolve the target stage to check win/lost flags
-    const stage = await prisma.dealStage.findUnique({
-      where: { id: toStageId },
-    });
-    if (!stage) {
-      throw new Error(`DealStage with id ${toStageId} not found`);
-    }
-
-    // CRM-06: loss reason is mandatory when moving to a lost stage
-    if (stage.isLostStage) {
-      if (!lossReason) {
-        throw new Error('lossReason is required when moving to a lost stage');
+  private async notifyTransition(result:StageTransitionResult){
+    const {deal,fromStage,toStage}=result
+    try{
+      if(toStage.isLostStage&&deal.lossReason){
+        const director=await prisma.user.findFirst({where:{deletedAt:null,isActive:true,UserRole:{some:{Role:{code:'director'}}}},select:{id:true}})
+        if(director)await notifyDealLost(director.id,deal.title,getLossReasonLabel(deal.lossReason),deal.id)
+      }else if(deal.managerId){
+        await notifyDealStageChange(deal.managerId,deal.title,fromStage.name,toStage.name,deal.id)
       }
-      if (!isValidLossReason(lossReason)) {
-        throw new Error(`Invalid loss reason: ${lossReason}. Valid values: too_expensive, competitor, changed_mind, lost_contact, other`);
-      }
-    }
-
-    // Атомарно: история + обновление стадии + closeDate
-    const updated = await prisma.$transaction(async (tx) => {
-      await tx.dealHistory.create({
-        data: {
-          id: randomUUID(),
-          dealId,
-          fromStageId,
-          toStageId,
-          comment: comment ?? null,
-          changedBy,
-          changedAt: new Date(),
-        },
-      });
-
-      const updateData: Prisma.DealUncheckedUpdateInput = {
-        stageId: toStageId,
-        updatedAt: new Date(),
-      };
-      if (lossReason !== undefined) {
-        updateData.lossReason = lossReason;
-      }
-      // Если стадия выигрышная/проигрышная — сразу ставим дату закрытия
-      if (stage.isWonStage || stage.isLostStage) {
-        updateData.actualCloseDate = new Date();
-        updateData.closedAt = new Date();
-      }
-
-      return tx.deal.update({
-        where: { id: dealId },
-        data: updateData,
-      });
-    });
-
-    // PLAT-02: уведомления о смене стадии. Побочный эффект — не ломает транзакцию.
-    // Только если стадия реально изменилась (защита от повторного перехода в ту же стадию).
-    if (fromStageId === toStageId || !fromStageId) {
-      return updated
-    }
-
-    // Нужны имена стадий для текста уведомления.
-    const fromStage = fromStageId
-      ? await prisma.dealStage.findUnique({ where: { id: fromStageId }, select: { name: true } })
-      : null
-    const dealTitle = deal.title ?? dealId
-    void (async () => {
-      try {
-        if (stage.isLostStage && lossReason) {
-          // Отказ → директору (найдём по роли).
-          const director = await prisma.user.findFirst({
-            where: { deletedAt: null, isActive: true, UserRole: { some: { Role: { code: 'director' } } } },
-            select: { id: true },
-          })
-          if (director) {
-            await notifyDealLost(director.id, dealTitle, getLossReasonLabel(lossReason), dealId)
-          }
-        } else if (deal.managerId) {
-          // Обычная смена стадии → менеджеру сделки.
-          await notifyDealStageChange(
-            deal.managerId,
-            dealTitle,
-            fromStage?.name ?? '—',
-            stage.name ?? toStageId,
-            dealId
-          )
-        }
-      } catch (err) {
-        console.error('[moveStage] notification failed:', err)
-      }
-    })()
-
-    return updated;
+    }catch(error){console.error('[moveStage] notification failed:',error)}
   }
 
   /**
