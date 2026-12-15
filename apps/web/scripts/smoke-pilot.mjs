@@ -1127,7 +1127,8 @@ try {
  assert.equal(first.project.externalNumber,'ПМ'+orderYear+'-'+String(numberBase+31).padStart(4,'0'))
  for(const outcome of outcomes.filter(x=>x.status===409)){assert.equal(outcome.body.projectId,first.project.id);assert.equal(outcome.body.contractId,first.contract.id)}
  for(const route of routes){const again=await invokeOrder(sameDeal,route);assert.equal(again.status,409);assert.equal(again.body.projectId,first.project.id);assert.equal(again.body.contractId,first.contract.id)}
- const parallelDeals=await Promise.all(Array.from({length:6},newOrderDeal))
+ const parallelDeals=[]
+ for(let i=0;i<6;i++)parallelDeals.push(await newOrderDeal())
  const parallelResults=await Promise.all(parallelDeals.map((d,i)=>invokeOrder(d,routes[i%routes.length])))
  assert.ok(parallelResults.every(x=>x.status===201),JSON.stringify(parallelResults))
  const parallelOrders=await Promise.all(parallelDeals.map(verifyOrder))
@@ -1147,6 +1148,40 @@ try {
  const recovered=await invokeOrder(broken,'convert-to-project')
  assert.equal(recovered.status,201,JSON.stringify(recovered))
  assert.equal((await verifyOrder(broken)).project.externalNumber,'ПМ'+orderYear+'-'+String(beforeBroken+1).padStart(4,'0'))
+ // Archived reverse link without a forward pointer must still block conversion.
+ const partial=await newOrderDeal()
+ const partialContract=await debtDb.contract.create({data:{id:crypto.randomUUID(),dealId:partial.id,number:'Д-E03-legacy-'+stamp,title:'Старый договор',contactId:client.id,deletedAt:new Date(),updatedAt:new Date()}})
+ const historical=await invokeOrder(partial,'convert-to-project')
+ assert.equal(historical.status,409);assert.equal(historical.body.contractId,partialContract.id);assert.equal(historical.body.projectId,null)
+ assert.equal(await debtDb.project.count({where:{dealId:partial.id}}),0)
+ // Force a late failure after project stages/payment schedule/bonus are inserted.
+ const late=await call('/api/deals',{title:'E03 injected late failure '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:100.05},201,'POST',managerAuth)
+ const snapshot=async()=>({
+   projects:await debtDb.project.count(),contracts:await debtDb.contract.count(),
+   stages:await debtDb.projectStage.count(),payments:await debtDb.projectPayment.count(),bonuses:await debtDb.designerBonus.count(),
+   histories:await debtDb.dealHistory.count({where:{dealId:late.id}}),
+   high:(await debtDb.orderNumberSequence.findUnique({where:{year:orderYear}}))?.lastValue,
+ })
+ const beforeLate=await snapshot()
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_test_late_failure() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN
+   IF NEW.comment='Auto: created project & contract' AND EXISTS(SELECT 1 FROM "Deal" WHERE id=NEW."dealId" AND title LIKE 'E03 injected late failure %') THEN
+     RAISE EXCEPTION 'E03_TEST_LATE_FAILURE';
+   END IF; RETURN NEW; END $`)
+ try{
+   await debtDb.$executeRawUnsafe('CREATE TRIGGER e03_test_late_failure BEFORE INSERT ON "DealHistory" FOR EACH ROW EXECUTE FUNCTION e03_test_late_failure()')
+   const failed=await invokeOrder(late,'convert-to-project')
+   assert.equal(failed.status,500,JSON.stringify(failed));assert.match(failed.body.message,/E03_TEST_LATE_FAILURE/)
+   assert.deepEqual(await snapshot(),beforeLate)
+   const original=await debtDb.deal.findUnique({where:{id:late.id}})
+   assert.equal(original.projectId,null);assert.equal(original.contractId,null);assert.equal(original.stageId,initialStage.id)
+ }finally{
+   await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e03_test_late_failure ON "DealHistory"')
+   await debtDb.$executeRawUnsafe('DROP FUNCTION IF EXISTS e03_test_late_failure()')
+ }
+ assert.equal((await invokeOrder(late,'create-project')).status,201)
+ const lateRecovered=await verifyOrder(late)
+ assert.equal(lateRecovered.project.externalNumber,'ПМ'+orderYear+'-'+String(beforeLate.high+1n).padStart(4,'0'))
+ await call('/api/projects/'+lateRecovered.project.id,{externalNumber:'ПМ'+orderYear+'-99999'},409,'PATCH',managerAuth)
  assert.equal((await debtDb.project.findUnique({where:{id:archivedProject.id}})).externalNumber,archivedProject.externalNumber)
  assert.equal((await debtDb.contract.findUnique({where:{id:archivedContract.id}})).number,archivedContract.number)
  console.log('E03-01: cross-route same-deal race, distinct-deal numbering, legacy/archived high-water, 7 stages/70-30/10%, repeated conflict IDs and rollback verified.')

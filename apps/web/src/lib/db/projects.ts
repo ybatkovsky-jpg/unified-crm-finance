@@ -154,6 +154,7 @@ export class ProjectRepository {
    * prevents duplicate externalNumber under concurrent creation.
    */
   async create(data: ProjectCreateInput): Promise<Project> {
+    if(data.dealId||data.contractId)throw new ConflictError('Проект сделки создаётся только через единое оформление заказа.');
     const now = new Date();
 
     return prisma.$transaction(async (tx) => {

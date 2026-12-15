@@ -6,6 +6,7 @@
  */
 
 import { prisma } from './prisma';
+import { ConflictError } from './errors';
 import type {
   Contract,
   ContractVersion,
@@ -117,6 +118,7 @@ export class ContractRepository {
    * Generates UUID, number, and timestamps if not provided
    */
   async create(data: ContractCreateInput): Promise<Contract> {
+    if(data.dealId)throw new ConflictError('Договор сделки создаётся только через единое оформление заказа.');
     const now = new Date();
 
     return prisma.contract.create({
@@ -155,8 +157,8 @@ export class ContractRepository {
 
   /**
    * Soft delete a contract by setting deletedAt timestamp.
-   * Атомарно отвязывает сделку (deal.contractId = null), чтобы по ней
-   * можно было создать новый договор.
+   * Историческая запись сохраняет уникальную связь со сделкой; новый заказ
+   * поверх архивной связи запрещён до явной сверки.
    */
   async softDelete(id: string): Promise<Contract> {
     const existing = await this.findUnique(id);
@@ -263,75 +265,7 @@ export class ContractRepository {
     });
   }
 
-  /**
-   * Convert a deal to a contract
-   * Creates a contract from deal data and links them
-   * Uses transaction to ensure atomic bidirectional link creation
-   */
-  async convertFromDeal(
-    dealId: string,
-    additionalData?: Partial<ContractCreateInput>,
-    sharedNumber?: string
-  ): Promise<Contract> {
-    return prisma.$transaction(async (tx) => {
-      const deal = await tx.deal.findFirst({
-        where: { id: dealId, deletedAt: null },
-      });
 
-      if (!deal) {
-        throw new Error(`Deal with id ${dealId} not found`);
-      }
-
-      // Check if contract already exists (use transaction client for consistency)
-      const existing = await tx.contract.findFirst({
-        where: { dealId, deletedAt: null },
-      });
-      if (existing) {
-        throw new Error(`Contract already exists for deal ${dealId}`);
-      }
-
-      // Generate contract data
-      const now = new Date();
-      const contractId = randomUUID();
-      const contractNumber = sharedNumber ?? this.generateNumber();
-
-      // Contract.contactId is required in the schema; a deal without a contact
-      // cannot be converted to a contract.
-      if (!deal.contactId) {
-        throw new Error(
-          `Cannot convert deal ${dealId} to contract: deal has no contact`
-        );
-      }
-
-      // Create contract from deal (within transaction).
-      // Explicit type annotation breaks the recursive type inference
-      // (query-extension $extends + spread → TS2322 Exact<...> mismatch).
-      const data: Prisma.ContractUncheckedCreateInput = {
-        id: contractId,
-        dealId,
-        contactId: deal.contactId,
-        title: `Договор: ${deal.title}`,
-        amount: deal.amount,
-        currency: deal.currency,
-        notes: deal.description ?? undefined,
-        status: 'draft',
-        number: contractNumber,
-        createdAt: now,
-        updatedAt: now,
-      };
-      if (additionalData) Object.assign(data, additionalData);
-
-      const contract = await tx.contract.create({ data });
-
-      // Update deal with contractId (within same transaction)
-      await tx.deal.update({
-        where: { id: dealId },
-        data: { contractId: contract.id },
-      });
-
-      return contract;
-    });
-  }
 }
 
 /**
