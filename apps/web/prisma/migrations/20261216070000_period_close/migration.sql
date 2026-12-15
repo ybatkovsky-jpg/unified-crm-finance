@@ -112,6 +112,7 @@ BEGIN
     ELSE IF TG_OP='DELETE' THEN CONTINUE; END IF; row_data:=to_jsonb(NEW); END IF;
     IF row_data->>TG_ARGV[0]=TG_ARGV[1] THEN
       d:=(row_data->>TG_ARGV[2])::timestamp;
+      IF d IS NULL AND op=2 THEN RAISE EXCEPTION 'CRM_PERIOD_CLOSED: financial fact requires effective date' USING ERRCODE='23514'; END IF;
       PERFORM assert_financial_period_open(d);
     END IF;
   END LOOP;

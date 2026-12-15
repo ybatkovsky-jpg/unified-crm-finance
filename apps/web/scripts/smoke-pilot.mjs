@@ -955,6 +955,7 @@ try {
  // Plans are editable even while the actual month is closed.
  const openPlan=await financeCall('/api/cashflow-payments',{date:lockedDate,type:'expense',amount:0.91},201)
  assert.equal((await financeCall('/api/cashflow-payments/'+openPlan.id,{amount:0.92},200,'PATCH')).amount,0.92)
+ await createTx(openDate,0.17,201)
  assert.deepEqual((await financeCall('/api/accounting/pnl?period=2094-02')).summary,pnlBefore)
  assert.deepEqual((await financeCall('/api/accounting/cashflow?period=2094-02')).summary.actual,ddsBefore)
  assert.deepEqual((await financeCall('/api/analytics/margin?period=2094-02&limit=100')).projects.find(x=>x.projectId===dp),marginBefore)
@@ -1022,21 +1023,43 @@ try {
  assert.deepEqual((await financeCall('/api/analytics/margin?period=2096-02&limit=100')).projects.find(x=>x.projectId===dp),operationalBefore)
  // Close the live month only after all older tests; create operational drafts first.
  const liveMonth=new Date().toISOString().slice(0,7)
- const liveDelivery=await call('/api/deliveries',{projectId:dp,supplierId:bankSupplierId,cost:0.5},201)
+ const deliveryPart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId,rowNumber:2,name:'E02-05 новая поставка '+stamp,quantity:1,price:0.5,updatedAt:new Date()}})
+ const deliveryInvoice=await debtDb.invoice.create({data:{id:crypto.randomUUID(),number:'E02-05-delivery-'+stamp,projectId:dp,supplierId:bankSupplierId,totalAmount:0.5,status:'received',receivedAt:new Date(openDate),updatedAt:new Date(),InvoiceItem:{create:{id:crypto.randomUUID(),bomItemId:deliveryPart.id,name:deliveryPart.name,quantity:1,price:0.5,totalPrice:0.5,isMatch:true}}}})
+ const liveDelivery=await call('/api/deliveries',{projectId:dp,supplierId:bankSupplierId,invoiceId:deliveryInvoice.id,cost:0.5},201)
  const liveInstall=await call(ep+'/installations',{cost:0.5},201)
- await call('/api/installations/'+liveInstall.id+'/status',{status:'started',paymentExceptionReason:'Эталон E02-05'},200,'PATCH')
+ // Seed an already-started operation in the isolated fixture; original E01 pilot tests actual kickoff/contract/prepayment gates.
+ await debtDb.installation.update({where:{id:liveInstall.id},data:{status:'started',actualStartDate:new Date(),updatedAt:new Date()}})
  const liveBonus=await financeCall('/api/projects/'+overlapProject.id+'/designer-bonus',{amount:0.1,designerId:manager.id},200,'PUT')
  const livePeriod=await closePeriod(liveMonth)
  const stockBefore=await debtDb.warehouseItem.findUnique({where:{id:stock.id}})
+ const stockRowsBefore=await debtDb.warehouseTransaction.count({where:{bomItemId:deliveryPart.id}})
  periodError(await supplyCall(stockRoute+'/transactions',{type:'out',quantity:1},409),liveMonth)
  assert.equal((await debtDb.warehouseItem.findUnique({where:{id:stock.id}})).quantity,stockBefore.quantity)
  periodError(await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.delivery.findUnique({where:{id:liveDelivery.id}})).status,'pending')
+ assert.equal(await debtDb.warehouseTransaction.count({where:{bomItemId:deliveryPart.id}}),stockRowsBefore)
+ assert.equal(await debtDb.warehouseItem.count({where:{name:deliveryPart.name}}),0)
  periodError(await call('/api/installations/'+liveInstall.id+'/status',{status:'completed'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.installation.findUnique({where:{id:liveInstall.id}})).status,'started')
  periodError(await call('/api/designer-bonuses/'+liveBonus.id+'/mark-paid',{overrideUnmet:true,reason:'Тест закрытия'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.designerBonus.findUnique({where:{id:liveBonus.id}})).status,'pending')
  await reopenPeriod(livePeriod)
+ const completedDelivery=await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},200,'PATCH')
+ assert.equal(completedDelivery.status,'delivered')
+ assert.equal(await debtDb.warehouseTransaction.count({where:{bomItemId:deliveryPart.id,type:'in'}}),1)
+ // Open-period payment of an old unpaid invoice is allowed; actual closed period remains unchanged.
+ const closedBankPnl=(await financeCall('/api/accounting/pnl?period=2095-02')).summary
+ await financeCall('/api/invoices/'+ambiguousB+'/pay',{amount:0.31,date:'2095-03-15T12:00:00Z'},200)
+ const realizedLater=await debtDb.cashFlowPayment.findUnique({where:{id:periodCalendar.id}})
+ assert.equal(realizedLater.status,'paid');assert.equal(realizedLater.date.toISOString(),'2095-03-15T12:00:00.000Z')
+ assert.deepEqual((await financeCall('/api/accounting/pnl?period=2095-02')).summary,closedBankPnl)
+ const recordStage=(amount,transactionDate)=>financeCall('/api/project-payments/'+preStage.id+'/record',{amount,transactionDate,idempotencyKey:crypto.randomUUID()},201)
+ await recordStage(0.1,'2093-08-15T12:00:00Z')
+ const stageClosed=await closePeriod('2093-08')
+ const stageOld=(await financeCall('/api/accounting/pnl?period=2093-08')).summary
+ const stageLater=await recordStage(0.2,'2093-09-15T12:00:00Z')
+ assert.equal(stageLater.receivedAmount,0.3)
+ assert.deepEqual((await financeCall('/api/accounting/pnl?period=2093-08')).summary,stageOld)
  // Real race: an already inserted fact owns shared lock, close waits; reverse order waits and rejects.
  const raceDate='2093-05-15T12:00:00Z',racePeriod='2093-05'
  const waitForLock=async()=>{

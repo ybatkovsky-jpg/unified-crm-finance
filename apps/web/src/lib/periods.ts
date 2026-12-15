@@ -85,3 +85,12 @@ export function monthsInRange(period: string,now=new Date()): string[] {
   }
   return out
 }
+
+/** Calendar close keys only: never accept rolling report windows or all. */
+export function calendarParentPeriods(period:string):string[]{
+  if(!/^[1-9]\d{3}(?:-Q[1-4]|-(?:0[1-9]|1[0-2]))?$/.test(period))return []
+  const year=period.slice(0,4)
+  if(period.length===4)return []
+  if(period[5]==='Q')return [year]
+  return [year,year+'-Q'+Math.ceil(Number(period.slice(5))/3)]
+}

@@ -1,5 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest'
 import {NextRequest} from 'next/server'
+import {calendarParentPeriods} from '@/lib/periods'
 import {parseCloseInput,parseReopenInput} from '@/lib/db/period-closes'
 const {db,session}=vi.hoisted(()=>({db:{periodClose:{findMany:vi.fn(),findUnique:vi.fn(),create:vi.fn(),update:vi.fn()},$queryRaw:vi.fn(),$transaction:vi.fn()},session:{getSession:vi.fn()}}))
 vi.mock('@/lib/db/prisma',()=>({prisma:db}))
@@ -21,3 +22,5 @@ it('duplicate close replays without a new write, reopen records actor and reason
  expect(db.periodClose.update).toHaveBeenCalledWith({where:{id:'id'},data:expect.objectContaining({isClosed:false,isReopened:true,reopenedBy:'actor',reason:'correction'})})
 })
 it('rejects unauthenticated and empty reopen without queries',async()=>{expect((await reopen(req({reason:' '}),params)).status).toBe(400);expect(db.$transaction).not.toHaveBeenCalled();session.getSession.mockResolvedValue(null);expect((await close(req({period:'2094'}))).status).toBe(401)})
+
+it.each([['2094-01',['2094','2094-Q1']],['2094-03',['2094','2094-Q1']],['2094-04',['2094','2094-Q2']],['2094-12',['2094','2094-Q4']],['2094-Q3',['2094']],['2094',[]],['all',[]]] as const)('calendar parent display for %s', (period,parents)=>expect(calendarParentPeriods(period)).toEqual(parents))
