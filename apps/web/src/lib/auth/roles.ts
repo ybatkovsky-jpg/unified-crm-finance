@@ -77,7 +77,7 @@ export const ROLE_MATRIX: Record<RoleCode, RoleSpec> = {
 export const ALL_ROLES = Object.keys(ROLE_MATRIX) as RoleCode[];
 
 export function isRoleCode(code: string): code is RoleCode {
-  return code in ROLE_MATRIX;
+  return Object.prototype.hasOwnProperty.call(ROLE_MATRIX,code);
 }
 
 /** Список ролей → объединение доступных разделов. */

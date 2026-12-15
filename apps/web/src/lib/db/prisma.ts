@@ -22,6 +22,8 @@ export const prisma =
   globalForPrisma.prisma ??
   withDecimalNumbers(
     new PrismaClient({
+      // Explicit passwordHash selection is used by login only; never return it in relation includes.
+      omit: { user: { passwordHash: true }, refreshToken: { token: true } },
       log: process.env.PRISMA_LOG_QUERY === '1'
         ? ['query', 'error', 'warn']
         : ['error'],

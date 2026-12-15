@@ -31,6 +31,14 @@ async function call(path,body,status=200,method=body===undefined?'GET':'POST', h
  }
  const r=await fetch(new URL(path, base),options)
  const json=await r.json()
+ // Check every JSON response, including nested relation objects, for credential leakage.
+ const scan=(value)=>{
+  if(value&&typeof value==='object')for(const [key,nested] of Object.entries(value)){
+   assert.ok(!['passwordHash','RefreshToken'].includes(key),'Credential field in '+method+' '+path+': '+key)
+   scan(nested)
+  }
+ }
+ scan(json)
  assert.equal(r.status,status,method+' '+path+' '+JSON.stringify(json))
  return json.data ?? json
 }
@@ -571,6 +579,23 @@ const reservedStock = await supplyCall(stockRoute)
 assert.equal(reservedStock.reservedQty, 5)
 assert.equal(reservedStock.availableQty, 3)
 assert.equal(reservedStock.transactions.filter(transaction => transaction.type === 'reserve').length, 1)
+// Test leadership removal on the disposable database. Seed has one admin, no director.
+const currentAdmin=await call('/api/auth/me')
+const adminId=currentAdmin.user?.id??currentAdmin.id
+assert.ok(adminId)
+await call('/api/users/'+adminId,{isActive:false},409,'PATCH')
+await call('/api/users/'+adminId,{roleCodes:['installer']},409,'PATCH')
+const {user:directorA}=await createPilotUser('director','Директор А')
+const {user:directorB}=await createPilotUser('director','Директор Б')
+const removals=await Promise.all([directorA,directorB].map(user=>fetch(new URL('/api/users/'+user.id,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({isActive:false})})))
+assert.deepEqual(removals.map(r=>r.status).sort(),[200,409])
+await Promise.all(removals.map(r=>r.json()))
+const remainingDirectors=(await call('/api/users')).filter(u=>u.isActive&&u.roleCodes.includes('director'))
+assert.equal(remainingDirectors.length,1)
+await call('/api/users/'+remainingDirectors[0].id,{roleCodes:['installer']},409,'PATCH')
+await call('/api/users/'+remainingDirectors[0].id,undefined,409,'DELETE')
+await call('/api/users/'+remainingDirectors[0].id,{roleCodes:['constructor']},400,'PATCH')
+console.log('Last admin/director protection and concurrent deactivation verified.')
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
 await call('/api/auth/logout',{},200,'POST',otherManagerAuth)
