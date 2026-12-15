@@ -12,7 +12,8 @@ import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { contracts } from '@/lib/db/contracts'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { canCreateDealsAndProjects } from '@/lib/auth/permissions'
+import { canCreateDealsAndProjects,isAdminOrDirector } from '@/lib/auth/permissions'
+import {dealScope,canUseContact} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -43,7 +44,7 @@ export async function POST(
 
     // Verify deal exists
     const deal = await prisma.deal.findFirst({
-      where: { id: dealId, deletedAt: null },
+      where: { id: dealId,...dealScope(session) },
       include: { Contact: true },
     })
 
@@ -87,7 +88,7 @@ export async function POST(
         DealStage: true,
         Pipeline: true,
         Contact: true,
-        User: true,
+        User: {select:{id:true,name:true,email:true}},
       },
     })
 

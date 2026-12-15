@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { projects } from '@/lib/db/projects'
 import { requireSession } from '@/lib/auth/session'
 import { canModify, isAdmin, isAdminOrDirector } from '@/lib/auth/permissions'
+import {canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
 import { canViewAllProjects, hasSection } from '@/lib/auth/roles'
 import { getOrderKickoff, requireOrderKickoff } from '@/lib/db/order-kickoff'
 import { ConflictError } from '@/lib/db/errors'
@@ -170,6 +171,11 @@ export async function PATCH(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    if(!hasSection(session.roleCodes,'projects'))return NextResponse.json({error:'Forbidden'},{status:403})
+    if(!isAdminOrDirector(session)&&body.managerId!==undefined&&body.managerId!==existing.managerId)return NextResponse.json({error:'Forbidden'},{status:403})
+    if(body.dealId!==undefined&&body.dealId!==existing.dealId)return NextResponse.json({error:'Conflict',message:'Связь проекта со сделкой изменяется только через оформление заказа.'},{status:409})
+    if(body.contactId&&body.contactId!==existing.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
+    if(body.specFileId&&body.specFileId!==existing.specFileId&&!await canAttachFile(session,body.specFileId))return NextResponse.json({error:'Not found'},{status:404})
     // Prepare update data (only allow specific fields)
     const updateData: Record<string, unknown> = {}
     if (body.name !== undefined) updateData.name = body.name

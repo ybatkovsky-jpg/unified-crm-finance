@@ -10,7 +10,7 @@ import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { prisma } from '@/lib/db/prisma'
-import { requireSession } from '@/lib/auth/session'
+import {crmActor,canUseDeal} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -33,8 +33,9 @@ export async function POST(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
-    const session = await requireSession()
+    const {actor:session,denied}=await crmActor();if(denied)return denied
     const { id } = await params
+    if(!await canUseDeal(session,id))return NextResponse.json({error:'Not found'},{status:404})
     const body = await request.json()
 
     // Validate required fields
@@ -54,6 +55,7 @@ export async function POST(
       )
     }
 
+    if(typeof body.stageId!=='string'||!await prisma.dealStage.findFirst({where:{id:body.stageId,pipelineId:existing.pipelineId},select:{id:true}}))return NextResponse.json({error:'Validation failed',message:'Стадия не принадлежит воронке сделки.'},{status:400})
     // Check if already in target stage
     if (existing.stageId === body.stageId) {
       return NextResponse.json(
@@ -78,7 +80,7 @@ export async function POST(
         DealStage: true,
         Pipeline: true,
         Contact: true,
-        User: true,
+        User: {select:{id:true,name:true,email:true}},
       },
     })
 

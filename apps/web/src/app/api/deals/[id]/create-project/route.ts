@@ -10,7 +10,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
-import { canCreateDealsAndProjects } from '@/lib/auth/permissions'
+import { canCreateDealsAndProjects,isAdminOrDirector } from '@/lib/auth/permissions'
+import {dealScope,canUseContact} from '@/lib/auth/crm-scope'
 import { randomUUID } from 'node:crypto'
 
 interface RouteParams {
@@ -36,7 +37,7 @@ export async function POST(
 
     // Verify deal exists and not already linked to a project
     const deal = await prisma.deal.findFirst({
-      where: { id: dealId, deletedAt: null },
+      where: { id: dealId,...dealScope(session) },
       include: { Contact: true },
     })
 
@@ -47,6 +48,8 @@ export async function POST(
       )
     }
 
+    if(!isAdminOrDirector(session)&&body.managerId!==undefined&&body.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
+    if(body.contactId&&body.contactId!==deal.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
     if (deal.projectId) {
       return NextResponse.json(
         { error: 'Conflict', message: 'Deal already linked to a project', projectId: deal.projectId },

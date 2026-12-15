@@ -19,6 +19,8 @@ import { canCreateDealsAndProjects } from '../../../lib/auth/permissions'
 import { DEFAULT_PROJECT_STAGES } from '@/lib/db/project-stages'
 import { nextProjectNumber } from '@/lib/db/sequence'
 import { canViewAllProjects, hasSection } from '@/lib/auth/roles'
+import {dealScope,canUseContact,contractScope} from '@/lib/auth/crm-scope'
+import {isAdminOrDirector as leadership} from '@/lib/auth/permissions'
 
 /**
  * GET /api/projects
@@ -148,9 +150,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
+    if(!leadership(session)&&body.managerId!==undefined&&body.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
+    if(body.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
+    if(body.contractId&&!await prisma.contract.findFirst({where:{id:body.contractId,dealId:body.dealId,...contractScope(session)},select:{id:true}}))return NextResponse.json({error:'Not found'},{status:404})
     const newProject = await prisma.$transaction(async (tx) => {
       // Сделка должна существовать и не быть удалённой
-      const deal = await tx.deal.findFirst({ where: { id: body.dealId, deletedAt: null } })
+      const deal = await tx.deal.findFirst({ where: { id: body.dealId,...dealScope(session) } })
       if (!deal) {
         throw new Error(`Deal with id ${body.dealId} not found`)
       }
