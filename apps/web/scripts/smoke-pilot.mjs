@@ -250,7 +250,7 @@ for(const url of [plateUrl,topUrl]){
  await supplyCall(url,{status:'completed'},200,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
-const {headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
 for(const link of [{projectId:project.id},{dealId:deal.id},{contactId:client.id}]){
   await call('/api/tasks',{title:'Чужая задача',...link},404,'POST',otherManagerAuth)
 }
@@ -670,7 +670,10 @@ assert.ok(process.env.CRM_PILOT_TEST==='1' && ['127.0.0.1','localhost'].includes
 const {PrismaClient}=await import('@prisma/client')
 const debtDb=new PrismaClient()
 try {
- const {user:debtOwner,headers:debtOwnerAuth}=await createPilotUser('manager_designer','Дизайнер эталона долгов')
+ const debtOwner=otherManager, debtOwnerAuth=otherManagerAuth
+ const ownerBaseline=await call('/api/finance/debts',undefined,200,'GET',debtOwnerAuth)
+ assert.equal(ownerBaseline.totals.receivableTotal,0);assert.equal(ownerBaseline.totals.payableTotal,0)
+ assert.deepEqual(await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,200,'GET',debtOwnerAuth),{designerId:debtOwner.id,totalDebt:0,pendingCount:0})
  const debtClient=await call('/api/contacts',{type:'person',firstName:'Анна',phone:'+78'+stamp.slice(-9)},201,'POST',debtOwnerAuth)
  const debtDeal=await call('/api/deals',{title:'Эталон долгов 2096 '+stamp,contactId:debtClient.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:10.01},201,'POST',debtOwnerAuth)
  const {project:debtProject}=await call('/api/deals/'+debtDeal.id+'/convert-to-project',{},201,'POST',debtOwnerAuth)
@@ -742,7 +745,7 @@ try {
  const ownDebt=await call('/api/finance/debts',undefined,200,'GET',debtOwnerAuth)
  assert.equal(ownDebt.totals.receivableTotal,4.71);assert.equal(ownDebt.totals.payableTotal,1.71)
  assert.ok(ownDebt.payables.every(x=>x.type==='supplier'))
- const foreignDebt=await call('/api/finance/debts',undefined,200,'GET',otherManagerAuth)
+ const foreignDebt=await call('/api/finance/debts',undefined,200,'GET',managerAuth)
  assert.ok(!foreignDebt.receivables.some(x=>x.projectId===dp));assert.ok(!foreignDebt.payables.some(x=>x.refId===partialId))
  const supplyDebt=await supplyCall('/api/finance/debts')
  assert.ok(!supplyDebt.payables.some(x=>x.type==='designer'))
@@ -750,7 +753,7 @@ try {
  assert.deepEqual(ownDesigner,{designerId:debtOwner.id,totalDebt:0.7,pendingCount:1})
  assert.equal((await financeCall('/api/finance/designer-debt')).find(x=>x.designerId===debtOwner.id).totalDebt,0.7)
  await call('/api/finance/designer-debt',undefined,403,'GET',debtOwnerAuth)
- await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET',otherManagerAuth)
+ await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET',managerAuth)
  await supplyCall('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET')
  const order=await financeCall(ep+'/finances')
  assert.equal(order.contractAmount,10.01);assert.equal(order.received,5.3);assert.equal(order.spent,1.25)
