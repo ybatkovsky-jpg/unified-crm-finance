@@ -73,8 +73,11 @@ jobs:
           docker run --rm --network host -e DATABASE_URL crm-smoke ./node_modules/.bin/prisma migrate deploy
           docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL \
             -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-smoke ./node_modules/.bin/tsx prisma/seed.ts --pilot
+          # CI-only: the cumulative pilot authenticates seven distinct role fixtures from one IP.
+          # Keep a finite limit; production defaults and the restored server remain unchanged.
           docker run --detach --name crm-smoke --network host \
             -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT \
+            -e RATE_LIMIT_AUTH_PER_MIN=12 \
             -e PRODUCTION_MAIL_LOCAL_TEST -e PRODUCTION_MAIL_ADDRESS -e PRODUCTION_MAIL_USER \
             -e PRODUCTION_MAIL_PASSWORD -e PRODUCTION_MAIL_SMTP_HOST -e PRODUCTION_MAIL_SMTP_PORT \
             -e PRODUCTION_MAIL_IMAP_HOST -e PRODUCTION_MAIL_IMAP_PORT crm-smoke
