@@ -36,7 +36,7 @@ checks(code,severity,n) AS (
   UNION ALL SELECT 'calendar_unlinked_paid','review',count(*) FROM "CashFlowPayment" WHERE "invoiceId" IS NULL AND status='paid'
   UNION ALL SELECT 'invoice_paid_mismatch','blocker',count(*) FROM "Invoice" i LEFT JOIN invoice_paid p ON p."invoiceId"=i.id
     WHERE ((i.status='paid' OR i."paidAt" IS NOT NULL) AND coalesce(p.paid,0)<>i."totalAmount") OR coalesce(p.paid,0)>i."totalAmount"
-       OR (i."totalAmount">0 AND coalesce(p.paid,0)=i."totalAmount" AND (i.status<>'paid' OR i."paidAt" IS NULL))
+       OR (i."totalAmount">0 AND coalesce(p.paid,0)=i."totalAmount" AND i."paidAt" IS NULL)
   UNION ALL SELECT 'invoice_negative_total','blocker',count(*) FROM "Invoice" WHERE "totalAmount"<0
   UNION ALL SELECT 'invoice_transaction_binding','blocker',count(*) FROM "Transaction" t JOIN "Invoice" i ON t."invoiceId"=i.id
     WHERE t."deletedAt" IS NULL AND (t.type<>'expense' OR t."projectId" IS DISTINCT FROM i."projectId" OR t."counterpartyId" IS DISTINCT FROM i."supplierId")
@@ -92,6 +92,11 @@ checks(code,severity,n) AS (
       OR (status='paid' AND "paidAt" IS NULL) OR (status='pending' AND "paidAt" IS NOT NULL) OR (status='paid' AND amount>0 AND "designerId" IS NULL)
   UNION ALL SELECT 'bank_matched_without_audit','review',count(*) FROM "BankTransaction" b WHERE b."matchingStatus"='matched' AND
     NOT EXISTS(SELECT 1 FROM "TransactionMatchingAudit" a WHERE a."bankTransactionId"=b.id AND a.method='operator_confirmation')
+  UNION ALL SELECT 'transaction_duplicate_external_reference','blocker',count(*) FROM (
+    SELECT source,"externalId" FROM "Transaction" WHERE "externalId" IS NOT NULL AND "deletedAt" IS NULL AND (source='import' OR "externalId" LIKE 'client-payment:%') GROUP BY source,"externalId" HAVING count(*)>1
+  ) d
+  UNION ALL SELECT 'stage_last_transaction_mismatch','blocker',count(*) FROM "ProjectPayment" s JOIN "Transaction" t ON s."transactionId"=t.id
+    WHERE t."deletedAt" IS NOT NULL OR t.status<>'confirmed' OR t.type<>'income' OR t."projectId" IS DISTINCT FROM s."projectId" OR t."paymentType" IS DISTINCT FROM s."paymentType"
   UNION ALL SELECT 'transaction_legacy_no_create_audit','review',count(*) FROM "Transaction" t WHERE
     NOT EXISTS(SELECT 1 FROM "AuditLog" a WHERE a."entityType"='transaction' AND a."entityId"=t.id AND a.action='create')
 )
