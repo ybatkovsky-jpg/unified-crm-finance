@@ -242,6 +242,12 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+await call('/api/analytics/funnel',undefined,403,'GET',supplyAuth)
+await call('/api/files?uploadedBy=foreign-user',undefined,403,'GET',otherManagerAuth)
+await supplyCall('/api/analytics/cashflow?months=37',undefined,400)
+const orgSummaryForFinance=await financeCall('/api/analytics/transactions-summary?groupBy=project')
+const orgSummaryForSupply=await supplyCall('/api/analytics/transactions-summary?groupBy=project')
+assert.ok(!orgSummaryForSupply.some(g=>g.name==='Unassigned'))
 await call(bonusUrl,undefined,404,'GET',otherManagerAuth)
 assert.equal((await call('/api/invoices?projectId='+project.id,undefined,200,'GET',otherManagerAuth)).length,0)
 await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:1},404,'POST',otherManagerAuth)

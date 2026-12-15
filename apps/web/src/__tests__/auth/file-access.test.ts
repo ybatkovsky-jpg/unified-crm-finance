@@ -1,0 +1,21 @@
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+import {NextRequest} from 'next/server';
+import type {SessionUser} from '@/lib/auth/session';
+const {session,repo,storage}=vi.hoisted(()=>({session:{getSession:vi.fn()},repo:{findMany:vi.fn(),findUnique:vi.fn(),softDelete:vi.fn()},storage:{getPresignedUrl:vi.fn(),deleteFile:vi.fn()}}));
+vi.mock('@/lib/auth/session',()=>session);
+vi.mock('@/lib/db/files',()=>({files:repo}));
+vi.mock('@/lib/storage/s3',()=>storage);
+import {GET as list} from '@/app/api/files/route';
+import {DELETE as remove} from '@/app/api/files/[id]/route';
+const user=(admin=false):SessionUser=>({id:'owner',name:'Test',email:'test@example.test',isActive:true,roleCodes:[admin?'admin':'manager_designer']});
+const req=(q='')=>new NextRequest('http://localhost/api/files'+q);
+beforeEach(()=>{vi.resetAllMocks();session.getSession.mockResolvedValue(user());repo.findMany.mockResolvedValue([]);repo.findUnique.mockResolvedValue({id:'f',uploadedBy:'owner',storageKey:'test'});repo.softDelete.mockResolvedValue({id:'f'});});
+describe('file metadata scope and deletion result',()=>{
+  it('requires session before list',async()=>{session.getSession.mockResolvedValue(null);expect((await list(req())).status).toBe(401);expect(repo.findMany).not.toHaveBeenCalled();});
+  it('limits nonadmin to own files',async()=>{expect((await list(req())).status).toBe(200);expect(repo.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{uploadedBy:'owner'}}));});
+  it('denies explicit foreign uploader',async()=>{expect((await list(req('?uploadedBy=other'))).status).toBe(403);expect(repo.findMany).not.toHaveBeenCalled();});
+  it('admin can filter by uploader',async()=>{session.getSession.mockResolvedValue(user(true));expect((await list(req('?uploadedBy=other'))).status).toBe(200);expect(repo.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{uploadedBy:'other'}}));});
+  it.each(['?limit=201','?limit=0','?limit=1.5','?offset=-1','?offset=bad'])('rejects invalid pagination %s',async q=>{expect((await list(req(q))).status).toBe(400);expect(repo.findMany).not.toHaveBeenCalled();});
+  it('requires session before delete lookup',async()=>{session.getSession.mockResolvedValue(null);expect((await remove(req(),{params:Promise.resolve({id:'f'})})).status).toBe(401);expect(repo.findUnique).not.toHaveBeenCalled();});
+  it('reports failed storage removal truthfully',async()=>{storage.deleteFile.mockRejectedValue(new Error('storage offline'));const res=await remove(req('?removeFromStorage=true'),{params:Promise.resolve({id:'f'})});expect(res.status).toBe(200);expect(await res.json()).toMatchObject({removedFromStorage:false,storageDeletionFailed:true});});
+});

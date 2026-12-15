@@ -68,10 +68,32 @@ it('сохраняет фильтр владельца в финансовой �
   session.getSession.mockResolvedValue(user('manager_designer'))
   expect((await cashflow(request(reports[1].path))).status).toBe(200)
   expect(db.cashFlowPayment.findMany).toHaveBeenCalledWith(expect.objectContaining({
-    where: expect.objectContaining({ Project: { managerId: 'manager-1' }, projectId: 'project-1' }),
+    where: expect.objectContaining({ Project: { deletedAt:null, managerId: 'manager-1' }, projectId: 'project-1' }),
   }))
   expect((await transactions(request(reports[2].path))).status).toBe(200)
   expect(db.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({
-    where: expect.objectContaining({ Project: { managerId: 'manager-1' }, projectId: 'project-1' }),
+    where: expect.objectContaining({ Project: { deletedAt:null, managerId: 'manager-1' }, projectId: 'project-1' }),
   }))
+})
+
+it('supply sees active projects, not organizational balances', async () => {
+  session.getSession.mockResolvedValue(user('supply'))
+  expect((await cashflow(request('analytics/cashflow'))).status).toBe(200)
+  expect(db.cashFlowPayment.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({Project:{deletedAt:null}})}))
+  expect((await transactions(request('analytics/transactions-summary'))).status).toBe(200)
+  const where=db.transaction.findMany.mock.calls[0][0].where
+  expect(where).toMatchObject({Project:{deletedAt:null},deletedAt:null,status:'confirmed'})
+  expect(where).not.toHaveProperty('OR')
+})
+it('accountant sees organization and active project totals', async()=>{
+  session.getSession.mockResolvedValue(user('accountant'))
+  expect((await transactions(request('analytics/transactions-summary'))).status).toBe(200)
+  expect(db.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({OR:[{projectId:null},{Project:{deletedAt:null}}],status:'confirmed'})}))
+  expect((await cashflow(request('analytics/cashflow'))).status).toBe(200)
+  expect(db.cashFlowPayment.findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({OR:[{projectId:null},{Project:{deletedAt:null}}]})}))
+})
+it.each(['0','-1','37','1.5','NaN','1abc'])('rejects invalid cashflow months %s',async months=>{
+  session.getSession.mockResolvedValue(user('accountant'))
+  expect((await cashflow(request('analytics/cashflow?months='+months))).status).toBe(400)
+  expect(db.cashFlowPayment.findMany).not.toHaveBeenCalled()
 })
