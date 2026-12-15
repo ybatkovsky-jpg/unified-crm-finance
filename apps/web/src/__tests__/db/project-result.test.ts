@@ -99,3 +99,16 @@ it('does not duplicate linked expenses and separates every surviving fallback', 
   expect(result.expenseBreakdown).toEqual({ledger:1,invoiceFallback:0.5,delivery:0.6,installation:0.7,designerBonus:0,warehouseMaterials:0.8})
   expect(result.expense).toBe(3.6)
 })
+
+it('never invents fallback expense for cancelled invoice with a historical paid marker',()=>{
+ const cancelled={id:'cancelled',status:'cancelled',totalAmount:0.4,paidAt:date}
+ expect(projectResult({...emptyCosts,Invoice:[cancelled],Transaction:[]}).expense).toBe(0)
+ // A genuinely confirmed expense is still a historical cash fact; cancellation is not a reversal.
+ expect(projectResult({...emptyCosts,Invoice:[cancelled],Transaction:[entry('expense',0.1,'cancelled')]}).expense).toBe(0.1)
+})
+it('partial invoice uses actual payments only and pending bonus is not recognized as expense',()=>{
+ const result=projectResult({...emptyCosts,Transaction:[entry('income',1),entry('expense',0.1,'partial'),entry('expense',0.2,'partial')],
+ Invoice:[{id:'partial',status:'approved',totalAmount:0.9,paidAt:null}],
+ DesignerBonus:{id:'b',amount:0.25,status:'pending',paidAt:null}})
+ expect(result).toMatchObject({expense:0.3,profit:0.7,margin:70,expenseBreakdown:{ledger:0.3,invoiceFallback:0,designerBonus:0}})
+})
