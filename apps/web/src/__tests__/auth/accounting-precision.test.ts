@@ -1,6 +1,6 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
 import {NextRequest} from 'next/server';
-import {toKopecks,fromKopecks,sumKopecks,percent} from '@/lib/finance/money';
+import {toKopecks,fromKopecks,sumKopecks,percent,roundRatio} from '@/lib/finance/money';
 import {validReportPeriod,parsePeriodToDateRange,monthsInRange} from '@/lib/periods';
 const {db,session}=vi.hoisted(()=>({db:{transaction:{findMany:vi.fn()},budget:{findMany:vi.fn()},cashFlowPayment:{findMany:vi.fn()}},session:{getSession:vi.fn()}}));
 vi.mock('@/lib/db/prisma',()=>({prisma:db}));
@@ -26,6 +26,9 @@ describe('exact money',()=>{
  it('preserves existing percentage rounding for ties',()=>{expect(percent(1n,8n)).toBe(13);expect(percent(-1n,8n)).toBe(-12);expect(percent(1n,0n)).toBe(0);});
  it.each([null,undefined,'',true,1.001,Infinity,NaN])('rejects invalid value %s',value=>expect(()=>toKopecks(value)).toThrow());
  it('rejects aggregates beyond exact JSON numeric representation',()=>expect(()=>fromKopecks(9007199254740993n)).toThrow());
+ it.each([9007199254740991n,-9007199254740991n])('rejects JSON decimal loss even when binary multiply-back matches: %s',c=>expect(()=>fromKopecks(c)).toThrow());
+ it('preserves exact decimal spelling of large valid amounts',()=>{expect(fromKopecks(999999999999999n)).toBe(9999999999999.99);expect(toKopecks(9999999999999.99)).toBe(999999999999999n);});
+ it('rounds average percentage ratios without floating sums',()=>{expect(roundRatio(3n,2n)).toBe(2);expect(roundRatio(-3n,2n)).toBe(-1);expect(roundRatio(-4n,3n)).toBe(-1);});
 });
 describe('report regression tests',()=>{
  it.each([['pnl',pnl],['cashflow',cashflow],['plan-fact',planFact]] as const)('rejects malformed %s period before query',async(path,get)=>{expect((await get(req(path,'2026-13'))).status).toBe(400);expect(db.transaction.findMany).not.toHaveBeenCalled();expect(db.budget.findMany).not.toHaveBeenCalled();expect(db.cashFlowPayment.findMany).not.toHaveBeenCalled();});

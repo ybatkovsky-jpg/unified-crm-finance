@@ -35,12 +35,11 @@ try {
   const [pipeline]=await call('/api/pipelines')
   const stages=(await call('/api/pipelines/'+pipeline.id)).DealStage
   const stage=stages.find(x=>!x.isWonStage&&!x.isLostStage&&x.code!=='contract')
-  const client=await call('/api/contacts',{type:'person',firstName:'E02',lastName:'Browser'})
+  const client=await call('/api/contacts',{type:'person',firstName:'E02',lastName:'Browser',phone:'+70000000001',email:'e02@example.invalid'})
   const deal=await call('/api/deals',{title:'E02 Browser Budget',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:1000})
   const {project}=await call('/api/deals/'+deal.id+'/convert-to-project',{})
   const category=await call('/api/categories',{name:'E02 Browser Expense',type:'expense'})
-  const year=new Date().getFullYear()
-  const now=new Date(),current=year+'-'+String(now.getMonth()+1).padStart(2,'0')
+  const now=new Date(),year=now.getFullYear()-1,current=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')
   for(const [period,amount] of [[String(year),120.05],[year+'-Q1',60.01],[year+'-02',30.03]]){
     for(const projectId of [project.id,null])await call('/api/budgets',{categoryId:category.id,projectId,period,amount})
   }
@@ -49,7 +48,9 @@ try {
   for(const [label,period,expected] of [['Февраль '+year,year+'-02',30.03],['1 квартал '+year,year+'-Q1',70.04],['Год '+year,String(year),160.06]]){
     const data=await choose(label,planEndpoint,period)
     assert.equal(data.summary.totalPlanned,expected)
-    await page.getByText('E02 Browser Expense',{exact:true}).waitFor()
+    const categoryRow=page.getByRole('row').filter({hasText:'E02 Browser Expense'})
+    await categoryRow.waitFor()
+    assert.match(await categoryRow.textContent(),new RegExp(expected.toFixed(2).replace('.',',')))
     await page.getByText(/Месяц заменяет квартал/i).first().waitFor()
     await capture('plan-fact-'+period)
   }
@@ -60,6 +61,7 @@ try {
     assert.equal(data.budgets.totalBudgeted,expected)
     await page.getByText(/Подтверждённые проводки \(кассовый контур\)/).waitFor()
     if(period==='all')await page.getByText('Нет ограниченного периода',{exact:true}).waitFor()
+    else await page.getByText(new RegExp(expected.toFixed(2).replace('.',',')+'.*эффективный план')).waitFor()
     await capture('finance-'+period)
   }
   const margin=await show('/analytics/margin','/api/analytics/margin','all')

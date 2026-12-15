@@ -15,7 +15,7 @@ import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
 import { hasSection } from '@/lib/auth/roles'
 import { projectResultKopecks, serializeProjectResult } from '@/lib/finance/project-result'
 import {budgetWindow,effectiveBudget,budgetMeta} from '@/lib/finance/effective-budget'
-import {fromKopecks,toKopecks,percent} from '@/lib/finance/money'
+import {fromKopecks,toKopecks,percent,roundRatio} from '@/lib/finance/money'
 import { warehouseIssueSelect } from '@/lib/db/warehouse'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -111,7 +111,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     })
     const serializeRow = (p: (typeof pnlData)[number]) => {
       const { warehouseIssues, ...result } = serializeProjectResult(p)
-      return { ...p, ...result, warehouseIssues: undefined, revenue: fromKopecks(p.revenue), cost: fromKopecks(p.cost), expenseBridge: serializeBridge(p.expenseBridge) }
+      const { warehouseIssues: _internalIssues, ...row } = p
+      return { ...row, ...result, revenue: fromKopecks(p.revenue), cost: fromKopecks(p.cost), expenseBridge: serializeBridge(p.expenseBridge) }
     }
     const compareMoney = (a: bigint, b: bigint) => a < b ? -1 : a > b ? 1 : 0
     // Sort
@@ -128,7 +129,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const totalCost = pnlData.reduce((s, p) => s + p.cost, 0n)
     const totalProfit = pnlData.reduce((s, p) => s + p.profit, 0n)
     const avgMargin = pnlData.length > 0
-      ? Math.round(pnlData.reduce((s, p) => s + p.margin, 0) / pnlData.length)
+      ? roundRatio(pnlData.reduce((s, p) => s + BigInt(p.margin), 0n), BigInt(pnlData.length))
       : 0
     const profitableCount = pnlData.filter((p) => p.profit > 0n).length
     const unprofitableCount = pnlData.filter((p) => p.profit < 0n).length
@@ -163,13 +164,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         count: closed.length,
         revenue: fromKopecks(closed.reduce((s, p) => s + p.revenue, 0n)),
         profit: fromKopecks(closed.reduce((s, p) => s + p.profit, 0n)),
-        avgMargin: closed.length > 0 ? Math.round(closed.reduce((s, p) => s + p.margin, 0) / closed.length) : 0,
+        avgMargin: closed.length > 0 ? roundRatio(closed.reduce((s, p) => s + BigInt(p.margin), 0n), BigInt(closed.length)) : 0,
       },
       open: {
         count: open.length,
         revenue: fromKopecks(open.reduce((s, p) => s + p.revenue, 0n)),
         profit: fromKopecks(open.reduce((s, p) => s + p.profit, 0n)),
-        avgMargin: open.length > 0 ? Math.round(open.reduce((s, p) => s + p.margin, 0) / open.length) : 0,
+        avgMargin: open.length > 0 ? roundRatio(open.reduce((s, p) => s + BigInt(p.margin), 0n), BigInt(open.length)) : 0,
       },
     }
 
