@@ -56,7 +56,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // N+1 fix: batch all transactions for this project, then match in memory.
     const allTx = await prisma.transaction.findMany({
       where: { projectId, deletedAt: null, status: 'confirmed', ...(window?{date:{gte:window.range.start,lte:window.range.end}}:{}) },
-      select: { projectId:true,categoryId: true, amount: true, date: true },
+      select: { projectId:true,categoryId: true, amount: true, date: true,type:true },
     })
 
     const comparison=compareBudgetRows(budgets,allTx,window?.months)
@@ -68,7 +68,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Unbudgeted actuals are separate and counted once, not assigned to a broader overridden row.
     const byType=['income','expense'].map(type=>{
       const ids=new Set(budgets.filter(b=>b.Category.type===type).map(b=>b.id))
-      return {type,planned:fromKopecks(comparison.plan.allocations.filter(s=>ids.has(s.budgetId)).reduce((sum,s)=>sum+s.amount,0n)),allocatedActual:fromKopecks([...comparison.actualByBudget].filter(([id])=>ids.has(id)).reduce((sum,[,amount])=>sum+amount,0n))}
+      const planned=comparison.plan.allocations.filter(s=>ids.has(s.budgetId)).reduce((sum,s)=>sum+s.amount,0n)
+      const allocated=[...comparison.actualByBudget].filter(([id])=>ids.has(id)).reduce((sum,[,amount])=>sum+amount,0n)
+      const unallocated=comparison.unallocatedByType.get(type)?.amount??0n
+      return {type,planned:fromKopecks(planned),allocatedActual:fromKopecks(allocated),unallocatedActual:fromKopecks(unallocated),totalActual:window?fromKopecks(allocated+unallocated):null,variance:window?fromKopecks(planned-allocated-unallocated):null}
     })
     return NextResponse.json({data,summary:{period,basis:window?'selected_calendar_months':'budget_covered_months_only',plan:budgetMeta(comparison.plan),byType,unallocatedActual:fromKopecks(comparison.unallocated.amount),unallocatedTransactionCount:comparison.unallocated.count}})
   } catch (error) {

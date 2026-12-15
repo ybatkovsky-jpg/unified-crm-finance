@@ -10,6 +10,7 @@ import { ApiClientError, parseJson } from "@/lib/api/shared"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import {Select,SelectContent,SelectGroup,SelectItem,SelectTrigger,SelectValue} from "@/components/ui/select"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import { OrderFinanceSummary } from "@/components/projects/order-finance-summary"
 
@@ -58,18 +59,22 @@ export default function FinanceDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null)
+  const [period,setPeriod]=useState(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`})
+  const year=new Date().getFullYear()
+  const monthNames=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+  const periods=[{v:'all',l:'Всё время (без плана)'},...[year,year-1].flatMap(y=>[{v:String(y),l:`Год ${y}`},...Array.from({length:4},(_,q)=>({v:`${y}-Q${q+1}`,l:`${q+1} квартал ${y}`})),...monthNames.map((name,i)=>({v:`${y}-${String(i+1).padStart(2,'0')}`,l:`${name} ${y}`}))])]
 
   const fetchSummary = useCallback(async () => {
     setLoading(true); setError(null)
     try {
-      const res = await fetch("/api/finance/summary")
+      const res = await fetch(`/api/finance/summary?period=${encodeURIComponent(period)}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = await parseJson<{ data: FinanceSummary }>(res)
       setSummary(json.data)
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить панель.")
     } finally { setLoading(false) }
-  }, [])
+  }, [period])
 
   useEffect(() => { fetchSummary() }, [fetchSummary])
 
@@ -94,6 +99,7 @@ export default function FinanceDashboardPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
       <header className="signature-executive-header"><p className="signature-dashboard-kicker">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words">Финансовая панель</h1><p className="mt-1 text-sm text-muted-foreground">Доходы, расходы и эффективный бюджет за {summary.period === "all" ? "всё время" : summary.period}. Последние операции и ближайшие обязательства — отдельно.</p></header>
+      <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">Отчётный период</span><Select value={period} onValueChange={v=>{if(v)setPeriod(v)}} items={Object.fromEntries(periods.map(p=>[p.v,p.l]))}><SelectTrigger className="w-56"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{periods.map(p=><SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select></div>
       <section aria-labelledby="finance-order-title" className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="finance-order-title" className="text-lg font-semibold">Финансы заказа</h2>

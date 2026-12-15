@@ -50,9 +50,10 @@ export function budgetMeta(plan:ReturnType<typeof effectiveBudget>){
   return {rule:BUDGET_RULE,overriddenMonthShares:plan.overridden.length,invalidBudgetIds:plan.invalidBudgetIds,effectiveBudgetCount:new Set(plan.allocations.map(s=>s.budgetId)).size};
 }
 /** A transaction is assigned once, only to the winning budget of its scope/category/month. */
-export function compareBudgetRows(budgets:readonly BudgetInput[],actuals:readonly {projectId:string|null;categoryId:string;date:Date;amount:unknown}[],months?:readonly string[]){
+export function compareBudgetRows(budgets:readonly BudgetInput[],actuals:readonly {projectId:string|null;categoryId:string;date:Date;amount:unknown;type?:string}[],months?:readonly string[]){
   const plan=effectiveBudget(budgets,months);
   const byBudget=new Map<string,bigint>(),actualByBudget=new Map<string,bigint>(),unallocated={amount:0n,count:0};
+  const unallocatedByType=new Map<string,{amount:bigint;count:number}>();
   for(const s of plan.allocations)byBudget.set(s.budgetId,(byBudget.get(s.budgetId)??0n)+s.amount);
   const selected=months?new Set(months):null;
   for(const t of actuals){
@@ -61,12 +62,18 @@ export function compareBudgetRows(budgets:readonly BudgetInput[],actuals:readonl
     const winner=plan.winners.get(key(t.projectId,t.categoryId,month));
     const amount=toKopecks(t.amount);
     if(winner)actualByBudget.set(winner.budgetId,(actualByBudget.get(winner.budgetId)??0n)+amount);
-    else{unallocated.amount+=amount;unallocated.count++;}
+    else{
+      unallocated.amount+=amount;unallocated.count++;
+      const type=t.type??'unknown';
+      const bucket=unallocatedByType.get(type)??{amount:0n,count:0};
+      bucket.amount+=amount;bucket.count++;
+      unallocatedByType.set(type,bucket);
+    }
   }
   const allocatedActual=sumKopecks([...actualByBudget.values()],v=>v);
   const rows=budgets.map(b=>{
     const budgeted=byBudget.get(b.id)??0n,actual=actualByBudget.get(b.id)??0n;
     return {budgetId:b.id,originalBudgeted:fromKopecks(toKopecks(b.amount)),budgeted:fromKopecks(budgeted),actual:fromKopecks(actual),variance:fromKopecks(budgeted-actual),percentUsed:percent(actual,budgeted),invalidPeriod:plan.invalidBudgetIds.includes(b.id),effectiveMonths:plan.allocations.filter(s=>s.budgetId===b.id).map(s=>s.month).sort(),overriddenMonths:plan.overridden.filter(s=>s.budgetId===b.id).map(s=>s.month).sort()};
   });
-  return {rows,plan,allocatedActual,actualByBudget,unallocated};
+  return {rows,plan,allocatedActual,actualByBudget,unallocated,unallocatedByType};
 }
