@@ -52,6 +52,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    const statementId = `statement-${createHash('sha256').update(bytes).digest('hex')}`;
+    // Replaying historic bytes must not require them to pass the newer parser.
+    const existing=await bankStatements.findById(statementId);
+    if(existing)return NextResponse.json({data:existing,parsed:{transactionsCount:existing.BankTransaction.length,totalIncome:existing.totalIncome,totalExpense:existing.totalExpense},replayed:true},{status:201});
     // Парсинг (с декодированием кодировки).
     const parsed = parseStatementBytes(bytes);
 
@@ -68,7 +72,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // Сохраняем выписку (без sourceFileId — содержимое парсится на лету,
     // отдельная загрузка файла опциональна).
-    const statementId = `statement-${createHash('sha256').update(bytes).digest('hex')}`;
     const statement = await bankStatements.importStatement(null, parsed, statementId);
     const data = await bankStatements.findById(statement.id);
 

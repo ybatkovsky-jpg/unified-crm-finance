@@ -11,7 +11,7 @@ import type { BankStatement, BankTransaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError } from './errors';
 import { bankKopecks,bankStoredAmount } from '@/lib/finance/bank-money';
-import { bankRowsOverlap, sameIdentifiedStatement, parsedIdentity } from '@/lib/finance/bank-identity';
+import { bankOverlapIndex, sameIdentifiedStatement, parsedIdentity } from '@/lib/finance/bank-identity';
 import type { ParsedStatement } from '@/lib/finance/statement-parser';
 
 export type BankStatementWithTx = Prisma.BankStatementGetPayload<{
@@ -70,10 +70,14 @@ export class BankStatementRepository {
       const identical=candidates.filter(other=>sameIdentifiedStatement(parsed.accountNumber,rows,other.accountNumber,other.BankTransaction));
       if(identical.length===1)return identical[0];
       if(identical.length>1)throw new ConflictError('Найдено несколько исторических копий выписки. Требуется ручная сверка.');
-      if(candidates.some(other=>rows.some(row=>other.BankTransaction.some(prior=>bankRowsOverlap(parsed.accountNumber,row,other.accountNumber,prior)))))
+      const index=bankOverlapIndex(candidates.flatMap(other=>other.BankTransaction.map(row=>({account:other.accountNumber,row}))));
+      if(rows.some(row=>index.has(parsed.accountNumber,row)))
         throw new ConflictError('Выписка содержит ранее импортированные или неоднозначно совпадающие операции. Требуется ручная сверка; файл не изменён.');
-      if(rows.some((row,i)=>rows.slice(0,i).some(prior=>bankRowsOverlap(parsed.accountNumber,row,parsed.accountNumber,prior))))
-        throw new ConflictError('В файле есть повторяющиеся или неразличимые операции. Требуется ручная сверка.');
+      const within=bankOverlapIndex([]);
+      for(const row of rows){
+        if(within.has(parsed.accountNumber,row))throw new ConflictError('В файле есть повторяющиеся или неразличимые операции. Требуется ручная сверка.');
+        within.add(parsed.accountNumber,row);
+      }
       const income=rows.filter(r=>r.direction==='incoming').reduce((a,r)=>a+bankKopecks(r.amount),0n);
       const expense=rows.filter(r=>r.direction==='outgoing').reduce((a,r)=>a+bankKopecks(r.amount),0n);
       data.totalIncome=bankStoredAmount(income);data.totalExpense=bankStoredAmount(expense);

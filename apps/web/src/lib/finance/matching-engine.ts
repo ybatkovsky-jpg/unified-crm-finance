@@ -66,7 +66,11 @@ export async function matchBankTransactions(statementId:string):Promise<MatchSum
       const bt=await tx.bankTransaction.findUnique({where:{id}});
       if(!bt||!['unmatched','suggested'].includes(bt.matchingStatus))return null;
       const previous=await tx.transactionMatchingAudit.findFirst({where:{bankTransactionId:id,method:{not:'operator_confirmation'}},orderBy:[{createdAt:'desc'},{id:'desc'}]});
-      if(previous)return {bankTransactionId:id,matched:bt.matchingStatus==='suggested',confidence:Number(previous.confidenceScore),method:previous.method,invoiceId:previous.invoiceId,counterpartyId:null,matchedBy:previous.matchedBy};
+      if(previous){
+        let details:{candidateInvoiceIds?:string[];counterpartyId?:string|null}={};
+        try{details=JSON.parse(previous.notes??'{}')??{}}catch{/* historical text audit */}
+        return {bankTransactionId:id,matched:bt.matchingStatus==='suggested',confidence:Number(previous.confidenceScore),method:previous.method,invoiceId:previous.invoiceId,counterpartyId:details.counterpartyId??null,matchedBy:previous.matchedBy,...(details.candidateInvoiceIds?{candidateInvoiceIds:details.candidateInvoiceIds}:{})};
+      }
       const suppliers=bt.counterpartyInn?await tx.counterparty.findMany({where:{inn:bt.counterpartyInn,deletedAt:null},select:{id:true},orderBy:{id:'asc'}}):[];
       const supplier=suppliers.length===1?suppliers[0]:null;
       const amount=bankKopecks(bt.amount);
@@ -76,9 +80,9 @@ export async function matchBankTransactions(statementId:string):Promise<MatchSum
       }):[];
       const selection=suppliers.length>1?{invoiceId:null,candidateInvoiceIds:[],confidence:0,method:'ambiguous_supplier'}:chooseInvoiceCandidate(amount,invoices,!!supplier);
       const matched=selection.confidence===1&&!!selection.invoiceId;
-      const matchedBy=supplier?'ИНН '+bt.counterpartyInn+' + точный остаток':null;
+      const matchedBy=supplier?(matched?'ИНН '+bt.counterpartyInn+' + точный остаток':'ИНН '+bt.counterpartyInn):null;
       const reason=selection.method==='ambiguous'||selection.method==='ambiguous_supplier'?'Несколько равноценных кандидатов':selection.method==='partial_manual'?'Возможная частичная оплата — требуется выбор счёта':'Нет однозначного точного остатка';
-      await tx.transactionMatchingAudit.create({data:{id:randomUUID(),bankTransactionId:id,invoiceId:selection.invoiceId,confidenceScore:selection.confidence,method:selection.method,decision:matched?'auto':'manual',matchedBy,notes:JSON.stringify({reason:matched?'Предложение для ручного подтверждения':reason,candidateInvoiceIds:selection.candidateInvoiceIds})}});
+      await tx.transactionMatchingAudit.create({data:{id:randomUUID(),bankTransactionId:id,invoiceId:selection.invoiceId,confidenceScore:selection.confidence,method:selection.method,decision:matched?'auto':'manual',matchedBy,notes:JSON.stringify({reason:matched?'Предложение для ручного подтверждения':reason,candidateInvoiceIds:selection.candidateInvoiceIds,counterpartyId:supplier?.id??null})}});
       if(matched)await tx.bankTransaction.update({where:{id},data:{matchingStatus:'suggested'}});
       else if(!await tx.unresolvedTransaction.findFirst({where:{bankTransactionId:id,status:'open'}}))await tx.unresolvedTransaction.create({data:{id:randomUUID(),bankTransactionId:id,amount:bankStoredAmount(amount),reason,status:'open',updatedAt:new Date()}});
       return {bankTransactionId:id,matched,...selection,counterpartyId:supplier?.id??null,matchedBy};
@@ -128,11 +132,13 @@ export async function confirmMatch(
       throw new NotFoundError('Счёт или этап оплаты не найден.');
     }
 
-    const existing = await tx.transaction.findFirst({
+    const existingRows = await tx.transaction.findMany({
       where: { source: 'import', externalId: { in: [bt.id, externalId] } },
-      select: { id: true, projectId: true, invoiceId: true, paymentType: true, deletedAt: true, amount:true, type:true, date:true },
+      select: { id: true, projectId: true, invoiceId: true, paymentType: true, deletedAt: true, amount:true, type:true, date:true, status:true },take:2,
     });
-    if (existing && (existing.deletedAt || existing.projectId !== target.projectId ||
+    if(existingRows.length>1)throw new ConflictError('Найдены несколько финансовых фактов для банковской операции. Требуется сверка.');
+    const existing=existingRows[0];
+    if (existing && (existing.deletedAt || existing.status!=='confirmed' || existing.projectId !== target.projectId ||
       existing.invoiceId !== (invoice?.id ?? null) || existing.paymentType !== (stage?.paymentType ?? null))) {
       throw new ConflictError('Операция уже проведена с другими реквизитами.');
     }
@@ -146,7 +152,7 @@ export async function confirmMatch(
     let stageOverpayment:number|null=null;
     if(existing){
       const audit=await tx.transactionMatchingAudit.findFirst({where:{bankTransactionId,method:'operator_confirmation'},orderBy:{createdAt:'asc'}});
-      if(!audit||bankKopecks(existing.amount)!==kopecks||existing.type!==type||existing.date.getTime()!==bt.transactionDate.getTime()||
+      if(!audit||audit.invoiceId!==(invoice?.id??null)||bankKopecks(existing.amount)!==kopecks||existing.type!==type||existing.date.getTime()!==bt.transactionDate.getTime()||
         (stage&&audit.notes?.split(';')[0]!==`Этап оплаты ${stage.id}`))
         throw new ConflictError('Найдена ранее проведённая операция с другим банковским идентификатором или этапом. Требуется сверка.');
       if(stage){
