@@ -13,6 +13,7 @@ model ApprovalRequest {
   entityId                               String
   status                                 String    @default("pending")
   amount                                 Decimal?  @db.Decimal(15, 2)
+  paymentFingerprint                     String?
   requestedBy                            String
   decidedBy                              String?
   requestedAt                            DateTime  @default(now())
@@ -306,6 +307,7 @@ model Counterparty {
   address         String?
   bankName        String?
   bankAccount     String?
+  paymentRevision Int               @default(0)
   korAccount      String?
   bik             String?
   notes           String?

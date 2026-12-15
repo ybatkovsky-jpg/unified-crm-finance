@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const tx = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   invoice: { findUnique: vi.fn() },
+  invoiceItem: { findMany: vi.fn() },
   transaction: { aggregate: vi.fn() },
   approvalRequest: { findFirst: vi.fn(), create: vi.fn() },
   user: { findMany: vi.fn() },
@@ -12,10 +13,12 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: { $transaction: (fn: (value: typeof 
 import { approvals } from '@/lib/db/approvals'
 
 const input = { type: 'payment', entityId: 'invoice-1', requestedBy: 'real-user' }
-const invoice = { id: 'invoice-1', totalAmount: 1200.35, status: 'approved', paidAt: null, Project: { managerId: 'real-user', deletedAt: null } }
+const supplier = { id: 'supplier-1', name: 'Test supplier', inn: null, kpp: null, bankName: null, bankAccount: null, korAccount: null, bik: null, paymentRevision: 0, deletedAt: null }
+const invoice = { id: 'invoice-1', supplierId: supplier.id, totalAmount: 1200.35, status: 'approved', paidAt: null, Project: { managerId: 'real-user', deletedAt: null } }
 beforeEach(() => {
   vi.resetAllMocks()
-  tx.$queryRaw.mockResolvedValue([{ id: invoice.id }])
+  tx.$queryRaw.mockResolvedValueOnce([{ id: invoice.id }]).mockResolvedValue([supplier])
+  tx.invoiceItem.findMany.mockResolvedValue([])
   tx.invoice.findUnique.mockResolvedValue(invoice)
   tx.transaction.aggregate.mockResolvedValue({ _sum: { amount: null } })
   tx.approvalRequest.findFirst.mockResolvedValue(null)
@@ -27,7 +30,8 @@ describe('payment approval integrity', () => {
   it('derives the exact amount from the invoice and notifies existing approvers', async () => {
     const created = await approvals.create(input)
     expect(Number(created.amount)).toBe(1200.35)
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1)
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(created.paymentFingerprint).toMatch(/^[a-f0-9]{64}$/)
     expect(tx.approvalRequest.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ amount: 1200.35, requestedBy: 'real-user' }) }))
     expect(tx.notification.createMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({ userId: 'director' })] }))
   })
@@ -46,7 +50,7 @@ describe('payment approval integrity', () => {
     await expect(approvals.create({ ...input, type: 'other' })).rejects.toMatchObject({ statusCode: 400 })
   })
   it('rejects nonexistent invoice', async () => {
-    tx.$queryRaw.mockResolvedValue([])
+    tx.$queryRaw.mockReset().mockResolvedValue([])
     await expect(approvals.create(input)).rejects.toMatchObject({ statusCode: 404 })
     expect(tx.approvalRequest.create).not.toHaveBeenCalled()
   })

@@ -14,6 +14,8 @@ import { prisma } from './prisma';
 import type { ApprovalRequest, User, Notification } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
+import type { Prisma } from '@prisma/client';
+import { currentPaymentFingerprint, assertPaymentFingerprint } from './payment-fingerprint';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -90,6 +92,7 @@ export class ApprovalRequestRepository {
         select: { id: true },
       });
       if (existing) throw new ConflictError('По этому счёту уже есть действующая заявка.');
+      const paymentFingerprint = await currentPaymentFingerprint(tx as unknown as Prisma.TransactionClient, invoice);
       const request = await tx.approvalRequest.create({
         data: {
           id: randomUUID(),
@@ -97,6 +100,7 @@ export class ApprovalRequestRepository {
           entityId: invoice.id,
           status: 'pending',
           amount,
+          paymentFingerprint,
           requestedBy: data.requestedBy,
           comment: data.comment,
         },
@@ -191,6 +195,7 @@ export class ApprovalRequestRepository {
             Math.round(Number(request.amount) * 100) !== Math.round(Number(invoice.totalAmount) * 100)) {
           throw new ConflictError('Счёт изменился или уже оплачен. Отклоните заявку и создайте новую.');
         }
+        assertPaymentFingerprint(request.paymentFingerprint, await currentPaymentFingerprint(tx as unknown as Prisma.TransactionClient, invoice));
         const { _sum } = await tx.transaction.aggregate({
           where: { invoiceId: invoice.id, type: 'expense', status: 'confirmed', deletedAt: null },
           _sum: { amount: true },
