@@ -14,7 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { interactions } from '../../../../lib/db/interactions'
 import type { InteractionUpdateInput } from '../../../../lib/db/interactions'
-import { getSession } from '@/lib/auth/session'
+import {crmActor,canUseContact} from '@/lib/auth/crm-scope'
 import { canModify } from '@/lib/auth/permissions'
 
 interface RouteParams {
@@ -39,8 +39,7 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
     }
 
     // IDOR-fix: проверка сессии и прав доступа
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const interaction = await interactions.findUnique(id)
 
@@ -51,10 +50,7 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
       )
     }
 
-    // Проверка владельца: автор взаимодействия или админ
-    if (!canModify(session, interaction.authorId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
+    if(!await canUseContact(session,interaction.contactId))return NextResponse.json({error:'Not found'},{status:404})
 
     return NextResponse.json({ data: interaction })
   } catch (error) {
@@ -93,8 +89,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
       )
     }
 
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
+    if(!await canUseContact(session,existing.contactId))return NextResponse.json({error:'Not found'},{status:404})
     if (!canModify(session, existing.authorId === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
@@ -108,14 +104,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
       )
     }
 
+    if((body.contactId!==undefined&&body.contactId!==existing.contactId)||(body.authorId!==undefined&&body.authorId!==existing.authorId))return NextResponse.json({error:'Validation failed',message:'Автор и контакт взаимодействия неизменяемы.'},{status:400})
     // Prepare update data (only include provided fields)
     const updateData: InteractionUpdateInput = {}
     if (body.type !== undefined) updateData.type = body.type
     if (body.direction !== undefined) updateData.direction = body.direction
     if (body.subject !== undefined) updateData.subject = body.subject
     if (body.content !== undefined) updateData.content = body.content
-    if (body.contactId !== undefined) updateData.contactId = body.contactId
-    if (body.authorId !== undefined) updateData.authorId = body.authorId
     if (body.scheduledAt !== undefined) updateData.scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : null
     if (body.completedAt !== undefined) updateData.completedAt = body.completedAt ? new Date(body.completedAt) : null
 
@@ -157,8 +152,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
       )
     }
 
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const existing = await interactions.findUnique(id)
     if (!existing) {
@@ -167,6 +161,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
         { status: 404 }
       )
     }
+    if(!await canUseContact(session,existing.contactId))return NextResponse.json({error:'Not found'},{status:404})
     if (!canModify(session, existing.authorId === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }

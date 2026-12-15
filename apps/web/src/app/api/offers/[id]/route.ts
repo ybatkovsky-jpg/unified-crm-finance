@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { offers } from '@/lib/db/offers'
-import { getSession } from '@/lib/auth/session'
+import {crmActor,canUseDeal} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -20,11 +20,10 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor,denied}=await crmActor();if(denied)return denied
 
     const offer = await offers.findById(id)
-    if (!offer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if(!offer||!await canUseDeal(actor,offer.dealId))return NextResponse.json({error:'Not found'},{status:404})
 
     return NextResponse.json({ data: offer })
   } catch (error) {
@@ -42,11 +41,10 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor,denied}=await crmActor();if(denied)return denied
 
     const existing = await offers.findById(id)
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if(!existing||!await canUseDeal(actor,existing.dealId))return NextResponse.json({error:'Not found'},{status:404})
 
     const body = await request.json()
     const data: Record<string, unknown> = {}
@@ -72,11 +70,10 @@ export async function DELETE(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor,denied}=await crmActor();if(denied)return denied
 
     const existing = await offers.findById(id)
-    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if(!existing||!await canUseDeal(actor,existing.dealId))return NextResponse.json({error:'Not found'},{status:404})
 
     await offers.delete(id)
     return NextResponse.json({ data: { id }, message: 'Offer deleted' })

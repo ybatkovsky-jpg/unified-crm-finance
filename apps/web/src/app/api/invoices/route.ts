@@ -14,6 +14,7 @@ import { requireSectionWrite } from '../../../lib/auth/permissions'
 import { canViewAllProjects } from '@/lib/auth/roles'
 import { validBudgetAmount, budgetId } from '@/lib/db/budget-validation'
 import { validPaymentDate } from '@/lib/db/cashflow-validation'
+import {canAttachFile} from '@/lib/auth/crm-scope'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -60,6 +61,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           typeof item.quantity !== 'number' || !Number.isFinite(item.quantity) || item.quantity <= 0 ||
           (item.price !== undefined && !validBudgetAmount(item.price))
       })))) return NextResponse.json({error:'Validation failed',message:'Некорректные данные счёта или позиции.'},{status:400})
+    if(body.sourceFileId&&!await canAttachFile(session,body.sourceFileId))return NextResponse.json({error:'Not found'},{status:404})
     const createData: InvoiceCreateInput = {
       projectId: body.projectId,
       supplierId: body.supplierId,

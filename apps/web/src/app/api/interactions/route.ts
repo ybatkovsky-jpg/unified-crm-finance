@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { interactions } from '../../../lib/db/interactions'
 import { contacts } from '../../../lib/db/contacts'
-import { getSession } from '../../../lib/auth/session'
+import {crmActor,contactScope,canUseContact} from '@/lib/auth/crm-scope'
 
 const VALID_TYPES = ['call', 'meeting', 'email', 'note', 'task'] as const
 
@@ -24,15 +24,12 @@ const VALID_TYPES = ['call', 'meeting', 'email', 'note', 'task'] as const
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const searchParams = request.nextUrl.searchParams
     const contactId = searchParams.get('contactId')
 
-    const where: Record<string, unknown> = {}
+    const where: Record<string, unknown> = {Contact:contactScope(session)}
     if (contactId) where.contactId = contactId
 
     const allInteractions = await interactions.findMany({
@@ -61,10 +58,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const body = await request.json()
 
@@ -93,7 +87,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // Verify contactId exists
-    const contactExists = await contacts.findUnique(body.contactId)
+    const contactExists = await canUseContact(session,body.contactId)
     if (!contactExists) {
       return NextResponse.json(
         { error: 'Not found', message: `Contact with id ${body.contactId} not found` },

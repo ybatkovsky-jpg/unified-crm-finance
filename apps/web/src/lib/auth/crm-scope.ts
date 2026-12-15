@@ -34,3 +34,7 @@ export async function canUseContact(actor:SessionUser,id:string){
 export async function canAttachFile(actor:SessionUser,id:string){
   return !!await prisma.fileEntity.findFirst({where:{id,...(isAdmin(actor)?{}:{uploadedBy:actor.id})},select:{id:true}});
 }
+
+export async function canUseDeal(actor:SessionUser,id:string){
+  return !!await prisma.deal.findFirst({where:{id,...dealScope(actor)},select:{id:true}});
+}
