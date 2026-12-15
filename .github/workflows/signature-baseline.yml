@@ -112,7 +112,9 @@ jobs:
           restored_get "/api/projects/$project_id/finances" |
             jq -e '.data | .received == 100000 and .payable == 0 and .result.profit == 25000 and .result.margin == 25'
           restored_get "/api/projects/$project_id/productions" > "$RUNNER_TEMP/crm-productions.json"
-          jq -e '.data | length == 2' "$RUNNER_TEMP/crm-productions.json"
+          # E04-05 adds one production to the original pilot project.
+          jq -e '.data | length == 3' "$RUNNER_TEMP/crm-productions.json"
+          jq -e '[.data[] | select(.title == "E04 race")] | length == 1 and (.[0] | .status == "completed" and .progress == 100 and .actualEndDate != null)' "$RUNNER_TEMP/crm-productions.json"
           attachment_id=$(
             for production_id in $(jq -r '.data[].id' "$RUNNER_TEMP/crm-productions.json"); do
               restored_get "/api/productions/$production_id/mail" |
