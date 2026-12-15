@@ -805,6 +805,115 @@ try {
  await reconcileLedger()
  await call(ep,undefined,409,'DELETE')
  console.log('E02-03: isolated 2096 ledger 5.30/1.25, org 0.15, receivable 4.71, supplier 1.71, pending bonus 0.70, management profit 2.45 -> 1.75, P&L/DDS/plan-fact exact, residual 0.01 and advance 0.01, RBAC verified.')
+ // E02-04: same guarded disposable database, different isolated period, after all E02-03 assertions.
+ const bankDate=new Date('2095-02-15T12:00:00Z'), bankAccount='40702810000000000954', bankSupplierId=crypto.randomUUID(), ambiguousSupplierId=crypto.randomUUID()
+ const bankInvoiceId=crypto.randomUUID(), ambiguousA=crypto.randomUUID(), ambiguousB=crypto.randomUUID(), bankInn='7723456781', ambiguousInn='7723456782'
+ await debtDb.$transaction(async tx=>{
+   await tx.counterparty.createMany({data:[
+     {id:bankSupplierId,name:'E02-04 поставщик',type:'supplier',inn:bankInn,updatedAt:bankDate},
+     {id:ambiguousSupplierId,name:'E02-04 неоднозначный поставщик',type:'supplier',inn:ambiguousInn,updatedAt:bankDate},
+   ]})
+   await tx.invoice.createMany({data:[
+     {id:bankInvoiceId,number:'E02-04-exact-'+stamp,projectId:dp,supplierId:bankSupplierId,totalAmount:0.61,status:'approved',receivedAt:bankDate,updatedAt:bankDate},
+     {id:ambiguousA,number:'E02-04-a-'+stamp,projectId:dp,supplierId:ambiguousSupplierId,totalAmount:0.31,status:'approved',receivedAt:bankDate,updatedAt:bankDate},
+     {id:ambiguousB,number:'E02-04-b-'+stamp,projectId:dp,supplierId:ambiguousSupplierId,totalAmount:0.31,status:'approved',receivedAt:bankDate,updatedAt:bankDate},
+   ]})
+ })
+ const bankPlan=await financeCall('/api/cashflow-payments',{invoiceId:bankInvoiceId,type:'expense',amount:0.61,date:bankDate.toISOString()},201)
+ const bankHeader=['1CClientBankExchange','Кодировка=UTF-8','СекцияРасчСчет','РасчСчет='+bankAccount,'ДатаКонца=15.02.2095','КонецРасчСчет']
+ const bankDoc=(number,amount,inn,incoming=false)=>['СекцияДокумент=Платежное поручение','Номер='+number,'Дата=15.02.2095','Сумма='+amount,
+    'ПлательщикСчет='+(incoming?'40702810000000000956':bankAccount),'ПолучательСчет='+(incoming?bankAccount:'40702810000000000955'),
+    (incoming?'ПлательщикИНН=':'ПолучательИНН=')+inn,'НазначениеПлатежа=Эталон '+number,'КонецДокумента']
+ const bankFile=docs=>[...bankHeader,...docs.flat(),'КонецФайла'].join('\r\n')
+ const bankUpload=(contents,name='e02-04.txt',status=201)=>{
+   const form=new FormData();form.set('file',new Blob([contents],{type:'text/plain'}),name)
+   return financeCall('/api/finance/statements/import',form,status)
+ }
+ const bankConfirm=(row,target,status=201)=>financeCall('/api/finance/bank-transactions/'+row.id+'/confirm',target,status)
+ const bankMatch=st=>financeCall('/api/finance/statements/'+st.id+'/match',{})
+ const bankDetail=st=>financeCall('/api/finance/statements/'+st.id)
+ const countMatch=(row,method)=>debtDb.transactionMatchingAudit.count({where:{bankTransactionId:row.id,...(method?{method}:{})}})
+ const countRealize=()=>debtDb.auditLog.count({where:{entityType:'cashflow_payment',entityId:bankPlan.id,action:'realize'}})
+ const partialDocs=[bankDoc(stamp+'a','0.10',bankInn),bankDoc(stamp+'b','0.20',bankInn)]
+ const firstFile=bankFile(partialDocs)
+ const parallelImports=await Promise.all([bankUpload(firstFile),bankUpload(bankFile([...partialDocs].reverse()),'reordered.txt')])
+ assert.equal(parallelImports[0].id,parallelImports[1].id)
+ const firstBank=parallelImports[0]
+ assert.equal(firstBank.totalExpense,0.3);assert.equal(firstBank.BankTransaction.length,2)
+ assert.equal((await bankUpload(firstFile,'renamed.txt')).id,firstBank.id)
+ await bankUpload(bankFile([partialDocs[0],bankDoc(stamp+'new','0.05',bankInn)]),'overlap.txt',409)
+ await bankUpload(bankFile([bankDoc(stamp+'repeat','0.01',bankInn),bankDoc(stamp+'repeat','0.01',bankInn)]),'duplicates.txt',409)
+ await bankUpload(bankFile([bankDoc(stamp+'bad','0.001',bankInn)]),'invalid.txt',400)
+ const rowA=firstBank.BankTransaction.find(x=>x.externalId===stamp+'a'),rowB=firstBank.BankTransaction.find(x=>x.externalId===stamp+'b')
+ const autoBefore=await Promise.all([bankMatch(firstBank),bankMatch(firstBank)])
+ assert.deepEqual(autoBefore[0],autoBefore[1]);assert.equal(autoBefore[0].matched,0)
+ assert.equal(autoBefore[0].results.find(x=>x.bankTransactionId===rowA.id).method,'partial_manual')
+ assert.equal(await countMatch(rowA),1);assert.equal(await countMatch(rowB),1)
+ assert.equal(await debtDb.unresolvedTransaction.count({where:{bankTransactionId:{in:[rowA.id,rowB.id]},status:'open'}}),2)
+ const confirmRace=await Promise.all([1,2].map(()=>fetch(new URL('/api/finance/bank-transactions/'+rowA.id+'/confirm',base),{method:'POST',headers:{...accountantAuth,'content-type':'application/json'},body:JSON.stringify({invoiceId:bankInvoiceId})})))
+ assert.deepEqual(confirmRace.map(x=>x.status).sort(),[200,201])
+ const raceData=await Promise.all(confirmRace.map(x=>x.json()))
+ assert.equal(raceData[0].data.transactionId,raceData[1].data.transactionId)
+ assert.equal(await countMatch(rowA,'operator_confirmation'),1)
+ assert.equal(await countRealize(),1)
+ assert.equal(Number((await debtDb.cashFlowPayment.findUnique({where:{id:bankPlan.id}})).amount),0.51)
+ await bankConfirm(rowB,{invoiceId:bankInvoiceId})
+ assert.equal(await countRealize(),2)
+ assert.equal(Number((await debtDb.cashFlowPayment.findUnique({where:{id:bankPlan.id}})).amount),0.31)
+ const exactDoc=bankDoc(stamp+'exact','0.31',bankInn)
+ const exactSt=await bankUpload(bankFile([exactDoc,bankDoc(stamp+'over','0.32',bankInn),bankDoc(stamp+'amb','0.31',ambiguousInn),bankDoc(stamp+'income','3.04','7723456783',true)]))
+ assert.equal(exactSt.totalExpense,0.94);assert.equal(exactSt.totalIncome,3.04)
+ const exactRow=exactSt.BankTransaction.find(x=>x.externalId===stamp+'exact'),overRow=exactSt.BankTransaction.find(x=>x.externalId===stamp+'over'),ambRow=exactSt.BankTransaction.find(x=>x.externalId===stamp+'amb'),inRow=exactSt.BankTransaction.find(x=>x.direction==='incoming')
+ const proposals=await bankMatch(exactSt)
+ assert.equal(proposals.matched,1)
+ assert.deepEqual(proposals.results.find(x=>x.bankTransactionId===exactRow.id).candidateInvoiceIds,[bankInvoiceId])
+ assert.equal(proposals.results.find(x=>x.bankTransactionId===exactRow.id).confidence,1)
+ const ambiguous=proposals.results.find(x=>x.bankTransactionId===ambRow.id)
+ assert.equal(ambiguous.method,'ambiguous');assert.equal(ambiguous.invoiceId,null);assert.equal(ambiguous.confidence,0)
+ assert.deepEqual(ambiguous.candidateInvoiceIds,[ambiguousA,ambiguousB].sort())
+ assert.equal(proposals.results.find(x=>x.bankTransactionId===overRow.id).invoiceId,null)
+ assert.deepEqual(await bankMatch(exactSt),proposals)
+ assert.equal(await countMatch(exactRow),1);assert.equal(await countMatch(ambRow),1)
+ const overRejected=await bankConfirm(overRow,{invoiceId:bankInvoiceId},409)
+ assert.match(overRejected.message,/превышает остаток/)
+ assert.equal(await countRealize(),2);assert.equal(await countMatch(overRow,'operator_confirmation'),0)
+ assert.equal(Number((await debtDb.bankTransaction.findUnique({where:{id:overRow.id}})).amount),0.32)
+ const exactResult=await bankConfirm(exactRow,{invoiceId:bankInvoiceId})
+ assert.equal((await bankConfirm(exactRow,{invoiceId:bankInvoiceId},200)).transactionId,exactResult.transactionId)
+ await bankConfirm(exactRow,{invoiceId:ambiguousA},409)
+ assert.equal(await countMatch(exactRow,'operator_confirmation'),1);assert.equal(await countRealize(),3)
+ const bankSettled=await debtDb.cashFlowPayment.findUnique({where:{id:bankPlan.id}})
+ assert.equal(bankSettled.status,'paid');assert.equal(Number(bankSettled.amount),0.61)
+ assert.equal(await debtDb.transaction.count({where:{invoiceId:bankInvoiceId,status:'confirmed'}}),3)
+ assert.equal(Number((await debtDb.transaction.aggregate({where:{invoiceId:bankInvoiceId,status:'confirmed'},_sum:{amount:true}}))._sum.amount),0.61)
+ assert.ok(!(await debtRead()).payables.some(x=>x.refId===bankInvoiceId))
+ const finalStage=(await financeCall(ep+'/payments')).find(x=>x.paymentType==='final')
+ const preStage=(await financeCall(ep+'/payments')).find(x=>x.paymentType==='prepayment')
+ assert.equal(finalStage.plannedAmount,3);assert.equal(finalStage.receivedAmount,0)
+ const inRace=await Promise.all([1,2].map(()=>fetch(new URL('/api/finance/bank-transactions/'+inRow.id+'/confirm',base),{method:'POST',headers:{...accountantAuth,'content-type':'application/json'},body:JSON.stringify({projectPaymentId:finalStage.id})})))
+ assert.deepEqual(inRace.map(x=>x.status).sort(),[200,201])
+ const inResults=await Promise.all(inRace.map(x=>x.json()))
+ assert.equal(inResults[0].data.transactionId,inResults[1].data.transactionId)
+ assert.equal(inResults[0].data.stageOverpayment,0.04);assert.equal(inResults[1].data.stageOverpayment,0.04)
+ const afterStages=await financeCall(ep+'/payments')
+ assert.equal(afterStages.find(x=>x.id===finalStage.id).receivedAmount,3.04)
+ assert.equal(afterStages.find(x=>x.id===preStage.id).receivedAmount,preStage.receivedAmount)
+ assert.equal(await countMatch(inRow,'operator_confirmation'),1)
+ assert.equal(Number((await debtDb.transaction.findUnique({where:{id:inResults[0].data.transactionId}})).amount),3.04)
+ await bankConfirm(inRow,{projectPaymentId:preStage.id},409)
+ await call('/api/finance/bank-transactions/'+ambRow.id+'/confirm',{invoiceId:ambiguousA},403,'POST',debtOwnerAuth)
+ await supplyCall('/api/finance/statements/'+exactSt.id+'/match',{},403)
+ const detail=await bankDetail(exactSt)
+ assert.equal(detail.BankTransaction.find(x=>x.id===overRow.id).matchingStatus,'unmatched')
+ assert.equal(detail.BankTransaction.find(x=>x.id===ambRow.id).matchingStatus,'unmatched')
+ assert.equal(detail.BankTransaction.find(x=>x.id===exactRow.id).matchingStatus,'matched')
+ // Weak exact rows in distinct byte files must not be silently deduplicated.
+ const weak='15.02.2095;Без номера;Эталон слабого ключа;-0.07'
+ const weakSt=await bankUpload(weak)
+ assert.equal(weakSt.totalExpense,0.07)
+ assert.equal((await bankUpload(weak,'weak-renamed.txt')).id,weakSt.id)
+ await bankUpload(weak+'\r\n','weak-reformatted.txt',409)
+ console.log('E02-04: exact bank totals, reordered/parallel import, duplicate/weak overlap rejection, residual 0.31, ambiguous match, concurrent/replayed confirmation, 3 cashflow realizations, outgoing 0.32 held, stage excess 0.04, RBAC verified.')
 } finally { await debtDb.$disconnect() }
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
