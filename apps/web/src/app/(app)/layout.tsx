@@ -1,3 +1,4 @@
+import "../globals.css"
 import { AppShell } from "@/components/layout/app-shell"
 
 /**
