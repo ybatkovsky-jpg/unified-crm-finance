@@ -44,7 +44,7 @@ const AlertDialogContent = React.forwardRef<
       data-slot="alert-dialog-content"
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-popover text-popover-foreground p-4 sm:p-6 shadow-lg duration-180 motion-reduce:animate-none data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-[0.99] data-open:zoom-in-[0.99] ",
+        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] max-h-[calc(100dvh-2rem)] overflow-y-auto gap-4 rounded-xl border bg-popover text-popover-foreground p-4 sm:p-6 shadow-lg duration-180 motion-reduce:animate-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-closed:zoom-out-[0.99] data-open:zoom-in-[0.99] ",
         className
       )}
       {...props}
@@ -88,7 +88,7 @@ const AlertDialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     data-slot="alert-dialog-title"
     ref={ref}
-    className={cn("text-lg font-semibold", className)}
+    className={cn("text-lg font-semibold tracking-tight", className)}
     {...props}
   />
 ))
@@ -101,7 +101,7 @@ const AlertDialogDescription = React.forwardRef<
   <DialogPrimitive.Description
     data-slot="alert-dialog-description"
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm leading-relaxed text-muted-foreground", className)}
     {...props}
   />
 ))
