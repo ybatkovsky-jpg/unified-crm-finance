@@ -88,7 +88,7 @@ jobs:
           docker run --rm --network host \
             --mount "type=bind,source=$RUNNER_TEMP/api-session-manifest.json,target=/app/api-session-manifest.json,readonly" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/apps/web/scripts/smoke-pilot.mjs,target=/app/smoke-pilot.mjs,readonly" \
-            -e CRM_PILOT_TEST -e CRM_PILOT_URL -e CRM_PILOT_PARTNER_PASSWORD \
+            -e DATABASE_URL -e CRM_PILOT_TEST -e CRM_PILOT_URL -e CRM_PILOT_PARTNER_PASSWORD \
             -e CRM_PILOT_ADMIN_EMAIL="$CRM_BOOTSTRAP_ADMIN_EMAIL" \
             -e CRM_PILOT_ADMIN_PASSWORD="$CRM_BOOTSTRAP_ADMIN_PASSWORD" \
             -e CRM_PILOT_SMTP_PORT="$PRODUCTION_MAIL_SMTP_PORT" \

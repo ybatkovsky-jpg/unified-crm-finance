@@ -664,6 +664,140 @@ for(const path of ['/api/accounting/plan-fact?scope=org','/api/analytics/budget-
 await call('/api/accounting/plan-fact?scope=project&projectId='+overlapProject.id+'&period=2097',undefined,403,'GET',managerAuth)
 await call('/api/analytics/budget-vs-actual?projectId='+overlapProject.id+'&period=2097',undefined,403,'GET',otherManagerAuth)
 console.log('E02-02: 2097 annual/quarter/month override, exact plan/fact, separate scope, no duplicate actual and unbounded comparison disabled.')
+// E02-03: real PostgreSQL, separate 2096 fixture; keep the restored completed order untouched.
+const debtDbUrl=new URL(process.env.DATABASE_URL??'postgresql://invalid/invalid')
+assert.ok(process.env.CRM_PILOT_TEST==='1' && ['127.0.0.1','localhost'].includes(debtDbUrl.hostname) && debtDbUrl.pathname==='/crm_smoke' && base.port==='3026','E02 fixture requires the dedicated disposable crm_smoke database/port')
+const {PrismaClient}=await import('@prisma/client')
+const debtDb=new PrismaClient()
+try {
+ const {user:debtOwner,headers:debtOwnerAuth}=await createPilotUser('manager_designer','Дизайнер эталона долгов')
+ const debtClient=await call('/api/contacts',{type:'person',firstName:'Анна',phone:'+78'+stamp.slice(-9)},201,'POST',debtOwnerAuth)
+ const debtDeal=await call('/api/deals',{title:'Эталон долгов 2096 '+stamp,contactId:debtClient.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:10.01},201,'POST',debtOwnerAuth)
+ const {project:debtProject}=await call('/api/deals/'+debtDeal.id+'/convert-to-project',{},201,'POST',debtOwnerAuth)
+ const dp=debtProject.id
+ assert.notEqual(dp,project.id);assert.notEqual(dp,overlapProject.id)
+ const ep='/api/projects/'+dp, dpPeriod='2096-02', dpDate='2096-02-15T12:00:00Z', dpAt=new Date(dpDate)
+ const debtExpense=await call('/api/categories',{name:'Эталон расходов 2096 '+stamp,type:'expense'},201)
+ const debtIncome=await call('/api/categories',{name:'Эталон поступлений 2096 '+stamp,type:'income'},201)
+ const pendingBonus=await financeCall(ep+'/designer-bonus',{amount:0.7},200,'PUT')
+ assert.equal(pendingBonus.status,'pending');assert.equal(pendingBonus.designerId,debtOwner.id)
+ // Normal authenticated writes: confirmed receipts, unrelated expenses, pending/deleted rows, budgets, cash plan.
+ for(const amount of [0.1,0.2,5])await financeCall('/api/transactions',{projectId:dp,categoryId:debtIncome.id,date:dpDate,type:'income',amount,status:'confirmed'},201)
+ await financeCall('/api/transactions',{projectId:dp,categoryId:debtIncome.id,date:dpDate,type:'income',amount:9.99,status:'pending'},201)
+ await financeCall('/api/transactions',{projectId:dp,categoryId:debtExpense.id,date:dpDate,type:'expense',amount:0.05,status:'confirmed'},201)
+ await financeCall('/api/transactions',{projectId:null,categoryId:debtExpense.id,date:dpDate,type:'expense',amount:0.15,status:'confirmed'},201)
+ const removed=await financeCall('/api/transactions',{projectId:dp,categoryId:debtExpense.id,date:dpDate,type:'expense',amount:0.91,status:'confirmed'},201)
+ await financeCall('/api/transactions/'+removed.id,{reason:'Эталон исключения удалённой проводки'},200,'DELETE')
+ await financeCall('/api/budgets',{projectId:dp,categoryId:debtExpense.id,period:dpPeriod,amount:2},201)
+ await financeCall('/api/budgets',{projectId:null,categoryId:debtExpense.id,period:dpPeriod,amount:0.2},201)
+ await financeCall('/api/cashflow-payments',{projectId:dp,date:dpDate,type:'expense',amount:0.9},201)
+ await financeCall('/api/cashflow-payments',{date:dpDate,type:'expense',amount:0.2},201)
+ // Seed deterministic historical dates and linked evidence only on the guarded test DB.
+ // The earlier cumulative pilot separately exercises the live approval/pay/warehouse/delivery/install/bonus write paths.
+ const partialId=crypto.randomUUID(), settledId=crypto.randomUUID(), cancelledId=crypto.randomUUID()
+ const deliveryId=crypto.randomUUID(), extraDeliveryId=crypto.randomUUID(), installId=crypto.randomUUID()
+ const bomId=crypto.randomUUID(), bomItemId=crypto.randomUUID(), coveredStock=crypto.randomUUID(), extraStock=crypto.randomUUID()
+ await debtDb.$transaction(async tx=>{
+   await tx.invoice.createMany({data:[
+     {id:partialId,number:'E02-03-partial-'+stamp,projectId:dp,supplierId:supplier.id,totalAmount:2.01,status:'approved',dueDate:dpAt,receivedAt:dpAt,updatedAt:dpAt},
+     {id:settledId,number:'E02-03-settled-'+stamp,projectId:dp,supplierId:supplier.id,totalAmount:0.4,status:'approved',paidAt:dpAt,receivedAt:dpAt,updatedAt:dpAt},
+     {id:cancelledId,number:'E02-03-cancelled-'+stamp,projectId:dp,supplierId:supplier.id,totalAmount:0.9,status:'cancelled',receivedAt:dpAt,updatedAt:dpAt},
+   ]})
+   await tx.transaction.createMany({data:[
+     ...[[partialId,0.1],[partialId,0.2],[settledId,0.4]].map(([invoiceId,amount])=>({id:crypto.randomUUID(),projectId:dp,invoiceId,counterpartyId:supplier.id,categoryId:debtExpense.id,createdBy:accountantUser.id,date:dpAt,amount,type:'expense',source:'invoice_payment',status:'confirmed',updatedAt:dpAt})),
+     {id:crypto.randomUUID(),projectId:dp,categoryId:debtExpense.id,createdBy:accountantUser.id,date:dpAt,amount:0.5,type:'expense',source:'delivery_cost',externalId:deliveryId,status:'confirmed',updatedAt:dpAt},
+   ]})
+   await tx.delivery.createMany({data:[
+     {id:deliveryId,projectId:dp,supplierId:supplier.id,cost:0.5,status:'delivered',actualDate:dpAt,updatedAt:dpAt},
+     {id:extraDeliveryId,projectId:dp,supplierId:supplier.id,cost:0.2,status:'delivered',actualDate:dpAt,updatedAt:dpAt},
+   ]})
+   await tx.installation.create({data:{id:installId,projectId:dp,number:1,cost:0.6,status:'completed',actualStartDate:dpAt,actualEndDate:dpAt,updatedAt:dpAt}})
+   await tx.bOM.create({data:{id:bomId,projectId:dp,status:'draft',updatedAt:dpAt}})
+   await tx.bOMItem.create({data:{id:bomItemId,bomId,rowNumber:1,name:'Покрытая счётом деталь',quantity:1,price:0.4,updatedAt:dpAt}})
+   await tx.invoiceItem.create({data:{id:crypto.randomUUID(),invoiceId:settledId,bomItemId,name:'Покрытая счётом деталь',quantity:1,price:0.4,totalPrice:0.4,isMatch:true}})
+   await tx.warehouseItem.createMany({data:[
+     {id:coveredStock,name:'Эталон: покрытый счётом склад',quantity:0,availableQty:0,updatedAt:dpAt},
+     {id:extraStock,name:'Эталон: отдельный склад',quantity:0,availableQty:0,updatedAt:dpAt},
+   ]})
+   await tx.warehouseTransaction.createMany({data:[
+     {id:crypto.randomUUID(),warehouseItemId:coveredStock,type:'in',quantity:1,unitCost:0.4,createdAt:new Date('2096-02-14T12:00:00Z')},
+     {id:crypto.randomUUID(),warehouseItemId:coveredStock,projectId:dp,bomItemId,type:'out',quantity:1,unitCost:0.4,createdAt:dpAt},
+     {id:crypto.randomUUID(),warehouseItemId:extraStock,type:'in',quantity:1,unitCost:0.8,createdAt:new Date('2096-02-14T12:00:00Z')},
+     {id:crypto.randomUUID(),warehouseItemId:extraStock,projectId:dp,type:'out',quantity:1,unitCost:0.8,createdAt:dpAt},
+   ]})
+ })
+ const debtRead=()=>financeCall('/api/finance/debts')
+ const dpMargin=async()=>(await financeCall('/api/analytics/margin?period='+dpPeriod+'&limit=100')).projects.find(x=>x.projectId===dp)
+ const balance=await debtRead()
+ assert.equal(balance.receivables.find(x=>x.projectId===dp).amount,4.71)
+ assert.equal(balance.payables.find(x=>x.refId===partialId).amount,1.71)
+ assert.equal(balance.payables.find(x=>x.refId===pendingBonus.id).amount,0.7)
+ assert.ok(!balance.payables.some(x=>[settledId,cancelledId].includes(x.refId)))
+ assert.ok(!balance.invoicePaymentMismatches.some(x=>[partialId,settledId,cancelledId].includes(x.refId)))
+ const ownDebt=await call('/api/finance/debts',undefined,200,'GET',debtOwnerAuth)
+ assert.equal(ownDebt.totals.receivableTotal,4.71);assert.equal(ownDebt.totals.payableTotal,1.71)
+ assert.ok(ownDebt.payables.every(x=>x.type==='supplier'))
+ const foreignDebt=await call('/api/finance/debts',undefined,200,'GET',otherManagerAuth)
+ assert.ok(!foreignDebt.receivables.some(x=>x.projectId===dp));assert.ok(!foreignDebt.payables.some(x=>x.refId===partialId))
+ const supplyDebt=await supplyCall('/api/finance/debts')
+ assert.ok(!supplyDebt.payables.some(x=>x.type==='designer'))
+ const ownDesigner=await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,200,'GET',debtOwnerAuth)
+ assert.deepEqual(ownDesigner,{designerId:debtOwner.id,totalDebt:0.7,pendingCount:1})
+ assert.equal((await financeCall('/api/finance/designer-debt')).find(x=>x.designerId===debtOwner.id).totalDebt,0.7)
+ await call('/api/finance/designer-debt',undefined,403,'GET',debtOwnerAuth)
+ await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET',otherManagerAuth)
+ await supplyCall('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET')
+ const order=await financeCall(ep+'/finances')
+ assert.equal(order.contractAmount,10.01);assert.equal(order.received,5.3);assert.equal(order.spent,1.25)
+ assert.equal(order.receivable,4.71);assert.equal(order.payable,1.71);assert.equal(order.overpayment,0);assert.equal(order.cashResult,4.05)
+ assert.deepEqual(order.bills.map(x=>[x.id,x.outstanding]),[[partialId,1.71]])
+ assert.equal(order.result.expense,2.85);assert.equal(order.result.profit,2.45);assert.equal(order.result.margin,46)
+ assert.deepEqual(order.result.expenseBreakdown,{ledger:1.25,invoiceFallback:0,delivery:0.2,installation:0.6,designerBonus:0,warehouseMaterials:0.8})
+ assert.deepEqual(order.result.warehouseIssues.map(x=>[x.warehouseItemId,x.amount]),[[extraStock,0.8]])
+ const beforeBonus=await dpMargin()
+ assert.equal(beforeBonus.profit,order.result.profit);assert.equal(beforeBonus.margin,order.result.margin)
+ assert.deepEqual(beforeBonus.expenseBridge,{directLedger:1.25,linkedOrgLedger:0,operationalAdditions:1.6,managementExpense:2.85})
+ const reconcileLedger=async()=>{
+   const p=await financeCall('/api/accounting/pnl?period='+dpPeriod)
+   assert.deepEqual(p.summary,{totalIncome:5.3,totalConstantExpenses:0.15,totalProjectExpenses:1.25,totalExpenses:1.4,netProfit:3.9,marginPct:74})
+   const c=await financeCall('/api/accounting/cashflow?period='+dpPeriod)
+   assert.deepEqual(c.summary.actual,{income:5.3,expense:1.4,net:3.9})
+   assert.deepEqual(c.summary.planned,{income:0,expense:1.1,net:-1.1})
+   const pf=await financeCall('/api/accounting/plan-fact?scope=project&projectId='+dp+'&period='+dpPeriod)
+   assert.equal(pf.summary.totalPlanned,2);assert.equal(pf.summary.totalActual,1.25);assert.equal(pf.summary.totalVariance,0.75)
+   const org=await financeCall('/api/accounting/plan-fact?scope=org&period='+dpPeriod)
+   assert.equal(org.summary.totalPlanned,0.2);assert.equal(org.summary.totalActual,0.15);assert.equal(org.summary.totalVariance,0.05)
+   const fin=await financeCall('/api/finance/summary?projectId='+dp+'&period='+dpPeriod)
+   assert.deepEqual(fin.totals,{income:5.3,expense:1.25,balance:4.05});assert.equal(fin.budgets.totalBudgeted,2)
+   assert.equal(fin.expenseBasis,'confirmed_transactions_direct_scope')
+ }
+ await reconcileLedger()
+ // Second state of the same synthetic bonus, with a controlled date in the same period.
+ // Preserve the existing policy: declared paid bonus without transaction is an operational cost, not a ledger payment.
+ await debtDb.designerBonus.update({where:{id:pendingBonus.id},data:{status:'paid',paidAt:dpAt,updatedAt:dpAt}})
+ const paidBonusDebt=await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,200,'GET',debtOwnerAuth)
+ assert.deepEqual(paidBonusDebt,{designerId:debtOwner.id,totalDebt:0,pendingCount:0})
+ assert.ok(!(await debtRead()).payables.some(x=>x.refId===pendingBonus.id))
+ const afterBonus=await dpMargin()
+ assert.equal(afterBonus.expense,3.55);assert.equal(afterBonus.profit,1.75);assert.equal(afterBonus.margin,33)
+ assert.deepEqual(afterBonus.expenseBridge,{directLedger:1.25,linkedOrgLedger:0,operationalAdditions:2.3,managementExpense:3.55})
+ const paidOrder=await financeCall(ep+'/finances')
+ assert.equal(paidOrder.result.profit,1.75);assert.equal(paidOrder.result.expenseBreakdown.designerBonus,0.7)
+ await reconcileLedger()
+ // Lifetime balance, not a historical snapshot: additional March receipts must not affect February reports.
+ for(const [amount,remaining,over] of [[4.7,0.01,0],[0.02,0,0.01]]){
+   await financeCall('/api/transactions',{projectId:dp,categoryId:debtIncome.id,date:'2096-03-15T12:00:00Z',type:'income',amount,status:'confirmed'},201)
+   const d=await call('/api/finance/debts',undefined,200,'GET',debtOwnerAuth)
+   assert.equal(d.totals.receivableTotal,remaining);assert.equal(d.totals.overpaymentTotal,over)
+   assert.equal(d.totals.payableTotal,1.71)
+   const o=await financeCall(ep+'/finances')
+   assert.equal(o.receivable,remaining);assert.equal(o.overpayment,over)
+ }
+ assert.equal((await dpMargin()).profit,1.75)
+ await reconcileLedger()
+ await call(ep,undefined,409,'DELETE')
+ console.log('E02-03: isolated 2096 ledger 5.30/1.25, org 0.15, receivable 4.71, supplier 1.71, pending bonus 0.70, management profit 2.45 -> 1.75, P&L/DDS/plan-fact exact, residual 0.01 and advance 0.01, RBAC verified.')
+} finally { await debtDb.$disconnect() }
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
 const adminId=currentAdmin.user?.id??currentAdmin.id
