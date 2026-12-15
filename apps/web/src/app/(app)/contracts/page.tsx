@@ -165,7 +165,7 @@ export default function ContractsPage() {
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
-      <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · CONTRACTS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Контракты</h1></div>
+      <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">ДОГОВОРЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Контракты</h1></div>
 
       <Card>
         <CardContent className="pt-6">

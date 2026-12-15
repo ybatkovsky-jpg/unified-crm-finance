@@ -121,7 +121,7 @@ export default function PaymentListPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · FINANCE</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Платежи по денежному потоку</h1></div>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Платежи по денежному потоку</h1></div>
         <Button onClick={openCreate}>Создать</Button>
       </div>
 

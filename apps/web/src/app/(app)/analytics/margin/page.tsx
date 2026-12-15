@@ -67,7 +67,7 @@ export default function MarginPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ANALYTICS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Прибыль и убытки / Анализ маржинальности</h1></div>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">АНАЛИТИКА</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Прибыль и убытки / Анализ маржинальности</h1></div>
         <div className="flex flex-wrap gap-2">
           <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
           <Select value={sortBy} onValueChange={v => { if (v) setSortBy(v) }} items={{ profit: "По прибыли", margin: "По марже %", revenue: "По выручке" }}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="profit">По прибыли</SelectItem><SelectItem value="margin">По марже %</SelectItem><SelectItem value="revenue">По выручке</SelectItem></SelectGroup></SelectContent></Select>

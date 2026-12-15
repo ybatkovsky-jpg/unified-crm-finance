@@ -78,7 +78,7 @@ export default function ProcurementDashboardPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div>
-        <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PROCUREMENT</p><h1 className="signature-heading mt-2 text-3xl sm:text-4xl">Закупки</h1>
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">СНАБЖЕНИЕ</p><h1 className="signature-heading mt-2 text-3xl sm:text-4xl">Закупки</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Управление заявками, счетами, поставками и складом
         </p>

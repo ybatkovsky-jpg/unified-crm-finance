@@ -101,7 +101,7 @@ export default function GeneralSettingsPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div>
-        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · SETTINGS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Общие настройки</h1></div>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">АДМИНИСТРИРОВАНИЕ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Общие настройки</h1></div>
         <p className="text-sm text-muted-foreground mt-1">
           Настройки бренда и внешний вид приложения
         </p>

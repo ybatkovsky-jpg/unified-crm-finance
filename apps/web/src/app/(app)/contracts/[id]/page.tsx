@@ -320,7 +320,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
           </Button>
           <div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · CONTRACTS</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">{contract.title}</h1></div>
+              <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">ДОГОВОРЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">{contract.title}</h1></div>
               <Badge
                 style={{
                   backgroundColor: statusColors[contract.status] || "#94a3b8",
@@ -416,9 +416,9 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="RUB">RUB</SelectItem>
-                          <SelectItem value="USD">USD</SelectItem>
-                          <SelectItem value="EUR">EUR</SelectItem>
+                          <SelectItem value="RUB">Рубли</SelectItem>
+                          <SelectItem value="USD">Доллары США</SelectItem>
+                          <SelectItem value="EUR">Евро</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
