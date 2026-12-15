@@ -1303,6 +1303,42 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.auditLog.count({where:{entityType:'deal',entityId:alreadyContract.id,action:'stage_transition'}}),0)
  console.log('E03-02: deterministic concurrent stage history, same-stage replay, closed/reopened fields, immutable loss reason and RBAC verified.')
  }
+
+ // E03-03: real PostgreSQL, authenticated concurrent offer and version writes.
+ {
+ const year=new Date().getFullYear()
+ const prefix='КП'+year+'-'
+ const legacy=await debtDb.commercialOffer.create({data:{id:crypto.randomUUID(),dealId:deal.id,number:prefix+'90000',version:90,title:'Legacy E03-03',updatedAt:new Date()}})
+ const url='/api/deals/'+deal.id+'/offers'
+ const created=await Promise.all(Array.from({length:5},(_,i)=>call(url,{title:'Concurrent '+i,amount:123.45},201,'POST',managerAuth)))
+ assert.deepEqual(created.map(o=>o.version).sort((a,b)=>a-b),[91,92,93,94,95])
+ assert.deepEqual(created.map(o=>Number(o.number.slice(prefix.length))).sort((a,b)=>a-b),[90001,90002,90003,90004,90005])
+ const last=created.find(o=>o.version===95)
+ await call('/api/offers/'+last.id,{status:'sent',amount:12.34,validUntil:'2030-01-01'},200,'PATCH',managerAuth)
+ await call('/api/offers/'+last.id,undefined,200,'DELETE',managerAuth)
+ const next=await call(url,{},201,'POST',managerAuth)
+ assert.equal(next.version,96);assert.equal(next.number,prefix+'90006')
+ assert.equal(next.status,'draft');assert.ok(Math.abs(Date.parse(next.validUntil)-Date.now()-30*86400000)<60000)
+ const audit=await debtDb.auditLog.findMany({where:{entityType:'commercial_offer',entityId:last.id}})
+ assert.equal(audit.length,3);assert.ok(audit.every(a=>a.userId===manager.id))
+ assert.equal(audit.find(a=>a.action==='delete').changes.before.status,'sent')
+ for(const invalid of [{amount:-1},{amount:1.234},{amount:'1'},{amount:1e13},{status:'invalid'},{validUntil:'2026-02-30'},{title:[]},{notes:42}]) {
+   await call(url,invalid,400,'POST',managerAuth)
+   await call('/api/offers/'+next.id,invalid,400,'PATCH',managerAuth)
+ }
+ for(const key of ['number','version','dealId']) {
+   await call(url,{[key]:'forged'},409,'POST',managerAuth)
+   await call('/api/offers/'+next.id,{[key]:'forged'},409,'PATCH',managerAuth)
+ }
+ const versionsUrl='/api/contracts/'+contract.id+'/versions'
+ const before=await debtDb.contractVersion.findFirst({where:{contractId:contract.id},orderBy:{version:'desc'}})
+ const versions=await Promise.all(Array.from({length:5},(_,i)=>call(versionsUrl,{contentMd:'Concurrent '+i,createdBy:'forged'},201,'POST',managerAuth)))
+ assert.deepEqual(versions.map(v=>v.version).sort((a,b)=>a-b),Array.from({length:5},(_,i)=>(before?.version??0)+i+1))
+ assert.ok(versions.every(v=>v.createdBy===manager.id))
+ for(const contentMd of ['', '  ', 42, {}, null]) await call(versionsUrl,{contentMd},400,'POST',managerAuth)
+ assert.equal(await debtDb.commercialOffer.count({where:{dealId:deal.id,version:96}}),1)
+ console.log('E03-03: concurrent numbering and versions, legacy high-water, deletion audit and validation verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
