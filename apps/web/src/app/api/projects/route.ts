@@ -1,3 +1,4 @@
+import {orderResponse} from '@/lib/api/order-conversion'
 /**
  * Projects Collection API Endpoint
  *
@@ -121,110 +122,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  * Проект создаётся только из сделки: обязательно dealId, связь со сделкой
  * устанавливается атомарно в одной транзакции.
  */
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  try {
-    // Создание проектов — администратор или директор.
-    const session = await getSession()
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-    if (!canCreateDealsAndProjects(session)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-
-    const body = await request.json()
-
-    // Проект создаётся только из сделки
-    if (!body.dealId) {
-      return NextResponse.json(
-        { error: 'Validation failed', message: 'Проект создаётся только из сделки (укажите dealId)' },
-        { status: 400 }
-      )
-    }
-
-    // Validate required fields
-    if (!body.name) {
-      return NextResponse.json(
-        { error: 'Validation failed', message: 'name is required' },
-        { status: 400 }
-      )
-    }
-
-    if(!leadership(session)&&body.managerId!==undefined&&body.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
-    if(body.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
-    if(body.contractId&&!await prisma.contract.findFirst({where:{id:body.contractId,dealId:body.dealId,...contractScope(session)},select:{id:true}}))return NextResponse.json({error:'Not found'},{status:404})
-    const newProject = await prisma.$transaction(async (tx) => {
-      // Сделка должна существовать и не быть удалённой
-      const deal = await tx.deal.findFirst({ where: { id: body.dealId,...dealScope(session) } })
-      if (!deal) {
-        throw new Error(`Deal with id ${body.dealId} not found`)
-      }
-
-      // Одна сделка — один проект
-      if (deal.projectId) {
-        throw new Error(`Project already exists for deal ${body.dealId}`)
-      }
-
-      const now = new Date()
-      const project = await tx.project.create({
-        data: {
-          id: randomUUID(),
-          name: body.name,
-          externalNumber: body.externalNumber ?? await nextProjectNumber(tx, new Date().getFullYear()),
-          description: body.description || null,
-          status: ['completed', 'closed'].includes(body.status) ? 'lead' : body.status ?? 'lead',
-          managerId: body.managerId || deal.managerId || null,
-          contactId: body.contactId || deal.contactId || null,
-          dealId: deal.id,
-          contractId: body.contractId || null,
-          startDate: body.startDate ? new Date(body.startDate) : null,
-          endDate: body.endDate ? new Date(body.endDate) : null,
-          contractAmount: body.contractAmount || 0,
-          currency: body.currency ?? 'RUB',
-          marginTarget: body.marginTarget ?? undefined,
-          attributes: body.attributes || null,
-          createdAt: now,
-          updatedAt: now,
-        },
-      })
-
-      // Атомарно связываем проект со сделкой (обратная связь 1:1)
-      await tx.deal.update({
-        where: { id: deal.id },
-        data: { projectId: project.id },
-      })
-
-      // Auto-create default project stages (7 stages per ROADMAP)
-      await tx.projectStage.createMany({
-        data: DEFAULT_PROJECT_STAGES.map((s) => ({
-          id: randomUUID(),
-          projectId: project.id,
-          code: s.code,
-          name: s.name,
-          order: s.order,
-          status: 'pending',
-        })),
-      })
-
-      return project
-    })
-
-    return NextResponse.json({ data: newProject }, { status: 201 })
-  } catch (error) {
-    if (error instanceof Error) {
-      if (error.message.includes('not found')) {
-        return NextResponse.json(
-          { error: 'Сделка не найдена' },
-          { status: 404 }
-        )
-      }
-      if (error.message.includes('Project already exists')) {
-        return NextResponse.json(
-          { error: 'По этой сделке уже существует проект' },
-          { status: 409 }
-        )
-      }
-    }
-    return mapErrorToResponse(error, 'create project')
-  }
+export async function POST(request:NextRequest):Promise<NextResponse>{
+  return orderResponse(request,'projects')
 }

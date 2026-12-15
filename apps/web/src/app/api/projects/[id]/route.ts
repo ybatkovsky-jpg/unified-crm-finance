@@ -179,7 +179,7 @@ export async function PATCH(
     // Prepare update data (only allow specific fields)
     const updateData: Record<string, unknown> = {}
     if (body.name !== undefined) updateData.name = body.name
-    if (body.externalNumber !== undefined) updateData.externalNumber = body.externalNumber
+    if (body.externalNumber !== undefined && body.externalNumber !== existing.externalNumber) return NextResponse.json({error:'Conflict',message:'Номер заказа неизменяем.'},{status:409})
     if (body.description !== undefined) updateData.description = body.description
     if (body.status !== undefined && body.status !== existing.status) {
       if (['completed', 'closed'].includes(body.status)) {

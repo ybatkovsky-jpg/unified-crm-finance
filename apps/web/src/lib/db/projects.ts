@@ -169,13 +169,6 @@ export class ProjectRepository {
     });
   }
 
-  /**
-   * Generate external project number in format ПМ{YYYY}-{NNNN}
-   * (delegates to shared sequence generator).
-   */
-  private async generateExternalNumber(): Promise<string> {
-    return nextProjectNumber(prisma, new Date().getFullYear());
-  }
 
   /**
    * Update an existing project

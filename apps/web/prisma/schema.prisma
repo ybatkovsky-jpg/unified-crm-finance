@@ -1441,3 +1441,10 @@ model PeriodClose {
   createdAt   DateTime @default(now())
   updatedAt   DateTime
 }
+
+
+/// Transactional high-water mark shared by project and contract numbering.
+model OrderNumberSequence {
+  year      Int    @id
+  lastValue BigInt
+}
