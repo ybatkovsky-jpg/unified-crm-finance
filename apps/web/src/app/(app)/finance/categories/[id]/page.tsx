@@ -2,6 +2,7 @@
 export const dynamic = "force-dynamic"
 
 import { useState, useEffect, useCallback, useMemo, use } from "react"
+import { useMe } from "@/components/layout/use-me"
 import Link from "next/link"
 import { RefreshCwIcon, ArrowLeftIcon, PencilIcon, Trash2Icon, ChevronRightIcon } from "lucide-react"
 
@@ -14,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 export default function CategoryDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: categoryId } = use(params)
+  const {isAdmin}=useMe()
   const [category, setCategory] = useState<CategoryData | null>(null)
   const [allCategories, setAllCategories] = useState<CategoryData[]>([])
   const [loading, setLoading] = useState(true)
@@ -213,7 +215,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
                 {renderStatusBadge(category.isActive)}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            {isAdmin && <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                 <PencilIcon className="size-4" />
                 <span className="ml-1.5">Изменить</span>
@@ -229,7 +231,7 @@ export default function CategoryDetailPage({ params }: { params: Promise<{ id: s
                 <Trash2Icon className="size-4" />
                 <span className="ml-1.5">{deleting ? "Удаление..." : "Деактивировать"}</span>
               </Button>
-            </div>
+            </div>}
           </div>
         </CardHeader>
         <CardContent>

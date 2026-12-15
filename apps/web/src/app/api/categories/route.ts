@@ -23,5 +23,5 @@ export async function POST(request:NextRequest):Promise<NextResponse>{
     if(!isAdmin(session))return NextResponse.json({error:'Forbidden'},{status:403});
     const data=await categories.create(parseCategory(await request.json().catch(()=>null)) as CategoryInput,session.id);
     return NextResponse.json({data},{status:201});
-  }catch(error){return mapErrorToResponse(error,'create category')}
+  }catch(error){if((error as {code?:string})?.code==='P2003')return NextResponse.json({error:'Conflict',message:'Нарушена структура финансовых статей.'},{status:409});return mapErrorToResponse(error,'create category')}
 }

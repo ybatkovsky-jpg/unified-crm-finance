@@ -2,7 +2,7 @@ import { prisma } from './prisma';
 import type { Category, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { NotFoundError, ConflictError } from './errors';
-import { type CategoryInput } from './category-validation';
+import { parseCategory,type CategoryInput } from './category-validation';
 export type CategoryCreateInput=CategoryInput;
 export type CategoryUpdateInput=Partial<CategoryInput>;
 type Tx=Prisma.TransactionClient;
@@ -20,6 +20,7 @@ export class CategoryRepository {
   }
   async findUnique(id:string):Promise<Category|null>{return prisma.category.findUnique({where:{id}});}
   async create(data:CategoryCreateInput,actorId?:string):Promise<Category>{
+    data=parseCategory(data) as CategoryInput;
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
       await lockTree(tx);
@@ -29,6 +30,7 @@ export class CategoryRepository {
     });
   }
   async update(id:string,data:CategoryUpdateInput,actorId?:string):Promise<Category>{
+    data=parseCategory(data,true);
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
       await lockTree(tx);

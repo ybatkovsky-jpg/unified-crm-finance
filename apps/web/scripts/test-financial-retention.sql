@@ -87,6 +87,16 @@ BEGIN
       VALUES ('fake-paid-ci',now(),100,'expense','paid',now());
     RAISE EXCEPTION 'Fictitious paid calendar entry accepted';
   EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected rejection of fictitious paid plan'; END;
-  RAISE NOTICE 'Financial retention, payment, budget and cashflow checks passed';
+  BEGIN
+    UPDATE "Category" SET "type"='income' WHERE id=(SELECT "categoryId" FROM "Transaction" WHERE id=tx_id);
+    RAISE EXCEPTION 'Referenced category direction was changed';
+  EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected referenced category direction rejection'; END;
+  BEGIN
+    UPDATE "Category" SET "isActive"=false WHERE id=(SELECT "categoryId" FROM "Transaction" WHERE id=tx_id);
+    RAISE EXCEPTION 'Referenced category was disabled';
+  EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected referenced category deactivation rejection'; END;
+  IF (SELECT count(*) FROM "AuditLog" WHERE "entityType"='category' AND "userId" IS NOT NULL AND action IN ('create','update','deactivate')) < 5
+    THEN RAISE EXCEPTION 'Missing authenticated category audit records'; END IF;
+  RAISE NOTICE 'Financial retention, payment, budget, cashflow and category checks passed';
 END $$;
 ROLLBACK;
