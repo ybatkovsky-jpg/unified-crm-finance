@@ -271,3 +271,16 @@ aside,
 .signature-workspace :where([data-slot="table-cell"]) { line-height: 1.5; }
 @media (min-width: 768px) { .signature-workspace :where([data-slot="table-cell"]) { padding-block: .75rem; } }
 @media print { .signature-workspace :where(h1) { font-size: 1.5rem; } }
+
+/* VP-02: consistent executive dashboards; presentation only. */
+.signature-dashboard-kicker { font-size: .75rem; font-weight: 650; letter-spacing: .14em; color: var(--primary); }
+.signature-dashboard .signature-executive-header { padding: clamp(1rem, 2vw, 1.5rem); }
+.signature-dashboard .signature-kpi-body { display: flex; min-width: 0; flex-direction: column; gap: .75rem; padding-top: .25rem; }
+.signature-dashboard .signature-kpi-label { display: flex; min-width: 0; align-items: center; gap: .625rem; color: var(--muted-foreground); font-size: .875rem; line-height: 1.4; }
+.signature-dashboard .signature-kpi-label svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--primary); }
+.signature-dashboard .signature-kpi-body .signature-number { font-size: clamp(1.375rem, 1.85vw, 1.875rem); line-height: 1.2; margin-top: 0; overflow-wrap: anywhere; }
+.signature-dashboard .signature-panel-title { font-size: 1rem; line-height: 1.4; font-weight: 650; }
+.signature-dashboard .signature-data-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .625rem 0; border-bottom: 1px solid var(--border); font-size: .875rem; }
+.signature-dashboard .signature-data-row:last-child { border-bottom: 0; }
+.signature-dashboard .signature-data-row > * { min-width: 0; overflow-wrap: anywhere; }
+@media print { .signature-dashboard .signature-kpi-body .signature-number { font-size: 1.25rem; } }

@@ -99,10 +99,10 @@ export default function AccountingOverviewPage() {
     .slice(0, 5)
 
   return (
-    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
+      <div className="signature-executive-header flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Управленческий учёт</h1>
+          <p className="signature-dashboard-kicker">SIGNATURE · ACCOUNTING</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Управленческий учёт</h1>
           <p className="text-muted-foreground text-sm">Здоровье организации — доходы, расходы, прибыль, план/факт</p>
         </div>
         <Link href="/accounting/pnl">
@@ -112,32 +112,32 @@ export default function AccountingOverviewPage() {
 
       {/* KPI */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingUpIcon className="size-4" /> Доходы ({PERIOD})</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label"><TrendingUpIcon className="size-4" /> Доходы ({PERIOD})</div>
             <div className="signature-number break-words text-2xl font-semibold text-success mt-1">{formatCurrency(s?.totalIncome ?? 0)}</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingDownIcon className="size-4" /> Расходы</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label"><TrendingDownIcon className="size-4" /> Расходы</div>
             <div className="signature-number break-words text-2xl font-semibold text-destructive mt-1">{formatCurrency(s?.totalExpenses ?? 0)}</div>
             <div className="text-xs text-muted-foreground mt-1">
               пост. {formatCurrency(s?.totalConstantExpenses ?? 0)} · проектн. {formatCurrency(s?.totalProjectExpenses ?? 0)}
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm"><ScaleIcon className="size-4" /> Прибыль / убыток</div>
+        <Card className="signature-executive-metric signature-executive-metric-featured">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label"><ScaleIcon className="size-4" /> Прибыль / убыток</div>
             <div className={`signature-number break-words text-2xl font-semibold mt-1 ${(s?.netProfit ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>
               {formatCurrency(s?.netProfit ?? 0)}
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm">Сальдо ДДС (факт)</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label">Сальдо ДДС (факт)</div>
             <div className={`signature-number break-words text-2xl font-semibold mt-1 ${(cashflow?.summary.actual.net ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>
               {formatCurrency(cashflow?.summary.actual.net ?? 0)}
             </div>
@@ -146,19 +146,19 @@ export default function AccountingOverviewPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
         {/* План/факт за месяц */}
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <CardTitle className="text-lg">План / факт за месяц</CardTitle>
+              <CardTitle className="signature-panel-title">План / факт за месяц</CardTitle>
               <Link href="/accounting/plan-fact"><Button variant="outline" size="sm">Подробнее</Button></Link>
             </div>
           </CardHeader>
           <CardContent>
             {planFact ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-4 text-sm">
+                <div className="grid min-w-0 grid-cols-1 gap-3 text-sm sm:grid-cols-3 [&>div]:min-w-0 [&>div]:rounded-lg [&>div]:bg-muted/40 [&>div]:p-3 [&>div]:break-words">
                   <div>
                     <div className="text-muted-foreground">План</div>
                     <div className="font-medium mt-1">{formatCurrency(planFact.summary.totalPlanned)}</div>
@@ -188,7 +188,7 @@ export default function AccountingOverviewPage() {
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <CardTitle className="text-lg">Топ постоянных расходов</CardTitle>
+              <CardTitle className="signature-panel-title">Топ постоянных расходов</CardTitle>
               <Badge variant="secondary">{PERIOD}</Badge>
             </div>
           </CardHeader>
@@ -198,7 +198,7 @@ export default function AccountingOverviewPage() {
             ) : (
               <div className="space-y-1">
                 {topConstant.map((r) => (
-                  <div key={r.categoryId} className="flex items-center justify-between text-sm py-1">
+                  <div key={r.categoryId} className="signature-data-row">
                     <span className="truncate">{r.categoryName}</span>
                     <span className="text-destructive font-medium ml-2">{formatCurrency(r.amount)}</span>
                   </div>
@@ -213,7 +213,7 @@ export default function AccountingOverviewPage() {
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="text-lg">ДДС по месяцам (факт)</CardTitle>
+            <CardTitle className="signature-panel-title">ДДС по месяцам (факт)</CardTitle>
             <Link href="/accounting/cashflow"><Button variant="outline" size="sm">Подробнее</Button></Link>
           </div>
         </CardHeader>
@@ -221,7 +221,7 @@ export default function AccountingOverviewPage() {
           {cashflow && cashflow.monthly.length > 0 ? (
             <div className="space-y-1">
               {cashflow.monthly.map((m) => (
-                <div key={m.month} className="flex items-center justify-between text-sm py-1">
+                <div key={m.month} className="signature-data-row">
                   <span className="text-muted-foreground">{formatMonthLabel(m.month)}</span>
                   <span className={`font-medium ${m.actual.net >= 0 ? "text-success" : "text-destructive"}`}>
                     {formatCurrency(m.actual.net)}
