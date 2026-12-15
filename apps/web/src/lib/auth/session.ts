@@ -21,8 +21,11 @@ export interface SessionUser {
 export async function getSession(): Promise<SessionUser | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
+  return token?resolveSession(token):null;
+}
 
+/** Resolve a signed cookie against the current database session and role state. */
+export async function resolveSession(token:string):Promise<SessionUser|null>{
   const payload = await verifySession(token);
   if (!payload?.sid) return null;
   const activeSession=await prisma.refreshToken.findFirst({where:{id:payload.sid,userId:payload.sub,token:sessionDigest(token),revokedAt:null,expiresAt:{gt:new Date()}},select:{id:true}});
