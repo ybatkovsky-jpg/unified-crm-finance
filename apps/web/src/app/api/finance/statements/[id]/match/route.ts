@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { matchBankTransactions } from '@/lib/finance/matching-engine';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -23,6 +23,8 @@ export async function POST(
     const session = await getSession();
     const denied = requireSectionWrite(session, 'finance');
     if (denied) return denied;
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const { id } = await params;
     const summary = await matchBankTransactions(id);

@@ -15,7 +15,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { transactions } from '../../../../lib/db/transactions'
 import type { TransactionUpdateInput } from '../../../../lib/db/transactions'
 import { getSession } from '@/lib/auth/session'
-import { canModify } from '@/lib/auth/permissions'
+import { canModify, canRecordFinance, requireSectionAccess } from '@/lib/auth/permissions'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -45,6 +46,8 @@ export async function GET(
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+    const denied = requireSectionAccess(session, 'finance')
+    if (denied) return denied
     const transaction = await transactions.findById(id)
 
     if (!transaction) {
@@ -84,7 +87,8 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const body = await request.json()
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
 
     if (!id) {
       return NextResponse.json(
@@ -96,6 +100,7 @@ export async function PATCH(
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     const existing = await transactions.findById(id)
     if (!existing) {
       return NextResponse.json(
@@ -107,6 +112,15 @@ export async function PATCH(
     if (!canModify(session, existing.createdBy === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
+
+    if (existing.source !== 'manual' || existing.invoiceId != null || existing.paymentType != null || existing.externalId != null ||
+        body.invoiceId != null || body.paymentType != null || body.externalId != null ||
+        (body.source !== undefined && body.source !== 'manual')) {
+      return NextResponse.json({ error: 'Conflict', message: 'Связанные финансовые операции нельзя изменять вручную.' }, { status: 409 })
+    }
+    if (body.status !== undefined && !['pending', 'confirmed'].includes(body.status)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректный статус.' }, { status: 400 })
+    if (body.amount !== undefined && (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0 || !Number.isSafeInteger(Math.round(body.amount * 100)) || Math.abs(body.amount - Math.round(body.amount * 100) / 100) > 0.000001)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректная сумма.' }, { status: 400 })
+    if (body.date !== undefined && (typeof body.date !== 'string' || Number.isNaN(new Date(body.date).getTime()))) return NextResponse.json({ error: 'Validation failed', message: 'Некорректная дата.' }, { status: 400 })
 
     // Validate type if provided
     if (
@@ -125,13 +139,11 @@ export async function PATCH(
     if (body.categoryId !== undefined) updateData.categoryId = body.categoryId
     if (body.projectId !== undefined) updateData.projectId = body.projectId
     if (body.counterpartyId !== undefined) updateData.counterpartyId = body.counterpartyId
-    if (body.invoiceId !== undefined) updateData.invoiceId = body.invoiceId
     if (body.date !== undefined) updateData.date = new Date(body.date)
     if (body.amount !== undefined) updateData.amount = body.amount
     if (body.type !== undefined) updateData.type = body.type
     if (body.description !== undefined) updateData.description = body.description
     if (body.status !== undefined) updateData.status = body.status
-    if (body.source !== undefined) updateData.source = body.source
 
     const updatedTransaction = await transactions.update(id, updateData)
 
@@ -153,11 +165,7 @@ export async function PATCH(
       )
     }
 
-    console.error('Failed to update transaction:', error)
-    return NextResponse.json(
-      { error: 'Failed to update transaction', message },
-      { status: 500 }
-    )
+    return mapErrorToResponse(error, 'update transaction')
   }
 }
 
@@ -184,6 +192,7 @@ export async function DELETE(
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     const existing = await transactions.findById(id)
     if (!existing) {
       return NextResponse.json(
@@ -195,6 +204,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    if (existing.source !== 'manual' || existing.invoiceId != null || existing.paymentType != null || existing.externalId != null) return NextResponse.json({ error: 'Conflict', message: 'Связанную финансовую операцию нельзя удалять вручную.' }, { status: 409 })
     const deletedTransaction = await transactions.softDelete(id)
 
     return NextResponse.json(
@@ -211,10 +221,6 @@ export async function DELETE(
       )
     }
 
-    console.error('Failed to delete transaction:', error)
-    return NextResponse.json(
-      { error: 'Failed to delete transaction', message },
-      { status: 500 }
-    )
+    return mapErrorToResponse(error, 'delete transaction')
   }
 }

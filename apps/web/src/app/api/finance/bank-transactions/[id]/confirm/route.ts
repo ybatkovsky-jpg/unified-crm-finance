@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { confirmMatch } from '@/lib/finance/matching-engine';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions';
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow';
 
 interface RouteParams {
@@ -24,7 +24,8 @@ export async function POST(
     const session = await getSession();
     const denied = requireSectionWrite(session, 'finance');
     if (denied) return denied;
-    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 });
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const { id } = await params;
     const body = await request.json().catch(() => ({}));

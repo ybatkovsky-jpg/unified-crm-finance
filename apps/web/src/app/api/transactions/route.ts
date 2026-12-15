@@ -13,7 +13,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { transactions } from '../../../lib/db/transactions'
 import type { TransactionFilters } from '../../../lib/db/transactions'
 import { getSession } from '../../../lib/auth/session'
-import { requireSectionWrite } from '@/lib/auth/permissions'
+import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
 
 /**
  * GET /api/transactions
@@ -96,7 +97,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
-    const body = await request.json()
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+    if (body.invoiceId != null || body.paymentType != null || (body.source !== undefined && body.source !== 'manual') || body.externalId != null) {
+      return NextResponse.json({ error: 'Conflict', message: 'Используйте специализированный маршрут проведения платежа.' }, { status: 409 })
+    }
+    if (body.status !== undefined && !['pending', 'confirmed'].includes(body.status)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректный статус.' }, { status: 400 })
+    if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0 || !Number.isSafeInteger(Math.round(body.amount * 100)) || Math.abs(body.amount - Math.round(body.amount * 100) / 100) > 0.000001) return NextResponse.json({ error: 'Validation failed', message: 'Некорректная сумма.' }, { status: 400 })
+    if (typeof body.date !== 'string' || Number.isNaN(new Date(body.date).getTime())) return NextResponse.json({ error: 'Validation failed', message: 'Некорректная дата.' }, { status: 400 })
 
     // Validate required fields
     if (!body.categoryId) {
@@ -131,12 +140,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       type: body.type,
       projectId: body.projectId ?? null,
       counterpartyId: body.counterpartyId ?? null,
-      invoiceId: body.invoiceId ?? null,
+      invoiceId: null,
       description: body.description ?? null,
-      source: body.source ?? 'manual',
+      source: 'manual',
       status: body.status ?? 'confirmed',
       paymentMethod: body.paymentMethod ?? null,
-      paymentType: body.paymentType ?? null,
+      paymentType: null,
       createdBy: session.id,
     }
 
@@ -153,10 +162,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
     }
 
-    console.error('Failed to create transaction:', error)
-    return NextResponse.json(
-      { error: 'Failed to create transaction', message },
-      { status: 500 }
-    )
+    return mapErrorToResponse(error, 'create transaction')
   }
 }

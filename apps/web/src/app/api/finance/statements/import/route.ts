@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { bankStatements } from '@/lib/db/bank-statements';
 import { parseStatementBytes } from '@/lib/finance/statement-parser';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions';
 import { createHash } from 'node:crypto';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -21,6 +21,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const session = await getSession();
     const denied = requireSectionWrite(session, 'finance');
     if (denied) return denied;
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const formData = await request.formData();
     const file = formData.get('file');

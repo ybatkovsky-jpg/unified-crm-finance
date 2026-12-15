@@ -130,7 +130,7 @@ export class TransactionRepository {
   async create(data: TransactionCreateInput): Promise<Transaction> {
     // Validate category exists and is active
     const category = await prisma.category.findFirst({
-      where: { id: data.categoryId, isActive: true },
+      where: { id: data.categoryId, isActive: true, type: data.type },
       select: { id: true },
     });
     if (!category) {
@@ -142,7 +142,7 @@ export class TransactionRepository {
     // Validate project if provided
     if (data.projectId) {
       const project = await prisma.project.findUnique({
-        where: { id: data.projectId },
+        where: { id: data.projectId, deletedAt: null },
         select: { id: true },
       });
       if (!project) {
@@ -172,9 +172,9 @@ export class TransactionRepository {
     }
 
     // Validate category if changed
-    if (data.categoryId !== undefined) {
+    if (data.categoryId !== undefined || data.type !== undefined) {
       const category = await prisma.category.findFirst({
-        where: { id: String(data.categoryId), isActive: true },
+        where: { id: String(data.categoryId ?? existing.categoryId), isActive: true, type: String(data.type ?? existing.type) },
         select: { id: true },
       });
       if (!category) {
@@ -187,7 +187,7 @@ export class TransactionRepository {
     // Validate project if changed
     if (data.projectId !== undefined && data.projectId !== null) {
       const project = await prisma.project.findUnique({
-        where: { id: String(data.projectId) },
+        where: { id: String(data.projectId), deletedAt: null },
         select: { id: true },
       });
       if (!project) {
