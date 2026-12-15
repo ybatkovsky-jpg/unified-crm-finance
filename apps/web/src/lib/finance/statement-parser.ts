@@ -16,6 +16,9 @@
  * При получении реального образца выписки формат уточняется.
  */
 
+import { bankStoredAmount, parseBankKopecks, bankKopecks } from './bank-money';
+import { ValidationError } from '@/lib/db/errors';
+
 export type BankDirection = 'incoming' | 'outgoing';
 
 export interface ParsedBankTransaction {
@@ -40,12 +43,17 @@ export interface ParsedStatement {
 }
 
 /** Нормализовать строку числа ("1 234,56" / "1234.56" / "1 234.56") → number. */
-function parseAmount(raw: string | null | undefined): number {
-  if (!raw) return 0;
-  // Убираем пробелы и неразр. пробелы, заменяем запятую на точку.
-  const cleaned = raw.replace(/[\s\u00A0]/g, '').replace(',', '.').trim();
-  const n = parseFloat(cleaned);
-  return isNaN(n) ? 0 : n;
+function parseAmount(raw: string | null | undefined): bigint {
+  if (!raw) throw new ValidationError('В банковском документе отсутствует сумма.')
+  return parseBankKopecks(raw)
+}
+function statementTotals(transactions: ParsedBankTransaction[]) {
+  let income=0n, expense=0n
+  for (const t of transactions) {
+    if(t.direction==='incoming') income+=bankKopecks(t.amount)
+    else expense+=bankKopecks(t.amount)
+  }
+  return {totalIncome:bankStoredAmount(income),totalExpense:bankStoredAmount(expense)}
 }
 
 /** Парсить дату DD.MM.YYYY или YYYY-MM-DD. */
@@ -142,7 +150,7 @@ function parse1CFormat(text: string): ParsedStatement {
     periodFrom = parseDate(f['ДатаНачала']);
     periodTo = parseDate(f['ДатаКонца']);
   }
-  statementDate = periodTo ?? new Date();
+  statementDate = periodTo;
 
   // Секции документов — отдельные платежи.
   // Формат 1C: строка `СекцияДокумент=<ТипДокумента>` открывает блок, далее поля,
@@ -154,7 +162,7 @@ function parse1CFormat(text: string): ParsedStatement {
     const docTypeHeader = (docMatch[1] || '').trim();
     const f = parseFields(docMatch[2]);
     const amount = parseAmount(f['Сумма']);
-    if (amount === 0) continue;
+    if (amount === 0n) continue;
 
     // В 1C направление определяется по счёту контрагента относительно нашего
     // расчётного счёта выписки: мы плательщик → списание (outgoing),
@@ -175,13 +183,13 @@ function parse1CFormat(text: string): ParsedStatement {
         docType.includes('списание') ||
         docType.includes('платежноепоручение') ||
         docType.includes('расход') ||
-        amount < 0;
+        amount < 0n;
     }
     const direction: BankDirection = isOutgoing ? 'outgoing' : 'incoming';
-    const absAmount = Math.abs(amount);
+    const absAmount = bankStoredAmount(amount < 0n ? -amount : amount);
 
     transactions.push({
-      date: parseDate(f['Дата'] ?? f['ДатаПроведения']) ?? statementDate!,
+      date: parseDate(f['Дата'] ?? f['ДатаПроведения']) ?? statementDate ?? (()=>{throw new ValidationError('Не указана дата банковской операции.')})(),
       amount: absAmount,
       direction,
       counterpartyName: isOutgoing
@@ -196,8 +204,7 @@ function parse1CFormat(text: string): ParsedStatement {
     });
   }
 
-  const totalIncome = transactions.filter((t) => t.direction === 'incoming').reduce((s, t) => s + t.amount, 0);
-  const totalExpense = transactions.filter((t) => t.direction === 'outgoing').reduce((s, t) => s + t.amount, 0);
+  const { totalIncome,totalExpense } = statementTotals(transactions);
 
   return {
     statementDate,
@@ -223,13 +230,14 @@ function parsePlainText(text: string): ParsedStatement {
     // Строка ключ=значение
     if (line.includes('=')) {
       const f = parseFields(line);
+      if (!f['Сумма'] && !f['Amount']) continue;
       const amount = parseAmount(f['Сумма'] ?? f['Amount']);
-      if (amount === 0) continue;
+      if (amount === 0n) continue;
       const date = parseDate(f['Дата'] ?? f['Date'] ?? f['Дата операции']);
       transactions.push({
-        date: date ?? new Date(),
-        amount: Math.abs(amount),
-        direction: amount < 0 ? 'outgoing' : 'incoming',
+        date: date ?? (()=>{throw new ValidationError('Не указана дата банковской операции.')})(),
+        amount: bankStoredAmount(amount < 0n ? -amount : amount),
+        direction: amount < 0n ? 'outgoing' : 'incoming',
         counterpartyName: f['Плательщик'] ?? f['Наименование'] ?? f['Контрагент'] ?? null,
         counterpartyInn: extractInn(f['ИНН'] ?? f['Inn'] ?? null),
         counterpartyAccount: f['Счет'] ?? f['РасчСчет'] ?? null,
@@ -242,12 +250,13 @@ function parsePlainText(text: string): ParsedStatement {
     const cols = line.split(/[\t;]/).map((c) => c.trim());
     if (cols.length >= 4) {
       const date = parseDate(cols[0]);
+      if (!date) continue;
       const amount = parseAmount(cols[cols.length - 1]);
-      if (date && amount > 0) {
+      if (amount !== 0n) {
         transactions.push({
           date,
-          amount: Math.abs(amount),
-          direction: amount < 0 ? 'outgoing' : 'incoming',
+          amount: bankStoredAmount(amount < 0n ? -amount : amount),
+          direction: amount < 0n ? 'outgoing' : 'incoming',
           counterpartyName: cols[1] || null,
           counterpartyInn: extractInn(cols[1]),
           counterpartyAccount: null,
@@ -258,8 +267,7 @@ function parsePlainText(text: string): ParsedStatement {
     }
   }
 
-  const totalIncome = transactions.filter((t) => t.direction === 'incoming').reduce((s, t) => s + t.amount, 0);
-  const totalExpense = transactions.filter((t) => t.direction === 'outgoing').reduce((s, t) => s + t.amount, 0);
+  const { totalIncome,totalExpense } = statementTotals(transactions);
 
   return {
     statementDate: new Date(),

@@ -10,6 +10,8 @@ import { prisma } from './prisma';
 import type { BankStatement, BankTransaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError } from './errors';
+import { bankKopecks,bankStoredAmount } from '@/lib/finance/bank-money';
+import { bankRowsOverlap, sameIdentifiedStatement, parsedIdentity } from '@/lib/finance/bank-identity';
 import type { ParsedStatement } from '@/lib/finance/statement-parser';
 
 export type BankStatementWithTx = Prisma.BankStatementGetPayload<{
@@ -51,15 +53,32 @@ export class BankStatementRepository {
           updatedAt: now,
         })) },
     };
-    try {
-      return await prisma.bankStatement.create({ data });
-    } catch (error) {
-      if (typeof error === 'object' && error && 'code' in error && error.code === 'P2002') {
-        const existing = await prisma.bankStatement.findUnique({ where: { id } });
-        if (existing) return existing;
-      }
-      throw error;
-    }
+    return prisma.$transaction(async tx => {
+      // Serialize imports even when byte hashes differ; no schema migration.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('bank-statement-import-e02-04', 0))`;
+      const exact=await tx.bankStatement.findUnique({where:{id}});
+      if(exact)return exact;
+      const rows=parsed.transactions.map(parsedIdentity);
+      const dates=rows.map(r=>r.transactionDate);
+      const dateFrom=dates.reduce((a,b)=>a<b?a:b),dateTo=dates.reduce((a,b)=>a>b?a:b);
+      const candidates=await tx.bankStatement.findMany({
+        where:{BankTransaction:{some:{transactionDate:{gte:dateFrom,lte:dateTo}}}},
+        include:{BankTransaction:true},orderBy:{id:'asc'},
+      });
+      // Return existing statement for reordered identified documents; reject partial
+      // overlap or ambiguous weak evidence rather than drop rows or invent identity.
+      const identical=candidates.filter(other=>sameIdentifiedStatement(parsed.accountNumber,rows,other.accountNumber,other.BankTransaction));
+      if(identical.length===1)return identical[0];
+      if(identical.length>1)throw new ConflictError('Найдено несколько исторических копий выписки. Требуется ручная сверка.');
+      if(candidates.some(other=>rows.some(row=>other.BankTransaction.some(prior=>bankRowsOverlap(parsed.accountNumber,row,other.accountNumber,prior)))))
+        throw new ConflictError('Выписка содержит ранее импортированные или неоднозначно совпадающие операции. Требуется ручная сверка; файл не изменён.');
+      if(rows.some((row,i)=>rows.slice(0,i).some(prior=>bankRowsOverlap(parsed.accountNumber,row,parsed.accountNumber,prior))))
+        throw new ConflictError('В файле есть повторяющиеся или неразличимые операции. Требуется ручная сверка.');
+      const income=rows.filter(r=>r.direction==='incoming').reduce((a,r)=>a+bankKopecks(r.amount),0n);
+      const expense=rows.filter(r=>r.direction==='outgoing').reduce((a,r)=>a+bankKopecks(r.amount),0n);
+      data.totalIncome=bankStoredAmount(income);data.totalExpense=bankStoredAmount(expense);
+      return tx.bankStatement.create({data});
+    });
   }
 
   async findById(id: string): Promise<BankStatementWithTx | null> {
