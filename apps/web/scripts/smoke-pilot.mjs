@@ -2246,7 +2246,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const url='/api/projects/'+p.id
  const draft=await call(url+'/acceptance-act',{},201,'POST',managerAuth)
  await call('/api/acceptance-acts/'+draft.id+'/sign',{},200,'PATCH',managerAuth)
- // This new order is otherwise ready, but has no designer bonus yet.
+ // Conversion creates a pending designer bonus; this order is otherwise ready.
  // Never revert an already paid bonus: protect_designer_bonus must remain effective.
  const beforeBonus=await call(url+'/closure-readiness')
  assert.equal(beforeBonus.ready,false)
@@ -2258,11 +2258,24 @@ console.log('Last admin/director protection and concurrent deactivation verified
   dealHistory:await debtDb.dealHistory.findMany({where:{dealId:d.id},orderBy:{id:'asc'}}),
   bonus:await debtDb.designerBonus.findUnique({where:{projectId:p.id}})
  })
- const beforeMissingBonus=await snapshotBeforeBonus()
- assert.equal(beforeMissingBonus.bonus,null)
+ const beforePendingBonus=await snapshotBeforeBonus()
+ assert.ok(beforePendingBonus.bonus)
+ assert.equal(beforePendingBonus.bonus.status,'pending')
+ assert.equal(beforePendingBonus.bonus.paidAt,null)
  await call(url+'/complete',{},409,'POST',managerAuth)
- assert.deepEqual(await snapshotBeforeBonus(),beforeMissingBonus)
- await debtDb.designerBonus.create({data:{id:crypto.randomUUID(),projectId:p.id,designerId:manager.id,amount:0,status:'paid',paidAt:new Date(),updatedAt:new Date()}})
+ assert.deepEqual(await snapshotBeforeBonus(),beforePendingBonus)
+ // Zero-value pilot order requires the existing administrator override, with an audited reason.
+ const bonusId=beforePendingBonus.bonus.id
+ await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{},409,'PATCH',accountantAuth)
+ const paid=await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{overrideUnmet:true,reason:'E05-04: zero-value disposable pilot order'},200,'PATCH',auth)
+ assert.equal(paid.id,bonusId)
+ assert.equal(paid.status,'paid')
+ assert.ok(Number.isFinite(Date.parse(paid.paidAt)))
+ assert.equal(await debtDb.designerBonus.count({where:{projectId:p.id}}),1)
+ const paidRow=await debtDb.designerBonus.findUniqueOrThrow({where:{id:bonusId}})
+ assert.equal(paidRow.status,'paid')
+ assert.equal(paidRow.paidAt.toISOString(),paid.paidAt)
+ assert.equal(paidRow.amount.toString(),beforePendingBonus.bonus.amount.toString())
  assert.equal((await call(url+'/closure-readiness')).ready,true)
  const responses=await Promise.all([auth,managerAuth].map(headers=>fetch(new URL(url+'/complete',base),{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'})))
  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409])
