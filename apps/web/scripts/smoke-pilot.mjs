@@ -555,9 +555,53 @@ await financeCall(bonusUrl,{amount:1},409,'PUT')
 assert.equal(Number((await call(bonusUrl)).amount),10000)
 const details=await call(prefix)
 for(const stage of details.stages ?? details.ProjectStage ?? []) await call(prefix+'/stages/'+stage.id,{status:'completed'},200,'PATCH')
+// E05-03: verify the actual ready-to-close project against concurrent stage writers.
+const stageProbe=(details.stages ?? details.ProjectStage)[0]
+const stagePath=prefix+'/stages/'+stageProbe.id
+const stageWrite=(body,headers=auth)=>fetch(new URL(stagePath,base),{method:'PATCH',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)})
+await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH',managerAuth)
+await call(stagePath,{startDate:'2099-07-01'},400,'PATCH',managerAuth)
+await call(stagePath,{endDate:'2099-05-31'},400,'PATCH',managerAuth)
+await call(stagePath,{startDate:'2099-02-29'},400,'PATCH',managerAuth)
+await call(stagePath,{completedAt:'2099-02-29'},400,'PATCH',managerAuth)
+await call(stagePath,{status:'blocked',completedAt:'2099-06-15'},400,'PATCH',managerAuth)
+await call(stagePath,{status:'blocked'},403,'PATCH',otherManagerAuth)
+await call(stagePath,{status:'blocked'},401,'PATCH',{})
+const resetStage=await call(stagePath,{status:'blocked'},200,'PATCH',managerAuth)
+assert.equal(resetStage.completedAt,null)
+const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
+assert.ok(restoredStage.completedAt)
+const dates=await Promise.all([stageWrite({startDate:'2099-06-25'}),stageWrite({endDate:'2099-06-20'})])
+assert.deepEqual(dates.map(x=>x.status).sort(),[200,400])
+for(const response of dates)await response.arrayBuffer()
+const afterDates=(await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id)
+assert.ok(new Date(afterDates.endDate)>=new Date(afterDates.startDate))
+await call(stagePath,{startDate:null,endDate:null},200,'PATCH',managerAuth)
 const readiness=await call(prefix+'/closure-readiness')
 assert.equal(readiness.ready,true,JSON.stringify(readiness))
-const closed=await call(prefix+'/complete',{})
+// Race reopening an already completed stage with the actual closure endpoint.
+// If reopen wins, close must reject; if close wins, stage edit must reject.
+const closeRace=await Promise.all([
+ fetch(new URL(prefix+'/complete',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:'{}'}),
+ stageWrite({status:'blocked'})
+])
+assert.deepEqual(closeRace.map(x=>x.status).sort(),[200,409])
+const closeRaceBodies=await Promise.all(closeRace.map(x=>x.json()))
+let closed
+if(closeRace[0].status===200){
+ closed=closeRaceBodies[0].data
+}else{
+ assert.equal((await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id).status,'blocked')
+ await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
+ closed=await call(prefix+'/complete',{})
+}
+const closedStage=(await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id)
+assert.equal(closedStage.status,'completed')
+assert.ok(closedStage.completedAt)
+await call(stagePath,{status:'blocked'},409,'PATCH',managerAuth)
+assert.deepEqual((await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id),closedStage)
+console.log('E05-03: merged date validation, concurrent PATCH, actual closure race and closed stage immutability verified.')
+
 assert.equal(closed.project.status,'completed')
 assert(closed.project.warrantyEndDate)
 const summary=await financeCall(prefix+'/finances')
@@ -2069,6 +2113,18 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call('/api/acceptance-acts/'+unused.id,undefined,200,'DELETE',managerAuth)
  assert.equal(await debtDb.acceptanceAct.findUnique({where:{id:unused.id}}),null)
  console.log('E05-02: scoped acceptance acts, concurrent create/sign, server signer identity, signed immutability and assigned installer verified.')
+ }
+ // E05-03: isolated unsigned project must reject active/completed transitions.
+ {
+ const d=await call('/api/deals',{title:'E05 stage kickoff '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const stage=await debtDb.projectStage.findFirstOrThrow({where:{projectId:p.id}})
+ const url='/api/projects/'+p.id+'/stages/'+stage.id
+ for(const status of ['active','completed'])await call(url,{status},409,'PATCH',managerAuth)
+ assert.deepEqual(await debtDb.projectStage.findUnique({where:{id:stage.id}}),stage)
+ await call(url,{status:'blocked'},200,'PATCH',managerAuth)
+ await call(url,{status:'pending'},200,'PATCH')
+ await call('/api/projects/'+p.id+'/stages/'+crypto.randomUUID(),{status:'pending'},404,'PATCH',managerAuth)
  }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
