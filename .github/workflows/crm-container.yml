@@ -2,7 +2,7 @@ name: CRM container
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/crm-engineering]
     paths: ['apps/web/**', '.github/workflows/crm-container.yml']
   pull_request:
     branches: [main]

@@ -62,16 +62,21 @@ export function canModify(session: SessionUser, isOwner: boolean): boolean {
  *   const denied = requireSectionWrite(session, 'crm')
  *   if (denied) return denied
  */
-export function requireSectionWrite(
+export function requireSectionAccess(
   session: SessionUser | null,
   section: Section
 ): NextResponse | null {
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  // Админ пишет везде; остальные — только если раздел доступен по любой из ролей.
+  // Админ имеет доступ везде; остальные — если раздел доступен по любой из ролей.
   if (!isAdmin(session) && !hasSection(session.roleCodes, section)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   return null;
+}
+
+/** Совместимый guard для существующих мутирующих маршрутов. */
+export function requireSectionWrite(session: SessionUser | null, section: Section): NextResponse | null {
+  return requireSectionAccess(session, section);
 }

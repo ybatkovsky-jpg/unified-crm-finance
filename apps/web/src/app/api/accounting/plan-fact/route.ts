@@ -14,12 +14,17 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { getSession } from '@/lib/auth/session'
+import { requireSectionAccess } from '@/lib/auth/permissions'
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../../../lib/db/prisma'
 import { parsePeriodToDateRange } from '../../../../lib/periods'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const denied = requireSectionAccess(await getSession(), 'accounting')
+    if (denied) return denied
+
     const searchParams = request.nextUrl.searchParams
     const scope = searchParams.get('scope') ?? 'org'
     const projectId = searchParams.get('projectId')
