@@ -8,16 +8,27 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { invoices } from '../../../../../lib/db/invoices'
 
+import { getSession } from '@/lib/auth/session'
+import { requireSectionAccess } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
+
 interface RouteParams {
   params: Promise<{ id: string }>
 }
 
 export async function GET(_request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
+    const invoice = await invoices.findById(id, true)
+    if (!invoice?.Project || invoice.Project.deletedAt || (scope.managerId && scope.managerId !== invoice.Project.managerId)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const items = await invoices.findItems(id)
     return NextResponse.json({ data: items, count: items.length })
   } catch (error) {
@@ -31,6 +42,11 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
 
 export async function POST(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
@@ -49,14 +65,14 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       bomItemId: body.bomItemId,
       isMatch: body.isMatch,
       mismatchReason: body.mismatchReason,
-    })
+    }, scope)
     return NextResponse.json({ data: item }, { status: 201 })
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

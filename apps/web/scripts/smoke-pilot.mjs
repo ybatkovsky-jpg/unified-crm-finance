@@ -165,6 +165,10 @@ for(const url of [plateUrl,topUrl]){
  await supplyCall(url,{status:'completed'},200,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
+const invUrl = '/api/invoices/'+invoice.id
+const invItem = await supplyCall(invUrl+'/items', { name: 'Пилотная позиция', quantity: 1, price: 55000 }, 201)
+const itemUrl = '/api/invoices/items/'+invItem.id
+await call(invUrl, { status: 'approved' }, 400, 'PATCH')
 // E01-05: real HTTP requests against the isolated PostgreSQL pilot.
 // The existing invoice is used, so the financial fixture totals are unchanged.
 const approvalPayload = { type: 'payment', entityId: invoice.id }
@@ -198,6 +202,24 @@ await financeCall(payUrl, {}, 409)
 const nextApproval = await supplyCall('/api/approvals', approvalPayload, 201)
 await call('/api/approvals/'+nextApproval.id+'/decide', { decision: 'approved' })
 await supplyCall('/api/approvals', approvalPayload, 409)
+await call(invUrl, { supplierId: bodySupplier.id }, 409, 'PATCH')
+await call(invUrl, undefined, 409, 'DELETE')
+await supplyCall(invUrl+'/items', { name: 'Подмена', quantity: 1, price: 1 }, 409)
+await supplyCall(itemUrl, { price: 1 }, 409, 'PATCH')
+await supplyCall(itemUrl, undefined, 409, 'DELETE')
+await supplyCall(itemUrl+'/unmatch', {}, 409)
+await supplyCall(itemUrl+'/match', { bomItemId: 'missing' }, 409)
+await supplyCall(invUrl+'/recompute', {}, 409)
+await supplyCall(invUrl+'/reopen', { reason: 'Несанкционированный отзыв' }, 403)
+await call(invUrl+'/reopen', { reason: ' ' }, 400)
+await call(invUrl+'/reopen', { reason: 'Проверка повторного согласования' })
+assert.equal((await call('/api/approvals/'+nextApproval.id)).status, 'revoked')
+await financeCall(payUrl, {}, 409)
+await supplyCall(itemUrl, { price: 55000 }, 200, 'PATCH')
+await call(invUrl+'/status', { status: 'verified' }, 200, 'PATCH')
+await call(invUrl+'/approve', {})
+const replacementApproval = await supplyCall('/api/approvals', approvalPayload, 201)
+await call('/api/approvals/'+replacementApproval.id+'/decide', { decision: 'approved' })
 console.log('Approval integrity: real concurrent requests, invoice amount, role and repeat creation verified.')
 
 const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
@@ -240,6 +262,7 @@ assert.equal(openFinances.payable,25000)
 assert.ok(openFinances.operations.some(item => item.type === 'income' && item.amount === 70000 && item.description === 'Предоплата клиента'))
 const openBill = openFinances.bills.find(item => item.id === invoice.id)
 assert.equal(openBill?.outstanding, 25000)
+await call(invUrl+'/reopen', { reason: 'Отзыв после оплаты' }, 409)
 const paidOperation = openFinances.operations.find(item => item.invoiceId === invoice.id && item.type === 'expense')
 assert.equal(paidOperation?.amount, 30000)
 assert.ok(await financeCall('/api/invoices/'+openBill.id))

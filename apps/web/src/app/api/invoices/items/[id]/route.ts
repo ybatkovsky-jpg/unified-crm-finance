@@ -8,12 +8,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { invoices } from '../../../../../lib/db/invoices'
 
+import { getSession } from '@/lib/auth/session'
+import { requireSectionAccess } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
+
 interface RouteParams {
   params: Promise<{ id: string }>
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
@@ -23,14 +33,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       name: body.name,
       quantity: body.quantity,
       price: body.price,
-    })
+    }, scope)
     return NextResponse.json({ data: updated })
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }
@@ -41,13 +51,19 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const deleted = await invoices.removeItem(id)
+    const deleted = await invoices.removeItem(id, scope)
     return NextResponse.json({ data: deleted, message: 'Item removed' })
   } catch (error) {
+    if ((error as { statusCode?: number }).statusCode) return mapErrorToResponse(error, 'remove invoice item')
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })
