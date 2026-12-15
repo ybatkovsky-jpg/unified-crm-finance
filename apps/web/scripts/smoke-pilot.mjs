@@ -242,6 +242,18 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+for(const suffix of ['convert','create-project','move']){
+  const body=suffix==='move'?{stageId:initialStage.id}:{name:'Недопустимый чужой проект'}
+  await call('/api/deals/'+deal.id+'/'+suffix,body,404,'POST',otherManagerAuth)
+  await supplyCall('/api/deals/'+deal.id+'/'+suffix,body,403,'POST')
+}
+await call('/api/projects',{dealId:deal.id,name:'Чужой проект'},404,'POST',otherManagerAuth)
+await call('/api/projects/'+project.id,{managerId:'forged'},403,'PATCH',managerAuth)
+await call('/api/projects/'+project.id,{dealId:'forged'},409,'PATCH',managerAuth)
+await call('/api/projects/'+project.id,{specFileId:'missing-file'},404,'PATCH',managerAuth)
+await call('/api/deals/'+deal.id+'/move',{stageId:'missing-stage'},400,'POST',managerAuth)
+assert.equal((await call('/api/projects/'+project.id)).managerId,manager.id)
+
 const offerForScope=await call('/api/deals/'+deal.id+'/offers',{title:'Проверка доступа к КП',amount:100000},201,'POST',managerAuth)
 await call('/api/offers/'+offerForScope.id,undefined,200,'GET',managerAuth)
 await call('/api/offers/'+offerForScope.id,undefined,404,'GET',otherManagerAuth)
