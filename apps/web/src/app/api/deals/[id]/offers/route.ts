@@ -12,7 +12,8 @@ import { offers } from '@/lib/db/offers'
 import { deals } from '@/lib/db/deals'
 import {crmActor,canUseContact} from '@/lib/auth/crm-scope'
 import {isAdminOrDirector} from '@/lib/auth/permissions'
-import { randomUUID } from 'node:crypto'
+import { createOfferAtomic } from '@/lib/db/offer-mutations'
+import { offerInput, mutationStatus } from '@/lib/db/offer-validation'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -51,41 +52,14 @@ export async function POST(
     const deal = await deals.findUnique(id)
     if(!deal||(!isAdminOrDirector(session)&&deal.managerId!==session.id))return NextResponse.json({error:'Not found'},{status:404})
 
-    const body = await request.json()
-    const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Коммерческое предложение'
-    const amount = typeof body.amount === 'number' ? body.amount : 0
-    const status = typeof body.status === 'string' ? body.status : 'draft'
-    const validUntil = body.validUntil ? new Date(body.validUntil) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-    const notes = typeof body.notes === 'string' ? body.notes : null
-
-    const created = await prisma.$transaction(async (tx: any) => {
-      const year = new Date().getFullYear()
-      const seq = (await tx.commercialOffer.count({ where: { number: { startsWith: `КП${year}` } } })) + 1
-      const number = `КП${year}-${String(seq).padStart(4, '0')}`
-      const version = (await tx.commercialOffer.count({ where: { dealId: id } })) + 1
-
-      return tx.commercialOffer.create({
-        data: {
-          id: randomUUID(),
-          dealId: id,
-          number,
-          title,
-          amount,
-          version,
-          status,
-          validUntil,
-          notes,
-          updatedAt: new Date(),
-        },
-      })
-    })
-
+    const data = offerInput(await request.json(), true)
+    const created = await createOfferAtomic(id, session, data)
     return NextResponse.json({ data: created }, { status: 201 })
   } catch (error) {
     console.error('Failed to create offer:', error)
     return NextResponse.json(
       { error: 'Failed to create offer', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
+      { status: mutationStatus(error) }
     )
   }
 }

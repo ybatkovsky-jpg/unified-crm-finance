@@ -7,6 +7,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { changeOfferAtomic } from '@/lib/db/offer-mutations'
+import { offerInput, mutationStatus } from '@/lib/db/offer-validation'
 import { offers } from '@/lib/db/offers'
 import {crmActor,canUseDeal} from '@/lib/auth/crm-scope'
 
@@ -46,19 +48,12 @@ export async function PATCH(
     const existing = await offers.findById(id)
     if(!existing||!await canUseDeal(actor,existing.dealId))return NextResponse.json({error:'Not found'},{status:404})
 
-    const body = await request.json()
-    const data: Record<string, unknown> = {}
-    if (body.title !== undefined) data.title = body.title
-    if (body.amount !== undefined) data.amount = body.amount
-    if (body.status !== undefined) data.status = body.status
-    if (body.validUntil !== undefined) data.validUntil = body.validUntil ? new Date(body.validUntil) : null
-    if (body.notes !== undefined) data.notes = body.notes
-
-    const updated = await offers.update(id, data)
+    const data = offerInput(await request.json())
+    const updated = await changeOfferAtomic(id, existing.dealId, actor, data)
     return NextResponse.json({ data: updated })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
-    const status = message.includes('not found') ? 404 : 500
+    const status = mutationStatus(error)
     if (status === 500) console.error('Failed to update offer:', error)
     return NextResponse.json({ error: 'Failed to update offer', message }, { status })
   }
@@ -75,11 +70,11 @@ export async function DELETE(
     const existing = await offers.findById(id)
     if(!existing||!await canUseDeal(actor,existing.dealId))return NextResponse.json({error:'Not found'},{status:404})
 
-    await offers.delete(id)
+    await changeOfferAtomic(id, existing.dealId, actor, null)
     return NextResponse.json({ data: { id }, message: 'Offer deleted' })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
-    const status = message.includes('not found') ? 404 : 500
+    const status = mutationStatus(error)
     if (status === 500) console.error('Failed to delete offer:', error)
     return NextResponse.json({ error: 'Failed to delete offer', message }, { status })
   }

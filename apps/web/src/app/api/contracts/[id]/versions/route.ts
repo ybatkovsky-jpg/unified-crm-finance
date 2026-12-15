@@ -10,8 +10,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { validateVersionContent, mutationStatus } from '@/lib/db/offer-validation'
+import { ValidationError } from '@/lib/db/errors'
 import { contracts } from '@/lib/db/contracts'
-import {requireContract,canAttachFile} from '@/lib/auth/crm-scope'
+import {requireContract,canAttachFile,contractScope} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -56,14 +58,9 @@ export async function POST(
     const {actor,denied}=await requireContract(contractId);if(denied)return denied
     const body = await request.json()
 
-    // Validate required fields
-    if (!body.contentMd) {
-      return NextResponse.json(
-        { error: 'Validation failed', message: 'contentMd (markdown content) is required' },
-        { status: 400 }
-      )
-    }
-
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('Invalid body')
+    validateVersionContent(body.contentMd)
+    if (body.generatedPdfFileId != null && (typeof body.generatedPdfFileId !== 'string' || !body.generatedPdfFileId.trim())) throw new ValidationError('Invalid PDF id')
     if(body.generatedPdfFileId&&!await canAttachFile(actor,body.generatedPdfFileId))return NextResponse.json({error:'Not found'},{status:404})
 
     // Verify contract exists
@@ -79,7 +76,8 @@ export async function POST(
       contractId,
       body.contentMd,
       actor.id,
-      body.generatedPdfFileId || undefined
+      body.generatedPdfFileId || undefined,
+      contractScope(actor)
     )
 
     return NextResponse.json({ data: version }, { status: 201 })
@@ -87,7 +85,7 @@ export async function POST(
     console.error('Failed to create contract version:', error)
     return NextResponse.json(
       { error: 'Failed to create contract version', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
+      { status: mutationStatus(error) }
     )
   }
 }

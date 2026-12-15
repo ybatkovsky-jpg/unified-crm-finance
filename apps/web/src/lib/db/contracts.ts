@@ -6,7 +6,8 @@
  */
 
 import { prisma } from './prisma';
-import { ConflictError } from './errors';
+import { validateVersionContent } from './offer-validation';
+import { ConflictError, NotFoundError } from './errors';
 import type {
   Contract,
   ContractVersion,
@@ -202,17 +203,21 @@ export class ContractRepository {
     contractId: string,
     contentMd: string,
     createdBy: string,
-    generatedPdfFileId?: string
+    generatedPdfFileId?: string,
+    scope: Prisma.ContractWhereInput = {}
   ): Promise<ContractVersion> {
-    // Get next version number
-    const latestVersion = await prisma.contractVersion.findFirst({
+    validateVersionContent(contentMd);
+    return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Contract" WHERE id=${contractId} FOR UPDATE`;
+    if (!await tx.contract.findFirst({where:{...scope,id:contractId,deletedAt:null},select:{id:true}})) throw new NotFoundError('Contract not found');
+    const latestVersion = await tx.contractVersion.findFirst({
       where: { contractId },
       orderBy: { version: 'desc' },
     });
 
     const nextVersion = (latestVersion?.version ?? 0) + 1;
 
-    return prisma.contractVersion.create({
+    return tx.contractVersion.create({
       data: {
         id: randomUUID(),
         contractId,
@@ -223,6 +228,7 @@ export class ContractRepository {
         createdAt: new Date(),
       },
     });
+    }, {isolationLevel:'ReadCommitted'});
   }
 
   /**
