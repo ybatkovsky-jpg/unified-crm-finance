@@ -35,7 +35,7 @@ async function call(path,body,status=200,method=body===undefined?'GET':'POST', h
  return json.data ?? json
 }
 async function createPilotUser(role, name) {
- const email = `${role}-${stamp}@pilot.test`
+ const email = `${role}-${stamp}-${crypto.randomUUID().slice(0,8)}@pilot.test`
  const password = crypto.randomUUID()
  const { user } = await call('/api/users', { email, password, name, roleCodes: [role] }, 201)
  return { user, headers: await login(email, password) }
