@@ -19,16 +19,11 @@ vi.mock('../../lib/db/interactions', () => {
   return { interactions: mockInteractionsRepo }
 })
 
-vi.mock('../../lib/db/contacts', () => {
-  const mockContactsRepo = {
-    findUnique: vi.fn(),
-  }
-  return { contacts: mockContactsRepo }
-})
+vi.mock('../../lib/db/prisma', () => ({ prisma:{ contact:{findFirst:vi.fn()} } }))
 
 import { getSession } from '../../lib/auth/session'
 import { interactions } from '../../lib/db/interactions'
-import { contacts } from '../../lib/db/contacts'
+import { prisma } from '../../lib/db/prisma'
 
 // Re-import after mocks
 const { POST, GET } = await import('../../app/api/interactions/route')
@@ -77,7 +72,7 @@ describe('POST /api/interactions — защита от impersonation', () => {
       name: 'Real User',
       roleCodes: ['admin'],
     })
-    ;(contacts.findUnique as any).mockResolvedValue({ id: 'contact-1' })
+    ;(prisma.contact.findFirst as any).mockResolvedValue({ id: 'contact-1' })
     ;(interactions.create as any).mockResolvedValue({
       id: 'interaction-1',
       contactId: 'contact-1',
@@ -151,5 +146,28 @@ describe('GET /api/interactions — проверка сессии', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.data).toHaveLength(2)
+  })
+})
+
+describe('Interaction contact ownership',()=>{
+  it('rejects foreign contact before mutation',async()=>{
+    vi.mocked(getSession).mockResolvedValue({id:'m1',email:'m1@test.local',name:'Manager',roleCodes:['manager_designer'],isActive:true})
+    vi.mocked(prisma.contact.findFirst).mockResolvedValue(null)
+    const result=await POST(mockRequest({contactId:'foreign',type:'note'}))
+    expect(result.status).toBe(404)
+    expect(prisma.contact.findFirst).toHaveBeenCalledWith({where:{id:'foreign',deletedAt:null,ownerId:'m1'},select:{id:true}})
+    expect(interactions.create).not.toHaveBeenCalled()
+  })
+  it('rejects a role without CRM access before contact query',async()=>{
+    vi.mocked(getSession).mockResolvedValue({id:'s1',email:'s1@test.local',name:'Supply',roleCodes:['supply'],isActive:true})
+    expect((await POST(mockRequest({contactId:'foreign',type:'note'}))).status).toBe(403)
+    expect(prisma.contact.findFirst).not.toHaveBeenCalled()
+    expect(interactions.create).not.toHaveBeenCalled()
+  })
+  it('scopes list to active owned contacts',async()=>{
+    vi.mocked(getSession).mockResolvedValue({id:'m1',email:'m1@test.local',name:'Manager',roleCodes:['manager_designer'],isActive:true})
+    vi.mocked(interactions.findMany).mockResolvedValue([])
+    expect((await GET(mockRequest(null))).status).toBe(200)
+    expect(interactions.findMany).toHaveBeenCalledWith({where:{Contact:{deletedAt:null,ownerId:'m1'}}})
   })
 })
