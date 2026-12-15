@@ -77,7 +77,7 @@ export default function WarehouseListPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PROCUREMENT</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Склад</h1></div>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">СНАБЖЕНИЕ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Склад</h1></div>
         {lowCount > 0 && (
           <Badge variant="outline" className="text-warning border-warning/40">
             <AlertTriangleIcon className="size-3.5 mr-1" /> {lowCount} позиций с низким остатком

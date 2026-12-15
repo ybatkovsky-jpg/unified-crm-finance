@@ -89,7 +89,7 @@ export default function PurchaseRequestListPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · PROCUREMENT</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Запросы поставщикам</h1></div>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">СНАБЖЕНИЕ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Запросы поставщикам</h1></div>
         <Button onClick={() => setCreateOpen(true)}>Создать из спецификации</Button>
       </div>
 

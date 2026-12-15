@@ -172,7 +172,7 @@ export default function OrgTemplatesPage() {
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · ORGANIZATION</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Шаблоны задач</h1>
+          <p className="text-xs font-semibold tracking-[.18em] text-primary">ОРГАНИЗАЦИЯ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Шаблоны задач</h1>
           <p className="text-sm text-muted-foreground">
             Разовые и повторяющиеся задачи функций. Инстансы создаются автоматически по наступлению срока.
           </p>

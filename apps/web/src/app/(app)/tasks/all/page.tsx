@@ -81,7 +81,7 @@ export default function AllTasksPage() {
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">SIGNATURE · WORKSPACE</p><h1 className="signature-heading mt-2 flex items-center gap-2 text-3xl sm:text-4xl"><UsersRoundIcon className="size-6" /> Все задачи
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">РАБОЧЕЕ ПРОСТРАНСТВО</p><h1 className="signature-heading mt-2 flex items-center gap-2 text-3xl sm:text-4xl"><UsersRoundIcon className="size-6" /> Все задачи
         </h1></div>
         <Select value={statusFilter} onValueChange={(v) => { if (v) setStatusFilter(v) }} items={{ all: "Все статусы", todo: "К выполнению", in_progress: "В работе", done: "Готово", failed: "Провалены", cancelled: "Отменены" }}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
