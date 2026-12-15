@@ -9,20 +9,24 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '../../../../lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { requireSectionWrite } from '@/lib/auth/permissions'
+import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const session = await getSession()
     const denied = requireSectionWrite(session, 'finance')
     if (denied) return denied
+    if (!session) return NextResponse.json({error:'Unauthorized'},{status:401})
 
     const searchParams = request.nextUrl.searchParams
     const projectId = searchParams.get('projectId')
 
-    const txWhere: Record<string, unknown> = { deletedAt: null }
-    const budgetWhere: Record<string, unknown> = {}
-    const paymentWhere: Record<string, unknown> = {}
+    const projectScope = { deletedAt: null, ...(!canViewAllProjects(session.roleCodes) ? {managerId:session.id} : {}) }
+    const scope = canRecordFinance(session) ? {OR:[{projectId:null},{Project:projectScope}]} : {Project:projectScope}
+    const txWhere: Record<string, unknown> = { deletedAt: null, ...scope }
+    const budgetWhere: Record<string, unknown> = { ...scope, Category:{type:'expense'} }
+    const paymentWhere: Record<string, unknown> = { ...scope }
 
     if (projectId) {
       txWhere.projectId = projectId
@@ -33,11 +37,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // 1. Income vs Expense totals
     const [incomeAgg, expenseAgg] = await Promise.all([
       prisma.transaction.aggregate({
-        where: { ...txWhere, type: 'income' },
+        where: { ...txWhere, type: 'income', status:'confirmed' },
         _sum: { amount: true },
       }),
       prisma.transaction.aggregate({
-        where: { ...txWhere, type: 'expense' },
+        where: { ...txWhere, type: 'expense', status:'confirmed' },
         _sum: { amount: true },
       }),
     ])
@@ -103,7 +107,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const breakdownRaw = await prisma.transaction.groupBy({
       by: ['categoryId'],
-      where: { ...txWhere, categoryId: { in: top5Ids } },
+      where: { ...txWhere, status:'confirmed', categoryId: { in: top5Ids } },
       _sum: { amount: true },
       _count: true,
     })

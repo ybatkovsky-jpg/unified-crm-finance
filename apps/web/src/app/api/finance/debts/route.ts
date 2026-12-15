@@ -7,7 +7,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { debts } from '@/lib/db/debts';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireSectionWrite,canRecordFinance } from '@/lib/auth/permissions';
+import { canViewAllProjects } from '@/lib/auth/roles';
 
 export async function GET(_request: NextRequest): Promise<NextResponse> {
   try {
@@ -15,7 +16,8 @@ export async function GET(_request: NextRequest): Promise<NextResponse> {
     const denied = requireSectionWrite(session, 'finance');
     if (denied) return denied;
 
-    const data = await debts.getSummary();
+    if (!session) return NextResponse.json({error:'Unauthorized'},{status:401});
+    const data = await debts.getSummary(canViewAllProjects(session.roleCodes)?undefined:session.id,canRecordFinance(session));
     return NextResponse.json({ data });
   } catch (error) {
     console.error('Failed to get debts summary:', error);

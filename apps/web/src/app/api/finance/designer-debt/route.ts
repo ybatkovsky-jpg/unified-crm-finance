@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { designerBonuses } from '@/lib/db/designer-bonus';
 import { getSession } from '@/lib/auth/session';
-import { requireSectionWrite } from '@/lib/auth/permissions';
+import { requireSectionWrite,canRecordFinance } from '@/lib/auth/permissions';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -17,7 +17,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const denied = requireSectionWrite(session, 'finance');
     if (denied) return denied;
 
+    if (!session) return NextResponse.json({error:'Unauthorized'},{status:401});
     const designerId = request.nextUrl.searchParams.get('designerId');
+    if (!canRecordFinance(session) && (!session.roleCodes.includes('manager_designer') || designerId !== session.id)) return NextResponse.json({error:'Forbidden'},{status:403});
 
     if (designerId) {
       const data = await designerBonuses.getDesignerDebt(designerId);

@@ -5,11 +5,12 @@ import type { RoleCode } from '@/lib/auth/roles'
 
 const { session, statements } = vi.hoisted(() => ({
   session: { getSession: vi.fn() },
-  statements: { findById: vi.fn(), delete: vi.fn() },
+  statements: { findById: vi.fn(), delete: vi.fn(), list:vi.fn() },
 }))
 vi.mock('@/lib/auth/session', () => session)
 vi.mock('@/lib/db/bank-statements', () => ({ bankStatements: statements }))
 import { GET, DELETE } from '@/app/api/finance/statements/[id]/route'
+import { GET as list } from '@/app/api/finance/statements/route'
 
 const user = (...roleCodes: RoleCode[]): SessionUser => ({
   id: 'test-user', email: 'test@example.test', name: 'Тест', roleCodes, isActive: true,
@@ -20,6 +21,7 @@ const params = () => ({ params: Promise.resolve({ id: 'test-statement' }) })
 beforeEach(() => {
   vi.resetAllMocks()
   statements.findById.mockResolvedValue({ id: 'test-statement' })
+  statements.list.mockResolvedValue([])
 })
 
 describe('bank statement access', () => {
@@ -28,15 +30,18 @@ describe('bank statement access', () => {
     expect((await GET(request(), params())).status).toBe(401)
     expect(statements.findById).not.toHaveBeenCalled()
   })
-  it.each(['technologist', 'installer', 'storekeeper'] as RoleCode[])('403 for %s', async role => {
+  it.each(['technologist', 'installer', 'storekeeper','supply','manager_designer'] as RoleCode[])('403 for %s', async role => {
     session.getSession.mockResolvedValue(user(role))
     expect((await GET(request(), params())).status).toBe(403)
     expect(statements.findById).not.toHaveBeenCalled()
+    expect((await list(request())).status).toBe(403)
+    expect(statements.list).not.toHaveBeenCalled()
   })
-  it.each(['admin', 'director', 'accountant', 'supply', 'manager_designer'] as RoleCode[])('200 for finance role %s', async role => {
+  it.each(['admin', 'director', 'accountant'] as RoleCode[])('200 for finance role %s', async role => {
     session.getSession.mockResolvedValue(user(role))
     expect((await GET(request(), params())).status).toBe(200)
     expect(statements.findById).toHaveBeenCalledWith('test-statement')
+    expect((await list(request())).status).toBe(200)
   })
   it('404 for absent statement', async () => {
     session.getSession.mockResolvedValue(user('accountant'))

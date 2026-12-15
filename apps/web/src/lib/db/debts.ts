@@ -42,12 +42,13 @@ export interface DebtSummary {
 }
 
 export class DebtsRepository {
-  async getSummary(): Promise<DebtSummary> {
+  async getSummary(managerId?: string, includeDesigner = true): Promise<DebtSummary> {
     const now = new Date();
+    const projectScope = {deletedAt:null,...(managerId?{managerId}:{})};
 
     // ── Дебиторка: проекты, где contractAmount > полученных income-платежей ──
     const projects = await prisma.project.findMany({
-      where: { deletedAt: null, status: { not: 'completed' } },
+      where: projectScope,
       select: {
         id: true,
         name: true,
@@ -56,7 +57,7 @@ export class DebtsRepository {
         endDate: true,
         Contact: { select: { type: true, companyName: true, firstName: true, lastName: true } },
         Transaction: {
-          where: { type: 'income', deletedAt: null },
+          where: { type: 'income', deletedAt: null, status:'confirmed' },
           select: { amount: true },
         },
       },
@@ -89,12 +90,13 @@ export class DebtsRepository {
 
     // ── Кредиторка поставщикам: неоплаченные счета ──
     const unpaidInvoices = await prisma.invoice.findMany({
-      where: { paidAt: null },
+      where: { paidAt: null, status:{not:'cancelled'}, Project:projectScope },
       select: {
         id: true,
         totalAmount: true,
         dueDate: true,
         invoiceNumber: true,
+        Transaction:{where:{type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}},
         Counterparty: { select: { name: true } },
         Project: { select: { name: true, externalNumber: true } },
       },
@@ -104,15 +106,15 @@ export class DebtsRepository {
       type: 'supplier' as const,
       counterpartyName: inv.Counterparty?.name ?? 'Поставщик',
       projectName: inv.Project ? `${inv.Project.externalNumber} — ${inv.Project.name}` : null,
-      amount: Number(inv.totalAmount),
+      amount: Math.max(0, Math.round(Number(inv.totalAmount)*100 - inv.Transaction.reduce((sum,t)=>sum+Math.round(Number(t.amount)*100),0))/100),
       dueDate: inv.dueDate ? inv.dueDate.toISOString() : null,
       overdue: inv.dueDate ? inv.dueDate < now : false,
       refId: inv.id,
-    }));
+    })).filter(p=>p.amount>0);
 
     // ── Кредиторка дизайнерам: невыплаченные бонусы ──
-    const pendingBonuses = await prisma.designerBonus.findMany({
-      where: { status: 'pending' },
+    const pendingBonuses = includeDesigner ? await prisma.designerBonus.findMany({
+      where: { status: 'pending', Project:projectScope },
       select: {
         id: true,
         amount: true,
@@ -120,7 +122,7 @@ export class DebtsRepository {
         Designer: { select: { name: true, email: true } },
         Project: { select: { name: true, externalNumber: true } },
       },
-    });
+    }) : [];
 
     const designerPayables: PayableItem[] = pendingBonuses.map((b) => ({
       type: 'designer' as const,
