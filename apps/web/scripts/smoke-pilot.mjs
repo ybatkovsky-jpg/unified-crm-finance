@@ -1596,6 +1596,60 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal((await movement(i5)).projectId,receiptProject.id)
  console.log('E04-01: same-line race, distinct-line stock identity, RBAC, trace, ambiguity and actual closed-period rollback/retry verified.')
  }
+
+ // E04-02: addressed reservation lifecycle on real HTTP and PostgreSQL.
+ {
+ const d=await call('/api/deals',{title:'E04 reserve '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
+ const name='E04 reservation '+stamp,article='E04-R-'+stamp
+ const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1,name,article,quantity:10,price:25,updatedAt:new Date()}})
+ const other=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:2,name,article,quantity:10,price:25,updatedAt:new Date()}})
+ const stock=await supplyCall('/api/warehouse',{name,article,quantity:10},201)
+ const root='/api/warehouse/'+stock.id+'/transactions'
+ const create=(part,qty,number,status=201)=>call('/api/purchase-requests',{projectId:p.id,supplierId:supplier.id,number,items:[{bomItemId:part.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:qty}}]},status,'POST',auth)
+ const balances=async()=>{const x=await debtDb.warehouseItem.findUnique({where:{id:stock.id}});return [x.quantity,x.reservedQty,x.availableQty]}
+ const count=()=>debtDb.purchaseRequest.count({where:{projectId:p.id}})
+ await create(part,-1,'E04-negative-'+stamp,400);assert.equal(await count(),0)
+ const first=await create(part,6,'E04-first-'+stamp)
+ const line=first.PurchaseRequestItem[0]
+ assert.deepEqual(await balances(),[10,6,4])
+ const reservation=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:line.id}})
+ assert.equal(reservation.projectId,p.id);assert.equal(reservation.bomItemId,part.id);assert.equal(reservation.remaining,6)
+ const trace=await debtDb.warehouseTransaction.findMany({where:{reservationId:reservation.id}})
+ assert.equal(trace.length,1);assert.equal(trace[0].type,'reserve');assert.equal(trace[0].quantity,6);assert.equal(trace[0].projectId,p.id)
+ await create(other,5,'E04-over-'+stamp,409);assert.equal(await count(),1)
+ await supplyCall(root,{type:'release',quantity:1},400)
+ await call(root,{type:'out',quantity:5,bomItemId:other.id},400,'POST',auth)
+ assert.deepEqual(await balances(),[10,6,4])
+ const candidates=await Promise.all([0,1].map(async n=>{
+   const res=await fetch(new URL('/api/purchase-requests',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({projectId:p.id,supplierId:supplier.id,number:'E04-race-'+stamp+'-'+n,items:[{bomItemId:other.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:3}}]})})
+   return {status:res.status,json:await res.json()}
+ }))
+ assert.deepEqual(candidates.map(x=>x.status).sort(),[201,409],JSON.stringify(candidates))
+ assert.deepEqual(await balances(),[10,9,1]);assert.equal(await count(),2)
+ const second=candidates.find(x=>x.status===201).json.data
+ const secondLine=second.PurchaseRequestItem[0]
+ const secondReservation=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:secondLine.id}})
+ const cancel='/api/purchase-requests/items/'+secondLine.id+'/reservation'
+ await call(cancel,undefined,403,'DELETE',otherManagerAuth)
+ const month=new Date().toISOString().slice(0,7)
+ const closed=await financeCall('/api/accounting/periods/close',{period:month,note:'E04 reservation issue rollback'},201)
+ try{
+   await call(root,{type:'out',quantity:4,bomItemId:part.id},409,'POST',auth)
+   assert.deepEqual(await balances(),[10,9,1])
+   assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:reservation.id}})).remaining,6)
+ }finally{await financeCall('/api/accounting/periods/'+closed.id+'/reopen',{reason:'E04 reservation cleanup'},200)}
+ await call(root,{type:'out',quantity:7,bomItemId:part.id},201,'POST',auth)
+ assert.deepEqual(await balances(),[3,3,0])
+ assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:reservation.id}})).remaining,0)
+ assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:secondReservation.id}})).remaining,3)
+ await call(cancel,undefined,200,'DELETE',managerAuth)
+ await call(cancel,undefined,200,'DELETE',managerAuth)
+ assert.deepEqual(await balances(),[3,0,3])
+ assert.equal(await debtDb.warehouseTransaction.count({where:{reservationId:secondReservation.id,type:'release'}}),1)
+ console.log('E04-02: positive addressed reservation, atomic PR rollback, concurrent over-reserve rejection, foreign stock protection, closed-period issue rollback, own consumption and replay-safe cancellation verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
