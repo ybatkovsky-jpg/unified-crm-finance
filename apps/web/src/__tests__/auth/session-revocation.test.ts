@@ -1,0 +1,22 @@
+import {describe,it,expect,vi,beforeEach} from 'vitest';
+const {db,store,jwt}=vi.hoisted(()=>({db:{refreshToken:{findFirst:vi.fn(),updateMany:vi.fn()},user:{findUnique:vi.fn()}},store:{get:vi.fn(),delete:vi.fn()},jwt:{verifySession:vi.fn()}}));
+vi.mock('next/headers',()=>({cookies:async()=>store}));
+vi.mock('@/lib/db/prisma',()=>({prisma:db}));
+vi.mock('@/lib/auth/jwt',()=>jwt);
+import {getSession,sessionDigest} from '@/lib/auth/session';
+import {POST as logout} from '@/app/api/auth/logout/route';
+const payload={sub:'u',sid:'s',email:'u@test.local',name:'User',roleCodes:['admin']};
+const current={id:'u',email:'u@test.local',name:'User',isActive:true,deletedAt:null,UserRole:[{Role:{code:'manager_designer'}}]};
+beforeEach(()=>{vi.resetAllMocks();store.get.mockReturnValue({value:'signed-token'});jwt.verifySession.mockResolvedValue(payload);db.refreshToken.findFirst.mockResolvedValue({id:'s'});db.user.findUnique.mockResolvedValue(current);});
+describe('database-backed session',()=>{
+ it('requires cookie',async()=>{store.get.mockReturnValue(undefined);expect(await getSession()).toBeNull();expect(jwt.verifySession).not.toHaveBeenCalled();});
+ it('requires verified token',async()=>{jwt.verifySession.mockResolvedValue(null);expect(await getSession()).toBeNull();expect(db.refreshToken.findFirst).not.toHaveBeenCalled();});
+ it('requires persisted session ID',async()=>{jwt.verifySession.mockResolvedValue({...payload,sid:undefined});expect(await getSession()).toBeNull();expect(db.refreshToken.findFirst).not.toHaveBeenCalled();});
+ it('rejects missing/revoked/expired database session',async()=>{db.refreshToken.findFirst.mockResolvedValue(null);expect(await getSession()).toBeNull();expect(db.user.findUnique).not.toHaveBeenCalled();});
+ it('checks digest, expiry and revocation and reloads current role',async()=>{expect(await getSession()).toMatchObject({id:'u',roleCodes:['manager_designer']});expect(db.refreshToken.findFirst).toHaveBeenCalledWith({where:{id:'s',userId:'u',token:sessionDigest('signed-token'),revokedAt:null,expiresAt:{gt:expect.any(Date)}},select:{id:true}});});
+ it('rejects inactive account',async()=>{db.user.findUnique.mockResolvedValue({...current,isActive:false});expect(await getSession()).toBeNull();});
+ it('rejects deleted account',async()=>{db.user.findUnique.mockResolvedValue({...current,deletedAt:new Date()});expect(await getSession()).toBeNull();});
+ it('rejects missing roles',async()=>{db.user.findUnique.mockResolvedValue({...current,UserRole:[]});expect(await getSession()).toBeNull();});
+ it('logout revokes only matching token',async()=>{expect((await logout()).status).toBe(200);expect(db.refreshToken.updateMany).toHaveBeenCalledWith({where:{id:'s',userId:'u',token:sessionDigest('signed-token'),revokedAt:null},data:{revokedAt:expect.any(Date)}});expect(store.delete).toHaveBeenCalledWith('pro_session');});
+ it('invalid logout clears cookie without mutating sessions',async()=>{jwt.verifySession.mockResolvedValue(null);expect((await logout()).status).toBe(200);expect(db.refreshToken.updateMany).not.toHaveBeenCalled();expect(store.delete).toHaveBeenCalledWith('pro_session');});
+});
