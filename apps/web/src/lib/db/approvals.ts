@@ -6,34 +6,28 @@
  *
  * Status machine (PROC-30): pending → approved | rejected.
  *
- * Dev-auth shim: ensureUser() idempotently upserts a User so the requestedBy/
- * decidedBy FKs resolve in dev (no real users/auth wired yet). Replace with real
- * auth context when available.
- *
- * Notifications (PROC-29): create() drops an in-app Notification for the owner;
+ * Notifications (PROC-29): create() notifies active directors and admins;
  * decide() notifies the requester. Real email deferred to the worker.
  */
 
 import { prisma } from './prisma';
 import type { ApprovalRequest, User, Notification } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError, ValidationError } from './errors';
+import { ConflictError, NotFoundError, ValidationError } from './errors';
 
 export { NotFoundError, ValidationError } from './errors';
 
 export type ApprovalDecision = 'approved' | 'rejected';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
-const DEFAULT_OWNER_ID = process.env.APPROVAL_OWNER_ID ?? 'owner';
-
 export type ApprovalRequestCreateInput = {
   type: string; // 'payment'
   entityId: string; // invoice id
   amount?: number;
+  /** Server-derived restriction for roles without access to all projects. */
+  projectManagerId?: string;
   requestedBy: string; // user id
   comment?: string;
-  /** User to notify (the approver). Defaults to the configured owner. */
-  notifyUserId?: string;
 };
 
 export type ApprovalDecisionInput = {
@@ -47,60 +41,88 @@ export type ApprovalRequestWithRelations = ApprovalRequest & {
   decider?: Pick<User, 'id' | 'name' | 'email'> | null;
 };
 
-/** Idempotently ensure a dev User exists so FKs resolve. */
-async function ensureUser(id: string, name?: string): Promise<User> {
-  return prisma.user.upsert({
-    where: { id },
-    create: {
-      id,
-      email: `${id}@local.dev`,
-      name: name ?? id,
-      passwordHash: 'dev-no-auth',
-      updatedAt: new Date(),
-    },
-    update: {},
-  });
-}
-
 export class ApprovalRequestRepository {
   /**
    * Create a pending approval request and notify the owner (PROC-28/29).
    */
   async create(data: ApprovalRequestCreateInput): Promise<ApprovalRequest> {
-    if (!data.type || !data.entityId || !data.requestedBy) {
-      throw new ValidationError('type, entityId and requestedBy are required');
+    if (data.type !== 'payment' || typeof data.entityId !== 'string' || !data.entityId.trim() || !data.requestedBy) {
+      throw new ValidationError('Требуется заявка на оплату с идентификатором счёта.');
     }
-    const requester = await ensureUser(data.requestedBy);
-    const owner = await ensureUser(data.notifyUserId ?? DEFAULT_OWNER_ID, 'Owner');
+    if (data.amount !== undefined && (typeof data.amount !== 'number' || !Number.isFinite(data.amount) ||
+        data.amount <= 0 || !Number.isSafeInteger(Math.round(data.amount * 100)) ||
+        Math.abs(data.amount - Math.round(data.amount * 100) / 100) > 0.000001)) {
+      throw new ValidationError('Некорректная сумма заявки.');
+    }
 
-    const request = await prisma.approvalRequest.create({
-      data: {
-        id: randomUUID(),
-        type: data.type,
-        entityId: data.entityId,
-        status: 'pending',
-        amount: data.amount,
-        requestedBy: requester.id,
-        comment: data.comment,
-      },
+    return prisma.$transaction(async (tx) => {
+      // Serialize all payment approval creations for the same invoice, including
+      // concurrent requests. The invoice-payment route uses the same row lock.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "Invoice" WHERE "id" = ${data.entityId} FOR UPDATE
+      `;
+      if (!locked.length) throw new NotFoundError('Счёт не найден.');
+      const invoice = await tx.invoice.findUnique({
+        where: { id: data.entityId },
+        include: { Project: { select: { managerId: true, deletedAt: true } } },
+      });
+      if (!invoice || invoice.Project.deletedAt ||
+          (data.projectManagerId !== undefined && invoice.Project.managerId !== data.projectManagerId)) {
+        throw new NotFoundError('Счёт не найден.');
+      }
+      if (invoice.status !== 'approved') throw new ConflictError('Счёт не одобрен.');
+      const amount = Number(invoice.totalAmount);
+      if (!Number.isFinite(amount) || amount <= 0) throw new ValidationError('Сумма счёта должна быть положительной.');
+      if (data.amount !== undefined && data.amount !== amount) {
+        throw new ConflictError('Сумма счёта изменилась. Обновите данные и повторите запрос.');
+      }
+      const { _sum } = await tx.transaction.aggregate({
+        where: { invoiceId: invoice.id, type: 'expense', status: 'confirmed', deletedAt: null },
+        _sum: { amount: true },
+      });
+      // Existing PROC-28 UI requests the full invoice total. Partial approvals
+      // require a separate business policy; do not silently approve the wrong amount.
+      if (invoice.paidAt || Number(_sum.amount ?? 0) !== 0) {
+        throw new ConflictError('Счёт уже оплачен полностью или частично.');
+      }
+      const existing = await tx.approvalRequest.findFirst({
+        where: { type: 'payment', entityId: invoice.id, status: { in: ['pending', 'approved'] } },
+        select: { id: true },
+      });
+      if (existing) throw new ConflictError('По этому счёту уже есть действующая заявка.');
+      const request = await tx.approvalRequest.create({
+        data: {
+          id: randomUUID(),
+          type: 'payment',
+          entityId: invoice.id,
+          status: 'pending',
+          amount,
+          requestedBy: data.requestedBy,
+          comment: data.comment,
+        },
+      });
+      // Only existing active approvers are notified, never synthetic users.
+      const approvers = await tx.user.findMany({
+        where: { isActive: true, deletedAt: null, UserRole: { some: { Role: { code: { in: ['admin', 'director'] } } } } },
+        select: { id: true },
+      });
+      if (approvers.length) {
+        await tx.notification.createMany({
+          data: approvers.map(owner => ({
+            id: randomUUID(),
+            userId: owner.id,
+            type: 'approval_request',
+            title: 'Новая заявка на согласование (payment)',
+            message: data.comment
+              ? `Заявка ${request.id.slice(0, 8)}: ${data.comment}`
+              : `Заявка ${request.id.slice(0, 8)} ожидает согласования`,
+            level: 'info',
+            link: `/procurement/approvals/${request.id}`,
+          })),
+        });
+      }
+      return request;
     });
-
-    // In-app notification to the owner (PROC-29). Email deferred to worker.
-    await prisma.notification.create({
-      data: {
-        id: randomUUID(),
-        userId: owner.id,
-        type: 'approval_request',
-        title: `Новая заявка на согласование (${data.type})`,
-        message: data.comment
-          ? `Заявка ${request.id.slice(0, 8)}: ${data.comment}`
-          : `Заявка ${request.id.slice(0, 8)} ожидает согласования`,
-        level: 'info',
-        link: `/procurement/approvals/${request.id}`,
-      },
-    });
-
-    return request;
   }
 
   async findById(id: string): Promise<ApprovalRequestWithRelations | null> {

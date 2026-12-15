@@ -51,6 +51,21 @@ describe('approval access', () => {
     expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ requestedBy: 'real-user' }))
     expect(repo.create.mock.calls[0][0]).not.toHaveProperty('notifyUserId')
   })
+  it.each([null, {}, { type: 'other', entityId: 'invoice-1' }, { type: 'payment', entityId: 1 }, { type: 'payment', entityId: ' ' }, { type: 'payment', entityId: 'invoice-1', comment: 123 }])('rejects invalid approval payload %j', async body => {
+    session.getSession.mockResolvedValue(user('supply'))
+    expect((await create(req(body))).status).toBe(400)
+    expect(repo.create).not.toHaveBeenCalled()
+  })
+  it('derives project scope from the current manager, not the payload', async () => {
+    session.getSession.mockResolvedValue(user('manager_designer'))
+    expect((await create(req({ type: 'payment', entityId: 'invoice-1', projectManagerId: 'other-user' }))).status).toBe(201)
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ projectManagerId: 'real-user' }))
+  })
+  it('returns 409 for conflicting approval creation', async () => {
+    session.getSession.mockResolvedValue(user('supply'))
+    repo.create.mockRejectedValue(Object.assign(new Error('duplicate'), { statusCode: 409 }))
+    expect((await create(req({ type: 'payment', entityId: 'invoice-1' }))).status).toBe(409)
+  })
   it('filters non-director list and denies unrelated detail', async () => {
     session.getSession.mockResolvedValue(user('supply'))
     expect((await list(req())).status).toBe(200)

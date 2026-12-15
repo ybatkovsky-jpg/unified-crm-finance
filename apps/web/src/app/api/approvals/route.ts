@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
+import { canViewAllProjects } from '@/lib/auth/roles'
 import { requireSectionAccess, isAdminOrDirector } from '@/lib/auth/permissions'
 import { approvals } from '../../../lib/db/approvals'
 import type { ApprovalRequestCreateInput } from '../../../lib/db/approvals'
@@ -39,10 +40,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const denied = requireSectionAccess(session, 'procurement')
     if (denied) return denied
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const body = await request.json()
-    if (!body.type || !body.entityId) {
+    const body = await request.json().catch(() => null)
+    if (!body || body.type !== 'payment' || typeof body.entityId !== 'string' || !body.entityId.trim() ||
+        (body.comment !== undefined && typeof body.comment !== 'string')) {
       return NextResponse.json(
-        { error: 'Validation failed', message: 'type and entityId are required' },
+        { error: 'Validation failed', message: 'Требуется заявка на оплату с идентификатором счёта и корректным комментарием' },
         { status: 400 }
       )
     }
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       entityId: body.entityId,
       amount: body.amount,
       requestedBy: session.id,
+      projectManagerId: canViewAllProjects(session.roleCodes) ? undefined : session.id,
       comment: body.comment,
     }
     const created = await approvals.create(createData)
@@ -58,9 +61,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }
