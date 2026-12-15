@@ -2,7 +2,7 @@
 
 Старт: main d156d23ca75a6e67fff42cb4e49d18d619d7984c. Ветка feature/crm-engineering. Design 1.0 сохранён.
 
-**Статус: FINAL VERIFICATION — код известных критических дефектов завершён, итоговый CI ещё не подтверждён.** Не является допуском к эксплуатации. Прогресс по принятым пакетам 13/14. Приёмка E01 определяется результатом финального контрольного запуска, а не количеством новых коммитов.
+**Статус: ENGINEERING ACCEPTED — E01 14/14, 100% по согласованному объёму инженерной приёмки.** Не является допуском к эксплуатации. CI №64 (49582462377) success на SHA 6003dabab7793d2845e773a4097f1943627bc79b.
 
 | Пакет | Доказательство (GitHub Actions run) | Статус |
 |---|---|---|
@@ -17,7 +17,7 @@
 | E01-06f | 49559501170 | Принят |
 | E01-07 | 49561763556 | Принят |
 | E01-08 | 49563088678 | Принят |
-| E01-09 | CI 35–51, 56, 57, 58, 59 success; CI 60 test bootstrap failure fixed; финальный cumulative CI ожидается | Не принят |
+| E01-09 | CI 64 success, cumulative final SHA 6003dab | Принят |
 
 ## Проверенные инварианты
 - Финансовые роли, проектная видимость, согласование счёта и реквизитов, конкурирующая запись оплаты, идемпотентность, корректировки и аудит.
@@ -25,8 +25,8 @@
 - 30 диагностических правил read-only; CI 43 подтвердил проверку и восстановление тестовой БД.
 - Изоляция контактов, сделок, договоров, версий, поиска; CI 48.
 - Серверный отзыв сессии, отрицательные HTTP проверки повторного использования cookie, глобальный Node proxy; CI 49–51.
-- Прямые КП, взаимодействия, защищённый файловый gateway и общий логотип: CI 56 success. Устаревшие маршруты конвертации, перемещения сделки и проектных связей: CI 58 success. Task scope: CI 59 success; расширенный тест ожидает повторной проверки.
-- Защита паролей/токенов при implicit Prisma select и сохранение последнего активного admin/director при конкурирующих мутациях; финальный CI требуется.
+- Прямые КП, взаимодействия, защищённый файловый gateway и общий логотип: CI 56 success. Устаревшие маршруты конвертации, перемещения сделки и проектных связей: CI 58 success. Task scope: CI 64 success.
+- Защита паролей/токенов при implicit Prisma select и сохранение последнего активного admin/director при конкурирующих мутациях; CI 64 success.
 - Инвентарь 149 маршрутов, 39 групп; итоговый pilot автоматически проверяет каждый защищённый маршрут/объявленный HTTP-метод без сессии и с отозванным токеном. Object-scope проверяется отдельно, не считать автоматический 401 аудитом всех бизнес-прав.
 
 ## Условия закрытия
@@ -47,3 +47,12 @@
 
 ## Правила окончания E01
 После успешного cumulative CI на финальном SHA зафиксировать E01 engineering acceptance и не продолжать бесконечное расширение этапа. E02–E08 сохраняют исходные контрольные условия: в E03–E07 предметная проверка прав каждого соответствующего бизнес-контура до его приёмки, в E08 общий релизный запрет при незакрытых P0/P1. Инвентарь API — обязательный чек-лист; непроверенные объектные сценарии не выдаются за проверенные. Визуальная регрессия логотипа проверяется на стенде. Переход к E02 не означает разрешение production deploy.
+
+
+## Итоговая фиксация — CI №64
+- [GitHub Actions](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49582462377): success; production image, typecheck, 37 test files / 483 tests passed, real HTTP pilot, SQL integrity checks, backup restore, 30 read-only preflight checks and intentional orphan detection passed.
+- 146 protected routes, 242 method probes, 484 rejected requests (missing and revoked sessions). This is session-gate coverage, not exhaustive object permission coverage.
+- Concurrent deactivation of two directors: one success, one conflict; last admin/director preserved. No passwordHash/RefreshToken fields in pilot JSON responses. Old cookie replay rejected.
+- Final engineering SHA: `6003dabab7793d2845e773a4097f1943627bc79b`. Main remains `d156d23ca75a6e67fff42cb4e49d18d619d7984c`.
+- E01 closed for engineering scope; business-object checks not exercised by E01 remain required at E03–E07 and E08. Visual browser re-verification of shared logo, actual S3, historical data preflight, UAT, release security and load are not certified by this CI and remain release gates. Do not deploy to production.
+- E02 now starts from this accepted baseline; no new E01 scope absent a confirmed critical regression.
