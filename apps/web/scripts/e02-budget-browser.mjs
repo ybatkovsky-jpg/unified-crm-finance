@@ -205,7 +205,7 @@ try {
   // E04-02: actual browser reservation workflow, no mocked network responses.
   const rd=await call('/api/deals',{title:'E04 Browser Reserve',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:0})
   const {project:rp}=await call('/api/deals/'+rd.id+'/convert-to-project',{})
-  const rs=await call('/api/counterparties',{name:'E04 Browser Supplier',type:'supplier'})
+  const rs=await call('/api/counterparties',{name:'E04 Browser Supplier',type:'supplier',email:'e04@example.invalid'})
   const material='E04 Browser Material',article='E04-BROWSER-RESERVE'
   const rb=await call('/api/bom',{projectId:rp.id,items:[{rowNumber:1,name:material,article,quantity:6,unit:'шт',price:25,supplierId:rs.id}]})
   await call('/api/bom/'+rb.id+'/lock',{})
@@ -274,6 +274,28 @@ try {
   await page.getByText('Доступно',{exact:true}).first().waitFor()
   await capture('e04-released-stock')
   console.log('E04-02 browser: real create, double-click guard, available/reserved preview, own reserved issue and cancellation verified')
+  // E04-04: real send and resend with double-click guard.
+  const mailRoot='/api/purchase-requests/'+request.id
+  await show('/procurement/purchase-requests/'+request.id,mailRoot,null)
+  for(const [action,label] of [['send','Отправить'],['resend','Отправить повторно']]){
+    let count=0
+    const observe=req=>{if(new URL(req.url()).pathname===mailRoot+'/'+action&&req.method()==='POST')count++}
+    page.on('request',observe)
+    const button=page.getByRole('button',{name:label,exact:true})
+    await button.waitFor()
+    const result=page.waitForResponse(r=>new URL(r.url()).pathname===mailRoot+'/'+action&&r.request().method()==='POST')
+    await button.evaluate(el=>{el.click();el.click()})
+    const sent=await result;assert.equal(sent.status(),200)
+    assert.equal((await sent.json()).data.status,'sent')
+    await page.getByRole('button',{name:'Отправить повторно',exact:true}).waitFor()
+    await page.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Отправить повторно')?.disabled)
+    assert.equal(count,1)
+    page.off('request',observe)
+  }
+  await capture('e04-purchase-mail')
+  const anon=await browser.newContext()
+  try{assert.equal((await anon.request.post(origin+mailRoot+'/send',{data:{}})).status(),401)}finally{await anon.close()}
+  console.log('E04-04 browser: send/resend double-click guard and anonymous API denial verified')
   assert.deepEqual(failures,[])
   console.log('E02-02 browser: month/quarter/year plan and finance, all margin, effective widget verified')
 }finally{

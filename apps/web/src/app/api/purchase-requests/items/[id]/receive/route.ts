@@ -14,6 +14,7 @@ export async function PATCH(_request: NextRequest, { params }: { params: Promise
     const updated = await receivePurchaseItem(id,session)
     return NextResponse.json({data:updated})
   } catch(error) {
+    const access=purchaseAccessResponse(error);if(access)return access
     if(error instanceof ReceiptForbiddenError) return NextResponse.json({error:'Forbidden'},{status:403})
     return mapErrorToResponse(error,'receive purchase item')
   }

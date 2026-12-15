@@ -1778,6 +1778,76 @@ console.log('Last admin/director protection and concurrent deactivation verified
  }
  console.log('E04-03: locked and used BOM mutation rejection, four independent obligation types, ownership, safe draft deletion and concurrent lock/edit/add/delete verified.')
  }
+
+ // E04-04: authorization and transactional log-based mail.
+ {
+ const d=await call('/api/deals',{title:'E04 mail '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const b=await call('/api/bom',{projectId:p.id,items:[{name:'Mail material',quantity:2,price:25,supplierId:supplier.id}]},201,'POST',managerAuth)
+ await call('/api/bom/'+b.id+'/lock',{},200,'POST',managerAuth)
+ const create=async(label,supplierId=supplier.id)=>call('/api/purchase-requests',{projectId:p.id,supplierId,number:'E04-mail-'+label+'-'+stamp,items:[{bomItemId:b.items[0].id,quantity:2}]},201,'POST',managerAuth)
+ const pr=await create('first')
+ const root='/api/purchase-requests/'+pr.id
+ const logs=()=>debtDb.emailLog.findMany({where:{purchaseRequestId:pr.id},orderBy:{sentAt:'asc'}})
+ const stored=()=>debtDb.purchaseRequest.findUnique({where:{id:pr.id}})
+ const initial=await stored()
+ for(const [url,method,body] of [
+   ['/api/purchase-requests/group?bomId='+b.id,'GET',undefined],
+   [root,'GET',undefined],[root+'/items','GET',undefined],
+   [root+'/items','POST',{bomItemId:b.items[0].id,quantity:1}],
+   ...['generate-email','send','resend'].map(a=>[root+'/'+a,'POST',{}])
+ ]){
+   await call(url,body,401,method,{})
+   await call(url,body,403,method,otherManagerAuth)
+ }
+ assert.deepEqual(await stored(),initial);assert.equal((await logs()).length,0)
+ assert.ok(!(await call('/api/purchase-requests',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===pr.id))
+ assert.equal((await call(root+'/items',undefined,200,'GET',supplyAuth)).length,1)
+ assert.equal((await call('/api/purchase-requests/group?bomId='+b.id,undefined,200,'GET',managerAuth)).length,1)
+ await call(root+'/generate-email',{},200,'POST',managerAuth)
+ await call(root+'/resend',{},409,'POST',managerAuth)
+ assert.equal((await logs()).length,0)
+ const requests=await Promise.all([0,1].map(async()=>{const res=await fetch(new URL(root+'/send',base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:'{}'});return {status:res.status,json:await res.json()}}))
+ assert.deepEqual(requests.map(x=>x.status).sort(),[200,409],JSON.stringify(requests))
+ const first=await stored();assert.equal(first.status,'sent');assert.ok(first.sentAt)
+ let rows=await logs();assert.equal(rows.length,1);assert.equal(rows[0].sentAt.toISOString(),first.sentAt.toISOString());assert.equal(rows[0].projectId,p.id);assert.equal(rows[0].supplierId,supplier.id);assert.equal(rows[0].direction,'outbound')
+ await call(root+'/send',{},409,'POST',managerAuth)
+ assert.equal((await logs()).length,1)
+ for(const state of ['sent','responded','partial']){
+   if(state!=='sent')await call(root+'/status',{status:state},200,'PATCH',managerAuth)
+   const result=await call(root+'/resend',{},200,'POST',managerAuth)
+   assert.equal(result.status,'sent')
+ }
+ assert.equal((await logs()).length,4)
+ // Deterministic overlap: hold the advisory lock used by mail, verify rejection.
+ await debtDb.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${'purchase-mail:'+pr.id},0))`
+   await call(root+'/resend',{},409,'POST',managerAuth)
+ })
+ assert.equal((await logs()).length,4)
+ await call(root+'/status',{status:'closed'},200,'PATCH',managerAuth)
+ await call(root+'/send',{},409,'POST',managerAuth);await call(root+'/resend',{},409,'POST',managerAuth)
+ assert.equal((await logs()).length,4)
+ const bad=await create('no-email',bodySupplier.id)
+ await call('/api/purchase-requests/'+bad.id+'/send',{},400,'POST',managerAuth)
+ assert.equal(await debtDb.emailLog.count({where:{purchaseRequestId:bad.id}}),0)
+ const rollback=await create('rollback')
+ const rollbackRoot='/api/purchase-requests/'+rollback.id
+ const before=await debtDb.purchaseRequest.findUnique({where:{id:rollback.id}})
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e04_abort_mail() RETURNS trigger LANGUAGE plpgsql AS $e04$ BEGIN IF NEW.id = '${rollback.id}' AND NEW.status='sent' THEN RAISE EXCEPTION 'E04_MAIL_ABORT'; END IF; RETURN NEW; END; $e04$`)
+ try{
+   await debtDb.$executeRawUnsafe('CREATE TRIGGER e04_abort_mail BEFORE UPDATE ON "PurchaseRequest" FOR EACH ROW EXECUTE FUNCTION e04_abort_mail()')
+   await call(rollbackRoot+'/send',{},500,'POST',managerAuth)
+   assert.deepEqual(await debtDb.purchaseRequest.findUnique({where:{id:rollback.id}}),before)
+   assert.equal(await debtDb.emailLog.count({where:{purchaseRequestId:rollback.id}}),0)
+ }finally{
+   await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e04_abort_mail ON "PurchaseRequest"')
+   await debtDb.$executeRawUnsafe('DROP FUNCTION e04_abort_mail()')
+ }
+ await call(rollbackRoot+'/send',{},200,'POST',managerAuth)
+ assert.equal(await debtDb.emailLog.count({where:{purchaseRequestId:rollback.id}}),1)
+ console.log('E04-04: purchase scope, owner send/resend, concurrent rejection, traced mail and late failure rollback verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
