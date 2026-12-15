@@ -21,6 +21,7 @@ import { prisma } from '../../../../lib/db/prisma'
 import { parsePeriodToDateRange } from '../../../../lib/periods'
 import { validBudgetPeriod } from '@/lib/db/budget-validation'
 import {toKopecks,fromKopecks,sumKopecks,percent} from '@/lib/finance/money'
+import {budgetWindow,effectiveBudget,budgetMeta} from '@/lib/finance/effective-budget'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const isOrg = scope === 'org'
 
     // --- План ---
-    const budgetWhere: Prisma.BudgetWhereInput = { period, Category: { type: 'expense' } }
+    const budgetWhere: Prisma.BudgetWhereInput = { Category: { type: 'expense' } }
     if (isOrg) {
       budgetWhere.projectId = null
     } else {
@@ -59,6 +60,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         )
       }
       budgetWhere.projectId = projectId
+      budgetWhere.Project={deletedAt:null}
     }
 
     const planBudgets = await prisma.budget.findMany({
@@ -66,6 +68,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       include: { Category: { select: { id: true, name: true, order: true } } },
     })
 
+    const plan=effectiveBudget(planBudgets,budgetWindow(period,now)!.months)
+    const plannedByCategory=new Map<string,bigint>()
+    for(const share of plan.allocations)plannedByCategory.set(share.categoryId,(plannedByCategory.get(share.categoryId)??0n)+share.amount)
     // --- Факт (расходы за период) ---
     const txWhere: Record<string, unknown> = {
       deletedAt: null,
@@ -77,6 +82,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       txWhere.projectId = null
     } else {
       txWhere.projectId = projectId
+      txWhere.Project={deletedAt:null}
     }
 
     const actualTxs = await prisma.transaction.findMany({
@@ -104,10 +110,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       transactionCount: number
     }> = []
 
-    for (const b of planBudgets) {
+    for (const [categoryId,planned] of plannedByCategory) {
+      const b=planBudgets.find(b=>b.categoryId===categoryId)!
       seen.add(b.categoryId)
       const actual = actualByCategory.get(b.categoryId)?.amount ?? 0n
-      const planned = toKopecks(b.amount)
       rows.push({
         categoryId: b.categoryId,
         categoryName: b.Category.name,
@@ -146,6 +152,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         period,
         range: { start: range.start, end: range.end },
         rows,
+        budgetPlan:budgetMeta(plan),
         summary: {
           totalPlanned:fromKopecks(totalPlanned),
           totalActual:fromKopecks(totalActual),

@@ -14,6 +14,8 @@ import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
 import { hasSection } from '@/lib/auth/roles'
 import { projectResult } from '@/lib/finance/project-result'
+import {budgetWindow,effectiveBudget,budgetMeta} from '@/lib/finance/effective-budget'
+import {fromKopecks,toKopecks,percent} from '@/lib/finance/money'
 import { warehouseIssueSelect } from '@/lib/db/warehouse'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -31,7 +33,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // Parse period date filter (滚动ное окно "3m"/"6m"/"12m" или "all").
     if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed',message:'Unsupported period format'},{status:400})
-    const range = parsePeriodToDateRange(period)
+    const now=new Date()
+    const range = parsePeriodToDateRange(period,now)
+    const window=budgetWindow(period,now)
 
     // RBAC-fix: не-viewAllProjects видят только свои проекты.
     const managerScope = analyticsManagerScope(session)
@@ -51,7 +55,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true },
         },
         Budget: {
-          select: { amount: true, period: true, categoryId: true },
+          where:{Category:{type:'expense'}},
+          select: { id:true,projectId:true,amount: true, period: true, categoryId: true },
         },
         // FIN-04: декомпозиция расходов по источникам
         Invoice: { select: {
@@ -73,8 +78,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const { warehouseIssues, ...result } = projectResult({
         ...p, Transaction: [...p.Transaction, ...p.Invoice.flatMap((invoice) => invoice.Transaction)],
       }, range)
-      const totalBudgeted = p.Budget.reduce((s, b) => s + Number(b.amount), 0)
-      const budgetUsage = totalBudgeted > 0 ? Math.round((result.expense / totalBudgeted) * 100) : 0
+      const plan=window?effectiveBudget(p.Budget,window.months):null
+      const totalBudgeted=plan?fromKopecks(plan.total):null
+      const budgetUsage=plan&&plan.total>0n?percent(toKopecks(result.expense),plan.total):null
 
       // FIN-04: порог маржи и флаг низкомаржинальности.
       const marginTargetPct = Math.round((p.marginTarget ?? 0.25) * 100)
@@ -91,6 +97,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         lowMargin,
         budgeted: totalBudgeted,
         budgetUsage,
+        budgetPlan:plan?budgetMeta(plan):null,
       }
     })
 
@@ -155,6 +162,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({
       data: {
+        period,
+        budgetComparisonAvailable:window!==null,
         projects: pnlData.slice(0, limit),
         top5: pnlData.slice(0, 5),
         bottom5: pnlData.slice(-5).reverse(),

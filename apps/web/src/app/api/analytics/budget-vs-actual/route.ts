@@ -11,8 +11,9 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
-import { parsePeriodToDateRange } from '@/lib/periods'
-import { validBudgetPeriod } from '@/lib/db/budget-validation'
+import {validReportPeriod} from '@/lib/periods'
+import {budgetWindow,compareBudgetRows,budgetMeta} from '@/lib/finance/effective-budget'
+import {fromKopecks} from '@/lib/finance/money'
 import { getSession } from '@/lib/auth/session'
 import { hasSection } from '@/lib/auth/roles'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
@@ -27,6 +28,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const searchParams = request.nextUrl.searchParams
     const projectId = searchParams.get('projectId')
+    const period=searchParams.get('period')??'all'
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed',message:'Unsupported period format'},{status:400})
+    const window=budgetWindow(period)
 
     if (!projectId) {
       return NextResponse.json(
@@ -51,41 +55,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // N+1 fix: batch all transactions for this project, then match in memory.
     const allTx = await prisma.transaction.findMany({
-      where: { projectId, deletedAt: null, status: 'confirmed' },
-      select: { categoryId: true, amount: true, date: true },
+      where: { projectId, deletedAt: null, status: 'confirmed', ...(window?{date:{gte:window.range.start,lte:window.range.end}}:{}) },
+      select: { projectId:true,categoryId: true, amount: true, date: true },
     })
 
-    // For each budget, sum transactions in same category during same period
-    const comparison = budgets.map((budget) => {
-      const periodDate = validBudgetPeriod(budget.period) ? parsePeriodToDateRange(budget.period) : null
-
-      const actual = allTx
-        .filter((tx) => {
-          if (tx.categoryId !== budget.categoryId) return false
-          if (!periodDate) return false
-          const d = new Date(tx.date)
-          return d >= periodDate.start && d <= periodDate.end
-        })
-        .reduce((sum, tx) => sum + Number(tx.amount), 0)
-
-      const variance = Number(budget.amount) - actual
-
-      return {
-        budgetId: budget.id,
-        categoryId: budget.categoryId,
-        categoryName: budget.Category.name,
-        categoryType: budget.Category.type,
-        period: budget.period,
-        budgeted: budget.amount,
-        actual,
-        variance,
-        invalidPeriod: !periodDate,
-        overBudget: budget.Category.type === 'expense' && actual > Number(budget.amount),
-        percentUsed: Number(budget.amount) > 0 ? Math.round((actual / Number(budget.amount)) * 100) : 0,
-      }
+    const comparison=compareBudgetRows(budgets,allTx,window?.months)
+    const data=comparison.rows.map(row=>{
+      const budget=budgets.find(b=>b.id===row.budgetId)!
+      return {...row,categoryId:budget.categoryId,categoryName:budget.Category.name,categoryType:budget.Category.type,period:budget.period,overBudget:budget.Category.type==='expense'&&row.actual>row.budgeted}
     })
-
-    return NextResponse.json({ data: comparison })
+    // No all-time plan/fact ratio: row allocations are only comparable in covered months.
+    // Unbudgeted actuals are separate and counted once, not assigned to a broader overridden row.
+    const byType=['income','expense'].map(type=>{
+      const ids=new Set(budgets.filter(b=>b.Category.type===type).map(b=>b.id))
+      const rows=data.filter(row=>ids.has(row.budgetId))
+      return {type,planned:fromKopecks(comparison.plan.allocations.filter(s=>ids.has(s.budgetId)).reduce((sum,s)=>sum+s.amount,0n)),allocatedActual:fromKopecks(rows.reduce((sum,row)=>sum+BigInt(Math.round(row.actual*100)),0n))}
+    })
+    return NextResponse.json({data,summary:{period,basis:window?'selected_calendar_months':'budget_covered_months_only',plan:budgetMeta(comparison.plan),byType,unallocatedActual:fromKopecks(comparison.unallocated.amount),unallocatedTransactionCount:comparison.unallocated.count}})
   } catch (error) {
     console.error('Failed to compute budget vs actual:', error)
     return NextResponse.json(

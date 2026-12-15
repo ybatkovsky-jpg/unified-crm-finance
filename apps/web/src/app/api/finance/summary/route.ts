@@ -11,6 +11,9 @@ import { prisma } from '../../../../lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions'
 import { canViewAllProjects } from '@/lib/auth/roles'
+import {validReportPeriod} from '@/lib/periods'
+import {budgetWindow,effectiveBudget,budgetMeta,monthKey} from '@/lib/finance/effective-budget'
+import {toKopecks,fromKopecks,percent} from '@/lib/finance/money'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -21,6 +24,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const searchParams = request.nextUrl.searchParams
     const projectId = searchParams.get('projectId')
+    const now=new Date()
+    const period=searchParams.get('period')??monthKey(now)
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed',message:'Unsupported period format'},{status:400})
+    const window=budgetWindow(period,now)
 
     const projectScope = { deletedAt: null, ...(!canViewAllProjects(session.roleCodes) ? {managerId:session.id} : {}) }
     const scope = canRecordFinance(session) ? {OR:[{projectId:null},{Project:projectScope}]} : {Project:projectScope}
@@ -34,14 +41,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       paymentWhere.projectId = projectId
     }
 
+    // Totals and budget usage use the SAME selected period. Recent and upcoming lists stay independent.
+    const reportWhere={...txWhere,...(window?{date:{gte:window.range.start,lte:window.range.end}}:{})}
     // 1. Income vs Expense totals
     const [incomeAgg, expenseAgg] = await Promise.all([
       prisma.transaction.aggregate({
-        where: { ...txWhere, type: 'income', status:'confirmed' },
+        where: { ...reportWhere, type: 'income', status:'confirmed' },
         _sum: { amount: true },
       }),
       prisma.transaction.aggregate({
-        where: { ...txWhere, type: 'expense', status:'confirmed' },
+        where: { ...reportWhere, type: 'expense', status:'confirmed' },
         _sum: { amount: true },
       }),
     ])
@@ -49,19 +58,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const totalIncome = incomeAgg._sum.amount ?? 0
     const totalExpense = expenseAgg._sum.amount ?? 0
 
-    // 2. Budget totals
-    const [budgetAgg, budgetCount] = await Promise.all([
-      prisma.budget.aggregate({
-        where: budgetWhere,
-        _sum: { amount: true },
-      }),
-      prisma.budget.count({ where: budgetWhere }),
-    ])
-
-    const totalBudgeted = budgetAgg._sum.amount ?? 0
+    // 2. Effective expense budget. No unbounded comparison.
+    const budgetRows=window?await prisma.budget.findMany({where:budgetWhere,select:{id:true,projectId:true,categoryId:true,period:true,amount:true}}):[]
+    const plan=window?effectiveBudget(budgetRows,window.months):null
+    const totalBudgeted=plan?fromKopecks(plan.total):null
 
     // 3. Upcoming payments (next 30 days)
-    const now = new Date()
     const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
 
     const upcomingPayments = await prisma.cashFlowPayment.findMany({
@@ -107,7 +109,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const breakdownRaw = await prisma.transaction.groupBy({
       by: ['categoryId'],
-      where: { ...txWhere, status:'confirmed', categoryId: { in: top5Ids } },
+      where: { ...reportWhere, status:'confirmed', categoryId: { in: top5Ids } },
       _sum: { amount: true },
       _count: true,
     })
@@ -126,17 +128,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({
       data: {
+        period,
+        range:window?.range??null,
         totals: {
-          income: totalIncome,
-          expense: totalExpense,
-          balance: Number(totalIncome) - Number(totalExpense),
+          income: fromKopecks(toKopecks(totalIncome)),
+          expense: fromKopecks(toKopecks(totalExpense)),
+          balance: fromKopecks(toKopecks(totalIncome)-toKopecks(totalExpense)),
         },
         budgets: {
           totalBudgeted,
-          budgetCount: budgetCount,
-          budgetHealth: Number(totalBudgeted) > 0
-            ? Math.round((Number(totalExpense) / Number(totalBudgeted)) * 100)
-            : 0,
+          budgetCount:plan?budgetMeta(plan).effectiveBudgetCount:null,
+          budgetHealth:plan&&plan.total>0n?percent(toKopecks(totalExpense),plan.total):null,
+          comparisonAvailable:plan!==null,
+          plan:plan?budgetMeta(plan):null,
         },
         payments: {
           upcoming: upcomingPayments.map((p) => ({
