@@ -18,10 +18,14 @@ export function SpaceField({ paused, speed }: { paused: boolean; speed: number }
     const mobile = matchMedia("(max-width: 850px)")
     let stars: Star[] = [], w=0, h=0, cw=0, ch=0, left=0, scale=1, frame=0, last=0
     let disposed=false
+    let ready=false
+    let draws=0
+    let startupTimer: ReturnType<typeof setTimeout> | undefined
     let isWide=false
-    const allowed = () => !disposed && !settings.current.paused && !motion.matches && !document.hidden
+    const allowed = () => ready && !disposed && !settings.current.paused && !motion.matches && !document.hidden
     function draw(dt: number) {
       if (!ctx || !canvas || !cw || !ch) return
+      canvas.dataset.drawCount=String(++draws)
       ctx.clearRect(0,0,cw,ch)
       const f=Math.min(w,h)*.69,cx=w*.45-left,cy=h*.29
       for(let i=0;i<stars.length;i++){
@@ -52,7 +56,7 @@ export function SpaceField({ paused, speed }: { paused: boolean; speed: number }
       canvas.style.left=left+"px";canvas.style.width=cw+"px";canvas.style.height=ch+"px"
       canvas.width=Math.max(1,Math.floor(cw*scale));canvas.height=Math.max(1,Math.floor(ch*scale))
       ctx.setTransform(scale,0,0,scale,0,0)
-      stars=Array.from({length:mobile.matches?75:isWide?90:125},()=>reset(true));draw(0)
+      stars=Array.from({length:mobile.matches?75:isWide?90:125},()=>reset(true));if(ready)draw(0)
     }
     function tick(t: number){
       frame=0
@@ -77,8 +81,9 @@ export function SpaceField({ paused, speed }: { paused: boolean; speed: number }
     document.addEventListener("visibilitychange",sync)
     syncRef.current=sync
     resize();sync()
+    startupTimer=setTimeout(()=>{if(disposed)return;ready=true;draw(0);sync()},250)
     return ()=>{
-      disposed=true;sync();observer.disconnect()
+      disposed=true;clearTimeout(startupTimer);sync();observer.disconnect()
       motion.removeEventListener("change",sync);mobile.removeEventListener("change",resize)
       document.removeEventListener("visibilitychange",sync);window.removeEventListener("focus",sync);syncRef.current=()=>{}
     }

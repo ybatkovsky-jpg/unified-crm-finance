@@ -211,7 +211,7 @@ jobs:
                 await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='true');
                 const dimensions=await canvas.evaluate(c=>({width:c.width,height:c.height}));
                 if(dimensions.width*dimensions.height>320000)throw Error('Canvas exceeds pixel budget');
-                const fps=await page.evaluate(()=>new Promise(resolve=>{let start=0,frames=0;function tick(t){if(!start)start=t;frames++;if(t-start>=2000)resolve((frames-1)*1000/(t-start));else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));
+                const rates=await page.evaluate(()=>new Promise(resolve=>{const canvas=document.querySelector('[data-testid="luxe-stars"]');const initial=Number(canvas?.getAttribute('data-draw-count')||0);let start=0,frames=0;function tick(t){if(!start)start=t;frames++;if(t-start>=2000){const draws=Number(canvas?.getAttribute('data-draw-count')||0)-initial;resolve({rafFps:(frames-1)*1000/(t-start),drawFps:draws*1000/(t-start)})}else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));
                 await page.getByRole('button',{name:'Пауза',exact:true}).click();
                 await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='false');
                 await page.getByRole('button',{name:'Запустить',exact:true}).click();
@@ -225,7 +225,7 @@ jobs:
                 await page.emulateMedia({reducedMotion:'reduce'});
                 await page.reload();
                 await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='false');
-                animation.push({viewport,dimensions,rafFps:fps,pause:true,resume:true,reducedMotion:true});
+                animation.push({viewport,dimensions,...rates,pause:true,resume:true,reducedMotion:true});
               }finally{await context.close()}
             }
             await fs.writeFile(path.join(out,'luxe-animation.json'),JSON.stringify(animation,null,2));

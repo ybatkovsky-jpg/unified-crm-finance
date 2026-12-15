@@ -1,17 +1,12 @@
 "use client"
 
-import { useState, Suspense } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { SpaceField, SpaceControls } from "./space-field"
 import "./luxe.css"
 
-/**
- * Inner login form. Extracted so `useSearchParams()` runs inside a Suspense
- * boundary — required by Next for pages that can be statically prerendered.
- */
-function LoginForm() {
+export default function LoginPage() {
   const router = useRouter()
-  const params = useSearchParams()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -36,7 +31,7 @@ function LoginForm() {
         setLoading(false)
         return
       }
-      const next = params.get("next") || "/"
+      const next = new URLSearchParams(window.location.search).get("next") || "/"
       // Permit same-origin application paths only, not script or external URLs.
       let target = "/"
       if (next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\x00-\x1f\x7f]/.test(next)) {
@@ -77,14 +72,3 @@ function LoginForm() {
   )
 }
 
-/**
- * Default export — wraps the form in a Suspense boundary so the page can be
- * statically prerendered despite `useSearchParams()` usage.
- */
-export default function LoginPage() {
-  return (
-    <Suspense fallback={<main className="luxe-login" aria-busy="true"><img className="luxe-interior" src="/signature/interior.webp" alt="" aria-hidden="true" fetchPriority="high" decoding="async" /></main>}>
-      <LoginForm />
-    </Suspense>
-  )
-}
