@@ -84,7 +84,9 @@ jobs:
           trap 'docker logs crm-smoke; docker rm -f crm-smoke' EXIT
           curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
             "$CRM_PILOT_URL/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          node apps/web/scripts/api-session-manifest.mjs "$RUNNER_TEMP/api-session-manifest.json"
           docker run --rm --network host \
+            --mount "type=bind,source=$RUNNER_TEMP/api-session-manifest.json,target=/app/api-session-manifest.json,readonly" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/apps/web/scripts/smoke-pilot.mjs,target=/app/smoke-pilot.mjs,readonly" \
             -e CRM_PILOT_TEST -e CRM_PILOT_URL -e CRM_PILOT_PARTNER_PASSWORD \
             -e CRM_PILOT_ADMIN_EMAIL="$CRM_BOOTSTRAP_ADMIN_EMAIL" \

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import { ImapFlow } from 'imapflow'
 import nodemailer from 'nodemailer'
 const base = new URL(process.env.CRM_PILOT_URL || 'http://127.0.0.1:3018')
@@ -604,6 +605,18 @@ await call('/api/auth/me',undefined,401,'GET',otherManagerAuth)
 await call('/api/contacts',undefined,401,'GET',otherManagerAuth)
 await call('/api/pipelines',undefined,401,'GET',otherManagerAuth)
 await call('/api/files/download?key=unknown',undefined,401,'GET',otherManagerAuth)
+// Exercise every protected route/method with both missing and revoked credentials.
+const manifest=JSON.parse(readFileSync('/app/api-session-manifest.json','utf8'))
+assert.ok(manifest.length>=146)
+const probes=manifest.flatMap(route=>route.methods.flatMap(method=>[{},otherManagerAuth].map(headers=>({path:route.path,method,headers}))))
+for(let offset=0;offset<probes.length;offset+=12){
+  await Promise.all(probes.slice(offset,offset+12).map(async probe=>{
+    const response=await fetch(new URL(probe.path,base),{method:probe.method,headers:probe.headers,redirect:'manual'})
+    await response.arrayBuffer()
+    assert.equal(response.status,401,probe.method+' '+probe.path+' must reject missing/revoked credentials')
+  }))
+}
+console.log('E01 API session gate: '+manifest.length+' protected routes, '+probes.length+' rejected requests.')
 const revokedPage=await fetch(new URL('/deals',base),{headers:otherManagerAuth,redirect:'manual'})
 assert.ok([302,303,307,308].includes(revokedPage.status))
 assert.equal(new URL(revokedPage.headers.get('location'),base).pathname,'/login')
