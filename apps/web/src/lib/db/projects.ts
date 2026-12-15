@@ -18,6 +18,10 @@ import { nextProjectNumber } from './sequence';
 import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
 import { lockStageProject } from './project-stage-lifecycle';
+import type {SessionUser} from '@/lib/auth/session';
+import {isAdminOrDirector} from '@/lib/auth/permissions';
+import {hasSection} from '@/lib/auth/roles';
+import {LogisticsForbidden} from './logistics-access';
 import { getOrderFinances } from './order-finances';
 import { getOrderKickoff } from './order-kickoff';
 import { lockDealForTransition,transitionLockedDeal } from './deal-transition';
@@ -414,8 +418,8 @@ export class ProjectRepository {
    *
    * Готовность (`ready`) = выполнены все условия закрытия.
    */
-  async getClosureReadiness(projectId: string): Promise<ClosureReadiness> {
-    const project = await prisma.project.findFirst({
+  async getClosureReadiness(projectId: string, db: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient): Promise<ClosureReadiness> {
+    const project = await db.project.findFirst({
       where: { id: projectId, deletedAt: null },
       select: {
         id: true,
@@ -436,7 +440,7 @@ export class ProjectRepository {
     const actSigned = project.AcceptanceAct?.status === 'signed' || !!project.AcceptanceAct?.signedAt;
 
     // 2. Все деньги клиента получены: сумма income-транзакций проекта >= contractAmount.
-    const [finances, kickoff] = await Promise.all([getOrderFinances(projectId), getOrderKickoff(projectId)]);
+    const [finances, kickoff] = await Promise.all([getOrderFinances(projectId,db), getOrderKickoff(projectId,db)]);
     if (!finances) throw new NotFoundError('Заказ не найден.');
     const { received: incomeReceived, contractAmount, receivable, bills } = finances.data;
     const clientPaid = receivable === 0;
@@ -522,26 +526,18 @@ export class ProjectRepository {
    */
   async completeWithCascade(
     projectId: string,
-    userId: string,
+    actor: SessionUser,
   ): Promise<{ project: Project; deal: Deal | null; readiness: ClosureReadiness }> {
-    const now = new Date();
-
-    const readiness = await this.getClosureReadiness(projectId);
-    if (!readiness.ready) {
-      const unmet = readiness.conditions
-        .filter((c) => !c.met)
-        .map((c) => c.label)
-        .join('; ');
-      throw new ConflictError(
-        `Невыполненные условия закрытия: ${unmet}.`
-      );
-    }
-
-    // Use transaction to ensure atomic updates
-    return prisma.$transaction(async (tx) => {
-      // Coordinate with stage PATCH before reading the final stage snapshot.
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
-      await lockStageProject(tx as unknown as Prisma.TransactionClient,projectId);
+    const userId=actor.id;
+    return prisma.$transaction(async extended => {
+      const tx=extended as unknown as Prisma.TransactionClient;
+      // Exclusive against existing statement-level financial writer locks.
+      // Acquire before Project to avoid waiting on a financial writer holding child rows.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`;
+      // Uncovered contract/production writers are serialized by table locks, not a row-lock trigger
+      // (a row trigger would invert lock order against existing lifecycle operations).
+      await tx.$executeRaw`LOCK TABLE "Contract", "Production" IN SHARE MODE`;
+      await lockStageProject(tx,projectId);
       // 1. Fetch project with stages to validate completion
       const project = await tx.project.findFirst({
         where: { id: projectId, deletedAt: null },
@@ -553,18 +549,17 @@ export class ProjectRepository {
       });
 
       if (!project) {
-        throw new Error(`Project with id ${projectId} not found`);
+        throw new NotFoundError('Заказ не найден.');
       }
+      if(!hasSection(actor.roleCodes,'projects')||(!isAdminOrDirector(actor)&&project.managerId!==actor.id))throw new LogisticsForbidden(403);
       if (project.status === 'completed') throw new ConflictError('Заказ уже закрыт.');
 
-      // 2. Validate all stages are completed
-      const incompleteStages = project.ProjectStage.filter(
-        (stage) => stage.status !== 'completed'
-      );
-      if (incompleteStages.length > 0) {
-        const stageNames = incompleteStages.map((s) => s.name).join(', ');
-        throw new ConflictError(`Завершите этапы заказа: ${stageNames}.`);
+      const readiness=await this.getClosureReadiness(projectId,tx);
+      if(!readiness.ready){
+        const unmet=readiness.conditions.filter(condition=>!condition.met).map(condition=>condition.label).join('; ');
+        throw new ConflictError(`Невыполненные условия закрытия: ${unmet}.`);
       }
+      const now=new Date();
 
       // 3. Find the won stage for the deal's pipeline
       let wonStageId: string | null = null;
@@ -582,9 +577,7 @@ export class ProjectRepository {
         });
 
         if (!wonStage) {
-          throw new Error(
-            `No won stage found in pipeline ${existingDeal.pipelineId}`
-          );
+          throw new ConflictError('В воронке сделки отсутствует стадия успешного завершения.');
         }
 
         wonStageId = wonStage.id;
@@ -633,7 +626,7 @@ export class ProjectRepository {
         deal: updatedDeal,
         readiness,
       };
-    });
+    },{isolationLevel:'ReadCommitted'});
   }
 
   /**

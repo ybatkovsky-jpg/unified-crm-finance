@@ -4,7 +4,7 @@ import { getSession } from '@/lib/auth/session'
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
 import { hasSection } from '@/lib/auth/roles'
-import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { logisticsError } from '@/lib/db/logistics-access'
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,10 +15,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         (!isAdminOrDirector(actor) && await getProjectManagerId(id) !== actor.id)) {
       return NextResponse.json({ error: 'Forbidden', message: 'Операция доступна менеджеру заказа или руководителю.' }, { status: 403 })
     }
-    const data = await projects.completeWithCascade(id, actor.id)
+    const data = await projects.completeWithCascade(id, actor)
     await syncDealWorkflowAfterChange({ projectId: id }, actor.id)
     return NextResponse.json({ data })
   } catch (error) {
-    return mapErrorToResponse(error, 'complete project')
+    return logisticsError(error, 'complete project')
   }
 }

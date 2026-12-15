@@ -1,11 +1,12 @@
+import type {Prisma} from '@prisma/client'
 import { prisma } from './prisma'
 import { projectResult } from '@/lib/finance/project-result'
 import { warehouseIssueSelect } from './warehouse'
 import { fromKopecks, sumKopecks } from '@/lib/finance/money'
 import { receivableBalance, supplierBalance, nonNegativeKopecks } from '@/lib/finance/debt-balance'
 
-export async function getOrderFinances(projectId: string) {
-  const project = await prisma.project.findFirst({
+export async function getOrderFinances(projectId: string, db: Pick<Prisma.TransactionClient,'project'|'transaction'> = prisma as unknown as Prisma.TransactionClient) {
+  const project = await db.project.findFirst({
     where: { id: projectId, deletedAt: null },
     select: {
       contractAmount: true,
@@ -28,7 +29,7 @@ export async function getOrderFinances(projectId: string) {
   })
   if (!project) return null
 
-  const operations = await prisma.transaction.findMany({
+  const operations = await db.transaction.findMany({
     where: {
       OR: [{ projectId }, { projectId: null, type: 'expense', Invoice: { projectId } }],
       deletedAt: null,
