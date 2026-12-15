@@ -25,6 +25,7 @@ vi.mock('../../lib/db/prisma', () => {
     user: mockUser,
     dealStage:{findUnique:vi.fn().mockResolvedValue({id:'stage-1',pipelineId:'pipeline-1',isWonStage:false,isLostStage:false})},
     $queryRaw:vi.fn().mockResolvedValue([{id:'deal-1'}]),
+    $executeRaw:vi.fn().mockResolvedValue(1),
     $transaction: vi.fn((fn: any) => fn(mockPrisma)),
   }
 
@@ -127,6 +128,7 @@ describe('DealRepository.findUnique', () => {
 describe('DealRepository.create', () => {
   it('создаёт сделку с автогенерацией номера', async () => {
     const created = makeDeal()
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{lastValue:12n}]).mockResolvedValueOnce([{n:99n}])
     ;(prisma.deal.create as any).mockResolvedValue(created)
 
     const result = await deals.create({
@@ -140,7 +142,7 @@ describe('DealRepository.create', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           title: 'New Deal',
-          number: expect.stringMatching(/^С-\d{4}-\d{5}$/),
+          number: 'С-'+new Date().getFullYear()+'-00100',
         }),
       })
     )

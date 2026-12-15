@@ -1415,6 +1415,19 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.ok((await call('/api/contacts?search='+encodeURIComponent(phone),undefined,200,'GET',managerAuth)).some(c=>c.id===buyer.id))
  await call('/api/contacts',{type:'person',firstName:'Покупатель'},400,'POST',managerAuth)
  const payload={title:name,contactId:buyer.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:123456.78}
+ // Existing archived high-water must be honored, even if it exceeds the
+ // saved sequence. Distinct parallel API requests must all succeed.
+ const dealYear=new Date().getFullYear()
+ const dealPrefix='С-'+dealYear+'-'
+ const high=(await debtDb.$queryRaw`SELECT COALESCE(MAX(substring(number from '[0-9]+$')::bigint),0) AS n FROM "Deal" WHERE number ~ ${'^'+dealPrefix+'[0-9]{1,18}$'}`)[0].n
+ const saved=(await debtDb.dealNumberSequence.findUnique({where:{year:dealYear}}))?.lastValue??0n
+ const legacyHigh=(high>saved?high:saved)+20n
+ const archivedDeal=await debtDb.deal.create({data:{id:crypto.randomUUID(),number:dealPrefix+String(legacyHigh).padStart(5,'0'),title:'E03-04 archived legacy number',pipelineId:pipeline.id,stageId:initialStage.id,deletedAt:new Date(),updatedAt:new Date()}})
+ const concurrentDeals=await Promise.all(Array.from({length:8},(_,i)=>call('/api/deals',{...payload,title:name+' numbering '+i},201,'POST',managerAuth)))
+ assert.deepEqual(concurrentDeals.map(d=>BigInt(d.number.slice(dealPrefix.length))).sort((a,b)=>a<b?-1:a>b?1:0),Array.from({length:8},(_,i)=>legacyHigh+BigInt(i+1)))
+ assert.equal((await debtDb.deal.findUnique({where:{id:archivedDeal.id}})).number,archivedDeal.number)
+ await assert.rejects(debtDb.deal.create({data:{id:crypto.randomUUID(),number:archivedDeal.number,title:'E03-04 duplicate number fixture',pipelineId:pipeline.id,stageId:initialStage.id,updatedAt:new Date()}}),e=>e.code==='P2002'&&String(e.meta?.target).includes('number'))
+ console.log('E03-04: archived deal high-water, eight concurrent deal numbers and unique constraint verified.')
  const sale=await call('/api/deals',payload,201,'POST',managerAuth)
  const root='/api/deals/'+sale.id
  const orderUrl=root+'/convert-to-project'

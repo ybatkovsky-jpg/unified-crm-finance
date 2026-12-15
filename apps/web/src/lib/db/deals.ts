@@ -12,6 +12,7 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { nextDealNumber } from './deal-number';
 import { getLossReasonLabel } from '../loss-reasons';
 import { ConflictError,ValidationError } from './errors';
 import { lockDealForTransition,transitionLockedDeal,stageCloseFields,validStageId,type StageTransitionResult } from './deal-transition';
@@ -49,14 +50,6 @@ export type DealFindManyParams = {
  * Repository for Deal CRUD operations
  */
 export class DealRepository {
-  /**
-   * Generate deal number in format С-YYYY-NNNNN
-   */
-  private generateNumber(): string {
-    const year = new Date().getFullYear();
-    const random = Math.floor(Math.random() * 99999).toString().padStart(5, '0');
-    return `С-${year}-${random}`;
-  }
 
   /**
    * Find many deals with optional filtering
@@ -146,8 +139,8 @@ export class DealRepository {
       const stage=await tx.dealStage.findUnique({where:{id:data.stageId}})
       if(!stage||stage.pipelineId!==data.pipelineId)throw new ValidationError('Стадия не принадлежит воронке сделки.')
       const now=new Date()
-      return tx.deal.create({data:{...data,...stageCloseFields(stage,data.lossReason,now),id:data.id??randomUUID(),number:data.number??this.generateNumber(),createdAt:data.createdAt??now,updatedAt:now}})
-    })
+      return tx.deal.create({data:{...data,...stageCloseFields(stage,data.lossReason,now),id:data.id??randomUUID(),number:data.number??await nextDealNumber(tx,now.getFullYear()),createdAt:data.createdAt??now,updatedAt:now}})
+    },{isolationLevel:'ReadCommitted'})
   }
 
   /**

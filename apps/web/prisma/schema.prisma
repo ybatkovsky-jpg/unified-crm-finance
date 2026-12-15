@@ -1448,3 +1448,8 @@ model OrderNumberSequence {
   year      Int    @id
   lastValue BigInt
 }
+
+model DealNumberSequence {
+  year Int @id
+  lastValue BigInt
+}
