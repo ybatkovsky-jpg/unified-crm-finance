@@ -585,8 +585,9 @@ const adminId=currentAdmin.user?.id??currentAdmin.id
 assert.ok(adminId)
 await call('/api/users/'+adminId,{isActive:false},409,'PATCH')
 await call('/api/users/'+adminId,{roleCodes:['installer']},409,'PATCH')
-const {user:directorA}=await createPilotUser('director','Директор А')
-const {user:directorB}=await createPilotUser('director','Директор Б')
+const createDirector=async name=>(await call('/api/users',{email:'director-'+crypto.randomUUID()+'@pilot.test',password:crypto.randomUUID(),name,roleCodes:['director']},201)).user
+const directorA=await createDirector('Директор А')
+const directorB=await createDirector('Директор Б')
 const removals=await Promise.all([directorA,directorB].map(user=>fetch(new URL('/api/users/'+user.id,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({isActive:false})})))
 assert.deepEqual(removals.map(r=>r.status).sort(),[200,409])
 await Promise.all(removals.map(r=>r.json()))

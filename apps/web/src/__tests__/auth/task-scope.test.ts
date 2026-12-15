@@ -1,6 +1,7 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
 const {db}=vi.hoisted(()=>({db:{project:{findFirst:vi.fn()},user:{findFirst:vi.fn()},deal:{findFirst:vi.fn()},contact:{findFirst:vi.fn()}}}));
 vi.mock('@/lib/db/prisma',()=>({prisma:db}));
+vi.mock('@/lib/auth/session',()=>({getSession:vi.fn()}));
 import {validateNewTaskLinks,validateTaskAssignment,canEditTask} from '@/lib/auth/task-scope';
 import type {SessionUser} from '@/lib/auth/session';
 const manager:SessionUser={id:'m1',email:'m@test.local',name:'Manager',roleCodes:['manager_designer'],isActive:true};
