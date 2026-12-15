@@ -255,10 +255,20 @@ try {
   await issueDialog.waitFor({state:'hidden'})
   await verifyStock(5,1,4)
   await show('/procurement/purchase-requests/'+request.id,'/api/purchase-requests/'+request.id,null)
-  const releaseButton=page.getByRole('button',{name:'Отменить резерв',exact:true})
-  const releasePromise=page.waitForResponse(r=>r.url().endsWith('/reservation')&&r.request().method()==='DELETE')
-  await releaseButton.click()
-  assert.equal((await releasePromise).status(),200)
+  const lineId=request.PurchaseRequestItem[0].id
+  const detail=await call('/api/purchase-requests/'+request.id)
+  assert.equal(detail.items.length,1)
+  assert.equal(detail.items[0].id,lineId)
+  assert.equal(detail.items[0].bomItem.name,material)
+  const releaseButton=page.getByRole('row').filter({hasText:material}).filter({has:page.getByRole('button',{name:'Отменить резерв',exact:true})}).getByRole('button',{name:'Отменить резерв',exact:true})
+  await releaseButton.waitFor({state:'visible'})
+  const releasePath='/api/purchase-requests/items/'+lineId+'/reservation'
+  const [released]=await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname===releasePath&&r.request().method()==='DELETE'),
+    releaseButton.click()
+  ])
+  assert.equal(released.status(),200)
+  assert.equal((await released.json()).data.id,lineId)
   await verifyStock(5,0,5)
   await show('/procurement/warehouse/'+stock.id,stockEndpoint,null)
   await page.getByText('Доступно',{exact:true}).first().waitFor()

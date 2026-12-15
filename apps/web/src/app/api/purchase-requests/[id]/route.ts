@@ -30,7 +30,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
         { status: 404 }
       )
     }
-    return NextResponse.json({ data: result })
+    return NextResponse.json({ data: { ...result, items: (result.PurchaseRequestItem ?? []).map(item => ({ ...item, bomItem: item.BOMItem ?? null })), supplier: result.Counterparty ?? null, project: result.Project ?? null } })
   } catch (error) {
     console.error('Failed to fetch purchase request:', error)
     return NextResponse.json(
