@@ -98,14 +98,7 @@ export async function POST(request: Request, { params }: Params) {
         await attachIncomingMail(input.mailId, id)
         return NextResponse.json({ data: { attached: true } })
       case 'confirm-date': {
-        const date = typeof input.date === 'string' ? new Date(input.date) : null
-        if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== input.date) {
-          throw new ValidationError('Укажите согласованную дату в формате ГГГГ-ММ-ДД.')
-        }
-        if (production.plannedStartDate && date < production.plannedStartDate) {
-          throw new ValidationError('Срок готовности не может быть раньше даты начала.')
-        }
-        await confirmProductionMailDate(id, date)
+        await confirmProductionMailDate(id, input.date, actor)
         return NextResponse.json({ data: { confirmed: true } })
       }
       default:

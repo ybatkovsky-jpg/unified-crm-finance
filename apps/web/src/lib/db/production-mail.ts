@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
-import { ConflictError, NotFoundError } from './errors'
+import type { Prisma } from '@prisma/client'
+import { dateRange, lockProductionRow, parseDate } from './production-lifecycle'
+import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { canManageProduction, canViewAllProjects, hasSection } from '@/lib/auth/roles'
 import type { SessionUser } from '@/lib/auth/session'
 
-export async function getMailProduction(id: string, actor: SessionUser, manage = false) {
-  const production = await prisma.production.findFirst({
+export async function getMailProduction(id: string, actor: SessionUser, manage = false, db: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient) {
+  const production = await db.production.findFirst({
     where: { id, deletedAt: null, Project: { deletedAt: null } },
     include: {
       Project: { select: { managerId: true, externalNumber: true, name: true } },
@@ -94,14 +96,32 @@ export async function attachIncomingMail(id: string, productionId: string) {
   if (!result.count) throw new ConflictError('Письмо уже распределено или недоступно.')
 }
 
-export async function confirmProductionMailDate(id: string, date: Date) {
-  const reply = await prisma.productionMail.findFirst({
-    where: { productionId: id, direction: 'incoming' }, select: { id: true },
-  })
-  if (!reply) throw new ConflictError('Сначала получите подтверждение от партнёра.')
-  await prisma.production.update({
-    where: { id, deletedAt: null }, data: { plannedEndDate: date, partnerConfirmedAt: new Date(), updatedAt: new Date() },
-  })
+export async function confirmProductionMailDate(id: string, value: unknown, actor: SessionUser) {
+  // Retain the mail endpoint's date-only contract and conceal inaccessible records.
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ValidationError('Укажите согласованную дату в формате ГГГГ-ММ-ДД.')
+  }
+  const date = parseDate(value)
+  if (!date) throw new ValidationError('Укажите согласованную дату.')
+  return prisma.$transaction(async extended => {
+    const tx = extended as unknown as Prisma.TransactionClient
+    await lockProductionRow(tx, id)
+    // Stabilize project ownership while the mail policy is checked again.
+    const current = await tx.production.findFirst({ where: { id, deletedAt: null }, select: { projectId: true } })
+    if (!current) throw new NotFoundError('Наряд не найден.')
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${current.projectId} FOR UPDATE`
+    const production = await getMailProduction(id, actor, true, tx)
+    dateRange(production.plannedStartDate, date)
+    const reply = await tx.productionMail.findFirst({
+      where: { productionId: id, direction: 'incoming' }, select: { id: true },
+    })
+    if (!reply) throw new ConflictError('Сначала получите подтверждение от партнёра.')
+    const now = new Date()
+    return tx.production.update({
+      where: { id, deletedAt: null },
+      data: { plannedEndDate: date, partnerConfirmedAt: now, updatedAt: now },
+    })
+  }, { isolationLevel: 'ReadCommitted' })
 }
 
 export async function getProductionMailAttachment(id: string) {

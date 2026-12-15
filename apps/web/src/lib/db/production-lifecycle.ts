@@ -32,8 +32,11 @@ export async function productionAccess(id:string,actor:SessionUser,write=false,t
  await projectAccess(tx,p.projectId,actor,write)
  return p
 }
-async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:SessionUser){
+export async function lockProductionRow(tx:Prisma.TransactionClient,id:string){
  await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${id} FOR UPDATE`
+}
+async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:SessionUser){
+ await lockProductionRow(tx,id)
  return productionAccess(id,actor,true,tx)
 }
 export function objectBody(value:unknown,keys:string[]):Record<string,unknown>{
@@ -49,7 +52,7 @@ export function parseDate(value:unknown):Date|null{
  if(!Number.isFinite(date.getTime())||!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==value.slice(0,10))throw new ValidationError('Некорректная дата.')
  return date
 }
-function dateRange(start:Date|null,end:Date|null){if(start&&end&&end<start)throw new ValidationError('Дата окончания не может быть раньше даты начала.')}
+export function dateRange(start:Date|null,end:Date|null){if(start&&end&&end<start)throw new ValidationError('Дата окончания не может быть раньше даты начала.')}
 export function validateProgress(value:unknown):number{
  if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>100)throw new ValidationError('Прогресс должен быть числом от 0 до 100.')
  return value
