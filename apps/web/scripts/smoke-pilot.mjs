@@ -1185,6 +1185,62 @@ try {
  assert.equal((await debtDb.project.findUnique({where:{id:archivedProject.id}})).externalNumber,archivedProject.externalNumber)
  assert.equal((await debtDb.contract.findUnique({where:{id:archivedContract.id}})).number,archivedContract.number)
  console.log('E03-01: cross-route same-deal race, distinct-deal numbering, legacy/archived high-water, 7 stages/70-30/10%, repeated conflict IDs and rollback verified.')
+ // E03-02: deterministic concurrent transitions on a fresh isolated deal.
+ const funnelDeal=await call('/api/deals',{title:'E03-02 transitions '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const targetStages=stages.filter(x=>x.id!==initialStage.id&&!x.isWonStage&&!x.isLostStage).slice(0,2)
+ assert.equal(targetStages.length,2)
+ const moveUrl='/api/deals/'+funnelDeal.id+'/move'
+ const move=(stageId,body={},headers=managerAuth,status=200)=>call(moveUrl,{stageId,...body},status,'POST',headers)
+ const history=()=>debtDb.dealHistory.findMany({where:{dealId:funnelDeal.id},orderBy:{changedAt:'asc'}})
+ const stageNotifications=()=>debtDb.notification.findMany({where:{link:'/deals/'+funnelDeal.id,type:{in:['deal_stage','deal_lost']}},orderBy:{createdAt:'asc'}})
+ let pendingMoves
+ // Hold the deal lock until both requests reach a conflicting write/lock.
+ await debtDb.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "Deal" WHERE id=${funnelDeal.id} FOR UPDATE`
+   pendingMoves=Promise.all(targetStages.map(stage=>move(stage.id,{comment:'E03-02 '+stage.id,changedBy:'forged'})))
+   for(let i=0;i<120;i++){
+     const [w]=await debtDb.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid()`
+     if(w.n>=2)return
+     await new Promise(resolve=>setTimeout(resolve,25))
+   }
+   throw Error('E03-02 expected two waiting transitions')
+ },{timeout:10000})
+ await pendingMoves
+ const transitions=await history()
+ assert.equal(transitions.length,2)
+ assert.equal(transitions[0].fromStageId,initialStage.id)
+ assert.equal(transitions[1].fromStageId,transitions[0].toStageId,'E03-02 stale fromStageId under concurrent move')
+ assert.equal(new Set(transitions.map(x=>x.toStageId)).size,2)
+ const finalDeal=await debtDb.deal.findUnique({where:{id:funnelDeal.id}})
+ assert.equal(finalDeal.stageId,transitions[1].toStageId)
+ assert.ok(transitions.every(x=>x.changedBy===manager.id))
+ const originalNotifications=await stageNotifications()
+ assert.equal(originalNotifications.length,2)
+ const replay=await move(finalDeal.stageId,{comment:'no-op'})
+ assert.equal(replay.stageId,finalDeal.stageId)
+ assert.equal((await history()).length,2)
+ assert.equal((await stageNotifications()).length,2)
+ const lost=stages.find(x=>x.isLostStage),won=stages.find(x=>x.isWonStage)
+ assert.ok(lost&&won)
+ await move(lost.id,{},managerAuth,400)
+ await move(lost.id,{lossReason:'forged'},managerAuth,400)
+ const lostResult=await move(lost.id,{lossReason:'competitor',closedAt:'2000-01-01',changedBy:'forged'})
+ assert.equal(lostResult.lossReason,'competitor');assert.ok(lostResult.closedAt);assert.equal(lostResult.closedAt,lostResult.actualCloseDate)
+ const replayLost=await move(lost.id,{lossReason:'other'})
+ assert.equal(replayLost.lossReason,'competitor');assert.equal(replayLost.closedAt,lostResult.closedAt)
+ assert.equal((await history()).length,3)
+ await call('/api/deals/'+funnelDeal.id,{lossReason:'other'},409,'PATCH',managerAuth)
+ const reopened=await move(initialStage.id)
+ assert.equal(reopened.closedAt,null);assert.equal(reopened.actualCloseDate,null);assert.equal(reopened.lossReason,null)
+ const wonResult=await move(won.id,{lossReason:'other'})
+ assert.ok(wonResult.closedAt);assert.equal(wonResult.closedAt,wonResult.actualCloseDate);assert.equal(wonResult.lossReason,null)
+ const reopenedWon=await move(initialStage.id)
+ assert.equal(reopenedWon.closedAt,null);assert.equal(reopenedWon.actualCloseDate,null);assert.equal(reopenedWon.lossReason,null)
+ await move('missing-stage',{},managerAuth,400)
+ await move(targetStages[0].id,{},otherManagerAuth,404)
+ await move(targetStages[0].id,{},supplyAuth,403)
+ assert.equal((await history()).length,6)
+ console.log('E03-02: deterministic concurrent stage history, same-stage replay, closed/reopened fields, immutable loss reason and RBAC verified.')
 } finally { await debtDb.$disconnect() }
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
