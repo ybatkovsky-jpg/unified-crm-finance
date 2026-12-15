@@ -105,9 +105,10 @@ export default function AccountingOverviewPage() {
           <p className="signature-dashboard-kicker">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Управленческий учёт</h1>
           <p className="text-muted-foreground text-sm">Здоровье организации — доходы, расходы, прибыль, план/факт</p>
         </div>
+        <div className="flex flex-wrap gap-2"><Link href="/accounting/periods"><Button variant="outline" size="sm">Закрытие периодов</Button></Link>
         <Link href="/accounting/pnl">
           <Button variant="outline" size="sm"><FileBarChartIcon className="size-4" />Отчёт о прибылях и убытках</Button>
-        </Link>
+        </Link></div>
       </div>
 
       {/* KPI */}

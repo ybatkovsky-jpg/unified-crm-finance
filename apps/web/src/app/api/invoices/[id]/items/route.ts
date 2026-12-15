@@ -32,6 +32,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     const items = await invoices.findItems(id)
     return NextResponse.json({ data: items, count: items.length })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to list invoice items:', error)
     return NextResponse.json(
       { error: 'Failed to list items', message: error instanceof Error ? error.message : 'Unknown error' },
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     }, scope)
     return NextResponse.json({ data: item }, { status: 201 })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404 || status === 409) {

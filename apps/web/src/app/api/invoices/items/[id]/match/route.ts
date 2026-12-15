@@ -37,6 +37,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     const matched = await invoices.matchItem(id, body.bomItemId, scope)
     return NextResponse.json({ data: matched })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404 || status === 409) {

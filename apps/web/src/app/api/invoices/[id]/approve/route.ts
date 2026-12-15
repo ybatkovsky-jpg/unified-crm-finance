@@ -25,6 +25,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
     const approved = await invoices.approve(id)
     return NextResponse.json({ data: approved })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404 || status === 409) {

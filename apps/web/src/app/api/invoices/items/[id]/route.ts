@@ -36,6 +36,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     }, scope)
     return NextResponse.json({ data: updated })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400 || status === 404 || status === 409) {
@@ -63,6 +64,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     const deleted = await invoices.removeItem(id, scope)
     return NextResponse.json({ data: deleted, message: 'Item removed' })
   } catch (error) {
+    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     if ((error as { statusCode?: number }).statusCode) return mapErrorToResponse(error, 'remove invoice item')
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {
