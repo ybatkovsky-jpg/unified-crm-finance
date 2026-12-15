@@ -11,7 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { settings } from '@/lib/db/settings'
 import { files } from '@/lib/db/files'
-import { getPresignedUrl } from '@/lib/storage/s3'
+import {isBrandImage} from '@/lib/storage/brand-image'
 import { getSession } from '@/lib/auth/session'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
 
@@ -30,13 +30,7 @@ export async function GET(): Promise<NextResponse> {
       return NextResponse.json({ data: { logoFileId: null, logoUrl: null, fileName: null } })
     }
 
-    let logoUrl: string | null = null
-    try {
-      logoUrl = await getPresignedUrl(file.storageKey, 3600)
-    } catch {
-      // S3 может быть недоступен — возвращаем метаданные без URL
-      logoUrl = null
-    }
+    const logoUrl=isBrandImage(file.mimeType)?'/api/settings/brand/image?v='+encodeURIComponent(file.id):null
 
     return NextResponse.json({
       data: { logoFileId: file.id, logoUrl, fileName: file.fileName },
@@ -67,6 +61,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
       if (!file) {
         return NextResponse.json({ error: 'Not found', message: 'File not found' }, { status: 404 })
       }
+      if(!isBrandImage(file.mimeType))return NextResponse.json({error:'Validation failed',message:'Логотип должен быть PNG, JPEG, GIF или WebP.'},{status:400})
       await settings.setBrandLogoFileId(logoFileId)
     } else {
       await settings.clearBrandLogo()
