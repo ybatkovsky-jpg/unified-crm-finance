@@ -1522,6 +1522,80 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.contract.count({where:{dealId:duplicateDeal.id}}),0)
  console.log('E03-04: authenticated contact -> deal -> offers -> atomic contract/order -> version/signature, exact 70/30/10%, conflict replay, audit/history and workflow identity verified; contact/deal/offer replay policy remains a business gate.')
  }
+
+ // E04-01: actual HTTP receipt against isolated PostgreSQL, including period rollback.
+ {
+ const receiptDeal=await call('/api/deals',{title:'E04 receipt '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:receiptProject}=await call('/api/deals/'+receiptDeal.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const receiptBom=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:receiptProject.id,updatedAt:new Date()}})
+ const pr=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'E04-01-'+stamp,projectId:receiptProject.id,supplierId:supplier.id,updatedAt:new Date()}})
+ let rowNumber=0
+ const part=async(name,article)=>debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:receiptBom.id,rowNumber:++rowNumber,name,article,quantity:10,unit:'шт',price:25,updatedAt:new Date()}})
+ const line=async(p,quantity)=>debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:pr.id,bomItemId:p.id,quantity,price:20,availableQty:1}})
+ const url=i=>'/api/purchase-requests/items/'+i.id+'/receive'
+ const receive=(i,status=200,headers=managerAuth)=>call(url(i),{},status,'PATCH',headers)
+ const race=async items=>Promise.all(items.map(async i=>{
+   const res=await fetch(new URL(url(i),base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:'{}'})
+   return {status:res.status,body:await res.json()}
+ }))
+ const movement=i=>debtDb.warehouseTransaction.findUnique({where:{purchaseRequestItemId:i.id}})
+ const state=i=>debtDb.purchaseRequestItem.findUnique({where:{id:i.id}})
+ const stockFor=p=>debtDb.warehouseItem.findMany({where:{OR:[{name:p.name},{article:p.article}]}})
+ const p1=await part('E04 same receipt '+stamp,'E04-a-'+stamp)
+ const i1=await line(p1,2.5)
+ const existing=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name:p1.name,article:p1.article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
+ await receive(i1,403,otherManagerAuth);await receive(i1,403,supplyAuth)
+ assert.equal((await state(i1)).itemStatus,'ordered');assert.equal(await movement(i1),null)
+ const parallel=await race([i1,i1])
+ assert.deepEqual(parallel.map(x=>x.status).sort(),[200,409],JSON.stringify(parallel))
+ assert.equal((await state(i1)).itemStatus,'received')
+ const m1=await movement(i1)
+ assert.equal(m1.warehouseItemId,existing.id);assert.equal(m1.projectId,receiptProject.id);assert.equal(m1.bomItemId,p1.id)
+ assert.equal(m1.type,'in');assert.equal(m1.quantity,2.5);assert.equal(m1.unitCost,null)
+ assert.ok(m1.notes.includes(pr.number)&&m1.notes.includes(i1.id))
+ assert.equal(m1.createdAt.toISOString().slice(0,7),new Date().toISOString().slice(0,7))
+ const after=await debtDb.warehouseItem.findUnique({where:{id:existing.id}})
+ assert.equal(after.quantity,12.5);assert.equal(after.availableQty,9.5);assert.equal(after.reservedQty,3)
+ await receive(i1,409)
+ assert.deepEqual(await debtDb.warehouseItem.findUnique({where:{id:existing.id}}),after)
+ assert.equal(await debtDb.warehouseTransaction.count({where:{purchaseRequestItemId:i1.id}}),1)
+ // Different lines of the same material may be independently received.
+ const p2=await part('E04 new concurrent '+stamp,'E04-b-'+stamp)
+ const i2=await line(p2,2),i3=await line(p2,3)
+ assert.deepEqual((await race([i2,i3])).map(x=>x.status),[200,200])
+ const cards=await stockFor(p2);assert.equal(cards.length,1);assert.equal(cards[0].quantity,5);assert.equal(cards[0].availableQty,5)
+ assert.equal((await movement(i2)).warehouseItemId,cards[0].id);assert.equal((await movement(i3)).warehouseItemId,cards[0].id)
+ // Conflicting name/article identities must not select an arbitrary card.
+ const p3=await part('E04 ambiguous '+stamp,'E04-c-'+stamp),i4=await line(p3,1)
+ await debtDb.warehouseItem.createMany({data:[
+   {id:crypto.randomUUID(),name:p3.name,quantity:4,availableQty:4,updatedAt:new Date()},
+   {id:crypto.randomUUID(),name:'E04 other '+stamp,article:p3.article,quantity:5,availableQty:5,updatedAt:new Date()}
+ ]})
+ const ambiguous=await stockFor(p3)
+ await receive(i4,409)
+ assert.equal((await state(i4)).itemStatus,'ordered');assert.equal(await movement(i4),null)
+ assert.deepEqual((await stockFor(p3)).sort((a,b)=>a.id.localeCompare(b.id)),ambiguous.sort((a,b)=>a.id.localeCompare(b.id)))
+ const invalid=await line(p1,0);await receive(invalid,400);assert.equal((await state(invalid)).itemStatus,'ordered')
+ // Actual database-trigger failure after the stock row is created/updated.
+ const p4=await part('E04 closed '+stamp,'E04-d-'+stamp),i5=await line(p4,4)
+ const month=new Date().toISOString().slice(0,7)
+ const closed=await financeCall('/api/accounting/periods/close',{period:month,note:'E04 receipt rollback'},201)
+ try{
+   const error=await receive(i5,409)
+   assert.match(error.message,/закрыт/i)
+   assert.equal((await state(i5)).itemStatus,'ordered');assert.equal(await movement(i5),null);assert.equal((await stockFor(p4)).length,0)
+   const blockedExisting=await line(p1,1)
+   await receive(blockedExisting,409)
+   assert.equal((await state(blockedExisting)).itemStatus,'ordered');assert.equal(await movement(blockedExisting),null)
+   assert.deepEqual(await debtDb.warehouseItem.findUnique({where:{id:existing.id}}),after)
+ }finally{
+   await financeCall('/api/accounting/periods/'+closed.id+'/reopen',{reason:'E04 test cleanup'},200)
+ }
+ await receive(i5,200,auth)
+ assert.equal((await state(i5)).itemStatus,'received');assert.equal((await stockFor(p4))[0].quantity,4)
+ assert.equal((await movement(i5)).projectId,receiptProject.id)
+ console.log('E04-01: same-line race, distinct-line stock identity, RBAC, trace, ambiguity and actual closed-period rollback/retry verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
