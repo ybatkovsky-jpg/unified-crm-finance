@@ -4,6 +4,8 @@ import { prisma } from '@/lib/db/prisma';
 import { verifyPassword } from '@/lib/auth/password';
 import { signSession } from '@/lib/auth/jwt';
 import { SESSION_COOKIE, sessionCookieOptions } from '@/lib/auth/cookies';
+import {randomUUID} from 'node:crypto';
+import {sessionDigest} from '@/lib/auth/session';
 import { isRoleCode } from '@/lib/auth/roles';
 import { checkRateLimit, getClientIP } from '@/lib/auth/rate-limiter';
 
@@ -58,19 +60,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'У пользователя не назначена роль' }, { status: 403 });
   }
 
+  const sid=randomUUID();
   const token = await signSession({
+    sid,
     sub: user.id,
     email: user.email,
     name: user.name,
     roleCodes,
   });
+  await prisma.$transaction(async tx=>{
+    const now=new Date();
+    const locked=await tx.user.updateMany({where:{id:user.id,passwordHash:user.passwordHash,isActive:true,deletedAt:null},data:{lastLoginAt:now}});
+    if(locked.count!==1)throw new Error('Credentials changed during login');
+    await tx.refreshToken.create({data:{id:sid,token:sessionDigest(token),userId:user.id,expiresAt:new Date(now.getTime()+sessionCookieOptions.maxAge*1000)}});
+  });
   const store = await cookies();
   store.set(SESSION_COOKIE, token, sessionCookieOptions);
-
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { lastLoginAt: new Date() },
-  });
 
   return NextResponse.json({
     user: { id: user.id, email: user.email, name: user.name, roleCodes },

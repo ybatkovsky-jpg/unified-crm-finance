@@ -1,4 +1,6 @@
 import { cookies } from 'next/headers';
+import {createHash} from 'node:crypto';
+export const sessionDigest=(token:string)=>createHash('sha256').update(token).digest('hex');
 import { prisma } from '@/lib/db/prisma';
 import { verifySession } from './jwt';
 import { SESSION_COOKIE } from './cookies';
@@ -22,7 +24,9 @@ export async function getSession(): Promise<SessionUser | null> {
   if (!token) return null;
 
   const payload = await verifySession(token);
-  if (!payload) return null;
+  if (!payload?.sid) return null;
+  const activeSession=await prisma.refreshToken.findFirst({where:{id:payload.sid,userId:payload.sub,token:sessionDigest(token),revokedAt:null,expiresAt:{gt:new Date()}},select:{id:true}});
+  if(!activeSession)return null;
 
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },

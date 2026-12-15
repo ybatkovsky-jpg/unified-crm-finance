@@ -115,6 +115,9 @@ export async function PATCH(
 
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id }, data });
+    if(data.passwordHash!==undefined||data.isActive===false||replaceRoles||data.email!==undefined){
+      await tx.refreshToken.updateMany({where:{userId:id,revokedAt:null},data:{revokedAt:new Date()}});
+    }
     if (replaceRoles) {
       await tx.userRole.deleteMany({ where: { userId: id } });
       await tx.userRole.createMany({ data: replaceRoles });
@@ -157,9 +160,9 @@ export async function DELETE(
     }
   }
 
-  await prisma.user.update({
-    where: { id },
-    data: { deletedAt: new Date(), isActive: false },
+  await prisma.$transaction(async tx=>{
+    await tx.user.update({where:{id},data:{deletedAt:new Date(),isActive:false}});
+    await tx.refreshToken.updateMany({where:{userId:id,revokedAt:null},data:{revokedAt:new Date()}});
   });
   return NextResponse.json({ ok: true });
 }
