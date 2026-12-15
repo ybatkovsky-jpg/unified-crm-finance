@@ -9,81 +9,76 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { invoices } from '../../../../lib/db/invoices'
 import { getSession } from '@/lib/auth/session'
-import { canModify } from '@/lib/auth/permissions'
-import { getProjectManagerId } from '@/lib/db/projects'
+import { requireSectionAccess } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
 
 interface RouteParams {
   params: Promise<{ id: string }>
 }
 
-function mapRepoError(error: unknown, action: string): NextResponse {
-  const status = (error as { statusCode?: number }).statusCode
-  const message = error instanceof Error ? error.message : 'Unknown error'
-  if (status === 400 || status === 404) {
-    return NextResponse.json(
-      { error: status === 404 ? 'Not found' : 'Validation failed', message },
-      { status }
-    )
-  }
-  console.error(`Failed to ${action}:`, error)
-  return NextResponse.json({ error: `Failed to ${action}`, message }, { status: 500 })
-}
-
 export async function GET(_request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
     const result = await invoices.findById(id, true)
-    if (!result) {
+    if (!result?.Project || result.Project.deletedAt || (scope.managerId && result.Project.managerId !== scope.managerId)) {
       return NextResponse.json({ error: 'Not found', message: `Invoice ${id} not found` }, { status: 404 })
     }
     return NextResponse.json({ data: result })
   } catch (error) {
-    return mapRepoError(error, 'fetch invoice')
+    return mapErrorToResponse(error, 'fetch invoice')
   }
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const body = await request.json()
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const existing = await invoices.findById(id)
-    if (!existing) return NextResponse.json({ error: 'Not found', message: 'Invoice not found' }, { status: 404 })
-    const managerId = existing.projectId ? await getProjectManagerId(existing.projectId) : null
-    if (!canModify(session, managerId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const body = await request.json().catch(() => null)
+    const allowed = ['number', 'invoiceNumber', 'supplierId', 'dueDate', 'notes']
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !allowed.includes(k)) ||
+        Object.values(body).some(v => v !== null && typeof v !== 'string') ||
+        (body.number !== undefined && (typeof body.number !== 'string' || !body.number.trim())) ||
+        (body.dueDate && Number.isNaN(new Date(body.dueDate).getTime()))) {
+      return NextResponse.json({ error: 'Validation failed', message: 'Разрешено изменять только реквизиты черновика.' }, { status: 400 })
     }
-    const updated = await invoices.update(id, body)
+    const updated = await invoices.update(id, { number: body.number, invoiceNumber: body.invoiceNumber, supplierId: body.supplierId, dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null, notes: body.notes }, scope)
     return NextResponse.json({ data: updated })
   } catch (error) {
-    return mapRepoError(error, 'update invoice')
+    return mapErrorToResponse(error, 'update invoice')
   }
 }
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const scope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const existing = await invoices.findById(id)
-    if (!existing) return NextResponse.json({ error: 'Not found', message: 'Invoice not found' }, { status: 404 })
-    const managerId = existing.projectId ? await getProjectManagerId(existing.projectId) : null
-    if (!canModify(session, managerId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-    const deleted = await invoices.delete(id)
+    const deleted = await invoices.delete(id, scope)
     return NextResponse.json({ data: deleted, message: 'Invoice deleted' })
   } catch (error) {
+    if ((error as { statusCode?: number }).statusCode) return mapErrorToResponse(error, 'delete invoice')
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {
       return NextResponse.json({ error: 'Not found', message: 'Invoice not found' }, { status: 404 })

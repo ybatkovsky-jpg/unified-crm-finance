@@ -41,14 +41,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     if (!existing || !existing.Project || existing.Project.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     if (!canViewAllProjects(session.roleCodes) && existing.Project.managerId !== session.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     if (existing.status === 'approved' && status !== 'approved') return NextResponse.json({ error: 'Conflict', message: 'Одобренный счёт нельзя вернуть в черновик через изменение статуса.' }, { status: 409 })
-    const updated = status === 'approved' ? await invoices.approve(id) : await invoices.transitionStatus(id, status)
+    const updated = status === 'approved' ? await invoices.approve(id) : await invoices.transitionStatus(id, status, canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id })
     return NextResponse.json({ data: updated })
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

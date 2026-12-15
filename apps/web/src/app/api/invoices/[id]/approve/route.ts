@@ -27,9 +27,9 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

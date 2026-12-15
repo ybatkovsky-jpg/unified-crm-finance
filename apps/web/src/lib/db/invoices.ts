@@ -22,7 +22,7 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError, ValidationError } from './errors';
+import { ConflictError, NotFoundError, ValidationError } from './errors';
 
 export { NotFoundError, ValidationError, ConflictError } from './errors';
 
@@ -64,6 +64,62 @@ export type InvoiceWithRelations = Invoice & {
   Project?: Project | null;
   InvoiceItem?: (InvoiceItem & { BOMItem?: BOMItem | null })[];
 };
+
+// Same row lock as approval creation, decision, payment and bank matching.
+type InvoiceTx = Prisma.TransactionClient;
+type InvoiceScope = { managerId?: string };
+
+async function lockInvoice(tx: InvoiceTx, id: string, scope?: InvoiceScope) {
+  const locked = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE
+  `;
+  if (!locked.length) throw new NotFoundError('Счёт не найден.');
+  const invoice = await tx.invoice.findUnique({
+    where: { id }, include: { Project: { select: { managerId: true, deletedAt: true } } },
+  });
+  if (!invoice || invoice.Project.deletedAt ||
+      (scope?.managerId !== undefined && invoice.Project.managerId !== scope.managerId)) {
+    throw new NotFoundError('Счёт не найден.');
+  }
+  return invoice;
+}
+
+async function assertUnpaid(tx: InvoiceTx, invoice: Invoice) {
+  if (invoice.paidAt || await tx.transaction.findFirst({
+    where: { invoiceId: invoice.id, deletedAt: null },
+    select: { id: true },
+  })) throw new ConflictError('Счёт связан с финансовыми операциями и не может быть изменён.');
+}
+
+async function assertEditable(tx: InvoiceTx, invoice: Invoice) {
+  if (!['received', 'verified', 'discrepancy'].includes(invoice.status)) {
+    throw new ConflictError('Счёт заблокирован. Требуется отзыв согласования.');
+  }
+  await assertUnpaid(tx, invoice);
+  if (await tx.approvalRequest.findFirst({
+    where: { type: 'payment', entityId: invoice.id, status: { in: ['pending', 'approved'] } },
+    select: { id: true },
+  })) throw new ConflictError('Есть действующее согласование.');
+}
+
+async function editInvoice<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, invoice: Invoice) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async extended => {
+    const tx = extended as unknown as InvoiceTx;
+    const invoice = await lockInvoice(tx, id, scope);
+    await assertEditable(tx, invoice);
+    return fn(tx, invoice);
+  });
+}
+
+async function editItem<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, item: InvoiceItem) => Promise<T>): Promise<T> {
+  const parent = await prisma.invoiceItem.findUnique({ where: { id }, select: { invoiceId: true } });
+  if (!parent) throw new NotFoundError('Позиция счёта не найдена.');
+  return editInvoice(parent.invoiceId, scope, async tx => {
+    const item = await tx.invoiceItem.findFirst({ where: { id, invoiceId: parent.invoiceId } });
+    if (!item) throw new NotFoundError('Позиция счёта не найдена.');
+    return fn(tx, item);
+  });
+}
 
 export class InvoiceRepository {
   // ─── CRUD ───────────────────────────────────────────────
@@ -134,121 +190,112 @@ export class InvoiceRepository {
     return prisma.invoice.findMany(args) as Promise<InvoiceWithRelations[]>;
   }
 
-  async update(id: string, data: InvoiceUpdateInput): Promise<Invoice> {
-    return prisma.invoice.update({
-      where: { id },
-      data: { ...data, updatedAt: new Date() },
+  async update(id: string, data: InvoiceUpdateInput, scope?: InvoiceScope): Promise<Invoice> {
+    return editInvoice(id, scope, async tx => {
+      if (data.supplierId !== undefined) {
+        if (typeof data.supplierId !== 'string' || !await tx.counterparty.findFirst({ where: { id: data.supplierId, deletedAt: null }, select: { id: true } })) {
+          throw new ValidationError('Поставщик не найден.');
+        }
+      }
+      return tx.invoice.update({
+        where: { id },
+        data: { number: data.number, invoiceNumber: data.invoiceNumber, supplierId: data.supplierId,
+          dueDate: data.dueDate, notes: data.notes, status: 'received', updatedAt: new Date() },
+      });
     });
   }
 
-  async delete(id: string): Promise<Invoice> {
-    return prisma.invoice.delete({ where: { id } });
-  }
-
-  // ─── Totals & reconciliation ────────────────────────────
-
-  /** Sum item qty*price and persist to totalAmount. Returns the updated invoice. */
-  async recomputeTotal(id: string): Promise<Invoice> {
-    const items = await prisma.invoiceItem.findMany({ where: { invoiceId: id } });
-    const total = items.reduce((sum, it) => sum + (it.quantity || 0) * Number(it.price || 0), 0);
-    return prisma.invoice.update({
-      where: { id },
-      data: { totalAmount: total, updatedAt: new Date() },
+  async delete(id: string, scope?: InvoiceScope): Promise<Invoice> {
+    return editInvoice(id, scope, async tx => {
+      if (await tx.approvalRequest.findFirst({ where: { type: 'payment', entityId: id }, select: { id: true } })) {
+        throw new ConflictError('Нельзя удалить счёт с историей согласований.');
+      }
+      return tx.invoice.delete({ where: { id } });
     });
   }
 
-  /**
-   * Match an invoice line to an ordered (BOM) item.
-   * Sets bomItemId + isMatch=true, clears mismatchReason.
-   */
-  async matchItem(invoiceItemId: string, bomItemId: string): Promise<InvoiceItem> {
-    const item = await prisma.invoiceItem.findUnique({ where: { id: invoiceItemId } });
-    if (!item) throw new NotFoundError('InvoiceItem not found');
-    const bomItem = await prisma.bOMItem.findUnique({ where: { id: bomItemId } });
-    if (!bomItem) throw new NotFoundError('BOMItem not found');
-
-    return prisma.invoiceItem.update({
-      where: { id: invoiceItemId },
-      data: { bomItemId, isMatch: true, mismatchReason: null },
+  async recomputeTotal(id: string, scope?: InvoiceScope): Promise<Invoice> {
+    return editInvoice(id, scope, async tx => {
+      const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
+      const total = items.reduce((sum, it) => sum + (it.quantity || 0) * Number(it.price || 0), 0);
+      return tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'received', updatedAt: new Date() } });
     });
   }
 
-  /** Remove the match from an invoice line. */
-  async unmatchItem(invoiceItemId: string): Promise<InvoiceItem> {
-    const item = await prisma.invoiceItem.findUnique({ where: { id: invoiceItemId } });
-    if (!item) throw new NotFoundError('InvoiceItem not found');
-    return prisma.invoiceItem.update({
-      where: { id: invoiceItemId },
-      data: { bomItemId: null, isMatch: false, mismatchReason: null },
+  async matchItem(invoiceItemId: string, bomItemId: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+    return editItem(invoiceItemId, scope, async (tx, item) => {
+      const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: item.invoiceId } });
+      const bomItem = await tx.bOMItem.findFirst({ where: { id: bomItemId, BOM: { projectId: invoice.projectId } } });
+      if (!bomItem) throw new NotFoundError('Позиция спецификации этого проекта не найдена.');
+      return tx.invoiceItem.update({ where: { id: item.id }, data: { bomItemId, isMatch: true, mismatchReason: null } });
     });
   }
 
-  /** Mark an invoice line as a mismatch with a reason (qty/price/name difference). */
-  async setMismatch(invoiceItemId: string, reason: string): Promise<InvoiceItem> {
-    const item = await prisma.invoiceItem.findUnique({ where: { id: invoiceItemId } });
-    if (!item) throw new NotFoundError('InvoiceItem not found');
-    return prisma.invoiceItem.update({
-      where: { id: invoiceItemId },
-      data: { isMatch: false, mismatchReason: reason },
+  async unmatchItem(invoiceItemId: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+    return editItem(invoiceItemId, scope, async (tx, item) => {
+      await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
+      return tx.invoiceItem.update({ where: { id: item.id }, data: { bomItemId: null, isMatch: false, mismatchReason: null } });
     });
   }
 
-  /**
-   * Recompute invoice status from item match state (PROC-23):
-   * all matched → verified; any unmatched/mismatched → discrepancy.
-   */
-  async recomputeStatus(id: string): Promise<Invoice> {
-    const invoice = await prisma.invoice.findUnique({
-      where: { id },
-      include: { InvoiceItem: true },
-    });
-    if (!invoice) throw new NotFoundError('Invoice not found');
-    if (invoice.InvoiceItem.length === 0) {
-      throw new ValidationError('Cannot reconcile an invoice with no items');
-    }
-    const allMatched = invoice.InvoiceItem.every((it) => it.isMatch);
-    const status: InvoiceStatus = allMatched ? 'verified' : 'discrepancy';
-    return prisma.invoice.update({
-      where: { id },
-      data: { status, updatedAt: new Date() },
+  async setMismatch(invoiceItemId: string, reason: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+    return editItem(invoiceItemId, scope, async (tx, item) => {
+      await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
+      return tx.invoiceItem.update({ where: { id: item.id }, data: { isMatch: false, mismatchReason: reason } });
     });
   }
 
-  /**
-   * Approve the invoice (PROC-25). Allowed from verified or discrepancy.
-   */
+  async recomputeStatus(id: string, scope?: InvoiceScope): Promise<Invoice> {
+    return editInvoice(id, scope, async tx => {
+      const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
+      if (!items.length) throw new ValidationError('Cannot reconcile an invoice with no items');
+      const status = items.every(it => it.isMatch) ? 'verified' : 'discrepancy';
+      return tx.invoice.update({ where: { id }, data: { status, updatedAt: new Date() } });
+    });
+  }
+
   async approve(id: string): Promise<Invoice> {
-    const invoice = await prisma.invoice.findUnique({ where: { id } });
-    if (!invoice) throw new NotFoundError('Invoice not found');
-    if (!['verified', 'discrepancy'].includes(invoice.status)) {
-      throw new ValidationError(
-        `Can only approve verified/discrepancy invoices (current: ${invoice.status})`
-      );
-    }
-    return prisma.invoice.update({
-      where: { id },
-      data: { status: 'approved', updatedAt: new Date() },
+    return editInvoice(id, undefined, async (tx, invoice) => {
+      if (!['verified', 'discrepancy'].includes(invoice.status)) throw new ValidationError('Can only approve verified/discrepancy invoices');
+      const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
+      const total = items.length ? Math.round(items.reduce((sum, it) => sum + it.quantity * Number(it.price), 0) * 100) / 100 : Number(invoice.totalAmount);
+      if (!Number.isFinite(total) || total <= 0) throw new ValidationError('Сумма счёта должна быть положительной.');
+      return tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'approved', updatedAt: new Date() } });
     });
   }
 
-  /** Explicit status transition with basic validation. */
-  async transitionStatus(id: string, status: InvoiceStatus): Promise<Invoice> {
-    if (!VALID_STATUSES.includes(status)) {
-      throw new ValidationError(`Invalid status: ${status}`);
-    }
-    const invoice = await prisma.invoice.findUnique({ where: { id } });
-    if (!invoice) throw new NotFoundError('Invoice not found');
-    return prisma.invoice.update({
-      where: { id },
-      data: { status, updatedAt: new Date() },
+  async transitionStatus(id: string, status: InvoiceStatus, scope?: InvoiceScope): Promise<Invoice> {
+    if (!VALID_STATUSES.includes(status) || status === 'approved') throw new ValidationError('Используйте отдельное одобрение счёта.');
+    return editInvoice(id, scope, async tx => tx.invoice.update({ where: { id }, data: { status, updatedAt: new Date() } }));
+  }
+
+  async reopen(id: string, userId: string, reason: string): Promise<Invoice> {
+    if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) throw new ValidationError('Укажите причину отзыва (до 1000 символов).');
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as InvoiceTx;
+      const invoice = await lockInvoice(tx, id);
+      if (invoice.status !== 'approved') throw new ConflictError('Счёт не одобрен.');
+      await assertUnpaid(tx, invoice);
+      const active = await tx.approvalRequest.findMany({
+        where: { type: 'payment', entityId: id, status: { in: ['pending', 'approved'] } },
+        select: { id: true, status: true },
+      });
+      await tx.approvalRequest.updateMany({
+        where: { type: 'payment', entityId: id, status: { in: ['pending', 'approved'] } },
+        data: { status: 'revoked' },
+      });
+      await tx.auditLog.create({ data: {
+        id: randomUUID(), userId, entityType: 'invoice', entityId: id, action: 'reopen',
+        changes: { from: invoice.status, to: 'received', approvals: active, reason: reason.trim() },
+      } });
+      return tx.invoice.update({ where: { id }, data: { status: 'received', updatedAt: new Date() } });
     });
   }
 
-  // ─── Items ─────────────────────────────────────────────
-
-  async addItem(invoiceId: string, item: InvoiceItemCreateInput): Promise<InvoiceItem> {
-    return prisma.invoiceItem.create({
-      data: { ...item, id: randomUUID(), invoiceId },
+  async addItem(invoiceId: string, item: InvoiceItemCreateInput, scope?: InvoiceScope): Promise<InvoiceItem> {
+    return editInvoice(invoiceId, scope, async tx => {
+      await tx.invoice.update({ where: { id: invoiceId }, data: { status: 'received', updatedAt: new Date() } });
+      return tx.invoiceItem.create({ data: { name: item.name, quantity: item.quantity, price: item.price, id: randomUUID(), invoiceId } });
     });
   }
 
@@ -261,13 +308,20 @@ export class InvoiceRepository {
 
   async updateItem(
     id: string,
-    data: Partial<Omit<InvoiceItemCreateInput, 'name'>> & { name?: string }
+    data: Partial<Omit<InvoiceItemCreateInput, 'name'>> & { name?: string },
+    scope?: InvoiceScope,
   ): Promise<InvoiceItem> {
-    return prisma.invoiceItem.update({ where: { id }, data });
+    return editItem(id, scope, async (tx, item) => {
+      await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
+      return tx.invoiceItem.update({ where: { id }, data: { name: data.name, quantity: data.quantity, price: data.price, isMatch: false } });
+    });
   }
 
-  async removeItem(id: string): Promise<InvoiceItem> {
-    return prisma.invoiceItem.delete({ where: { id } });
+  async removeItem(id: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+    return editItem(id, scope, async (tx, item) => {
+      await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
+      return tx.invoiceItem.delete({ where: { id } });
+    });
   }
 }
 
