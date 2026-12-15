@@ -157,7 +157,8 @@ export class WarehouseRepository {
     input: TransactionInput,
     existingTx?: Prisma.TransactionClient,
     effectiveDate?: Date,
-    receipt?: { projectId: string; unitCost: number | null; purchaseRequestItemId: string }
+    receipt?: { projectId: string; unitCost: number | null; purchaseRequestItemId: string },
+    deliveryReceipt?: {projectId:string;deliveryId:string;invoiceItemId:string}
   ): Promise<{ item: WarehouseItem; transaction: WarehouseTransaction }> {
     if (!VALID_TYPES.includes(input.type)) {
       throw new ValidationError(`Invalid transaction type: ${input.type}`);
@@ -166,7 +167,7 @@ export class WarehouseRepository {
       throw new ValidationError('quantity must be positive');
     }
 
-    if (receipt && (input.type !== 'in' || !input.bomItemId || !existingTx)) {
+    if ((receipt || deliveryReceipt) && (input.type !== 'in' || !input.bomItemId || !existingTx || (receipt && deliveryReceipt))) {
       throw new ValidationError('Некорректная трассировка прихода.');
     }
     const apply=async (tx: Prisma.TransactionClient) => {
@@ -257,10 +258,12 @@ export class WarehouseRepository {
           id: randomUUID(),
           warehouseItemId: itemId,
           bomItemId: input.bomItemId,
-          projectId: receipt?.projectId ?? reservation?.projectId ?? specification?.BOM.projectId,
+          projectId: deliveryReceipt?.projectId ?? receipt?.projectId ?? reservation?.projectId ?? specification?.BOM.projectId,
           reservationId: reservation?.id,
           unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
           purchaseRequestItemId: receipt?.purchaseRequestItemId,
+          deliveryId:deliveryReceipt?.deliveryId,
+          deliveryInvoiceItemId:deliveryReceipt?.invoiceItemId,
           type: input.type,
           quantity: input.quantity,
           notes: input.notes,

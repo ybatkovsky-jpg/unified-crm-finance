@@ -1288,6 +1288,8 @@ model WarehouseItem {
 }
 
 model WarehouseTransaction {
+  deliveryId String?
+  deliveryInvoiceItemId String?
   id              String        @id
   warehouseItemId String
   bomItemId       String?
@@ -1303,6 +1305,7 @@ model WarehouseTransaction {
   Project         Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
   WarehouseItem   WarehouseItem @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict)
 
+  @@unique([deliveryId, deliveryInvoiceItemId])
   @@index([warehouseItemId])
   @@index([projectId])
 }

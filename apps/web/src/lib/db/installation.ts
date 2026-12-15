@@ -9,6 +9,10 @@
 import { prisma } from './prisma';
 import type { Installation, InstallationWorker, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import type {SessionUser} from '@/lib/auth/session';
+import {isAdminOrDirector} from '@/lib/auth/permissions';
+import {lockLogisticsProject,LogisticsForbidden} from './logistics-access';
+import {requireOrderKickoff} from './order-kickoff';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 
 export type InstallationStatus = 'planned' | 'advance_paid' | 'started' | 'completed' | 'cancelled';
@@ -26,11 +30,11 @@ const VALID_STATUSES: InstallationStatus[] = ['planned', 'advance_paid', 'starte
 export type InstallationCreateInput = {
   projectId: string;
   number?: number;
-  plannedStartDate?: Date | string;
+  plannedStartDate?: Date | string | null;
   advancePercent?: number;
-  advanceAmount?: number;
-  cost?: number;
-  notes?: string;
+  advanceAmount?: number | null;
+  cost?: number | null;
+  notes?: string | null;
 };
 
 export type InstallationUpdateInput = {
@@ -42,17 +46,18 @@ export type InstallationUpdateInput = {
 };
 
 export class InstallationRepository {
-  async create(data: InstallationCreateInput): Promise<Installation> {
+  async create(data: InstallationCreateInput,actor:SessionUser): Promise<Installation> {
+    return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
+    await lockLogisticsProject(tx,data.projectId,actor,'create');
     // Auto-increment number within project
-    const count = await prisma.installation.count({
-      where: { projectId: data.projectId },
-    });
+    const max = await tx.installation.aggregate({where:{projectId:data.projectId},_max:{number:true}});
 
-    return prisma.installation.create({
+    return tx.installation.create({
       data: {
         id: randomUUID(),
         projectId: data.projectId,
-        number: data.number ?? count + 1,
+        number: data.number ?? (max._max.number??0)+1,
         status: 'planned',
         plannedStartDate: data.plannedStartDate ? new Date(data.plannedStartDate) : null,
         advancePercent: data.advancePercent ?? 30,
@@ -61,6 +66,7 @@ export class InstallationRepository {
         notes: data.notes ?? null,
         updatedAt: new Date(),
       },
+    });
     });
   }
 
@@ -87,7 +93,15 @@ export class InstallationRepository {
     });
   }
 
-  async update(id: string, data: InstallationUpdateInput): Promise<Installation> {
+  async update(id: string, data: InstallationUpdateInput,actor:SessionUser): Promise<Installation> {
+    return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+    await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
+    const inst=await tx.installation.findUnique({where:{id}});
+    if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
+    await lockLogisticsProject(tx,inst.projectId,actor,'metadata');
+    if(data.plannedStartDate&&inst.actualEndDate&&new Date(data.plannedStartDate)>inst.actualEndDate)throw new ValidationError('Дата начала позже завершения.');
     const updateData: Prisma.InstallationUpdateInput = {
       updatedAt: new Date(),
     };
@@ -100,35 +114,57 @@ export class InstallationRepository {
     if (data.cost !== undefined) updateData.cost = data.cost;
     if (data.notes !== undefined) updateData.notes = data.notes;
 
-    return prisma.installation.update({
+    return tx.installation.update({
       where: { id },
       data: updateData,
     });
+    });
   }
 
-  async delete(id: string): Promise<Installation> {
-    return prisma.installation.delete({ where: { id } });
+  async delete(id:string,actor:SessionUser):Promise<Installation>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
+      const inst=await tx.installation.findUnique({where:{id}});
+      if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
+      await lockLogisticsProject(tx,inst.projectId,actor,'metadata');
+      // Keep existing period guard error for closed historical periods.
+      if(inst.status!=='planned'||inst.actualStartDate||inst.actualEndDate){
+        if(inst.actualEndDate)await tx.$queryRaw`SELECT 1 FROM assert_financial_period_open(${inst.actualEndDate}::timestamp)`;
+        throw new ConflictError('Использованный монтаж нельзя удалить.');
+      }
+      if(await tx.installationWorker.count({where:{installationId:id}})||await tx.auditLog.count({where:{entityType:'installation',entityId:id}})||await tx.transaction.count({where:{projectId:inst.projectId,source:'installation_cost',externalId:id}}))throw new ConflictError('Монтаж имеет связанные записи.');
+      return tx.installation.delete({where:{id}});
+    });
   }
 
   async transitionStatus(
     id: string,
     newStatus: InstallationStatus,
-    exception?: { userId: string; reason: string },
+    exception: { userId: string; reason: string } | undefined,
+    actor:SessionUser,
   ): Promise<Installation> {
     if (!VALID_STATUSES.includes(newStatus)) {
       throw new ValidationError(`Invalid status: ${newStatus}`);
     }
 
-    return prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async extended => {
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
       const inst = await tx.installation.findUnique({
         where: { id },
         include: { Project: { select: { contractAmount: true, deletedAt: true } } },
       });
       if (!inst || inst.Project.deletedAt) throw new NotFoundError('Заход на монтаж не найден.');
 
+      await lockLogisticsProject(tx,inst.projectId,actor,'installation-status');
+      if(exception&&(!isAdminOrDirector(actor)||exception.userId!==actor.id))throw new LogisticsForbidden(403);
+      if(newStatus==='started')await requireOrderKickoff(inst.projectId,tx);
       const allowed = VALID_TRANSITIONS[inst.status as InstallationStatus];
       if (!allowed || !allowed.includes(newStatus)) {
-        throw new ValidationError(
+        throw new ConflictError(
           `Invalid status transition: ${inst.status} → ${newStatus}`
         );
       }
@@ -170,7 +206,7 @@ export class InstallationRepository {
       }
 
       return tx.installation.update({
-        where: { id, status: inst.status },
+        where: { id },
         data: updateData,
       });
     });

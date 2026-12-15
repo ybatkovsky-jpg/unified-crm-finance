@@ -15,7 +15,9 @@
 import { prisma } from './prisma';
 import type { Delivery, Counterparty, Project, Invoice, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError, ValidationError } from './errors';
+import type {SessionUser} from '@/lib/auth/session';
+import {lockLogisticsProject} from './logistics-access';
+import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { warehouse } from './warehouse';
 
 export { NotFoundError, ValidationError } from './errors';
@@ -90,11 +92,11 @@ export class DeliveryRepository {
     });
   }
 
-  async findMany(filters: { projectId?: string; supplierId?: string; status?: DeliveryStatus | string } = {}): Promise<DeliveryWithRelations[]> {
+  async findMany(filters: { projectId?: string; supplierId?: string; status?: DeliveryStatus | string; managerId?:string } = {}): Promise<DeliveryWithRelations[]> {
     // Явная аннотация типа нужна, чтобы разорвать рекурсивный вывод типов
     // (query-extension $extends → TS2321 excessive stack depth).
     const args: Prisma.DeliveryFindManyArgs = {
-      where: { projectId: filters.projectId, supplierId: filters.supplierId, status: filters.status },
+      where: { projectId: filters.projectId, supplierId: filters.supplierId, status: filters.status, Project:{deletedAt:null,...(filters.managerId?{managerId:filters.managerId}:{})} },
       orderBy: { createdAt: 'desc' },
       include: { Counterparty: true, Project: true, Invoice: true },
     };
@@ -112,55 +114,35 @@ export class DeliveryRepository {
    * Transition status. Transitioning to `delivered` triggers the auto warehouse
    * update (deliver()). Validates the status machine.
    */
-  async transitionStatus(id: string, newStatus: DeliveryStatus): Promise<Delivery> {
-    if (!VALID_STATUSES.includes(newStatus)) {
-      throw new ValidationError(`Invalid status: ${newStatus}`);
-    }
-    const delivery = await prisma.delivery.findUnique({ where: { id } });
-    if (!delivery) throw new NotFoundError('Delivery not found');
-    const allowed = VALID_TRANSITIONS[delivery.status as DeliveryStatus];
-    if (!allowed || !allowed.includes(newStatus)) {
-      throw new ValidationError(`Invalid status transition: ${delivery.status} → ${newStatus}`);
-    }
-
-    if (newStatus === 'delivered') {
-      return this.deliver(delivery);
-    }
-    return prisma.delivery.update({
-      where: { id },
-      data: { status: newStatus, updatedAt: new Date() },
-    });
-  }
-
-  /**
-   * Mark delivered + auto-update warehouse from the linked invoice's items.
-   * Each invoice item linked to a BOMItem find-or-creates a WarehouseItem
-   * (match by article, then name) and applies an `in` transaction.
-   */
-  async deliver(delivery: Delivery): Promise<Delivery> {
+  async transitionStatus(id:string,newStatus:DeliveryStatus,actor:SessionUser):Promise<Delivery>{
+    if(!VALID_STATUSES.includes(newStatus))throw new ValidationError('Invalid status: '+newStatus);
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
-      await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${delivery.id} FOR UPDATE`;
-      const current=await tx.delivery.findUnique({where:{id:delivery.id}});
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
+      const current=await tx.delivery.findUnique({where:{id}});
       if(!current)throw new NotFoundError('Delivery not found');
-      if(!VALID_TRANSITIONS[current.status as DeliveryStatus]?.includes('delivered'))throw new ValidationError('Invalid status transition');
+      await lockLogisticsProject(tx,current.projectId,actor,'delivery-status');
+      if(!VALID_TRANSITIONS[current.status as DeliveryStatus]?.includes(newStatus))throw new ConflictError('Invalid status transition: '+current.status+' → '+newStatus);
       const now=new Date();
-      const delivered=await tx.delivery.update({where:{id:current.id},data:{status:'delivered',actualDate:now,updatedAt:now}});
-      if(current.invoiceId)await this.updateWarehouseFromInvoice(tx,current.invoiceId,now);
-      return delivered;
-    });
+      const updated=await tx.delivery.update({where:{id},data:{status:newStatus,updatedAt:now,...(newStatus==='delivered'?{actualDate:now}:{})}});
+      if(newStatus==='delivered'&&current.invoiceId)await this.updateWarehouseFromInvoice(tx,current,now);
+      return updated;
+    },{isolationLevel:'ReadCommitted'});
   }
 
-  private async updateWarehouseFromInvoice(tx:Prisma.TransactionClient,invoiceId:string,now:Date):Promise<void> {
+  private async updateWarehouseFromInvoice(tx:Prisma.TransactionClient,delivery:Delivery,now:Date):Promise<void> {
     const invoice = await tx.invoice.findUnique({
-      where: { id: invoiceId },
-      include: { InvoiceItem: { include: { BOMItem: true } } },
+      where: { id: delivery.invoiceId! },
+      include: { InvoiceItem: { include: { BOMItem: {include:{BOM:{select:{projectId:true}}}} } } },
     });
-    if (!invoice) return;
+    if (!invoice) throw new NotFoundError('Invoice not found');
+    if(invoice.projectId!==delivery.projectId||invoice.supplierId!==delivery.supplierId)throw new ConflictError('Счёт не соответствует доставке.');
 
     for (const item of invoice.InvoiceItem) {
       if (!item.BOMItem) continue;
       const bomItem = item.BOMItem;
+      if(bomItem.BOM.projectId!==delivery.projectId)throw new ConflictError('Спецификация относится к другому заказу.');
 
       // find-or-create a matching WarehouseItem (by article, then name)
       let whItem = null;
@@ -183,8 +165,8 @@ export class DeliveryRepository {
         type: 'in',
         quantity: item.quantity,
         bomItemId: bomItem.id,
-        notes: `Delivery from invoice ${invoice.number ?? invoice.id}`,
-      },tx,now);
+        notes: `Delivery ${delivery.id} from invoice ${invoice.number ?? invoice.id}`,
+      },tx,now,undefined,{projectId:delivery.projectId,deliveryId:delivery.id,invoiceItemId:item.id});
     }
   }
 }

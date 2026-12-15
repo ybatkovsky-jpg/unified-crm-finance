@@ -8,12 +8,13 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { installations } from '@/lib/db/installation';
+import { installations,type InstallationStatus } from '@/lib/db/installation';
 import { getSession } from '@/lib/auth/session';
 import { canModify, isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions';
 import { getProjectManagerId } from '@/lib/db/projects';
 import { mapErrorToResponse } from '@/lib/api/error-mapping';
-import { requireOrderKickoff } from '@/lib/db/order-kickoff';
+import {logisticsError} from '@/lib/db/logistics-access';
+import {objectBody} from '@/lib/db/production-lifecycle';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -25,7 +26,7 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const { id } = await params;
-    const body = await request.json().catch(() => null);
+    const body = objectBody(await request.json().catch(() => null),['status','paymentExceptionReason']);
 
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -56,11 +57,10 @@ export async function PATCH(
       }
       exception = { userId: session.id, reason };
     }
-    if (body.status === 'started') await requireOrderKickoff(existing.projectId);
-    const updated = await installations.transitionStatus(id, body.status, exception);
+    const updated = await installations.transitionStatus(id, body.status as InstallationStatus, exception,session);
     const result = await installations.findById(updated.id);
     return NextResponse.json({ data: result });
   } catch (error) {
-    return mapErrorToResponse(error, 'update installation status');
+    return logisticsError(error, 'update installation status');
   }
 }

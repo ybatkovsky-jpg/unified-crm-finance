@@ -1,69 +1,12 @@
-/**
- * Delivery Collection API (S07)
- *
- * - GET  /api/deliveries?projectId=&supplierId=&status=  → list
- * - POST /api/deliveries                                  → create (typically from an invoice)
- */
-
-import { NextRequest, NextResponse } from 'next/server'
-import { deliveries } from '../../../lib/db/deliveries'
-import type { DeliveryCreateInput } from '../../../lib/db/deliveries'
-import { getSession } from '../../../lib/auth/session'
-import { requireSectionWrite } from '../../../lib/auth/permissions'
-
-export async function GET(request: NextRequest): Promise<NextResponse> {
-  try {
-    const sp = request.nextUrl.searchParams
-    const data = await deliveries.findMany({
-      projectId: sp.get('projectId') ?? undefined,
-      supplierId: sp.get('supplierId') ?? undefined,
-      status: sp.get('status') ?? undefined,
-    })
-    return NextResponse.json({ data, count: data.length })
-  } catch (error) {
-    console.error('Failed to list deliveries:', error)
-    return NextResponse.json(
-      { error: 'Failed to list deliveries', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    )
-  }
+import {NextRequest,NextResponse} from 'next/server'
+import {deliveries,type DeliveryCreateInput} from '@/lib/db/deliveries'
+import {logisticsActor,logisticsProject,logisticsError,deliveryFields} from '@/lib/db/logistics-access'
+import {canViewAllProjects} from '@/lib/auth/roles'
+import {ValidationError} from '@/lib/db/errors'
+import {prisma} from '@/lib/db/prisma'
+export async function GET(request:NextRequest){
+ try{const actor=await logisticsActor('procurement');const sp=request.nextUrl.searchParams;const projectId=sp.get('projectId')??undefined;if(projectId)await logisticsProject(projectId,actor,'read');const data=await deliveries.findMany({projectId,supplierId:sp.get('supplierId')??undefined,status:sp.get('status')??undefined,managerId:canViewAllProjects(actor.roleCodes)?undefined:actor.id});return NextResponse.json({data,count:data.length})}catch(e){return logisticsError(e,'list deliveries')}
 }
-
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  try {
-    const session = await getSession()
-    const denied = requireSectionWrite(session, 'procurement')
-    if (denied) return denied
-    const body = await request.json()
-    if (!body.projectId || !body.supplierId) {
-      return NextResponse.json(
-        { error: 'Validation failed', message: 'projectId and supplierId are required' },
-        { status: 400 }
-      )
-    }
-    const createData: DeliveryCreateInput = {
-      projectId: body.projectId,
-      supplierId: body.supplierId,
-      invoiceId: body.invoiceId,
-      deliveryType: body.deliveryType,
-      trackingNumber: body.trackingNumber,
-      carrier: body.carrier,
-      fromLocation: body.fromLocation,
-      toLocation: body.toLocation,
-      cost: body.cost ?? undefined,
-      estimatedDate: body.estimatedDate ? new Date(body.estimatedDate) : undefined,
-      notes: body.notes,
-    }
-    const created = await deliveries.create(createData)
-    return NextResponse.json({ data: created }, { status: 201 })
-  } catch (error) {
-    const status = (error as { statusCode?: number }).statusCode
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404 || status === 409) {
-      const label = status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed'
-      return NextResponse.json({ error: label, message }, { status })
-    }
-    console.error('Failed to create delivery:', error)
-    return NextResponse.json({ error: 'Failed to create delivery', message }, { status: 500 })
-  }
+export async function POST(request:NextRequest){
+ try{const actor=await logisticsActor('procurement');const {body,fields}=deliveryFields(await request.json().catch(()=>null),true);if(typeof body.projectId!=='string'||typeof body.supplierId!=='string'||!body.projectId||!body.supplierId)throw new ValidationError('Укажите заказ и поставщика.');await logisticsProject(body.projectId,actor,'create');if(body.invoiceId!=null){if(typeof body.invoiceId!=='string')throw new ValidationError('Некорректный счёт.');const invoice=await prisma.invoice.findUnique({where:{id:body.invoiceId},select:{projectId:true,supplierId:true}});if(!invoice||invoice.projectId!==body.projectId||invoice.supplierId!==body.supplierId)throw new ValidationError('Счёт не соответствует доставке.')}const data={...fields,projectId:body.projectId,supplierId:body.supplierId,invoiceId:body.invoiceId??undefined} as DeliveryCreateInput;return NextResponse.json({data:await deliveries.create(data)},{status:201})}catch(e){return logisticsError(e,'create delivery')}
 }
