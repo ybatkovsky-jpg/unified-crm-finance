@@ -1092,6 +1092,64 @@ try {
  assert.equal(await debtDb.transaction.count({where:{projectId:dp,date:new Date(raceDate)}}),1)
  assert.ok((await financeCall(periodRoot)).some(x=>x.period===race2Period&&x.isClosed))
  console.log('E02-05: calendar hierarchy, audit/reclose, immutable old/new ledger, pending/plan exception, invoice/reopen/stage/bank/operational guards, raw bank import, report equality and both lock orders verified.')
+ // E03-01: isolated orders, after all existing E02 assertions.
+ const orderYear=new Date().getFullYear()
+ const maxExisting=async()=>{
+   const [row]=await debtDb.$queryRaw`SELECT coalesce(max(substring(n from '[0-9]+$')::int),0)::int AS n FROM (SELECT "externalNumber" AS n FROM "Project" UNION ALL SELECT number FROM "Contract") a WHERE n ~ ${'^ПМ-?'+orderYear+'-[0-9]+$'}`
+   return row.n
+ }
+ const numberBase=await maxExisting()
+ const archivedProject=await debtDb.project.create({data:{id:crypto.randomUUID(),externalNumber:'ПМ-'+orderYear+'-'+String(numberBase+20).padStart(5,'0'),name:'E03 legacy archived',deletedAt:new Date(),updatedAt:new Date()}})
+ const archivedContract=await debtDb.contract.create({data:{id:crypto.randomUUID(),number:'ПМ'+orderYear+'-'+String(numberBase+30).padStart(4,'0'),title:'E03 archived contract only',contactId:client.id,deletedAt:new Date(),updatedAt:new Date()}})
+ const newOrderDeal=()=>call('/api/deals',{title:'E03 атомарный заказ '+crypto.randomUUID(),contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:100.05},201,'POST',managerAuth)
+ const invokeOrder=async(d,route,extra={})=>{
+   const url=route.startsWith('/api/')?route:'/api/deals/'+d.id+'/'+route
+   const response=await fetch(new URL(url,base),{method:'POST',headers:{...(route==='/api/contracts'?auth:managerAuth),'content-type':'application/json'},body:JSON.stringify({dealId:d.id,name:d.title,...extra})})
+   return {status:response.status,body:await response.json()}
+ }
+ const sameDeal=await newOrderDeal()
+ const routes=['convert-to-project','convert','create-project','/api/projects','/api/contracts']
+ const outcomes=await Promise.all(routes.map(route=>invokeOrder(sameDeal,route)))
+ assert.deepEqual(outcomes.map(x=>x.status).sort(),[201,409,409,409,409],JSON.stringify(outcomes))
+ const verifyOrder=async(d)=>{
+   const [p,c]=await Promise.all([debtDb.project.findUnique({where:{dealId:d.id},include:{ProjectStage:true,ProjectPayment:true,DesignerBonus:true}}),debtDb.contract.findUnique({where:{dealId:d.id}})])
+   assert.ok(p&&c);assert.equal(p.externalNumber,c.number);assert.equal(p.contractId,c.id);assert.equal(p.contactId,c.contactId)
+   const linked=await debtDb.deal.findUnique({where:{id:d.id}})
+   assert.equal(linked.projectId,p.id);assert.equal(linked.contractId,c.id)
+   assert.equal(p.ProjectStage.length,7);assert.equal(new Set(p.ProjectStage.map(x=>x.code)).size,7)
+   assert.equal(p.ProjectPayment.length,2)
+   assert.deepEqual(p.ProjectPayment.map(x=>[x.paymentType,Number(x.plannedAmount)]).sort(),[['final',30.01],['prepayment',70.04]])
+   assert.equal(Number(p.DesignerBonus.amount),10.01);assert.equal(p.DesignerBonus.status,'pending')
+   assert.equal(await debtDb.dealHistory.count({where:{dealId:d.id,comment:'Auto: created project & contract'}}),1)
+   return {project:p,contract:c}
+ }
+ const first=await verifyOrder(sameDeal)
+ assert.equal(first.project.externalNumber,'ПМ'+orderYear+'-'+String(numberBase+31).padStart(4,'0'))
+ for(const outcome of outcomes.filter(x=>x.status===409)){assert.equal(outcome.body.projectId,first.project.id);assert.equal(outcome.body.contractId,first.contract.id)}
+ for(const route of routes){const again=await invokeOrder(sameDeal,route);assert.equal(again.status,409);assert.equal(again.body.projectId,first.project.id);assert.equal(again.body.contractId,first.contract.id)}
+ const parallelDeals=await Promise.all(Array.from({length:6},newOrderDeal))
+ const parallelResults=await Promise.all(parallelDeals.map((d,i)=>invokeOrder(d,routes[i%routes.length])))
+ assert.ok(parallelResults.every(x=>x.status===201),JSON.stringify(parallelResults))
+ const parallelOrders=await Promise.all(parallelDeals.map(verifyOrder))
+ const numbers=parallelOrders.map(x=>x.project.externalNumber).sort()
+ assert.equal(new Set(numbers).size,6)
+ assert.deepEqual(numbers,Array.from({length:6},(_,i)=>'ПМ'+orderYear+'-'+String(numberBase+32+i).padStart(4,'0')).sort())
+ const broken=await newOrderDeal()
+ const beforeBroken=await maxExisting()
+ // Invalid project manager forces a FK failure AFTER contract creation.
+ const bad=await fetch(new URL('/api/deals/'+broken.id+'/convert-to-project',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({managerId:'missing-E03-'+stamp})})
+ assert.equal(bad.status,400,await bad.text())
+ assert.equal(await debtDb.contract.count({where:{dealId:broken.id}}),0)
+ assert.equal(await debtDb.project.count({where:{dealId:broken.id}}),0)
+ const brokenRow=await debtDb.deal.findUnique({where:{id:broken.id}})
+ assert.equal(brokenRow.projectId,null);assert.equal(brokenRow.contractId,null)
+ assert.equal(await maxExisting(),beforeBroken)
+ const recovered=await invokeOrder(broken,'convert-to-project')
+ assert.equal(recovered.status,201,JSON.stringify(recovered))
+ assert.equal((await verifyOrder(broken)).project.externalNumber,'ПМ'+orderYear+'-'+String(beforeBroken+1).padStart(4,'0'))
+ assert.equal((await debtDb.project.findUnique({where:{id:archivedProject.id}})).externalNumber,archivedProject.externalNumber)
+ assert.equal((await debtDb.contract.findUnique({where:{id:archivedContract.id}})).number,archivedContract.number)
+ console.log('E03-01: cross-route same-deal race, distinct-deal numbering, legacy/archived high-water, 7 stages/70-30/10%, repeated conflict IDs and rollback verified.')
 } finally { await debtDb.$disconnect() }
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
