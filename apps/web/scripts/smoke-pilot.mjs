@@ -1338,7 +1338,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const sequenceBefore=await debtDb.$queryRaw`SELECT "lastValue" FROM "CommercialOfferNumberSequence" WHERE "year"=${year}`
  const countBefore=await debtDb.commercialOffer.count()
  const auditBefore=await debtDb.auditLog.count({where:{entityType:'commercial_offer'}})
- await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_offer_conflict() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.title = 'E03-03 injected conflict' THEN NEW.number := (SELECT number FROM "CommercialOffer" ORDER BY number LIMIT 1); END IF; RETURN NEW; END $`)
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_offer_conflict() RETURNS trigger LANGUAGE plpgsql AS $e03$ BEGIN IF NEW.title = 'E03-03 injected conflict' THEN NEW.number := (SELECT number FROM "CommercialOffer" ORDER BY number LIMIT 1); END IF; RETURN NEW; END $e03 await debtDb.$executeRawUnsafe(`CREATE FUNCTION e03_offer_conflict() RETURNS trigger LANGUAGE plpgsql AS $e03$ BEGIN IF NEW.title = 'E03-03 injected conflict' THEN NEW.number := (SELECT number FROM "CommercialOffer" ORDER BY number LIMIT 1); END IF; RETURN NEW; )
  try {
    await debtDb.$executeRawUnsafe('CREATE TRIGGER e03_offer_conflict BEFORE INSERT ON "CommercialOffer" FOR EACH ROW EXECUTE FUNCTION e03_offer_conflict()')
    await call(url,{title:'E03-03 injected conflict'},409,'POST',managerAuth)
