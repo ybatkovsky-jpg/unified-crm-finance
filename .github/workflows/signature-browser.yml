@@ -1,7 +1,7 @@
 name: Signature browser baseline
 on:
   push:
-    branches: [release/signature-design-candidate]
+    branches: [release/signature-design-candidate, feature/signature-visual-polish]
     paths: ['apps/web/**', '.github/workflows/signature-browser.yml']
   workflow_dispatch:
 permissions:

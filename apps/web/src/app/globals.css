@@ -55,7 +55,7 @@
     --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Roboto", "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
     --background: #F2EFE9;
     --foreground: #262521;
-    --card: #FBF9F5;
+    --card: #FFFDFA;
     --card-foreground: #262521;
     --popover: #FFFFFF;
     --popover-foreground: #262521;
@@ -68,7 +68,7 @@
     --accent: #E8DFCF;
     --accent-foreground: #49351C;
     --destructive: #A63D3D;
-    --border: #D8D2C7;
+    --border: #CEC7BA;
     --input: #8A8174;
     --ring: #806235;
     --chart-1: #806235;
@@ -95,20 +95,20 @@
 .dark {
     --background: #0D0F12;
     --foreground: #EDECE8;
-    --card: #15181D;
+    --card: #1B1F25;
     --card-foreground: #EDECE8;
-    --popover: #1C2026;
+    --popover: #232830;
     --popover-foreground: #EDECE8;
     --primary: #BFA16D;
     --primary-foreground: #17130D;
     --secondary: #252A31;
     --secondary-foreground: #EDECE8;
     --muted: #252A31;
-    --muted-foreground: #A2A7AF;
+    --muted-foreground: #B2B7C0;
     --accent: #2B2822;
     --accent-foreground: #DEC69B;
     --destructive: #CF7777;
-    --border: #30353C;
+    --border: #3D444E;
     --input: #747C86;
     --ring: #DEC69B;
     --chart-1: #BFA16D;
@@ -127,7 +127,7 @@
     --success: #77B398;
     --warning: #D5AA60;
     --info: #83A4C7;
-    --elevated: #1C2026;
+    --elevated: #232830;
     --brand-gold: #BFA16D;
 }
 
@@ -253,9 +253,9 @@ aside,
 
 /* Final Signature composition: no additional images, fonts or runtime. */
 .signature-workspace > .container { max-width: 1600px; }
-.signature-workspace [data-slot="card"] { background-image: linear-gradient(145deg, color-mix(in srgb, var(--elevated) 45%, transparent), transparent 70%); }
+.signature-workspace [data-slot="card"] { background-image: none; }
 .signature-workspace [data-slot="card-title"] { letter-spacing: -.02em; }
-.signature-workspace [data-slot="card-header"] { padding-bottom: .125rem; }
+.signature-workspace [data-slot="card-header"] { padding-bottom: .25rem; }
 .signature-workspace [data-slot="table-head"] { letter-spacing: .025em; }
 .signature-workspace .signature-number { font-weight: 600; }
 .signature-workspace a:has(> [data-slot="card"]):hover > [data-slot="card"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent); }
@@ -263,3 +263,11 @@ aside,
 .signature-executive-metric { border-top: 2px solid color-mix(in srgb, var(--primary) 40%, var(--border)); }
 .signature-executive-metric-featured { border-top-color: var(--primary); background-image: linear-gradient(145deg, color-mix(in srgb, var(--primary) 10%, var(--card)), var(--card) 85%) !important; }
 @media print { .signature-workspace [data-slot="card"], .signature-executive-header { background-image: none !important; box-shadow: none !important; } }
+
+/* Visual Polish: authenticated workspace only; semantic status colors retained. */
+.signature-workspace :where(h1) { font-size: clamp(1.5rem, 2.2vw, 2rem); line-height: 1.2; letter-spacing: -.035em; font-weight: 650; overflow-wrap: anywhere; }
+.signature-workspace :where([data-slot="card-description"]) { line-height: 1.5; }
+.signature-workspace :where([data-slot="table-head"]) { font-size: .8125rem; letter-spacing: .01em; }
+.signature-workspace :where([data-slot="table-cell"]) { line-height: 1.5; }
+@media (min-width: 768px) { .signature-workspace :where([data-slot="table-cell"]) { padding-block: .75rem; } }
+@media print { .signature-workspace :where(h1) { font-size: 1.5rem; } }

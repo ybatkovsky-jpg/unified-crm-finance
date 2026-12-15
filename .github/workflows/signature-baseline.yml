@@ -2,7 +2,7 @@ name: Signature baseline smoke
 
 on:
   push:
-    branches: [release/signature-design-candidate]
+    branches: [release/signature-design-candidate, feature/signature-visual-polish]
     paths: ['apps/web/**', '.github/workflows/signature-baseline.yml']
   workflow_dispatch:
 
