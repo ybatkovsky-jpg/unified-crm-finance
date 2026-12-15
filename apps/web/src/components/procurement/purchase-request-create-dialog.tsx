@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useRef } from "react"
 import {
   Dialog,
   DialogContent,
@@ -39,6 +39,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
   const [groups, setGroups] = useState<GroupWithWarehouse[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<PurchaseRequestData[] | null>(null)
 
@@ -100,7 +101,8 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
   }
 
   const handleCreate = async () => {
-    if (!groups) return
+    if (!groups || creatingRef.current) return
+    creatingRef.current = true
     setCreating(true)
     setError(null)
     try {
@@ -136,11 +138,13 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
         err instanceof Error ? err.message+" Проверьте уже созданные заявки перед повтором." : "Ошибка при создании запросов."
       )
     } finally {
+      creatingRef.current = false
       setCreating(false)
     }
   }
 
   const close = (o: boolean) => {
+    if (!o && creatingRef.current) return
     if (!o) reset()
     onOpenChange(o)
   }

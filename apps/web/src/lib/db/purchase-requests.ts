@@ -154,7 +154,7 @@ export class PurchaseRequestRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${id} FOR UPDATE`;
-      const items=await tx.purchaseRequestItem.findMany({where:{requestId:id},select:{id:true}});
+      const items=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${id} ORDER BY id FOR UPDATE`;
       await releaseRequestReservations(tx,items.map(i=>i.id));
       return tx.purchaseRequest.delete({where:{id}});
     });
@@ -346,6 +346,7 @@ export class PurchaseRequestRepository {
     await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
     const request = await tx.purchaseRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundError('PurchaseRequest not found');
+    if(request.status==='cancelled' && newStatus==='cancelled') return request;
     const allowed = VALID_TRANSITIONS[request.status as PurchaseRequestStatus];
     if (!allowed || !allowed.includes(newStatus)) {
       throw new ValidationError(
@@ -353,7 +354,7 @@ export class PurchaseRequestRepository {
       );
     }
     if(newStatus==='cancelled'){
-      const items=await tx.purchaseRequestItem.findMany({where:{requestId},select:{id:true}});
+      const items=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${requestId} ORDER BY id FOR UPDATE`;
       await releaseRequestReservations(tx,items.map(i=>i.id));
     }
     return tx.purchaseRequest.update({where:{id:requestId},data:{status:newStatus,updatedAt:new Date(),...extra}});

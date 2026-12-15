@@ -1648,6 +1648,61 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call(cancel,undefined,200,'DELETE',managerAuth)
  assert.deepEqual(await balances(),[3,0,3])
  assert.equal(await debtDb.warehouseTransaction.count({where:{reservationId:secondReservation.id,type:'release'}}),1)
+ // Existing cancellation and deletion routes must release exactly their own residual.
+ const cancelPR=await create(part,1,'E04-cancel-pr-'+stamp)
+ const deletePR=await create(other,1,'E04-delete-pr-'+stamp)
+ const deleteLinePR=await create(other,1,'E04-delete-line-'+stamp)
+ assert.deepEqual(await balances(),[3,3,0])
+ const cancelUrl='/api/purchase-requests/'+cancelPR.id+'/status'
+ await call(cancelUrl,{status:'cancelled'},403,'PATCH',otherManagerAuth)
+ const cancelled=await Promise.all([0,1].map(()=>call(cancelUrl,{status:'cancelled'},200,'PATCH',managerAuth)))
+ assert.ok(cancelled.every(x=>x.status==='cancelled'))
+ assert.deepEqual(await balances(),[3,2,1])
+ const deleteUrl='/api/purchase-requests/'+deletePR.id
+ await call(deleteUrl,undefined,403,'DELETE',otherManagerAuth)
+ await call(deleteUrl,undefined,200,'DELETE',managerAuth)
+ assert.deepEqual(await balances(),[3,1,2])
+ const lineUrl='/api/purchase-requests/items/'+deleteLinePR.PurchaseRequestItem[0].id
+ await call(lineUrl,undefined,403,'DELETE',otherManagerAuth)
+ await call(lineUrl,undefined,200,'DELETE',managerAuth)
+ assert.deepEqual(await balances(),[3,0,3])
+ for(const pr of [cancelPR,deletePR,deleteLinePR]){
+   const r=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:pr.PurchaseRequestItem[0].id}})
+   assert.equal(r.remaining,0)
+   assert.equal(await debtDb.warehouseTransaction.count({where:{reservationId:r.id,type:'release'}}),1)
+ }
+ // Force a late failure after release, prove atomic rollback for both parent
+ // cancellation/deletion and child deletion without touching production.
+ const rollbackPR=await create(part,2,'E04-rollback-'+stamp)
+ const rollbackLine=rollbackPR.PurchaseRequestItem[0]
+ const rollbackReservation=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:rollbackLine.id}})
+ const rollbackBalance=await balances()
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e04_abort_pr() RETURNS trigger LANGUAGE plpgsql AS $e04$ BEGIN IF OLD.number LIKE 'E04-rollback-%' THEN RAISE EXCEPTION 'E04_TEST_ABORT'; END IF; IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW; END; $e04$`)
+ try{
+   await debtDb.$executeRawUnsafe('CREATE TRIGGER e04_abort_pr BEFORE UPDATE OR DELETE ON "PurchaseRequest" FOR EACH ROW EXECUTE FUNCTION e04_abort_pr()')
+   await call('/api/purchase-requests/'+rollbackPR.id+'/status',{status:'cancelled'},500,'PATCH',managerAuth)
+   await call('/api/purchase-requests/'+rollbackPR.id,undefined,500,'DELETE',managerAuth)
+   assert.deepEqual(await balances(),rollbackBalance)
+   assert.equal((await debtDb.purchaseRequest.findUnique({where:{id:rollbackPR.id}})).status,'draft')
+   assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:rollbackReservation.id}})).remaining,2)
+   assert.equal(await debtDb.warehouseTransaction.count({where:{reservationId:rollbackReservation.id,type:'release'}}),0)
+ }finally{
+   await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e04_abort_pr ON "PurchaseRequest"')
+   await debtDb.$executeRawUnsafe('DROP FUNCTION e04_abort_pr()')
+ }
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e04_abort_line() RETURNS trigger LANGUAGE plpgsql AS $e04$ BEGIN IF OLD.id = '${rollbackLine.id}' THEN RAISE EXCEPTION 'E04_TEST_ABORT'; END IF; RETURN OLD; END; $e04$`)
+ try{
+   await debtDb.$executeRawUnsafe('CREATE TRIGGER e04_abort_line BEFORE DELETE ON "PurchaseRequestItem" FOR EACH ROW EXECUTE FUNCTION e04_abort_line()')
+   await call('/api/purchase-requests/items/'+rollbackLine.id,undefined,500,'DELETE',managerAuth)
+   assert.deepEqual(await balances(),rollbackBalance)
+   assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:rollbackReservation.id}})).remaining,2)
+   assert.equal(await debtDb.warehouseTransaction.count({where:{reservationId:rollbackReservation.id,type:'release'}}),0)
+ }finally{
+   await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e04_abort_line ON "PurchaseRequestItem"')
+   await debtDb.$executeRawUnsafe('DROP FUNCTION e04_abort_line()')
+ }
+ await call('/api/purchase-requests/'+rollbackPR.id,undefined,200,'DELETE',managerAuth)
+ assert.deepEqual(await balances(),[3,0,3])
  console.log('E04-02: positive addressed reservation, atomic PR rollback, concurrent over-reserve rejection, foreign stock protection, closed-period issue rollback, own consumption and replay-safe cancellation verified.')
  }
 } finally { await debtDb.$disconnect() }

@@ -52,7 +52,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
   } catch (error) {
     const statusCode = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (statusCode === 400 || statusCode === 404) {
+    if (statusCode === 400 || statusCode === 404 || statusCode === 409) {
       return NextResponse.json(
         { error: statusCode === 404 ? 'Not found' : 'Validation failed', message },
         { status: statusCode }
