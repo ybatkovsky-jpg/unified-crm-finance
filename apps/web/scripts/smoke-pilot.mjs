@@ -2009,6 +2009,67 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.installation.findUnique({where:{id:spare.id}}),null)
  console.log('E05-01: logistics access, validated input, kickoff rollback, serialized delivery/install transitions and deletion verified.')
  }
+
+ // E05-02: isolated acceptance act fixtures, existing completed project unchanged.
+ {
+ const make=async label=>{
+   const d=await call('/api/deals',{title:'E05 act '+label+' '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+   const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+   return p
+ }
+ const p=await make('race'),url='/api/projects/'+p.id+'/acceptance-act'
+ const {user:installer,headers:installerAuth}=await createPilotUser('installer','E05 act installer')
+ const {headers:techAuth}=await createPilotUser('technologist','E05 act technologist')
+ for(const [method,body] of [['GET',undefined],['POST',{}]]){
+   await call(url,body,401,method,{})
+   await call(url,body,403,method,otherManagerAuth)
+   await call(url,body,403,method,installerAuth)
+ }
+ await call('/api/projects/'+crypto.randomUUID()+'/acceptance-act',{},404,'POST',managerAuth)
+ await call(url,{signerType:'invalid'},400,'POST',managerAuth)
+ await call(url,{signMethod:'invalid'},400,'POST',managerAuth)
+ await call(url,{actFileId:crypto.randomUUID()},400,'POST',managerAuth)
+ await call(url,{notes:5},400,'POST',managerAuth)
+ await call(url,{status:'signed'},400,'POST',managerAuth)
+ const invoke=async(path,method,body,headers)=>{const res=await fetch(new URL(path,base),{method,headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});return {status:res.status,json:await res.json()}}
+ const created=await Promise.all([0,1].map(()=>invoke(url,'POST',{},managerAuth)))
+ assert.deepEqual(created.map(x=>x.status).sort(),[200,201],JSON.stringify(created))
+ const id=created[0].json.data.id,root='/api/acceptance-acts/'+id
+ assert.equal(created[1].json.data.id,id)
+ assert.equal(await debtDb.acceptanceAct.count({where:{projectId:p.id}}),1)
+ assert.equal((await call(url,undefined,200,'GET',techAuth)).id,id)
+ await call(root,{notes:'draft'},200,'PATCH',managerAuth)
+ for(const body of [{status:'signed'},{signedAt:'2099-01-01'},{signedById:'forged'},{signMethod:'invalid'}])await call(root,body,400,'PATCH',managerAuth)
+ await call(root+'/sign',{},403,'PATCH',installerAuth)
+ await call(root+'/sign',{},403,'PATCH',otherManagerAuth)
+ const results=await Promise.all([invoke(root+'/sign','PATCH',{signMethod:'paper',signedById:'forged'},managerAuth),invoke(root+'/sign','PATCH',{signMethod:'edo',signedById:'forged'},auth)])
+ assert.deepEqual(results.map(x=>x.status).sort(),[200,409],JSON.stringify(results))
+ const winner=results.find(x=>x.status===200).json.data
+ const stored=await debtDb.acceptanceAct.findUnique({where:{id}})
+ assert.equal(stored.signedById,winner.signedById)
+ assert.notEqual(stored.signedById,'forged')
+ assert.equal(stored.signedAt.toISOString(),winner.signedAt)
+ assert.equal(stored.signMethod,winner.signMethod)
+ for(const body of [{notes:'changed'},{status:'draft'},{signMethod:'paper'},{actFileId:null},{signedAt:'2099-01-01'},{signedById:'forged'}])await call(root,body,409,'PATCH',managerAuth)
+ await call(root,undefined,409,'DELETE',managerAuth)
+ await call(root+'/sign',{},409,'PATCH',managerAuth)
+ assert.deepEqual(await debtDb.acceptanceAct.findUnique({where:{id}}),stored)
+ const q=await make('installer'),qu='/api/projects/'+q.id+'/acceptance-act'
+ // Explicitly use the existing person-contact rule for assigned installers.
+ await debtDb.contact.update({where:{id:client.id},data:{type:'person'}})
+ const job=await call('/api/projects/'+q.id+'/installations',{cost:0},201,'POST',managerAuth)
+ await debtDb.installationWorker.create({data:{id:crypto.randomUUID(),installationId:job.id,userId:installer.id}})
+ const draft=await call(qu,{},201,'POST',installerAuth)
+ assert.equal(draft.signerType,'individual')
+ assert.equal((await call(qu,undefined,200,'GET',installerAuth)).id,draft.id)
+ const signed=await call('/api/acceptance-acts/'+draft.id+'/sign',{signedById:'forged',signMethod:'paper'},200,'PATCH',installerAuth)
+ assert.equal(signed.signedById,installer.id)
+ const z=await make('draft'),zu='/api/projects/'+z.id+'/acceptance-act'
+ const unused=await call(zu,{},201,'POST',managerAuth)
+ await call('/api/acceptance-acts/'+unused.id,undefined,200,'DELETE',managerAuth)
+ assert.equal(await debtDb.acceptanceAct.findUnique({where:{id:unused.id}}),null)
+ console.log('E05-02: scoped acceptance acts, concurrent create/sign, server signer identity, signed immutability and assigned installer verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
