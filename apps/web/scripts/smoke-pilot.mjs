@@ -612,8 +612,6 @@ await call(stagePath,{startDate:null,endDate:null},200,'PATCH',managerAuth)
   await check('client_paid',()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:Number(before.project.contractAmount)+1}}),()=>checkDb.project.update({where:{id:project.id},data:{contractAmount:before.project.contractAmount}}))
   const tempInvoiceId=crypto.randomUUID()
   await check('supplier_invoices_paid',()=>checkDb.invoice.create({data:{id:tempInvoiceId,number:'E05-close-'+stamp,projectId:project.id,supplierId:supplier.id,totalAmount:1,status:'received',updatedAt:new Date()}}),()=>checkDb.invoice.delete({where:{id:tempInvoiceId}}))
-  const bonusRow=await checkDb.designerBonus.findUniqueOrThrow({where:{projectId:project.id}})
-  await check('designer_bonus_paid',()=>checkDb.designerBonus.update({where:{id:bonusRow.id},data:{status:'pending',paidAt:null}}),()=>checkDb.designerBonus.update({where:{id:bonusRow.id},data:{status:bonusRow.status,paidAt:bonusRow.paidAt}}))
   const tempJobId=crypto.randomUUID()
   await check('work_completed',()=>checkDb.installation.create({data:{id:tempJobId,projectId:project.id,number:999,status:'planned',updatedAt:new Date()}}),()=>checkDb.installation.delete({where:{id:tempJobId}}))
   // Hold a real writer transaction before invoking closure, then commit the invalidating fact.
@@ -2248,6 +2246,22 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const url='/api/projects/'+p.id
  const draft=await call(url+'/acceptance-act',{},201,'POST',managerAuth)
  await call('/api/acceptance-acts/'+draft.id+'/sign',{},200,'PATCH',managerAuth)
+ // This new order is otherwise ready, but has no designer bonus yet.
+ // Never revert an already paid bonus: protect_designer_bonus must remain effective.
+ const beforeBonus=await call(url+'/closure-readiness')
+ assert.equal(beforeBonus.ready,false)
+ assert.deepEqual(beforeBonus.conditions.filter(c=>!c.met).map(c=>c.key),['designer_bonus_paid'])
+ const snapshotBeforeBonus=async()=>({
+  project:await debtDb.project.findUniqueOrThrow({where:{id:p.id}}),
+  deal:await debtDb.deal.findUniqueOrThrow({where:{id:d.id}}),
+  projectHistory:await debtDb.projectStatusHistory.findMany({where:{projectId:p.id},orderBy:{id:'asc'}}),
+  dealHistory:await debtDb.dealHistory.findMany({where:{dealId:d.id},orderBy:{id:'asc'}}),
+  bonus:await debtDb.designerBonus.findUnique({where:{projectId:p.id}})
+ })
+ const beforeMissingBonus=await snapshotBeforeBonus()
+ assert.equal(beforeMissingBonus.bonus,null)
+ await call(url+'/complete',{},409,'POST',managerAuth)
+ assert.deepEqual(await snapshotBeforeBonus(),beforeMissingBonus)
  await debtDb.designerBonus.create({data:{id:crypto.randomUUID(),projectId:p.id,designerId:manager.id,amount:0,status:'paid',paidAt:new Date(),updatedAt:new Date()}})
  assert.equal((await call(url+'/closure-readiness')).ready,true)
  const responses=await Promise.all([auth,managerAuth].map(headers=>fetch(new URL(url+'/complete',base),{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'})))
