@@ -19,6 +19,7 @@ const STATUS_LABELS: Record<string, string> = {
   pending: "Ожидает",
   approved: "Одобрено",
   rejected: "Отклонено",
+  revoked: "Отозвано",
 }
 
 export default function ApprovalDetailPage() {

@@ -217,6 +217,14 @@ export class InvoiceApiClient {
     return parseJson<ApiResponse<unknown>>(response);
   }
 
+  async reopenInvoice(invoiceId: string, reason: string): Promise<ApiResponse<InvoiceData>> {
+    const response = await this.fetchFn(this.url(`/invoices/${invoiceId}/reopen`), {
+      method: 'POST', headers: this.defaultHeaders, body: JSON.stringify({ reason }),
+    });
+    if (!response.ok) return parseApiError(response);
+    return parseJson<ApiResponse<InvoiceData>>(response);
+  }
+
   /** PATCH /api/invoices/[id]/status — explicit status transition */
   async updateStatus(invoiceId: string, status: InvoiceStatus): Promise<ApiResponse<InvoiceData>> {
     if (!invoiceId) throw new ApiClientError(400, 'Validation failed', 'invoiceId is required');

@@ -33,6 +33,7 @@ const STATUS_LABELS: Record<ApprovalStatus, string> = {
   pending: "Ожидает",
   approved: "Одобрено",
   rejected: "Отклонено",
+  revoked: "Отозвано",
 }
 
 function statusVariant(s: ApprovalStatus) {

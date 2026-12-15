@@ -18,6 +18,7 @@ import type {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -52,6 +53,8 @@ export default function InvoiceReconcilePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reopenReason, setReopenReason] = useState("")
+  const [reopening, setReopening] = useState(false)
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
@@ -127,6 +130,20 @@ export default function InvoiceReconcilePage() {
     }
   }
 
+  const handleReopen = async () => {
+    if (!reopenReason.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      await invoicesApi.reopenInvoice(id, reopenReason.trim())
+      setReopening(false)
+      setReopenReason("")
+      await refreshInvoice()
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Не удалось отозвать согласование.")
+    } finally { setBusy(false) }
+  }
+
   const handlePay = async () => {
     if (!invoice) return
     if (invoice.paidAt) {
@@ -191,7 +208,7 @@ export default function InvoiceReconcilePage() {
           </p>
         </div>
         <div className="flex max-w-full flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={handleRecompute} disabled={busy}>
+          <Button variant="outline" size="sm" onClick={handleRecompute} disabled={busy || status === "approved" || !!invoice.paidAt}>
             <RefreshCwIcon className="size-4" /> Пересчитать статус
           </Button>
           <Button size="sm" onClick={handleApprove} disabled={busy || !canApprove}>
@@ -205,9 +222,19 @@ export default function InvoiceReconcilePage() {
           >
             <BanknoteIcon className="size-4" /> Оплатить
           </Button>
+          {(isAdmin || isDirector) && status === "approved" && !invoice.paidAt && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setReopening(!reopening)}>Отозвать согласование</Button>
+          )}
         </div>
       </div>
 
+      {reopening && (
+        <div className="flex flex-wrap gap-2 items-center">
+          <Input className="max-w-md" aria-label="Причина отзыва" placeholder="Причина отзыва согласования" value={reopenReason} maxLength={1000} onChange={e => setReopenReason(e.target.value)} />
+          <Button size="sm" disabled={busy || !reopenReason.trim()} onClick={handleReopen}>Подтвердить отзыв</Button>
+          <Button size="sm" variant="outline" onClick={() => setReopening(false)} disabled={busy}>Отмена</Button>
+        </div>
+      )}
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {/* Reconciliation / diff (PROC-24/26) */}

@@ -18,7 +18,7 @@ import { ConflictError, NotFoundError, ValidationError } from './errors';
 export { NotFoundError, ValidationError } from './errors';
 
 export type ApprovalDecision = 'approved' | 'rejected';
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
 
 export type ApprovalRequestCreateInput = {
   type: string; // 'payment'

@@ -1185,7 +1185,7 @@ export interface InvoiceItemUpdateInput {
 
 /** Decision / status */
 export type ApprovalDecision = 'approved' | 'rejected';
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
 
 /** Minimal user shape for approval relations */
 export interface ApprovalUserData {
