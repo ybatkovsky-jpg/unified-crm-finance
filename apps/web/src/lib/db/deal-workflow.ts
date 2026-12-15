@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { getOrderKickoff } from './order-kickoff'
 import { dealTaskStep, dealWorkflowPrefix } from '@/lib/deal-workflow'
@@ -57,7 +58,7 @@ export async function syncDealWorkflow(target: Target, actorId: string) {
         if (next) wanted.push(next)
       } else {
         for (const code of ['call', 'meeting', 'present', 'approval', 'contract']) completed.add(code)
-        const kickoff = project ? await getOrderKickoff(project.id, tx) : null
+        const kickoff = project ? await getOrderKickoff(project.id, tx as unknown as Prisma.TransactionClient) : null
         const signedContract = !project && contract ? await tx.contract.findUnique({
           where: { id: contract, deletedAt: null }, select: { status: true, signedAt: true },
         }) : null
