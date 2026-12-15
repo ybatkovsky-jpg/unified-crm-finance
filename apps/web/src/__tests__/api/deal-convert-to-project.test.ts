@@ -8,12 +8,13 @@ const db = vi.hoisted(() => {
     contract: { create: vi.fn().mockResolvedValue({ id: 'contract-1' }),findUnique:vi.fn().mockResolvedValue(null) },
     project: { create: vi.fn().mockResolvedValue({ id: 'project-1' }),findUnique:vi.fn().mockResolvedValue(null) },
     contact:{findFirst:vi.fn().mockResolvedValue({id:'contact-1'})},
-    dealStage:{findFirst:vi.fn().mockResolvedValue({id:'stage-1'})},
+    dealStage:{findFirst:vi.fn().mockResolvedValue({id:'stage-1'}),findUnique:vi.fn().mockResolvedValue({id:'stage-1',pipelineId:'pipeline-1',isWonStage:false,isLostStage:false})},
     projectStage: { createMany: vi.fn() },
     projectPayment,
     designerBonus: { create: vi.fn() },
-    dealHistory: { create: vi.fn() },
-    deal: { update: vi.fn(),findFirst:vi.fn().mockResolvedValue({id:'deal-1',title:'Кухня',contactId:'contact-1',currency:'RUB',amount:0}) },
+    dealHistory: { create: vi.fn(),findFirst:vi.fn().mockResolvedValue(null) },
+    auditLog:{create:vi.fn()},
+    deal: { update: vi.fn(),findFirst:vi.fn().mockResolvedValue({id:'deal-1',title:'Кухня',contactId:'contact-1',currency:'RUB',amount:0,pipelineId:'pipeline-1',stageId:'stage-1'}) },
   }
   return {
     projectPayment,
@@ -41,7 +42,7 @@ import { POST } from '@/app/api/deals/[id]/convert-to-project/route'
 import { requireSession, type SessionUser } from '@/lib/auth/session'
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 
-beforeEach(()=>{vi.clearAllMocks();db.tx.deal.findFirst.mockResolvedValue({id:'deal-1',title:'Кухня',contactId:'contact-1',currency:'RUB',amount:0});db.tx.project.findUnique.mockResolvedValue(null);db.tx.contract.findUnique.mockResolvedValue(null)})
+beforeEach(()=>{vi.clearAllMocks();db.tx.deal.findFirst.mockResolvedValue({id:'deal-1',title:'Кухня',contactId:'contact-1',currency:'RUB',amount:0,pipelineId:'pipeline-1',stageId:'stage-1'});db.tx.project.findUnique.mockResolvedValue(null);db.tx.contract.findUnique.mockResolvedValue(null)})
 
 const manager: SessionUser = {
   id: 'manager-1', email: 'manager@local', name: 'Менеджер', roleCodes: ['manager_designer'], isActive: true,
@@ -69,7 +70,7 @@ it('создаёт этапы 70/30 при оформлении заказа и 
 it('передаёт в заказ ответственного за сделку из сессии менеджера', async () => {
   vi.mocked(requireSession).mockResolvedValueOnce(manager)
   db.prisma.deal.findFirst.mockResolvedValueOnce({
-    id: 'deal-1', title: 'Кухня', contactId: 'contact-1', currency: 'RUB', managerId: 'manager-1',
+    id: 'deal-1', title: 'Кухня', contactId: 'contact-1', currency: 'RUB', pipelineId:'pipeline-1',stageId:'stage-1',managerId: 'manager-1',
   })
   const response = await POST(new NextRequest('http://localhost/api/deals/deal-1/convert-to-project', {
     method: 'POST', body: JSON.stringify({ managerId: 'manager-2' }),
@@ -82,7 +83,7 @@ it('передаёт в заказ ответственного за сделк�
 it('отклоняет оформление заказа по сделке другого менеджера', async () => {
   vi.mocked(requireSession).mockResolvedValueOnce(manager)
   db.prisma.deal.findFirst.mockResolvedValueOnce({
-    id: 'deal-1', title: 'Кухня', contactId: 'contact-1', currency: 'RUB', managerId: 'manager-2',
+    id: 'deal-1', title: 'Кухня', contactId: 'contact-1', currency: 'RUB', pipelineId:'pipeline-1',stageId:'stage-1',managerId: 'manager-2',
   })
   const response = await POST(new NextRequest('http://localhost/api/deals/deal-1/convert-to-project', {
     method: 'POST', body: '{}',

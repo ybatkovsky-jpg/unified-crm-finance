@@ -18,5 +18,8 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
     const full=await prisma.deal.findFirst({where:{id,...dealScope(session)},include:{Pipeline:true,Contact:true,User:{select:{id:true,name:true,email:true}}}})
     if(!full)return NextResponse.json({error:'Not found'},{status:404})
     return NextResponse.json({data:{...result.deal,stage:result.toStage,pipeline:full.Pipeline,contact:full.Contact,manager:full.User},changed:result.changed})
-  }catch(error){return mapErrorToResponse(error,'move deal')}
+  }catch(error){
+    if((error as {code?:string})?.code==='P2034')return NextResponse.json({error:'Conflict',message:'Конкурентное изменение сделки. Повторите запрос.'},{status:409})
+    return mapErrorToResponse(error,'move deal')
+  }
 }

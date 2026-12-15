@@ -156,11 +156,12 @@ export class DealRepository {
    */
   async update(
     id: string,
-    data: DealUpdateInput
+    data: DealUpdateInput,
+    scope:Prisma.DealWhereInput={}
   ): Promise<Deal> {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
-      const existing=await lockDealForTransition(tx,id)
+      const existing=await lockDealForTransition(tx,id,scope)
       for(const field of ['stageId','pipelineId','closedAt','actualCloseDate','lossReason'] as const){
         if(data[field]!==undefined&&data[field]!==existing[field])throw new ConflictError('Стадия, даты закрытия и причина отказа меняются только через переход сделки.')
       }
@@ -189,7 +190,7 @@ export class DealRepository {
       const tx=extended as unknown as Prisma.TransactionClient
       const current=await lockDealForTransition(tx,dealId,scope)
       return transitionLockedDeal(tx,current,toStageId,changedBy,comment,lossReason)
-    })
+    },{isolationLevel:'ReadCommitted'})
     // Only the committing real transition emits a notification. Await delivery
     // attempt after commit; the existing best-effort notification policy remains.
     if(result.changed)await this.notifyTransition(result)

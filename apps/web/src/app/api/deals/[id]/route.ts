@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { getSession } from '@/lib/auth/session'
 import { isAdmin,isAdminOrDirector } from '@/lib/auth/permissions'
-import {crmActor,canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
+import {crmActor,dealScope,canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -173,7 +173,7 @@ export async function PATCH(
       )
     }
 
-    const updatedDeal = await deals.update(id, updateData)
+    const updatedDeal = await deals.update(id, updateData,dealScope(session))
 
     await syncDealWorkflowAfterChange({ dealId: id }, session.id)
     return NextResponse.json({ data: updatedDeal })

@@ -15,7 +15,7 @@ vi.mock('../../lib/db/prisma', () => {
     count: vi.fn(),
   }
   const mockDealHistory = {
-    create: vi.fn(),
+    create: vi.fn(),findFirst:vi.fn(),
   }
   const mockUser = { findFirst: vi.fn() }
 
@@ -23,6 +23,8 @@ vi.mock('../../lib/db/prisma', () => {
     deal: mockDeal,
     dealHistory: mockDealHistory,
     user: mockUser,
+    dealStage:{findUnique:vi.fn().mockResolvedValue({id:'stage-1',pipelineId:'pipeline-1',isWonStage:false,isLostStage:false})},
+    $queryRaw:vi.fn().mockResolvedValue([{id:'deal-1'}]),
     $transaction: vi.fn((fn: any) => fn(mockPrisma)),
   }
 

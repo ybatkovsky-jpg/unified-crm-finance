@@ -11,9 +11,9 @@ export type StageTransitionResult={deal:Deal;changed:boolean;fromStage:DealStage
  */
 export async function lockDealForTransition(tx:Tx,id:string,scope:Prisma.DealWhereInput={}):Promise<Deal>{
   const rows=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Deal" WHERE id=${id} FOR UPDATE`
-  if(!rows.length)throw new NotFoundError('Сделка не найдена.')
+  if(!rows.length)throw new NotFoundError(`Deal with id ${id} not found`)
   const deal=await tx.deal.findFirst({where:{...scope,id,deletedAt:null}})
-  if(!deal)throw new NotFoundError('Сделка не найдена.')
+  if(!deal)throw new NotFoundError(`Deal with id ${id} not found`)
   return deal
 }
 
@@ -41,11 +41,12 @@ export async function transitionLockedDeal(tx:Tx,deal:Deal,toStageId:unknown,act
   if(comment!==undefined&&comment!==null&&(typeof comment!=='string'||comment.length>10000))throw new ValidationError('Некорректный комментарий перехода.')
   // Preserve strict chronology even when two serialized writes share a millisecond.
   const previous=await tx.dealHistory.findFirst({where:{dealId:deal.id},orderBy:{changedAt:'desc'},select:{changedAt:true}})
-  const now=new Date(Math.max(Date.now(),(previous?.changedAt.getTime()??0)+1))
+  const now=new Date()
+  const historyAt=new Date(Math.max(now.getTime(),(previous?.changedAt.getTime()??0)+1))
   const fields=stageCloseFields(toStage,lossReason,now)
   const updated=await tx.deal.update({where:{id:deal.id},data:{stageId:toStage.id,...fields,updatedAt:now}})
   const historyId=randomUUID()
-  await tx.dealHistory.create({data:{id:historyId,dealId:deal.id,fromStageId:fromStage.id,toStageId:toStage.id,comment:typeof comment==='string'?comment:null,changedBy:actorId,changedAt:now}})
+  await tx.dealHistory.create({data:{id:historyId,dealId:deal.id,fromStageId:fromStage.id,toStageId:toStage.id,comment:typeof comment==='string'?comment:null,changedBy:actorId,changedAt:historyAt}})
   await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'deal',entityId:deal.id,action:'stage_transition',changes:{before:snapshot(deal),after:snapshot(updated)},metadata:{historyId},createdAt:now}})
   return {deal:updated,changed:true,fromStage,toStage,historyId}
 }
