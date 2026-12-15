@@ -14,6 +14,8 @@ interface FinanceSummary {
   received: number
   spent: number
   receivable: number
+  overpayment: number
+  invoicePaymentMismatches: {refId: string}[]
   payable: number
   cashResult: number
   result: {
@@ -77,6 +79,8 @@ export function OrderFinanceSummary({ projectId }: { projectId: string }) {
                 </div>
               ))}
             </dl>
+            {summary.overpayment > 0 && <p className="text-sm text-muted-foreground">Переплата отдельно: {money.format(summary.overpayment)}</p>}
+            {!!summary.invoicePaymentMismatches?.length && <p className="text-sm text-destructive">Отметки оплаты счетов не совпадают с проводками: {summary.invoicePaymentMismatches.length}. Требуется сверка.</p>}
             <p className="text-sm text-muted-foreground">Поступления за вычетом оплат <strong className="text-foreground">{money.format(summary.cashResult)}</strong></p>
             <section aria-label="Результат по заказу" className="rounded-lg border p-3">
               <p className="text-sm text-muted-foreground">Результат с учётом выполненных работ и расходов</p>

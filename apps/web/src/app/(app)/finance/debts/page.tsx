@@ -18,11 +18,12 @@ interface PayableItem {
 interface DebtData {
   receivables: ReceivableItem[]
   payables: PayableItem[]
-  totals: { receivableTotal: number; receivableOverdue: number; payableTotal: number; payableOverdue: number }
+  invoicePaymentMismatches: {refId: string}[]
+  totals: { overpaymentTotal: number; receivableTotal: number; receivableOverdue: number; payableTotal: number; payableOverdue: number }
 }
 
 function f(n: number): string {
-  return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(n)
+  return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
 }
 function d(s: string | null): string {
   return s ? new Date(s).toLocaleDateString("ru-RU") : "—"
@@ -75,6 +76,7 @@ export default function DebtsPage() {
               <div>
                 <p className="signature-number break-words text-2xl font-semibold">{f(totals.receivableTotal)}</p>
                 <p className="text-xs text-muted-foreground">из {receivables.length} проектов</p>
+                {totals.overpaymentTotal > 0 && <p className="text-xs text-muted-foreground">Переплата отдельно: {f(totals.overpaymentTotal)}</p>}
               </div>
               {totals.receivableOverdue > 0 && (
                 <Badge variant="destructive">Просрочка: {f(totals.receivableOverdue)}</Badge>
@@ -89,6 +91,7 @@ export default function DebtsPage() {
               <div>
                 <p className="signature-number break-words text-2xl font-semibold">{f(totals.payableTotal)}</p>
                 <p className="text-xs text-muted-foreground">{payables.length} обязательств</p>
+                {!!data.invoicePaymentMismatches?.length && <p className="text-xs text-destructive">Счета с несогласованными отметками оплаты: {data.invoicePaymentMismatches.length}. Остаток по проводкам требует сверки.</p>}
               </div>
               {totals.payableOverdue > 0 && (
                 <Badge variant="destructive">Просрочка: {f(totals.payableOverdue)}</Badge>

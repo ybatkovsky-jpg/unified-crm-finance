@@ -36,7 +36,7 @@ export function projectResultKopecks(data: ProjectCosts, range?: { start: Date; 
   const ledger = operations.reduce((sum, entry) => entry.type === 'expense' ? sum + costOf(entry.amount) : sum, 0n)
 
   const invoiceFallback = data.Invoice.reduce((sum, invoice) =>
-    invoice.paidAt && inPeriod(invoice.paidAt) && !linkedInvoiceIds.has(invoice.id)
+    invoice.status !== 'cancelled' && invoice.paidAt && inPeriod(invoice.paidAt) && !linkedInvoiceIds.has(invoice.id)
       ? sum + costOf(invoice.totalAmount) : sum, 0n)
   const delivery = data.Delivery.reduce((sum, item) =>
     item.status === 'delivered' && inPeriod(item.actualDate) && !recordedSources.has(`delivery_cost:${item.id}`)

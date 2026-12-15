@@ -14,6 +14,8 @@ import { randomUUID } from 'node:crypto';
 import { NotFoundError, ConflictError,ValidationError } from './errors';
 import { parseBonus } from './designer-bonus-validation';
 import { validBudgetAmount } from './budget-validation';
+import { fromKopecks, sumKopecks } from '@/lib/finance/money';
+import { nonNegativeKopecks } from '@/lib/finance/debt-balance';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
@@ -101,15 +103,14 @@ export class DesignerBonusRepository {
    * по всем проектам одного дизайнера.
    */
   async getDesignerDebt(designerId: string): Promise<{ designerId: string; totalDebt: number; pendingCount: number }> {
-    const result = await prisma.designerBonus.aggregate({
-      where: { designerId, status: 'pending' },
-      _sum: { amount: true },
-      _count: true,
+    const pending = await prisma.designerBonus.findMany({
+      where: { designerId, status: 'pending', Project: { deletedAt: null } },
+      select: { amount: true },
     });
     return {
       designerId,
-      totalDebt: Number(result._sum.amount ?? 0),
-      pendingCount: result._count,
+      totalDebt: fromKopecks(sumKopecks(pending, row => nonNegativeKopecks(row.amount))),
+      pendingCount: pending.length,
     };
   }
 
@@ -119,7 +120,7 @@ export class DesignerBonusRepository {
    */
   async getDebtSummary(): Promise<Array<{ designerId: string; designerName: string; totalDebt: number; pendingCount: number }>> {
     const pending = await prisma.designerBonus.findMany({
-      where: { status: 'pending', designerId: { not: null } },
+      where: { status: 'pending', designerId: { not: null }, Project: { deletedAt: null } },
       select: {
         designerId: true,
         amount: true,
@@ -128,23 +129,23 @@ export class DesignerBonusRepository {
     });
 
     // Группировка по дизайнеру.
-    const byDesigner = new Map<string, { totalDebt: number; pendingCount: number; name: string }>();
+    const byDesigner = new Map<string, { totalDebt: bigint; pendingCount: number; name: string }>();
     for (const b of pending) {
       if (!b.designerId) continue;
-      const existing = byDesigner.get(b.designerId) ?? { totalDebt: 0, pendingCount: 0, name: b.Designer?.name ?? b.Designer?.email ?? 'Дизайнер' };
-      existing.totalDebt += Number(b.amount);
+      const existing = byDesigner.get(b.designerId) ?? { totalDebt: 0n, pendingCount: 0, name: b.Designer?.name ?? b.Designer?.email ?? 'Дизайнер' };
+      existing.totalDebt += nonNegativeKopecks(b.amount);
       existing.pendingCount += 1;
       byDesigner.set(b.designerId, existing);
     }
 
     return Array.from(byDesigner.entries())
+      .sort(([,a], [,b]) => a.totalDebt < b.totalDebt ? 1 : a.totalDebt > b.totalDebt ? -1 : 0)
       .map(([designerId, v]) => ({
         designerId,
         designerName: v.name,
-        totalDebt: v.totalDebt,
+        totalDebt: fromKopecks(v.totalDebt),
         pendingCount: v.pendingCount,
-      }))
-      .sort((a, b) => b.totalDebt - a.totalDebt);
+      }));
   }
 
   async delete(id: string): Promise<DesignerBonus> {

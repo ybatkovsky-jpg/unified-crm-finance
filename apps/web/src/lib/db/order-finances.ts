@@ -1,6 +1,8 @@
 import { prisma } from './prisma'
 import { projectResult } from '@/lib/finance/project-result'
 import { warehouseIssueSelect } from './warehouse'
+import { fromKopecks, sumKopecks } from '@/lib/finance/money'
+import { receivableBalance, supplierBalance, nonNegativeKopecks } from '@/lib/finance/debt-balance'
 
 export async function getOrderFinances(projectId: string) {
   const project = await prisma.project.findFirst({
@@ -18,6 +20,7 @@ export async function getOrderFinances(projectId: string) {
         select: {
           id: true, number: true, totalAmount: true, paidAt: true, dueDate: true, status: true,
           InvoiceItem: { select: { bomItemId: true, quantity: true } },
+          Transaction: { where: { type: 'expense', status: 'confirmed', deletedAt: null }, select: { amount: true } },
           Counterparty: { select: { name: true } },
         },
       },
@@ -27,7 +30,7 @@ export async function getOrderFinances(projectId: string) {
 
   const operations = await prisma.transaction.findMany({
     where: {
-      OR: [{ projectId }, { projectId: null, Invoice: { projectId } }],
+      OR: [{ projectId }, { projectId: null, type: 'expense', Invoice: { projectId } }],
       deletedAt: null,
       status: 'confirmed',
       type: { in: ['income', 'expense'] },
@@ -36,48 +39,32 @@ export async function getOrderFinances(projectId: string) {
     select: { id: true, type: true, amount: true, description: true, date: true, invoiceId: true, source: true, externalId: true },
   })
 
-  const toKopecks = (amount: unknown) => Math.round(Number(amount ?? 0) * 100)
-  let received = 0
-  let spent = 0
-  const paidByInvoice = new Map<string, number>()
-  for (const operation of operations) {
-    const amount = toKopecks(operation.amount)
-    if (operation.type === 'income') {
-      received += amount
-    } else {
-      spent += amount
-      if (operation.invoiceId) {
-        paidByInvoice.set(operation.invoiceId, (paidByInvoice.get(operation.invoiceId) ?? 0) + amount)
-      }
-    }
-  }
-
-  const bills = project.Invoice.flatMap((invoice) => {
-    if (invoice.status === 'cancelled' || (invoice.paidAt && !paidByInvoice.has(invoice.id))) return []
-    const outstanding = Math.max(0, toKopecks(invoice.totalAmount) - (paidByInvoice.get(invoice.id) ?? 0))
-    if (outstanding === 0) return []
-    return [{
-      id: invoice.id,
-      number: invoice.number,
-      partner: invoice.Counterparty.name,
-      dueDate: invoice.dueDate,
-      outstanding: outstanding / 100,
-    }]
-  })
-  const contractAmount = toKopecks(project.contractAmount)
+  const receipts = operations.filter(operation => operation.type === 'income')
+  const { contract: contractAmount, received, outstanding: receivable, overpayment } = receivableBalance(project.contractAmount, receipts)
+  const spent = sumKopecks(operations.filter(operation => operation.type === 'expense'), operation => nonNegativeKopecks(operation.amount))
+  const invoiceBalances = project.Invoice.map(invoice => ({ invoice, balance: supplierBalance(invoice) }))
+  const bills = invoiceBalances.filter(({ balance }) => balance.outstanding > 0n).map(({ invoice, balance }) => ({
+    id: invoice.id, number: invoice.number, partner: invoice.Counterparty.name,
+    dueDate: invoice.dueDate, outstanding: balance.outstanding,
+  }))
   return {
     managerId: project.managerId,
     data: {
       currency: project.currency,
-      contractAmount: contractAmount / 100,
-      received: received / 100,
-      spent: spent / 100,
-      receivable: Math.max(0, contractAmount - received) / 100,
-      payable: bills.reduce((total, bill) => total + toKopecks(bill.outstanding), 0) / 100,
-      cashResult: (received - spent) / 100,
+      contractAmount: fromKopecks(contractAmount),
+      received: fromKopecks(received),
+      spent: fromKopecks(spent),
+      receivable: fromKopecks(receivable),
+      overpayment: fromKopecks(overpayment),
+      payable: fromKopecks(sumKopecks(bills, bill => bill.outstanding)),
+      cashResult: fromKopecks(received - spent),
+      invoicePaymentMismatches: invoiceBalances.filter(({balance}) => balance.paymentMarkerMismatch).map(({invoice,balance}) => ({
+        refId: invoice.id, declaredPaid: !!invoice.paidAt || invoice.status === 'paid',
+        invoiceAmount: fromKopecks(balance.total), confirmedPaid: fromKopecks(balance.paid), outstanding: fromKopecks(balance.outstanding),
+      })),
       result: projectResult({ ...project, Transaction: operations }),
-      operations: operations.map((operation) => ({ ...operation, amount: Number(operation.amount) })),
-      bills,
+      operations: operations.map((operation) => ({ ...operation, amount: fromKopecks(nonNegativeKopecks(operation.amount)) })),
+      bills: bills.map(bill => ({ ...bill, outstanding: fromKopecks(bill.outstanding) })),
     },
   }
 }

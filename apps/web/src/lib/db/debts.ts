@@ -7,6 +7,8 @@
  */
 
 import { prisma } from './prisma';
+import { fromKopecks, sumKopecks } from '@/lib/finance/money';
+import { receivableBalance, supplierBalance, nonNegativeKopecks } from '@/lib/finance/debt-balance';
 
 export interface ReceivableItem {
   projectId: string;
@@ -32,9 +34,12 @@ export interface PayableItem {
 
 export interface DebtSummary {
   receivables: ReceivableItem[];
+  overpayments: Array<{ projectId: string; projectName: string; externalNumber: string; amount: number }>;
+  invoicePaymentMismatches: Array<{ refId: string; projectName: string | null; declaredPaid: boolean; invoiceAmount: number; confirmedPaid: number; outstanding: number }>;
   payables: PayableItem[];
   totals: {
     receivableTotal: number;
+    overpaymentTotal: number;
     receivableOverdue: number;
     payableTotal: number;
     payableOverdue: number;
@@ -63,11 +68,9 @@ export class DebtsRepository {
       },
     });
 
-    const receivables: ReceivableItem[] = projects
+    const clientBalances = projects
       .map((p) => {
-        const contractAmount = Number(p.contractAmount ?? 0);
-        const received = p.Transaction.reduce((s, t) => s + Number(t.amount), 0);
-        const amount = contractAmount - received;
+        const { contract: contractAmount, received, outstanding: amount, overpayment } = receivableBalance(p.contractAmount, p.Transaction);
         const clientName = p.Contact
           ? p.Contact.type === 'company'
             ? p.Contact.companyName || 'Юрлицо'
@@ -82,18 +85,22 @@ export class DebtsRepository {
           contractAmount,
           received,
           amount,
+          overpayment,
           dueDate: dueDate ? dueDate.toISOString() : null,
-          overdue: dueDate ? dueDate < now && amount > 0.01 : false,
+          overdue: dueDate ? dueDate < now && amount > 0n : false,
         };
-      })
-      .filter((r) => r.amount > 0.01); // только реальные долги
+      });
+    const receivables = clientBalances.filter(r => r.amount > 0n);
+    const overpayments = clientBalances.filter(r => r.overpayment > 0n);
 
     // ── Кредиторка поставщикам: неоплаченные счета ──
     const unpaidInvoices = await prisma.invoice.findMany({
-      where: { paidAt: null, status:{not:'cancelled'}, Project:projectScope },
+      where: { status:{not:'cancelled'}, Project:projectScope },
       select: {
         id: true,
         totalAmount: true,
+        status: true,
+        paidAt: true,
         dueDate: true,
         invoiceNumber: true,
         Transaction:{where:{type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}},
@@ -102,15 +109,21 @@ export class DebtsRepository {
       },
     });
 
-    const supplierPayables: PayableItem[] = unpaidInvoices.map((inv) => ({
-      type: 'supplier' as const,
-      counterpartyName: inv.Counterparty?.name ?? 'Поставщик',
-      projectName: inv.Project ? `${inv.Project.externalNumber} — ${inv.Project.name}` : null,
-      amount: Math.max(0, Math.round(Number(inv.totalAmount)*100 - inv.Transaction.reduce((sum,t)=>sum+Math.round(Number(t.amount)*100),0))/100),
-      dueDate: inv.dueDate ? inv.dueDate.toISOString() : null,
-      overdue: inv.dueDate ? inv.dueDate < now : false,
-      refId: inv.id,
-    })).filter(p=>p.amount>0);
+    const invoiceBalances = unpaidInvoices.map(inv => {
+      const balance = supplierBalance(inv);
+      return {
+        type: 'supplier' as const,
+        counterpartyName: inv.Counterparty?.name ?? 'Поставщик',
+        projectName: inv.Project ? `${inv.Project.externalNumber} — ${inv.Project.name}` : null,
+        amount: balance.outstanding,
+        dueDate: inv.dueDate ? inv.dueDate.toISOString() : null,
+        overdue: inv.dueDate ? inv.dueDate < now : false,
+        refId: inv.id,
+        balance,
+        declaredPaid: !!inv.paidAt || inv.status === 'paid',
+      };
+    });
+    const supplierPayables = invoiceBalances.filter(p => p.amount > 0n);
 
     // ── Кредиторка дизайнерам: невыплаченные бонусы ──
     const pendingBonuses = includeDesigner ? await prisma.designerBonus.findMany({
@@ -124,31 +137,42 @@ export class DebtsRepository {
       },
     }) : [];
 
-    const designerPayables: PayableItem[] = pendingBonuses.map((b) => ({
+    const designerPayables = pendingBonuses.map((b) => ({
       type: 'designer' as const,
       counterpartyName: b.Designer?.name ?? b.Designer?.email ?? 'Дизайнер',
       projectName: b.Project ? `${b.Project.externalNumber} — ${b.Project.name}` : null,
-      amount: Number(b.amount),
+      amount: nonNegativeKopecks(b.amount),
       dueDate: null,
       overdue: false, // у бонуса нет due date; считается ожидающим
       refId: b.id,
-    }));
+    })).filter(p => p.amount > 0n);
 
     const payables = [...supplierPayables, ...designerPayables];
 
-    const receivableTotal = receivables.reduce((s, r) => s + r.amount, 0);
-    const receivableOverdue = receivables.filter((r) => r.overdue).reduce((s, r) => s + r.amount, 0);
-    const payableTotal = payables.reduce((s, p) => s + p.amount, 0);
-    const payableOverdue = payables.filter((p) => p.overdue).reduce((s, p) => s + p.amount, 0);
+    const receivableTotal = sumKopecks(receivables, r => r.amount);
+    const receivableOverdue = sumKopecks(receivables.filter(r => r.overdue), r => r.amount);
+    const payableTotal = sumKopecks(payables, p => p.amount);
+    const payableOverdue = sumKopecks(payables.filter(p => p.overdue), p => p.amount);
 
     return {
-      receivables,
-      payables,
+      receivables: receivables.map(({ overpayment, contractAmount, received, amount, ...r }) => ({
+        ...r, contractAmount: fromKopecks(contractAmount), received: fromKopecks(received), amount: fromKopecks(amount),
+      })),
+      overpayments: overpayments.map(r => ({ projectId: r.projectId, projectName: r.projectName, externalNumber: r.externalNumber, amount: fromKopecks(r.overpayment) })),
+      invoicePaymentMismatches: invoiceBalances.filter(p => p.balance.paymentMarkerMismatch).map(p => ({
+        refId: p.refId, projectName: p.projectName, declaredPaid: p.declaredPaid,
+        invoiceAmount: fromKopecks(p.balance.total), confirmedPaid: fromKopecks(p.balance.paid), outstanding: fromKopecks(p.balance.outstanding),
+      })),
+      payables: payables.map(p => ({
+        type: p.type, counterpartyName: p.counterpartyName, projectName: p.projectName, amount: fromKopecks(p.amount),
+        dueDate: p.dueDate, overdue: p.overdue, refId: p.refId,
+      })),
       totals: {
-        receivableTotal,
-        receivableOverdue,
-        payableTotal,
-        payableOverdue,
+        receivableTotal: fromKopecks(receivableTotal),
+        receivableOverdue: fromKopecks(receivableOverdue),
+        overpaymentTotal: fromKopecks(sumKopecks(overpayments, r => r.overpayment)),
+        payableTotal: fromKopecks(payableTotal),
+        payableOverdue: fromKopecks(payableOverdue),
       },
     };
   }
