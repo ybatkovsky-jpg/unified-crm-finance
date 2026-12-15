@@ -18,7 +18,7 @@
  */
 
 import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Readable } from 'node:stream';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -141,21 +141,28 @@ export async function deleteFile(key: string): Promise<void> {
   await localDelete(key);
 }
 
-export async function getPresignedUrl(key: string, expiresIn: number = 3600): Promise<string> {
+/** Historical name retained for callers; never expose storage credentials or bearer URLs. */
+export async function getPresignedUrl(key:string,_expiresIn:number=3600):Promise<string>{
   if(!validStorageKey(key))throw new Error('Invalid storage key');
-  if (isS3Configured()) {
-    const client = getS3Client();
-    const bucket = getBucket();
-    try {
-      return await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn });
-    } catch (error) {
-      console.error('Failed to generate presigned URL:', { key, error: error instanceof Error ? error.message : String(error) });
-      throw new Error(`Failed to generate presigned URL: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  // Local URL через API
   return localUrl(key);
+}
+
+/** Stream file only after authorizing its metadata. Both backends use the same CRM session gate. */
+export async function openStoredFile(key:string,bucket:string):Promise<ReadableStream<Uint8Array>>{
+  if(!validStorageKey(key))throw new Error('Invalid storage key');
+  if(bucket==='local'){
+    const filePath=localPath(key);
+    const handle=await fs.promises.open(filePath,'r');
+    try{
+      const info=await handle.stat();
+      if(!info.isFile())throw new Error('Invalid storage object');
+      return Readable.toWeb(handle.createReadStream()) as ReadableStream<Uint8Array>;
+    }catch(error){await handle.close();throw error;}
+  }
+  if(!isS3Configured()||bucket!==getBucket())throw new Error('Storage bucket unavailable');
+  const result=await getS3Client().send(new GetObjectCommand({Bucket:bucket,Key:key}));
+  if(!result.Body)throw new Error('Storage object missing');
+  return result.Body.transformToWebStream() as ReadableStream<Uint8Array>;
 }
 
 export function generateStorageKey(fileName: string, entityType: string, entityId: string): string {

@@ -264,13 +264,15 @@ validUpload.set('file',new Blob(['scope-check'],{type:'text/plain'}),'scope.txt'
 validUpload.set('entityType','general')
 const scopeFile=await call('/api/files',validUpload,201,'POST',managerAuth)
 const {downloadUrl}=await call('/api/files/'+scopeFile.id,undefined,200,'GET',managerAuth)
-if(downloadUrl.startsWith('/api/files/download')){
+assert.ok(downloadUrl.startsWith('/api/files/download'))
+{
   const ownDownload=await fetch(new URL(downloadUrl,base),{headers:managerAuth})
   assert.equal(ownDownload.status,200)
   assert.equal(await ownDownload.text(),'scope-check')
   await call(downloadUrl,undefined,404,'GET',otherManagerAuth)
 }
 await call('/api/files/'+scopeFile.id+'?removeFromStorage=true',undefined,200,'DELETE',managerAuth)
+await call(downloadUrl,undefined,404,'GET',managerAuth)
 
 assert.equal(client.ownerId,manager.id)
 assert.equal((await call('/api/contacts/'+client.id,undefined,200,'GET',managerAuth)).id,client.id)

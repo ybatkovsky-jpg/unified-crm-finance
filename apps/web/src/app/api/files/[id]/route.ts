@@ -57,16 +57,13 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    // Parse expiresIn from query params (max 24 hours)
-    const searchParams = request.nextUrl.searchParams
-    let expiresIn = Number(searchParams.get('expiresIn')) || 3600
-    if (expiresIn < 60) expiresIn = 60 // Minimum 1 minute
-    if (expiresIn > 86400) expiresIn = 86400 // Maximum 24 hours
+    // Downloads always recheck the active session; no reusable S3 bearer link.
+    const expiresIn = undefined
 
     // Generate presigned URL
     let presignedUrl: string
     try {
-      presignedUrl = await getPresignedUrl(file.storageKey, expiresIn)
+      presignedUrl = await getPresignedUrl(file.storageKey)
     } catch (urlError) {
       console.error('Failed to generate presigned URL:', urlError)
       return NextResponse.json(
@@ -83,6 +80,7 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
         file,
         downloadUrl: presignedUrl,
         expiresIn,
+        requiresSession:true,
       },
     })
   } catch (error) {
