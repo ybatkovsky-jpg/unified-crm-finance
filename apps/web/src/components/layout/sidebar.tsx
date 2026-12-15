@@ -40,7 +40,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
         href="/"
         className={cn(
           "flex h-[var(--topbar-height)] shrink-0 items-center gap-2.5 border-b px-4",
-          compact && "justify-center px-0"
+          compact && "justify-center px-0", mobileOpen && !compact && "pr-12"
         )}
       >
         <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-sidebar-primary/35 bg-sidebar-accent text-sidebar-primary overflow-hidden">
@@ -55,7 +55,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
           )}
         </span>
         {!compact && (
-          <span className="flex flex-col leading-tight">
+          <span className="flex min-w-0 flex-col leading-tight">
             <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">ПРО Мебель</span>
             <span className="text-[10px] tracking-wide text-sidebar-primary">СИСТЕМА УПРАВЛЕНИЯ</span>
           </span>
@@ -79,7 +79,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
                 if (mobileOpen) onMobileClose()
               }}
               className={cn(
-                "group/section relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                "group/section relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 compact && "justify-center px-0",
                 isActive
                   ? "text-sidebar-accent-foreground bg-sidebar-accent"
@@ -94,7 +94,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
                 />
               )}
               <Icon className="relative size-4.5 shrink-0" />
-              {!compact && <span className="relative truncate">{section.label}</span>}
+              {!compact && <span className="relative min-w-0 break-words">{section.label}</span>}
             </Link>
           )
         })}
@@ -149,11 +149,11 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={reduceMotion ? { duration: 0 } : signatureMotion.panel}
-              className="fixed inset-y-0 left-0 z-50 w-[var(--sidebar-width)] border-r bg-sidebar lg:hidden"
+              className="fixed inset-y-0 left-0 z-50 w-[var(--sidebar-width)] max-w-[calc(100vw-3rem)] border-r bg-sidebar shadow-xl lg:hidden"
             >
               <button
                 onClick={onMobileClose}
-                className="absolute right-3 top-3 grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent"
+                className="absolute right-1.5 top-1.5 z-10 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-sidebar-accent"
                 aria-label="Закрыть меню"
               >
                 <X className="size-4" />

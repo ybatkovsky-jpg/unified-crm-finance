@@ -85,7 +85,7 @@ jobs:
             fixtures.set('/crm/contacts/','/crm/contacts/'+client.id);
             const supplier=await call('/api/counterparties',{name:'ДЕМО · Поставщик материалов',type:'supplier'});
             fixtures.set('/procurement/counterparties/','/procurement/counterparties/'+supplier.id);
-            const deal=await call('/api/deals',{title:'ДЕМО · Кухня Signature',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:446200});
+            const deal=await call('/api/deals',{title:'ДЕМО · Кухня на заказ',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:446200});
             fixtures.set('/deals/','/deals/'+deal.id);
             const {project,contract}=await call('/api/deals/'+deal.id+'/convert-to-project',{});
             fixtures.set('/projects/','/projects/'+project.id);fixtures.set('/contracts/','/contracts/'+contract.id);
@@ -101,13 +101,49 @@ jobs:
             fixtures.set('/finance/transactions/','/finance/transactions/'+transaction.id);
             const purchase=await call('/api/purchase-requests',{projectId:project.id,supplierId:supplier.id,notes:'ДЕМО · Комплект материалов'});
             fixtures.set('/procurement/purchase-requests/','/procurement/purchase-requests/'+purchase.id);
-            const offer=await call('/api/deals/'+deal.id+'/offers',{title:'ДЕМО · Кухня Signature',amount:446200,status:'draft'});
+            const offer=await call('/api/deals/'+deal.id+'/offers',{title:'ДЕМО · Кухня на заказ',amount:446200,status:'draft'});
             fixtures.set('/offers/','/offers/'+offer.id);
             const me=await call('/api/auth/me');
             if(!me.user?.id)throw Error('Missing fixture user');
             const approval=await call('/api/approvals',{type:'payment',entityId:invoice.id,amount:120000,requestedBy:me.user.id,notifyUserId:me.user.id,comment:'ДЕМО · Согласование материалов'});
             fixtures.set('/procurement/approvals/','/procurement/approvals/'+approval.id);
             await call('/api/deals',{title:'ДЕМО · Гардеробная',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:185000});
+          }
+          const interactive=[];
+          async function checkInteractive(page, viewport, theme){
+            const prefix=viewport.width+'-'+theme+'-interaction-';
+            const assertFits=async locator=>{
+              const box=await locator.boundingBox();
+              if(!box||box.x< -1||box.x+box.width>viewport.width+1||box.y< -1||box.y+box.height>viewport.height+1)throw Error('Interactive surface outside viewport: '+JSON.stringify(box));
+            };
+            const burger=page.getByRole('button',{name:'Открыть меню',exact:true});
+            await burger.click();
+            const close=page.getByRole('button',{name:'Закрыть меню',exact:true});
+            await close.waitFor();
+            await page.waitForTimeout(300);
+            await assertFits(close);
+            await page.screenshot({path:path.join(out,prefix+'menu.png'),animations:'disabled'});
+            await close.click();
+            await close.waitFor({state:'hidden'});
+            const nav=page.getByRole('navigation',{name:'Разделы текущего меню'});
+            await nav.waitFor();
+            await assertFits(nav);
+            const select=page.locator('main [data-slot="select-trigger"]').first();
+            await select.click();
+            const popup=page.locator('[data-slot="select-content"]:visible').first();
+            await popup.waitFor();
+            await assertFits(popup);
+            await page.screenshot({path:path.join(out,prefix+'filter.png'),animations:'disabled'});
+            await page.keyboard.press('Escape');
+            await popup.waitFor({state:'hidden'});
+            await page.getByRole('button',{name:'Создать сделку',exact:true}).click();
+            const dialog=page.getByRole('dialog',{name:'Новая сделка'});
+            await dialog.waitFor();
+            await assertFits(dialog);
+            await page.screenshot({path:path.join(out,prefix+'dialog.png'),animations:'disabled'});
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state:'hidden'});
+            interactive.push({viewport,theme,menu:true,subnav:true,select:true,dialog:true});
           }
           try {
             for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:768,height:1024},{width:3840,height:2160}]){
@@ -155,6 +191,7 @@ jobs:
                       if(dimensions.documentWidth>dimensions.viewportWidth+1)throw Error('Document overflow: '+JSON.stringify(dimensions));
                       if(viewport.width===390&&(!dimensions.boardWidth||dimensions.boardScroll<=dimensions.boardWidth))throw Error('Mobile Kanban scroll unavailable: '+JSON.stringify(dimensions));
                     }
+                    if(route==='/deals' && viewport.width<1024)await checkInteractive(page,viewport,theme);
                     rows.push({route,theme,viewport, ...await page.evaluate(()=>({ ...window.__audit,domContentLoaded:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd,scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,jsResources:performance.getEntriesByType('resource').filter(e=>e.name.includes('/_next/')&&e.name.includes('.js')).map(e=>({path:new URL(e.name).pathname,transferSize:e.transferSize,encodedBodySize:e.encodedBodySize}))}))});
                   }catch(e){failures.push({route,theme,viewport,error:String(e).slice(0,250)});}
                 }
@@ -208,11 +245,12 @@ jobs:
             } finally {chrome.kill();}
             await fs.writeFile(path.join(out,'lighthouse-login-summary.json'),JSON.stringify({categories:Object.fromEntries(Object.entries(result.lhr.categories).map(([k,v])=>[k,v.score])),audits:Object.fromEntries(['largest-contentful-paint','cumulative-layout-shift','total-blocking-time'].map(k=>[k,result.lhr.audits[k]?.numericValue]))},null,2));
           }finally{
+            await fs.writeFile(path.join(out,'interactive-coverage.json'),JSON.stringify(interactive,null,2));
             await fs.writeFile(path.join(out,'visual-coverage.json'),JSON.stringify({visualIssues,missingDetails,detailCoverage,staticRoutes:routes},null,2));
             await fs.writeFile(path.join(out,'browser-baseline.json'),JSON.stringify({commit:process.env.GITHUB_SHA,node:process.version,browser:browser.version(),platform:os.platform(),cpu:os.cpus()[0]?.model,ram:os.totalmem(),method:'single navigation per route/theme/viewport; 1500ms observation; pilot seed plus synthetic fixtures; lab only, not field p75 or final baseline',rows,failures},null,2));
             await browser.close();
           }
-          if(failures.length||visualIssues.length||missingDetails.length)process.exitCode=1;
+          if(failures.length||visualIssues.length||missingDetails.length||interactive.length!==4)process.exitCode=1;
           JS
           node audit.mjs
       - name: Upload synthetic screenshots and measurements
