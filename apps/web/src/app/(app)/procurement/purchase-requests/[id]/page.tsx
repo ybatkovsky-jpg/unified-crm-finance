@@ -284,7 +284,7 @@ export default function PurchaseRequestDetailPage() {
             {request.emailBody || "—"}
           </pre>
           <p className="text-xs text-muted-foreground">
-            Отправка пишется в EmailLog (dev-режим — без реального SMTP).
+            В тестовом режиме письмо записывается в журнал без фактической отправки.
           </p>
         </CardContent>
       </Card>

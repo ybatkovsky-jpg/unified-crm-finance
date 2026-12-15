@@ -155,7 +155,7 @@ export default function ApprovalListPage() {
                       href={`/procurement/approvals/${a.id}`}
                       className="text-primary hover:underline font-medium capitalize"
                     >
-                      {a.type}
+                      {a.type === "payment" ? "Согласование оплаты" : "Прочее согласование"}
                     </Link>
                   </TableCell>
                   <TableCell>{(a.amount ?? 0).toLocaleString("ru-RU")}</TableCell>

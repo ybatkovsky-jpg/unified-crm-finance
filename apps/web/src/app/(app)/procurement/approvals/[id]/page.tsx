@@ -100,7 +100,7 @@ export default function ApprovalDetailPage() {
           <Badge>{STATUS_LABELS[approval.status] ?? approval.status}</Badge>
         </h1>
         <p className="text-muted-foreground mt-1 capitalize">
-          Тип: {approval.type} · Сущность: {approval.entityId}
+          Тип: {approval.type === "payment" ? "Согласование оплаты" : "Прочее согласование"} · Идентификатор записи: {approval.entityId}
         </p>
       </div>
 
@@ -147,11 +147,11 @@ export default function ApprovalDetailPage() {
       {isPending && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Решение (PROC-30)</CardTitle>
+            <CardTitle className="text-base">Решение по заявке</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="decidedBy">Согласует (ID пользователя)</Label>
+              <Label htmlFor="decidedBy">Идентификатор согласующего</Label>
               <Input id="decidedBy" value={decidedBy} onChange={(e) => setDecidedBy(e.target.value)} />
             </div>
             <div className="space-y-1.5">
@@ -177,7 +177,7 @@ export default function ApprovalDetailPage() {
 
       {!isPending && (
         <p className="text-sm text-muted-foreground">
-          Заявка уже {STATUS_LABELS[approval.status]}. {approval.status === "approved" ? "Счёт готов к оплате (PROC-31)." : ""}
+          Заявка уже {STATUS_LABELS[approval.status]}. {approval.status === "approved" ? "Счёт готов к оплате." : ""}
         </p>
       )}
     </div>
