@@ -1,98 +1,43 @@
-/**
- * CashFlow Payments Collection API Endpoint
- *
- * CRUD API for CashFlowPayment model:
- * - GET: List payments with optional filters
- * - POST: Create a new payment with validation
- *
- * GET /api/cashflow-payments
- * POST /api/cashflow-payments
- */
-
-import { NextRequest, NextResponse } from 'next/server'
-import { cashflowPayments } from '../../../lib/db/cashflow-payments'
-import type { CashFlowPaymentFilters } from '../../../lib/db/cashflow-payments'
-import { getSession } from '../../../lib/auth/session'
-import { requireSectionWrite } from '../../../lib/auth/permissions'
+import { NextRequest, NextResponse } from 'next/server';
+import { cashflowPayments, type CashFlowPaymentFilters } from '@/lib/db/cashflow-payments';
+import { getSession } from '@/lib/auth/session';
+import { requireSectionAccess, canRecordFinance } from '@/lib/auth/permissions';
+import { canViewAllProjects } from '@/lib/auth/roles';
+import { parsePaymentPlan, validPaymentDate, paymentTypes, paymentStatuses, type PaymentPlanInput, type PaymentStatus, type PaymentType } from '@/lib/db/cashflow-validation';
+import { budgetId } from '@/lib/db/budget-validation';
+import { ValidationError } from '@/lib/db/errors';
+import { mapErrorToResponse } from '@/lib/api/error-mapping';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const searchParams = request.nextUrl.searchParams
-    const filters: CashFlowPaymentFilters = {}
-
-    const projectId = searchParams.get('projectId')
-    const counterpartyId = searchParams.get('counterpartyId')
-    const status = searchParams.get('status')
-    const type = searchParams.get('type')
-    const dateFrom = searchParams.get('dateFrom')
-    const dateTo = searchParams.get('dateTo')
-    const dueBefore = searchParams.get('dueBefore')
-    const skip = searchParams.get('skip')
-    const take = searchParams.get('take')
-
-    if (projectId) filters.projectId = projectId
-    if (counterpartyId) filters.counterpartyId = counterpartyId
-    if (status) filters.status = status
-    if (type) filters.type = type
-    if (dateFrom) filters.dateFrom = dateFrom
-    if (dateTo) filters.dateTo = dateTo
-    if (dueBefore) filters.dueBefore = dueBefore
-
-    const data = await cashflowPayments.findWithFilters(
-      filters,
-      skip ? parseInt(skip) : undefined,
-      take ? parseInt(take) : undefined
-    )
-    const count = await cashflowPayments.countWithFilters(filters)
-
-    return NextResponse.json({ data, count })
-  } catch (error) {
-    console.error('Failed to fetch cashflow payments:', error)
-    return NextResponse.json(
-      { error: 'Failed to fetch payments', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    )
-  }
+    const session = await getSession();
+    const denied = requireSectionAccess(session,'finance'); if (denied) return denied;
+    if (!session) return NextResponse.json({error:'Unauthorized'},{status:401});
+    const scope = {managerId:canViewAllProjects(session.roleCodes)?undefined:session.id,includeOrg:canRecordFinance(session)};
+    const sp = request.nextUrl.searchParams;
+    const filters: CashFlowPaymentFilters = {};
+    for (const key of ['projectId','counterpartyId','status','type','dateFrom','dateTo','dueBefore'] as const) {
+      const value = sp.get(key); if (value !== null) filters[key] = value;
+    }
+    if ((filters.projectId !== undefined && !budgetId(filters.projectId)) ||
+        (filters.counterpartyId !== undefined && !budgetId(filters.counterpartyId)) ||
+        (filters.status !== undefined && !paymentStatuses.includes(filters.status as PaymentStatus)) ||
+        (filters.type !== undefined && !paymentTypes.includes(filters.type as PaymentType)) ||
+        [filters.dateFrom,filters.dateTo,filters.dueBefore].some(v=>v!==undefined&&!validPaymentDate(v)) ||
+        (filters.dateFrom && filters.dateTo && Date.parse(filters.dateFrom)>Date.parse(filters.dateTo))) throw new ValidationError('Некорректные фильтры.');
+    const skipRaw=sp.get('skip')??'0', takeRaw=sp.get('take')??'100';
+    const skip=Number(skipRaw), take=Number(takeRaw);
+    if (!/^\d+$/.test(skipRaw)||!/^\d+$/.test(takeRaw)||!Number.isSafeInteger(skip)||!Number.isSafeInteger(take)||take<1||take>500) throw new ValidationError('Некорректная пагинация.');
+    const [data,count]=await Promise.all([cashflowPayments.findWithFilters(filters,skip,take,scope),cashflowPayments.countWithFilters(filters,scope)]);
+    return NextResponse.json({data,count});
+  } catch(error) { return mapErrorToResponse(error,'list cashflow payments'); }
 }
-
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const session = await getSession()
-    const denied = requireSectionWrite(session, 'accounting')
-    if (denied) return denied
-
-    const body = await request.json()
-
-    if (!body.date) {
-      return NextResponse.json({ error: 'Validation failed', message: 'date is required' }, { status: 400 })
-    }
-    if (body.amount === undefined || body.amount === null) {
-      return NextResponse.json({ error: 'Validation failed', message: 'amount is required' }, { status: 400 })
-    }
-    if (!body.type) {
-      return NextResponse.json({ error: 'Validation failed', message: 'type is required' }, { status: 400 })
-    }
-
-    const createData = {
-      date: new Date(body.date),
-      amount: body.amount,
-      type: body.type,
-      projectId: body.projectId ?? null,
-      counterpartyId: body.counterpartyId ?? null,
-      invoiceId: body.invoiceId ?? null,
-      description: body.description ?? null,
-      status: body.status ?? 'planned',
-      dueDate: body.dueDate ? new Date(body.dueDate) : null,
-    }
-
-    const newPayment = await cashflowPayments.create(createData)
-    return NextResponse.json({ data: newPayment }, { status: 201 })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    if (message.includes('not found')) {
-      return NextResponse.json({ error: 'Validation failed', message }, { status: 400 })
-    }
-    console.error('Failed to create cashflow payment:', error)
-    return NextResponse.json({ error: 'Failed to create payment', message }, { status: 500 })
-  }
+    const session=await getSession();
+    const denied=requireSectionAccess(session,'accounting'); if(denied)return denied;
+    if(!session||!canRecordFinance(session))return NextResponse.json({error:'Forbidden'},{status:403});
+    const data=await cashflowPayments.create(parsePaymentPlan(await request.json().catch(()=>null)) as PaymentPlanInput,session.id);
+    return NextResponse.json({data},{status:201});
+  } catch(error) { return mapErrorToResponse(error,'create cashflow payment'); }
 }
