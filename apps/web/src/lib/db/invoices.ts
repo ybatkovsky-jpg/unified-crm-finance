@@ -125,36 +125,21 @@ async function editItem<T>(id: string, scope: InvoiceScope | undefined, fn: (tx:
 export class InvoiceRepository {
   // ─── CRUD ───────────────────────────────────────────────
 
-  async create(
-    data: InvoiceCreateInput
-  ): Promise<Invoice & { InvoiceItem?: InvoiceItem[] }> {
+  async create(data: InvoiceCreateInput, scope?: InvoiceScope): Promise<Invoice & { InvoiceItem?: InvoiceItem[] }> {
     const { items, ...invoiceData } = data;
-    const created = await prisma.invoice.create({
-      data: {
-        ...invoiceData,
-        id: randomUUID(),
-        number: invoiceData.number ?? generateInvoiceNumber(),
-        status: 'received',
-        updatedAt: new Date(),
-        InvoiceItem: items
-          ? {
-              create: items.map((item) => ({ ...item, id: randomUUID() })),
-            }
-          : undefined,
-      },
-      include: { InvoiceItem: true },
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as InvoiceTx;
+      const project = await tx.$queryRaw<Array<{managerId:string|null}>>`SELECT "managerId" FROM "Project" WHERE "id"=${data.projectId} AND "deletedAt" IS NULL FOR SHARE`;
+      if (!project.length || (scope?.managerId !== undefined && project[0].managerId !== scope.managerId)) throw new NotFoundError('Проект не найден.');
+      const supplier = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Counterparty" WHERE "id"=${data.supplierId} AND "deletedAt" IS NULL FOR SHARE`;
+      if (!supplier.length) throw new ValidationError('Поставщик не найден.');
+      const total = items?.length ? items.reduce((sum,item)=>sum+Math.round(item.quantity*Number(item.price??0)*100),0)/100 : invoiceData.totalAmount ?? 0;
+      if (!Number.isFinite(total)||total<0||total>9999999999999.99) throw new ValidationError('Некорректная сумма счёта.');
+      return tx.invoice.create({ data:{
+        ...invoiceData,totalAmount:total,id:randomUUID(),number:invoiceData.number??generateInvoiceNumber(),status:'received',updatedAt:new Date(),
+        InvoiceItem:items?{create:items.map(item=>({id:randomUUID(),name:item.name,quantity:item.quantity,price:item.price??0,isMatch:false}))}:undefined,
+      },include:{InvoiceItem:true} });
     });
-
-    // Recompute total from items if items were provided, then return with items included
-    if (items && items.length > 0) {
-      await this.recomputeTotal(created.id);
-      const withItems = await prisma.invoice.findUnique({
-        where: { id: created.id },
-        include: { InvoiceItem: true },
-      });
-      return (withItems ?? created) as Invoice & { InvoiceItem: InvoiceItem[] };
-    }
-    return created;
   }
 
   async findById(id: string, include = false): Promise<InvoiceWithRelations | null> {
@@ -175,7 +160,7 @@ export class InvoiceRepository {
     supplierId?: string;
     purchaseRequestId?: string;
     status?: InvoiceStatus | string;
-  } = {}): Promise<InvoiceWithRelations[]> {
+  } = {}, scope?: InvoiceScope): Promise<InvoiceWithRelations[]> {
     // Явная аннотация типа нужна, чтобы разорвать рекурсивный вывод типов
     // (query-extension $extends + спред локального типа → TS2321 excessive stack depth).
     const args: Prisma.InvoiceFindManyArgs = {
@@ -184,6 +169,7 @@ export class InvoiceRepository {
         supplierId: filters.supplierId,
         purchaseRequestId: filters.purchaseRequestId,
         status: filters.status,
+        Project: { deletedAt: null, ...(scope?.managerId ? { managerId: scope.managerId } : {}) },
       },
       orderBy: { createdAt: 'desc' },
       include: { Counterparty: true, Project: true },

@@ -15,6 +15,9 @@ import type { PaymentMethod } from '@/lib/db/project-payments';
 import { notifyPaymentReceived } from '@/lib/notifications/events';
 import { getSession } from '@/lib/auth/session';
 import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
+import { canRecordFinance } from '@/lib/auth/permissions';
+import { validBudgetAmount } from '@/lib/db/budget-validation';
+import { validPaymentDate } from '@/lib/db/cashflow-validation';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -26,12 +29,15 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const session = await getSession();
+    if (!session) return NextResponse.json({error:'Unauthorized'},{status:401});
+    if (!canRecordFinance(session)) return NextResponse.json({error:'Forbidden'},{status:403});
     const { id } = await params;
     const denied = await requireProjectPaymentAccess(session, { paymentId: id });
     if (denied) return denied;
     if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 });
 
-    const body = await request.json();
+    const body = await request.json().catch(()=>null);
+    if (!body || typeof body !== 'object' || Array.isArray(body) || !validBudgetAmount(body.amount) || (body.transactionDate!==undefined&&!validPaymentDate(body.transactionDate)) || (body.paymentMethod!==undefined&&!['cash','bank','card'].includes(body.paymentMethod))) return NextResponse.json({error:'Validation failed'},{status:400});
 
     if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0 ||
         Math.abs(Math.round(body.amount * 100) / 100 - body.amount) > 0.000001) {

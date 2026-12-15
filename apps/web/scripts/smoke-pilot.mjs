@@ -118,6 +118,8 @@ assert.ok((await workflowTasks()).some(task => task.id.endsWith(':advance') && t
 assert.deepEqual(await stepCodes(), ['advance'])
 assert.equal((await call(prefix)).kickoff.prepaymentDue,70000)
 await call(prefix,{status:'active'},409,'PATCH')
+await call('/api/project-payments/'+advance.id+'/record',{amount:70000,paymentMethod:'cash'},403,'POST',managerAuth)
+await supplyCall('/api/project-payments/'+advance.id+'/record',{amount:70000,paymentMethod:'cash'},403)
 await financeCall('/api/project-payments/'+advance.id+'/record',{amount:70000,paymentMethod:'cash'},201)
 const [handoffTask] = await nextSteps()
 assert.equal(handoffTask.id.split(':')[2], 'technologist')
@@ -192,6 +194,11 @@ for(const url of [plateUrl,topUrl]){
  await supplyCall(url,{status:'completed'},200,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
+const {headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+assert.equal((await call('/api/invoices?projectId='+project.id,undefined,200,'GET',otherManagerAuth)).length,0)
+await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:1},404,'POST',otherManagerAuth)
+assert.equal((await call('/api/transactions?projectId='+project.id,undefined,200,'GET',otherManagerAuth)).length,0)
+await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,items:[{name:'bad',quantity:1,price:1,isMatch:true}]},400)
 const invUrl = '/api/invoices/'+invoice.id
 await call(prefix, undefined, 409, 'DELETE')
 assert.equal((await call(invUrl)).id, invoice.id)

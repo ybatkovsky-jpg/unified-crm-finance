@@ -35,6 +35,18 @@ export interface TransactionFilters {
   includeDeleted?: boolean;
 }
 
+type Scope = { managerId?: string; includeOrg?: boolean };
+function transactionWhere(filters:TransactionFilters,scope?:Scope):Prisma.TransactionWhereInput {
+  const project={deletedAt:null,...(scope?.managerId?{managerId:scope.managerId}:{})};
+  return {
+    ...(scope?.managerId||scope?.includeOrg===false?{Project:project}:{OR:[{projectId:null},{Project:project}]}),
+    projectId:filters.projectId,categoryId:filters.categoryId,counterpartyId:filters.counterpartyId,invoiceId:filters.invoiceId,
+    type:filters.type,status:filters.status,source:filters.source,
+    ...(filters.dateFrom||filters.dateTo?{date:{gte:filters.dateFrom?new Date(filters.dateFrom):undefined,lte:filters.dateTo?new Date(filters.dateTo):undefined}}:{}),
+    ...(filters.includeDeleted?{}:{deletedAt:null}),
+  };
+}
+
 export class TransactionRepository {
   /**
    * Find a single non-deleted transaction by ID.
@@ -58,33 +70,10 @@ export class TransactionRepository {
   async findWithFilters(
     filters: TransactionFilters,
     skip?: number,
-    take?: number
+    take?: number,
+    scope?: Scope
   ): Promise<Transaction[]> {
-    const where: Prisma.TransactionWhereInput = {};
-
-    if (filters.projectId) where.projectId = filters.projectId;
-    if (filters.categoryId) where.categoryId = filters.categoryId;
-    if (filters.counterpartyId) where.counterpartyId = filters.counterpartyId;
-    if (filters.invoiceId) where.invoiceId = filters.invoiceId;
-    if (filters.type) where.type = filters.type;
-    if (filters.status) where.status = filters.status;
-    if (filters.source) where.source = filters.source;
-
-    // Date range filter
-    if (filters.dateFrom || filters.dateTo) {
-      where.date = {};
-      if (filters.dateFrom) {
-        (where.date as Prisma.DateTimeFilter).gte = new Date(filters.dateFrom);
-      }
-      if (filters.dateTo) {
-        (where.date as Prisma.DateTimeFilter).lte = new Date(filters.dateTo);
-      }
-    }
-
-    // Soft-delete filter: exclude deleted by default
-    if (!filters.includeDeleted) {
-      where.deletedAt = null;
-    }
+    const where=transactionWhere(filters,scope);
 
     // Явная аннотация типа нужна, чтобы разорвать рекурсивный вывод типов
     // (query-extension $extends → TS2321 excessive stack depth).
@@ -106,21 +95,8 @@ export class TransactionRepository {
   /**
    * Count transactions matching filters.
    */
-  async countWithFilters(filters: TransactionFilters): Promise<number> {
-    const where: Prisma.TransactionWhereInput = {};
-
-    if (filters.projectId) where.projectId = filters.projectId;
-    if (filters.categoryId) where.categoryId = filters.categoryId;
-    if (filters.counterpartyId) where.counterpartyId = filters.counterpartyId;
-    if (filters.type) where.type = filters.type;
-    if (filters.status) where.status = filters.status;
-    if (filters.source) where.source = filters.source;
-
-    if (!filters.includeDeleted) {
-      where.deletedAt = null;
-    }
-
-    return prisma.transaction.count({ where });
+  async countWithFilters(filters: TransactionFilters, scope?: Scope): Promise<number> {
+    return prisma.transaction.count({where:transactionWhere(filters,scope)});
   }
 
   /**

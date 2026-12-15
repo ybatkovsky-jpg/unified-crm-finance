@@ -15,6 +15,8 @@ import type { TransactionFilters } from '../../../lib/db/transactions'
 import { getSession } from '../../../lib/auth/session'
 import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { canViewAllProjects } from '@/lib/auth/roles'
+import { validPaymentDate } from '@/lib/db/cashflow-validation'
 
 /**
  * GET /api/transactions
@@ -31,6 +33,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const session = await getSession()
     const denied = requireSectionWrite(session, 'finance')
     if (denied) return denied
+    if (!session) return NextResponse.json({error:'Unauthorized'},{status:401})
+    const scope = {managerId:canViewAllProjects(session.roleCodes)?undefined:session.id,includeOrg:canRecordFinance(session)}
 
     const searchParams = request.nextUrl.searchParams
 
@@ -58,15 +62,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (source) filters.source = source
     if (dateFrom) filters.dateFrom = dateFrom
     if (dateTo) filters.dateTo = dateTo
+    if (includeDeleted === 'true' && !canRecordFinance(session)) return NextResponse.json({error:'Forbidden'},{status:403})
     if (includeDeleted === 'true') filters.includeDeleted = true
+    if ([dateFrom,dateTo].some(v=>v!==null&&!validPaymentDate(v)) || (dateFrom&&dateTo&&Date.parse(dateFrom)>Date.parse(dateTo)) || [skip,take].some(v=>v!==null&&(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v)))) || (take!==null&&(Number(take)<1||Number(take)>500))) return NextResponse.json({error:'Validation failed'},{status:400})
 
     const data = await transactions.findWithFilters(
       filters,
       skip ? parseInt(skip) : undefined,
-      take ? parseInt(take) : undefined
+      take ? parseInt(take) : 100,
+      scope
     )
 
-    const count = await transactions.countWithFilters(filters)
+    const count = await transactions.countWithFilters(filters,scope)
 
     return NextResponse.json({ data, count })
   } catch (error) {
