@@ -629,7 +629,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             <Skeleton className="h-4 w-40" />
           </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Skeleton className="h-72 rounded-xl" />
           <Skeleton className="h-72 rounded-xl" />
         </div>
@@ -671,14 +671,14 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
   }
 
   return (
-    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+    <div className="signature-detail container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => runGuarded(() => router.back())}>
+      <div className="signature-detail-header flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-lg border bg-card" onClick={() => runGuarded(() => router.back())}>
             <ArrowLeft className="size-4" />
           </Button>
-          <div>
+          <div className="min-w-0"><p className="signature-detail-kicker">СДЕЛКА</p>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="signature-heading break-words text-2xl sm:text-3xl">{deal.title}</h1>
               <Badge
@@ -719,7 +719,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       )}
 
       {/* Main Content — двухколоночный макет */}
-      <Card>
+      <Card className="signature-detail-next">
         <CardHeader><CardTitle>Следующий шаг</CardTitle></CardHeader>
         <CardContent className="space-y-3" aria-busy={tasksLoading}>
           {workflowError && <p role="alert" className="text-sm text-destructive">{workflowError}</p>}
@@ -735,7 +735,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             const href = code === "sign" && deal.contractId ? `/contracts/${deal.contractId}`
               : step.projectId && code !== "technologist" ? `/projects/${step.projectId}` : null
             return (
-              <div key={step.id} className="space-y-2 rounded-lg border p-3">
+              <div key={step.id} className="space-y-2 rounded-lg border bg-muted/30 p-3">
                 <p className="text-sm font-medium">{step.title}</p>
                 <p className="text-xs text-muted-foreground">
                   {assignee?.name || assignee?.email || "Ответственный не назначен"}
@@ -751,7 +751,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ===== ЛЕВАЯ КОЛОНКА: информация ===== */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>Детали сделки</CardTitle>
@@ -768,7 +768,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="grid gap-2">
                       <Label htmlFor="amount">Сумма</Label>
                       <Input
@@ -873,21 +873,21 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                 </>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex items-center gap-2">
-                      <DollarSign className="size-4 text-muted-foreground" />
-                      <div>
-                        <p className="text-xs text-muted-foreground">Сумма</p>
-                        <p className="font-medium">
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="signature-detail-metric signature-detail-metric-featured">
+                      <DollarSign className="size-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm text-muted-foreground">Сумма</p>
+                        <p className="signature-number break-words text-xl font-semibold">
                           {deal.amount.toLocaleString("ru-RU")} {deal.currency}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Calendar className="size-4 text-muted-foreground" />
-                      <div>
-                        <p className="text-xs text-muted-foreground">Ожидаемое закрытие</p>
+                    <div className="signature-detail-metric">
+                      <Calendar className="size-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm text-muted-foreground">Ожидаемое закрытие</p>
                         <p className="font-medium">
                           {deal.expectedCloseDate
                             ? new Date(deal.expectedCloseDate).toLocaleDateString("ru-RU")
@@ -1156,7 +1156,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         </div>
 
         {/* ===== ПРАВАЯ КОЛОНКА: действия ===== */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4">
           {/* Stage Info — inline selector */}
           <Card>
             <CardHeader>
@@ -1361,7 +1361,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       </div>
 
       {/* ═══ Липкая панель действий — всегда внизу при прокрутке ═══ */}
-      <div className="sticky bottom-0 z-20 -mx-3 sm:-mx-6 mt-2 border-t bg-background px-3 sm:px-6 py-3">
+      <div className="signature-detail-actions sticky bottom-0 z-20 mt-2 rounded-xl border bg-card p-3">
         <div className="flex flex-wrap items-center gap-2">
           {isEditing ? (
             <>
@@ -1504,7 +1504,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="task-date">Дата дедлайна</Label>
                 <Input

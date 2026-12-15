@@ -154,7 +154,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+    <div className="signature-detail container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6">
       {/* Back navigation */}
       <Link href="/crm/contacts" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />
@@ -162,19 +162,20 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
       </Link>
 
       {/* Contact details header */}
-      <Card>
+      <Card className="signature-contact-hero">
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 space-y-2">
+              <p className="signature-detail-kicker">КАРТОЧКА КЛИЕНТА</p>
+              <div className="flex min-w-0 items-center gap-2">
                 {contact.type === "company" ? (
-                  <Building2Icon className="size-5 text-muted-foreground" />
+                  <Building2Icon className="size-5 shrink-0 text-primary" />
                 ) : (
-                  <UserIcon className="size-5 text-muted-foreground" />
+                  <UserIcon className="size-5 shrink-0 text-primary" />
                 )}
-                <CardTitle className="signature-heading break-words text-2xl sm:text-3xl">{getDisplayName(contact)}</CardTitle>
+                <CardTitle className="signature-heading min-w-0 break-words text-2xl sm:text-3xl">{getDisplayName(contact)}</CardTitle>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Badge
                   variant={contact.type === "company" ? "secondary" : "default"}
                 >
@@ -188,7 +189,7 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
               </div>
             </div>
             {(isAdmin || contact?.ownerId === me?.id) && (
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                 <Pencil className="size-4" />
                 <span className="ml-1.5">Редактировать</span>
@@ -208,48 +209,48 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="signature-contact-fields grid min-w-0 gap-3 md:grid-cols-2">
             {contact.phone && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="signature-contact-field">
                 <PhoneIcon className="size-4 text-muted-foreground" />
                 <span className="text-muted-foreground">Телефон:</span>
                 <span>{contact.phone}</span>
               </div>
             )}
             {contact.email && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="signature-contact-field">
                 <MailIcon className="size-4 text-muted-foreground" />
                 <span className="text-muted-foreground">Эл. почта:</span>
                 <span>{contact.email}</span>
               </div>
             )}
             {contact.type === "person" && contact.position && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="signature-contact-field">
                 <span className="text-muted-foreground">Должность:</span>
                 <span>{contact.position}</span>
               </div>
             )}
             {contact.type === "company" && contact.inn && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="signature-contact-field">
                 <span className="text-muted-foreground">ИНН:</span>
                 <span>{contact.inn}</span>
               </div>
             )}
             {contact.type === "company" && contact.kpp && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="signature-contact-field">
                 <span className="text-muted-foreground">КПП:</span>
                 <span>{contact.kpp}</span>
               </div>
             )}
             {contact.type === "company" && contact.ogrn && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="signature-contact-field">
                 <span className="text-muted-foreground">ОГРН:</span>
                 <span>{contact.ogrn}</span>
               </div>
             )}
             {/* Company link for person contacts */}
             {contact.type === "person" && company && (
-              <div className="flex items-center gap-2 text-sm col-span-2">
+              <div className="signature-contact-field md:col-span-2">
                 <Building2Icon className="size-4 text-muted-foreground" />
                 <span className="text-muted-foreground">Организация:</span>
                 <Link href={`/crm/contacts/${company.id}`} className="text-primary hover:underline">
@@ -259,13 +260,13 @@ export default function ContactDetailPage({ params }: { params: Promise<{ id: st
             )}
           </div>
           {contact.address && (
-            <div className="mt-4 text-sm">
+            <div className="mt-4 rounded-lg border bg-muted/25 p-3 text-sm break-words">
               <span className="text-muted-foreground">Адрес:</span>
               <span className="ml-2">{contact.address}</span>
             </div>
           )}
           {contact.notes && (
-            <div className="mt-4 text-sm">
+            <div className="mt-4 rounded-lg border bg-muted/25 p-3 text-sm break-words">
               <span className="text-muted-foreground">Заметки:</span>
               <p className="mt-1 text-muted-foreground">{contact.notes}</p>
             </div>

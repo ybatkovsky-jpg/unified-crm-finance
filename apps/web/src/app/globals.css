@@ -284,3 +284,16 @@ aside,
 .signature-dashboard .signature-data-row:last-child { border-bottom: 0; }
 .signature-dashboard .signature-data-row > * { min-width: 0; overflow-wrap: anywhere; }
 @media print { .signature-dashboard .signature-kpi-body .signature-number { font-size: 1.25rem; } }
+
+/* VP-03: entity detail hierarchy; no data or workflow changes. */
+.signature-detail-header { padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: calc(var(--radius) * 1.4); background: var(--card); }
+.signature-detail-kicker { color: var(--primary); font-size: .75rem; font-weight: 650; letter-spacing: .12em; margin-bottom: .35rem; }
+.signature-detail .signature-detail-metric { display: flex; min-width: 0; align-items: flex-start; gap: .75rem; border: 1px solid var(--border); border-radius: var(--radius); padding: .875rem; background: color-mix(in srgb, var(--muted) 32%, var(--card)); overflow-wrap: anywhere; }
+.signature-detail .signature-detail-metric-featured { border-left: 2px solid var(--primary); }
+.signature-detail .signature-detail-next { border-left: 3px solid var(--primary); }
+.signature-detail .signature-detail-actions { box-shadow: 0 -4px 18px color-mix(in srgb, var(--foreground) 7%, transparent); }
+.signature-contact-hero { border-top: 2px solid var(--primary); }
+.signature-contact-fields .signature-contact-field { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: .5rem; border: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 25%, var(--card)); border-radius: var(--radius); padding: .75rem; font-size: .875rem; overflow-wrap: anywhere; }
+.signature-contact-fields .signature-contact-field > * { min-width: 0; overflow-wrap: anywhere; }
+.signature-contact-fields .signature-contact-field svg { flex: none; color: var(--primary); }
+@media print { .signature-detail .signature-detail-actions { position: static; box-shadow: none; } }

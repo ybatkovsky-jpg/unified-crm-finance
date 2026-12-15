@@ -423,14 +423,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+    <div className="signature-detail container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="signature-detail-header flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => router.back()}>
+          <Button variant="ghost" size="icon" className="shrink-0 rounded-lg border bg-card" onClick={() => router.back()}>
             <ArrowLeft className="size-4" />
           </Button>
-          <div>
+          <div className="min-w-0"><p className="signature-detail-kicker">ПРОЕКТ</p>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="signature-heading break-words text-2xl sm:text-3xl">{project.name}</h1>
               <Badge variant={getStatusVariant(project.status)}>
@@ -591,9 +591,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </CardContent>
         </Card>
       )}
-      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-3">
         {/* Project Details */}
-        <div className="lg:col-span-2 min-w-0 space-y-5">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
           <Card>
             <CardHeader>
               <CardTitle>Детали проекта</CardTitle>
@@ -727,21 +727,21 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               ) : (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="flex items-center gap-2">
-                      <User className="size-4 text-muted-foreground" />
-                      <div>
-                        <p className="text-xs text-muted-foreground">Ответственный менеджер</p>
+                    <div className="signature-detail-metric">
+                      <User className="size-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm text-muted-foreground">Ответственный менеджер</p>
                         <p className="font-medium">
                           {project.manager ? project.manager.name : "Не назначен"}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <DollarSign className="size-4 text-muted-foreground" />
-                      <div>
-                        <p className="text-xs text-muted-foreground">Сумма контракта</p>
-                        <p className="font-medium">
+                    <div className="signature-detail-metric signature-detail-metric-featured">
+                      <DollarSign className="size-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm text-muted-foreground">Сумма контракта</p>
+                        <p className="signature-number break-words text-xl font-semibold">
                           {formatCurrency(Number(project.contractAmount), project.currency)}
                         </p>
                       </div>
