@@ -115,6 +115,24 @@ BEGIN
     THEN RAISE EXCEPTION 'Bonus payout audit missing or duplicated'; END IF;
   IF NOT EXISTS(SELECT 1 FROM "DesignerBonus" WHERE "projectId"=project_id AND status='paid' AND amount=10000 AND "paidAt" IS NOT NULL)
     THEN RAISE EXCEPTION 'Bonus evidence changed'; END IF;
-  RAISE NOTICE 'Financial retention, payment, budget, cashflow, category and bonus checks passed';
+  IF NOT EXISTS(SELECT 1 FROM "AuditLog" a JOIN "Transaction" t ON a."entityId"=t.id
+    WHERE a."entityType"='transaction' AND a.action='update' AND a."userId"=t."createdBy"
+      AND t.description='Проверка аудита ручной операции' AND a.metadata->>'reason'='Уточнение суммы'
+      AND (a.changes->'before'->>'amount')::numeric=125.25 AND (a.changes->'after'->>'amount')::numeric=126.25)
+    THEN RAISE EXCEPTION 'Missing authenticated correction evidence'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM "AuditLog" a JOIN "Transaction" t ON a."entityId"=t.id
+    WHERE a."entityType"='transaction' AND a.action='soft_delete' AND a."userId"=t."createdBy"
+      AND t.description='Проверка аудита ручной операции' AND a.metadata->>'reason'='Тестовая операция отменена'
+      AND a.changes->'after'->>'deletedAt' IS NOT NULL)
+    THEN RAISE EXCEPTION 'Missing authenticated deletion evidence'; END IF;
+  BEGIN
+    DELETE FROM "AuditLog" WHERE "entityType"='transaction' AND "entityId"=tx_id;
+    RAISE EXCEPTION 'Financial audit deletion accepted';
+  EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected append-only audit deletion rejection'; END;
+  BEGIN
+    UPDATE "AuditLog" SET action='forged' WHERE "entityType"='transaction' AND "entityId"=tx_id;
+    RAISE EXCEPTION 'Financial audit mutation accepted';
+  EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected append-only audit mutation rejection'; END;
+  RAISE NOTICE 'Financial retention, payment, budget, cashflow, category, bonus and transaction audit checks passed';
 END $$;
 ROLLBACK;

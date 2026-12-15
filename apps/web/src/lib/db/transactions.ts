@@ -139,6 +139,7 @@ export class TransactionRepository {
       }
     }
 
+    if(data.counterpartyId&&!await prisma.counterparty.findFirst({where:{id:data.counterpartyId,deletedAt:null},select:{id:true}}))throw new ConflictError('Контрагент не найден или архивирован.');
     return prisma.transaction.create({
       data: {
         ...data,
@@ -159,6 +160,8 @@ export class TransactionRepository {
         const cat=await tx.category.findFirst({where:{id:String(data.categoryId??old.categoryId),type:String(data.type??old.type),isActive:true},select:{id:true}});
         if(!cat)throw new ConflictError('Категория не соответствует типу операции.');
       }
+      if(data.projectId!==undefined&&data.projectId!==null&&!await tx.project.findFirst({where:{id:String(data.projectId),deletedAt:null},select:{id:true}}))throw new ConflictError('Проект не найден или архивирован.');
+      if(data.counterpartyId!==undefined&&data.counterpartyId!==null&&!await tx.counterparty.findFirst({where:{id:String(data.counterpartyId),deletedAt:null},select:{id:true}}))throw new ConflictError('Контрагент не найден или архивирован.');
       return tx.transaction.update({where:{id},data:{...data,updatedAt:new Date()}});
     });
   }

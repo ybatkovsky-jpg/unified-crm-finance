@@ -6,7 +6,7 @@ export const validBudgetPeriod = (value: unknown): value is string =>
 export function validBudgetAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 &&
     value <= 9999999999999.99 && Number.isSafeInteger(Math.round(value * 100)) &&
-    Math.abs(value - Math.round(value * 100) / 100) < 0.000001;
+    value === Math.round(value * 100) / 100;
 }
 export function budgetId(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 200;
