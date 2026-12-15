@@ -94,6 +94,9 @@ jobs:
             crm-smoke node smoke-pilot.mjs | tee "$RUNNER_TEMP/crm-pilot.log"
 
           docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d crm_smoke -v ON_ERROR_STOP=1 < apps/web/scripts/test-financial-retention.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_smoke -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight.sql > "$RUNNER_TEMP/financial-preflight.json"
+          jq -e '.blocker_findings == 0 and (.checks | length >= 25)' "$RUNNER_TEMP/financial-preflight.json"
+          cat "$RUNNER_TEMP/financial-preflight.json"
 
           docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres --format=custom crm_smoke > "$RUNNER_TEMP/crm-smoke.dump"
           docker exec "$POSTGRES_CONTAINER" createdb -U postgres crm_restored
@@ -126,3 +129,13 @@ jobs:
           )
           test "$(restored_get "/api/productions/mail/attachments/$attachment_id")" = 'Manufacturing confirmed.'
           echo 'Restored order, finances, and mail attachment verified.'
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight.sql > "$RUNNER_TEMP/restored-preflight.json"
+          diff -u "$RUNNER_TEMP/financial-preflight.json" "$RUNNER_TEMP/restored-preflight.json"
+          # Deliberately dirty only the disposable restored database after all recovery checks.
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "ApprovalRequest" ("id","type","entityId","status","amount","requestedBy")
+          SELECT 'preflight-orphan-ci','payment','missing-invoice-ci','pending',1,id FROM "User" LIMIT 1;
+          SQL
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight.sql > "$RUNNER_TEMP/dirty-preflight.json"
+          jq -e '.blocker_findings > 0 and any(.checks[]; .code == "approval_orphan_payment" and .count == 1)' "$RUNNER_TEMP/dirty-preflight.json"
+          echo 'Read-only preflight, restored report equality and deliberate orphan detection verified.'
