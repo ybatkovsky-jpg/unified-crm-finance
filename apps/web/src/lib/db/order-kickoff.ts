@@ -1,7 +1,8 @@
+import type {Prisma} from '@prisma/client'
 import { prisma } from './prisma'
 import { ConflictError, NotFoundError } from './errors'
 
-export async function getOrderKickoff(projectId: string, db: Pick<typeof prisma, 'project' | 'contract'> = prisma) {
+export async function getOrderKickoff(projectId: string, db: Pick<Prisma.TransactionClient, 'project' | 'contract'> = prisma as unknown as Prisma.TransactionClient) {
   const project = await db.project.findFirst({
     where: { id: projectId, deletedAt: null },
     select: {
@@ -27,8 +28,8 @@ export async function getOrderKickoff(projectId: string, db: Pick<typeof prisma,
   return { signed, prepaymentDue, ready: signed && prepaymentDue === 0 }
 }
 
-export async function requireOrderKickoff(projectId: string) {
-  const state = await getOrderKickoff(projectId)
+export async function requireOrderKickoff(projectId: string, db?: Pick<Prisma.TransactionClient,'project'|'contract'>) {
+  const state = await getOrderKickoff(projectId,db)
   if (!state.signed) throw new ConflictError('Сначала отметьте договор подписанным.')
   if (state.prepaymentDue > 0) throw new ConflictError('Сначала зафиксируйте предоплату клиента.')
 }
