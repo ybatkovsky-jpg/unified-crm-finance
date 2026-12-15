@@ -107,6 +107,36 @@ try {
   await page.locator('#order-finances').scrollIntoViewIfNeeded()
   await capture('order-finances-advance')
   console.log('E02-03 browser: one-kopeck debt and separate advance rendered on real debt/order screens')
+  // E02-04: import real statement via UI and verify exact cents and manual review.
+  const bankContent='15.02.2095;Тестовый банк;Приход;0,10\n15.02.2095;Тестовый банк;Приход второй;0,20\n15.02.2095;Тестовый банк;Расход;-0,31'
+  await show('/finance/statements','/api/finance/statements',null)
+  const input=page.getByLabel('Выбрать выписку')
+  const uploadBank=async(name)=>{
+    const responsePromise=page.waitForResponse(r=>r.url().endsWith('/api/finance/statements/import')&&r.request().method()==='POST')
+    await input.setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(bankContent)})
+    const response=await responsePromise;assert.equal(response.status(),201)
+    return (await response.json()).data
+  }
+  const bank=await uploadBank('e02-04-browser.txt')
+  assert.equal(bank.totalIncome,0.3);assert.equal(bank.totalExpense,0.31)
+  await page.getByText(/приход 0,30.*расход 0,31/).waitFor()
+  const bankList=page.getByRole('button').filter({hasText:'3 транзакций'})
+  await bankList.waitFor();assert.equal(await bankList.count(),1)
+  await capture('bank-statement-exact')
+  const replay=await uploadBank('renamed-browser.txt')
+  assert.equal(replay.id,bank.id)
+  await bankList.waitFor();assert.equal(await bankList.count(),1)
+  const bankDetailPromise=page.waitForResponse(r=>r.url().endsWith('/api/finance/statements/'+bank.id)&&r.request().method()==='GET')
+  await bankList.click();assert.equal((await bankDetailPromise).status(),200)
+  await page.getByText('Транзакции выписки',{exact:true}).waitFor()
+  const matchPromise=page.waitForResponse(r=>r.url().endsWith('/api/finance/statements/'+bank.id+'/match')&&r.request().method()==='POST')
+  await page.getByRole('button',{name:'Авто-сверка'}).click()
+  const matchResponse=await matchPromise;assert.equal(matchResponse.status(),200)
+  const match=(await matchResponse.json()).data
+  assert.equal(match.total,1);assert.equal(match.matched,0)
+  await page.getByText(/Предложения: 0; требуют ручного разбора: 1/).waitFor()
+  await capture('bank-statement-manual-review')
+  console.log('E02-04 browser: exact signed totals, renamed import replay and manual review rendered')
   assert.deepEqual(failures,[])
   console.log('E02-02 browser: month/quarter/year plan and finance, all margin, effective widget verified')
 }finally{

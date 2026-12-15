@@ -163,7 +163,7 @@ export async function confirmMatch(
     }
     if(bt.matchingStatus==='matched')throw new ConflictError('Операция отмечена проведённой, но финансовый факт не найден. Требуется сверка.');
     // Historical duplicate rows with weak evidence cannot safely be allocated.
-    const peers=await tx.bankTransaction.findMany({where:{id:{not:bt.id},transactionDate:bt.transactionDate,direction:bt.direction,amount},include:{BankStatement:{select:{accountNumber:true}}}});
+    const peers=await tx.bankTransaction.findMany({where:{id:{not:bt.id},transactionDate:bt.transactionDate,direction:bt.direction,OR:[{amount},...(bt.externalId?[{externalId:bt.externalId}]:[])]},include:{BankStatement:{select:{accountNumber:true}}}});
     if(peers.some(peer=>bankRowsOverlap(account,bt!,peer.BankStatement.accountNumber,peer)))throw new ConflictError('Найдены совпадающие банковские строки. Требуется ручная сверка дублей.');
 
 

@@ -842,6 +842,7 @@ try {
  assert.equal(firstBank.totalExpense,0.3);assert.equal(firstBank.BankTransaction.length,2)
  assert.equal((await bankUpload(firstFile,'renamed.txt')).id,firstBank.id)
  await bankUpload(bankFile([partialDocs[0],bankDoc(stamp+'new','0.05',bankInn)]),'overlap.txt',409)
+ await bankUpload(bankFile([bankDoc(stamp+'a','0.11',bankInn)]),'changed-evidence.txt',409)
  await bankUpload(bankFile([bankDoc(stamp+'repeat','0.01',bankInn),bankDoc(stamp+'repeat','0.01',bankInn)]),'duplicates.txt',409)
  await bankUpload(bankFile([bankDoc(stamp+'bad','0.001',bankInn)]),'invalid.txt',400)
  const rowA=firstBank.BankTransaction.find(x=>x.externalId===stamp+'a'),rowB=firstBank.BankTransaction.find(x=>x.externalId===stamp+'b')

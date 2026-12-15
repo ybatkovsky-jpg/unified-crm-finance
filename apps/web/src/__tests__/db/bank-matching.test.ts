@@ -44,3 +44,10 @@ it('weak duplicates are flagged not merged, different document numbers are indep
  expect(idx.has('acct',row('1'))).toBe(true)
  expect(idx.has('other',row('1'))).toBe(false)
 })
+
+it('changed amount with same document evidence requires review, not automatic merge',()=>{
+ const a=row('1',0.1),b=row('1',0.11)
+ expect(bankRowsOverlap('acct',a,'acct',b)).toBe(true)
+ expect(bankOverlapIndex([{account:'acct',row:a}]).has('acct',b)).toBe(true)
+ expect(sameIdentifiedStatement('acct',[a],'acct',[b])).toBe(false)
+})
