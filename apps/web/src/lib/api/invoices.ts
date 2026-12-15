@@ -205,7 +205,7 @@ export class InvoiceApiClient {
   /** POST /api/invoices/[id]/pay — pay invoice (Transaction факт + реализация планового платежа в paid) */
   async payInvoice(
     invoiceId: string,
-    data?: { amount?: number; date?: string; description?: string; categoryId?: string }
+    data?: { amount?: number; date?: string; description?: string; categoryId?: string; idempotencyKey?: string }
   ): Promise<ApiResponse<unknown>> {
     if (!invoiceId) throw new ApiClientError(400, 'Validation failed', 'invoiceId is required');
     const response = await this.fetchFn(this.url(`/invoices/${invoiceId}/pay`), {

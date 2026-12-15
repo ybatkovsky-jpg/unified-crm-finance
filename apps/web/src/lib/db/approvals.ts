@@ -174,18 +174,40 @@ export class ApprovalRequestRepository {
     }
     const request = await prisma.approvalRequest.findUnique({ where: { id } });
     if (!request) throw new NotFoundError('ApprovalRequest not found');
-    if (request.status !== 'pending') {
-      throw new ValidationError(`Request already ${request.status}`);
-    }
 
-    const updated = await prisma.approvalRequest.update({
-      where: { id, status: 'pending' },
-      data: {
-        status: input.decision,
-        decidedBy: input.decidedBy,
-        decidedAt: new Date(),
-        comment: input.comment,
-      },
+    const updated = await prisma.$transaction(async tx => {
+      if (input.decision === 'approved') {
+        if (request.type !== 'payment') throw new ValidationError('Неподдерживаемый тип заявки.');
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "Invoice" WHERE "id" = ${request.entityId} FOR UPDATE
+        `;
+        if (!locked.length) throw new ConflictError('Счёт не найден.');
+        const invoice = await tx.invoice.findUnique({
+          where: { id: request.entityId },
+          include: { Project: { select: { deletedAt: true } } },
+        });
+        if (!invoice || invoice.Project.deletedAt || invoice.status !== 'approved' || invoice.paidAt ||
+            request.amount == null || Number(request.amount) <= 0 ||
+            Math.round(Number(request.amount) * 100) !== Math.round(Number(invoice.totalAmount) * 100)) {
+          throw new ConflictError('Счёт изменился или уже оплачен. Отклоните заявку и создайте новую.');
+        }
+        const { _sum } = await tx.transaction.aggregate({
+          where: { invoiceId: invoice.id, type: 'expense', status: 'confirmed', deletedAt: null },
+          _sum: { amount: true },
+        });
+        if (Number(_sum.amount ?? 0) !== 0) throw new ConflictError('Счёт уже частично оплачен.');
+      }
+      const changed = await tx.approvalRequest.updateMany({
+        where: { id, status: 'pending' },
+        data: {
+          status: input.decision,
+          decidedBy: input.decidedBy,
+          decidedAt: new Date(),
+          comment: input.comment,
+        },
+      });
+      if (changed.count !== 1) throw new ConflictError('По заявке уже принято решение.');
+      return tx.approvalRequest.findUniqueOrThrow({ where: { id } });
     });
 
     // Notify the requester of the decision

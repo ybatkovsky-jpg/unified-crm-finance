@@ -8,6 +8,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { invoices } from '../../../../../lib/db/invoices'
 import type { InvoiceStatus } from '../../../../../lib/db/invoices'
+import { getSession } from '@/lib/auth/session'
+import { requireSectionWrite, isAdminOrDirector } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
 
 const VALID_STATUSES: InvoiceStatus[] = ['received', 'verified', 'discrepancy', 'approved']
 
@@ -17,6 +20,10 @@ interface RouteParams {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionWrite(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
@@ -29,7 +36,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
         { status: 400 }
       )
     }
-    const updated = await invoices.transitionStatus(id, status)
+    if (status === 'approved' && !isAdminOrDirector(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const existing = await invoices.findById(id, true)
+    if (!existing || !existing.Project || existing.Project.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (!canViewAllProjects(session.roleCodes) && existing.Project.managerId !== session.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (existing.status === 'approved' && status !== 'approved') return NextResponse.json({ error: 'Conflict', message: 'Одобренный счёт нельзя вернуть в черновик через изменение статуса.' }, { status: 409 })
+    const updated = status === 'approved' ? await invoices.approve(id) : await invoices.transitionStatus(id, status)
     return NextResponse.json({ data: updated })
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode

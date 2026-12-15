@@ -23,8 +23,8 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const body = await request.json()
-    if (!['approved', 'rejected'].includes(body.decision)) {
+    const body = await request.json().catch(() => null)
+    if (!body || !['approved', 'rejected'].includes(body.decision) || (body.comment !== undefined && typeof body.comment !== 'string')) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'Invalid decision' },
         { status: 400 }
@@ -40,9 +40,9 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

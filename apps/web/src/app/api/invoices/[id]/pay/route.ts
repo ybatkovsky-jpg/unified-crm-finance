@@ -14,7 +14,7 @@ import { prisma } from '../../../../../lib/db/prisma'
 import { randomUUID } from 'node:crypto'
 import { notifyPaymentReceived } from '../../../../../lib/notifications/events'
 import { getSession } from '@/lib/auth/session'
-import { requireSectionWrite } from '@/lib/auth/permissions'
+import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions'
 import { canViewAllProjects } from '@/lib/auth/roles'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
@@ -35,8 +35,14 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     const { id } = await params
-    const body = await request.json()
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('Некорректные данные оплаты.')
+    const key = body.idempotencyKey
+    if (key !== undefined && (typeof key !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(key))) {
+      throw new ValidationError('Некорректный ключ повторного запроса.')
+    }
 
     if (!id) {
       return NextResponse.json(
@@ -67,27 +73,53 @@ export async function POST(
     const projectId = invoice.projectId
 
     const result = await prisma.$transaction(async (tx) => {
-      const [locked] = await tx.$queryRaw<Array<{ totalAmount: unknown; paidAt: Date | null; status: string }>>`
-        SELECT "totalAmount", "paidAt", "status" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE
+      const [lock] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE
       `
-      if (!locked) throw new NotFoundError('Счёт не найден.')
-      if (locked.status === 'cancelled') throw new ConflictError('Счёт отменён.')
+      if (!lock) throw new NotFoundError('Счёт не найден.')
+      const locked = await tx.invoice.findUnique({
+        where: { id },
+        include: { Project: { select: { managerId: true, deletedAt: true } } },
+      })
+      if (!locked || locked.Project.deletedAt) throw new NotFoundError('Счёт не найден.')
+      if (!canViewAllProjects(session.roleCodes) && locked.Project.managerId !== session.id) {
+        throw new NotFoundError('Счёт не найден.')
+      }
+      if (locked.status !== 'approved') throw new ConflictError('Счёт не одобрен.')
+      if (locked.paidAt) throw new ConflictError('Счёт уже оплачен.')
+      const approved = await tx.approvalRequest.findMany({
+        where: { type: 'payment', entityId: id, status: 'approved', decidedBy: { not: null }, decidedAt: { not: null } },
+        select: { amount: true },
+        take: 2,
+      })
+      if (approved.length !== 1 || approved[0].amount == null ||
+          Math.round(Number(approved[0].amount) * 100) !== Math.round(Number(locked.totalAmount) * 100)) {
+        throw new ConflictError('Требуется действующее согласование полной суммы счёта.')
+      }
+      const externalId = key === undefined ? undefined : `invoice-payment:${id}:${key}`
+      if (externalId && await tx.transaction.findFirst({ where: { source: 'invoice_payment', externalId }, select: { id: true } })) {
+        throw new ConflictError('Этот запрос оплаты уже проведён.')
+      }
       const { _sum } = await tx.transaction.aggregate({
         where: { invoiceId: id, type: 'expense', status: 'confirmed', deletedAt: null },
         _sum: { amount: true },
       })
-      if (locked.paidAt && _sum.amount == null) throw new ConflictError('Счёт уже оплачен.')
-      const remainder = Math.round(Number(locked.totalAmount) * 100) - Math.round(Number(_sum.amount ?? 0) * 100)
+      const total = Math.round(Number(locked.totalAmount) * 100)
+      const paid = Math.round(Number(_sum.amount ?? 0) * 100)
+      if (!Number.isSafeInteger(total) || !Number.isSafeInteger(paid) || total <= 0 || paid < 0) throw new ConflictError('Некорректный остаток по счёту.')
+      const remainder = total - paid
       if (remainder <= 0) throw new ConflictError('Счёт уже оплачен.')
       const amount = body.amount ?? remainder / 100
+      if (typeof amount !== 'number' || !Number.isFinite(amount)) throw new ValidationError('Некорректная сумма оплаты.')
       const kopecks = Math.round(amount * 100)
-      if (typeof amount !== 'number' || !Number.isFinite(amount) || kopecks <= 0 ||
+      if (!Number.isSafeInteger(kopecks) || kopecks <= 0 ||
           Math.abs(amount - kopecks / 100) > 0.000001 || kopecks > remainder) {
         throw new ValidationError('Сумма оплаты должна быть положительной и не превышать остаток по счёту.')
       }
       const fullyPaid = kopecks === remainder
+      if (!fullyPaid && !externalId) throw new ValidationError('Для частичной оплаты требуется уникальный ключ запроса.')
       const category = await tx.category.findFirst({
-        where: { type: 'expense', ...(body.categoryId ? { id: body.categoryId } : {}) },
+        where: { type: 'expense', isActive: true, ...(body.categoryId ? { id: body.categoryId } : {}) },
         orderBy: [{ order: 'asc' }, { id: 'asc' }],
         select: { id: true },
       })
@@ -99,12 +131,13 @@ export async function POST(
           amount,
           type: 'expense',
           source: 'invoice_payment',
+          externalId,
           status: 'confirmed',
           description,
           categoryId: category.id,
-          projectId,
-          counterpartyId: invoice.supplierId,
-          invoiceId: invoice.id,
+          projectId: locked.projectId,
+          counterpartyId: locked.supplierId,
+          invoiceId: locked.id,
           createdBy: session.id,
           updatedAt: new Date(),
         },
@@ -123,7 +156,7 @@ export async function POST(
             where: { id: planned.id },
             data: {
               status: 'paid',
-              amount,
+              amount: total / 100,
               date,
               updatedAt: new Date(),
             },

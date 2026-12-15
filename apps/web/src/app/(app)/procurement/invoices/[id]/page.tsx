@@ -8,6 +8,7 @@ import { ArrowLeftIcon, RefreshCwIcon, CheckCircle2Icon, UnlinkIcon, BanknoteIco
 
 import { invoicesApi, ApiClientError } from "@/lib/api/invoices"
 import { bomApi } from "@/lib/api/bom"
+import { useMe } from "@/components/layout/use-me"
 import type {
   InvoiceData,
   InvoiceItemData,
@@ -42,6 +43,8 @@ const STATUS_LABELS: Record<InvoiceStatus, string> = {
 
 export default function InvoiceReconcilePage() {
   const { id } = useParams<{ id: string }>()
+  const { me, isAdmin, isDirector } = useMe()
+  const canRecord = isAdmin || isDirector || !!me?.roleCodes?.includes("accountant")
 
   const [invoice, setInvoice] = useState<InvoiceData | null>(null)
   const [items, setItems] = useState<InvoiceItemData[]>([])
@@ -134,7 +137,6 @@ export default function InvoiceReconcilePage() {
     setError(null)
     try {
       await invoicesApi.payInvoice(id, {
-        amount: Number(invoice.totalAmount),
         description: `Оплата счёта ${invoice.invoiceNumber || invoice.number}`,
       })
       await refreshInvoice()
@@ -170,7 +172,7 @@ export default function InvoiceReconcilePage() {
 
   const status = invoice.status as InvoiceStatus
   const matchedCount = items.filter((i) => i.isMatch).length
-  const canApprove = status === "verified" || status === "discrepancy"
+  const canApprove = (isAdmin || isDirector) && (status === "verified" || status === "discrepancy")
   const matchedOrderIds = new Set(items.map((i) => i.bomItemId).filter(Boolean))
 
   return (
@@ -199,7 +201,7 @@ export default function InvoiceReconcilePage() {
             size="sm"
             variant="default"
             onClick={handlePay}
-            disabled={busy || !!invoice.paidAt}
+            disabled={busy || !canRecord || status !== "approved" || !!invoice.paidAt}
           >
             <BanknoteIcon className="size-4" /> Оплатить
           </Button>

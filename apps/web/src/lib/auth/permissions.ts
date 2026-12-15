@@ -21,6 +21,11 @@ export function isAdminOrDirector(session: SessionUser): boolean {
   return isAdmin(session) || session.roleCodes.includes('director');
 }
 
+/** Posting actual financial operations is restricted to financial officers. */
+export function canRecordFinance(session: SessionUser): boolean {
+  return isAdminOrDirector(session) || session.roleCodes.includes('accountant');
+}
+
 /**
  * Может создавать сделки/проекты и конвертировать сделку в проект/договор:
  * админ, директор или менеджер-дизайнер.

@@ -169,8 +169,15 @@ const invoice=await call('/api/invoices',{projectId:project.id,supplierId:suppli
 // The existing invoice is used, so the financial fixture totals are unchanged.
 const approvalPayload = { type: 'payment', entityId: invoice.id }
 await supplyCall('/api/approvals', approvalPayload, 409)
+const payUrl = '/api/invoices/'+invoice.id+'/pay'
+await financeCall(payUrl, {}, 409)
+await supplyCall('/api/invoices/'+invoice.id+'/approve', {}, 403)
+await supplyCall('/api/invoices/'+invoice.id+'/status', { status: 'approved' }, 403, 'PATCH')
 await call('/api/invoices/'+invoice.id+'/status', { status: 'verified' }, 200, 'PATCH')
 await call('/api/invoices/'+invoice.id+'/approve', {})
+await financeCall(payUrl, {}, 409)
+await supplyCall(payUrl, {}, 403)
+await call(payUrl, {}, 403, 'POST', managerAuth)
 await supplyCall('/api/approvals', { ...approvalPayload, amount: 1 }, 409)
 const simultaneous = await Promise.all(Array.from({ length: 4 }, async () => {
  const response = await fetch(new URL('/api/approvals', base), {
@@ -184,7 +191,10 @@ const firstApproval = simultaneous.find(item => item.status === 201).body.data
 assert.equal(Number(firstApproval.amount), 55000)
 assert.equal((await supplyCall('/api/approvals?type=payment')).filter(item => item.entityId === invoice.id).length, 1)
 await supplyCall('/api/approvals/'+firstApproval.id+'/decide', { decision: 'approved' }, 403)
+await financeCall(payUrl, {}, 409)
 await call('/api/approvals/'+firstApproval.id+'/decide', { decision: 'rejected' })
+await call('/api/approvals/'+firstApproval.id+'/decide', { decision: 'approved' }, 409)
+await financeCall(payUrl, {}, 409)
 const nextApproval = await supplyCall('/api/approvals', approvalPayload, 201)
 await call('/api/approvals/'+nextApproval.id+'/decide', { decision: 'approved' })
 await supplyCall('/api/approvals', approvalPayload, 409)
@@ -234,7 +244,19 @@ const paidOperation = openFinances.operations.find(item => item.invoiceId === in
 assert.equal(paidOperation?.amount, 30000)
 assert.ok(await financeCall('/api/invoices/'+openBill.id))
 assert.ok(await financeCall('/api/transactions/'+paidOperation.id))
-await financeCall('/api/invoices/'+invoice.id+'/pay',{})
+await financeCall(payUrl, { amount: 25000.01 }, 400)
+await financeCall(payUrl, { amount: 10000 }, 400)
+const partialKey = crypto.randomUUID()
+await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
+await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey }, 409)
+const payResponses = await Promise.all(Array.from({ length: 2 }, async () => {
+ const response = await fetch(new URL(payUrl, base), { method: 'POST', headers: { ...accountantAuth, 'content-type': 'application/json' }, body: '{}' })
+ return { status: response.status, body: await response.json() }
+}))
+assert.deepEqual(payResponses.map(item => item.status).sort(), [200,409], JSON.stringify(payResponses))
+assert.equal(Number(payResponses.find(item => item.status === 200).body.data.transaction.amount), 15000)
+await financeCall(payUrl, {}, 409)
+console.log('Payment integrity: roles, approval, partial replay, overpayment and concurrent final payment verified.')
 await call(jobUrl,{status:'started'},200,'PATCH')
 await call(jobUrl,{status:'completed'},200,'PATCH')
 await call(earlyJobUrl,{status:'completed'},200,'PATCH')
