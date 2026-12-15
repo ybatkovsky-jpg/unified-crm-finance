@@ -231,14 +231,14 @@ export function EntitySearchSelect({
       autoHighlight
       disabled={disabled}
     >
-      <div className={cn("relative", className)}>
+      <div className={cn("relative min-w-0", className)}>
         <Combobox.Trigger
           data-slot="entity-search-trigger"
           className={cn(
-            "flex h-9 w-full items-center gap-1 rounded-lg border border-input bg-transparent px-2.5 pr-8 text-sm outline-none transition-colors",
+            "flex h-9 w-full min-w-0 items-center gap-1 rounded-lg border border-input bg-card px-3 pr-12 text-sm outline-none transition-colors",
             "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
             "disabled:cursor-not-allowed disabled:opacity-50",
-            "dark:bg-input/30 dark:hover:bg-input/50"
+            "motion-reduce:transition-none"
           )}
         >
           <Combobox.Input
@@ -277,8 +277,8 @@ export function EntitySearchSelect({
           <Combobox.Popup
             data-slot="entity-search-content"
             className={cn(
-              "relative z-50 max-h-(--available-height) w-(--anchor-width) min-w-44 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
-              "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+              "relative z-50 max-h-(--available-height) w-(--anchor-width) min-w-0 max-w-[calc(100vw-2rem)] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10",
+              "duration-150 motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.99] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[0.99]",
               popupClassName
             )}
           >
@@ -288,14 +288,14 @@ export function EntitySearchSelect({
                   key={option.value}
                   value={option.value}
                   className={cn(
-                    "relative flex w-full cursor-default items-center gap-2 rounded-md px-1.5 py-1.5 pr-8 text-sm outline-hidden select-none",
+                    "relative flex w-full cursor-default items-center gap-2 rounded-lg px-2 py-2 pr-8 text-sm outline-hidden select-none",
                     "data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{option.label}</span>
+                    <span className="break-words">{option.label}</span>
                     {option.sublabel && (
-                      <span className="truncate text-xs text-muted-foreground">{option.sublabel}</span>
+                      <span className="break-words text-xs text-muted-foreground">{option.sublabel}</span>
                     )}
                   </span>
                   <Combobox.ItemIndicator

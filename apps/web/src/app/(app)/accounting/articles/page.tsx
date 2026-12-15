@@ -55,7 +55,7 @@ export default function ArticlesPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -66,7 +66,7 @@ export default function ArticlesPage() {
 
   if (error || !categories) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -91,9 +91,9 @@ export default function ArticlesPage() {
   )
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="signature-heading flex flex-wrap items-center gap-2 text-2xl sm:text-3xl">
           <TagsIcon className="size-6" /> Статьи постоянных расходов
         </h1>
         <Link href="/finance/categories">
@@ -117,7 +117,7 @@ export default function ArticlesPage() {
 
       <Card>
         <CardContent className="p-0">
-          <table className="w-full text-sm">
+          <div className="max-w-full overflow-x-auto" role="region" aria-label="Статьи расходов" tabIndex={0}><table className="w-full min-w-[560px] text-sm tabular-nums">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
                 <th className="p-3 font-medium w-10">#</th>
@@ -140,7 +140,7 @@ export default function ArticlesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </CardContent>
       </Card>
 

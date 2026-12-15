@@ -99,9 +99,9 @@ export default function GeneralSettingsPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Общие настройки</h1>
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">АДМИНИСТРИРОВАНИЕ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Общие настройки</h1></div>
         <p className="text-sm text-muted-foreground mt-1">
           Настройки бренда и внешний вид приложения
         </p>
@@ -115,9 +115,9 @@ export default function GeneralSettingsPage() {
         </Card>
       )}
       {success && (
-        <Card className="border-green-500/30 bg-green-50/50 dark:bg-green-950/20">
+        <Card className="border-success/30 bg-success/10">
           <CardContent className="pt-6">
-            <p className="text-sm text-green-700 dark:text-green-400">{success}</p>
+            <p className="text-sm text-success">{success}</p>
           </CardContent>
         </Card>
       )}
@@ -137,7 +137,7 @@ export default function GeneralSettingsPage() {
             </div>
           ) : brand?.logoUrl ? (
             <div className="space-y-4">
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4">
                 <div className="grid size-20 shrink-0 place-items-center rounded-xl border bg-card p-2">
                   <img
                     src={brand.logoUrl}

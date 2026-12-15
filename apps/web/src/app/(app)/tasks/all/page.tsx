@@ -52,7 +52,7 @@ export default function AllTasksPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -63,7 +63,7 @@ export default function AllTasksPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -79,11 +79,10 @@ export default function AllTasksPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
-          <UsersRoundIcon className="size-6" /> Все задачи
-        </h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">РАБОЧЕЕ ПРОСТРАНСТВО</p><h1 className="signature-heading mt-2 flex items-center gap-2 text-3xl sm:text-4xl"><UsersRoundIcon className="size-6" /> Все задачи
+        </h1></div>
         <Select value={statusFilter} onValueChange={(v) => { if (v) setStatusFilter(v) }} items={{ all: "Все статусы", todo: "К выполнению", in_progress: "В работе", done: "Готово", failed: "Провалены", cancelled: "Отменены" }}>
           <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
           <SelectContent><SelectGroup>
@@ -99,14 +98,14 @@ export default function AllTasksPage() {
 
       <Card>
         <CardContent className="p-0">
-          <table className="w-full text-sm">
+          <div className="max-w-full overflow-x-auto" role="region" aria-label="Таблица задач" tabIndex={0}><table className="w-full min-w-[640px] text-sm tabular-nums">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
-                <th className="p-3 font-medium">Задача</th>
-                <th className="p-3 font-medium">Исполнитель</th>
-                <th className="p-3 font-medium">Тип</th>
-                <th className="p-3 font-medium">Статус</th>
-                <th className="p-3 font-medium">Дедлайн</th>
+                <th className="bg-muted/40 p-3 font-medium">Задача</th>
+                <th className="bg-muted/40 p-3 font-medium">Исполнитель</th>
+                <th className="bg-muted/40 p-3 font-medium">Тип</th>
+                <th className="bg-muted/40 p-3 font-medium">Статус</th>
+                <th className="bg-muted/40 p-3 font-medium">Дедлайн</th>
               </tr>
             </thead>
             <tbody>
@@ -116,7 +115,7 @@ export default function AllTasksPage() {
               {tasks.map((t) => {
                 const overdue = isOverdue(t)
                 return (
-                  <tr key={t.id} className="border-b last:border-0">
+                  <tr key={t.id} className="border-b last:border-0 hover:bg-muted/30">
                     <td className="p-3">
                       <div className="font-medium">{t.title}</div>
                       {t.projectId && (
@@ -128,14 +127,14 @@ export default function AllTasksPage() {
                     </td>
                     <td className="p-3"><Badge variant="outline">{TYPE_LABELS[t.type] ?? t.type}</Badge></td>
                     <td className="p-3"><Badge variant="secondary">{STATUS_LABELS[t.status] ?? t.status}</Badge></td>
-                    <td className={`p-3 ${overdue ? "text-red-600 font-medium" : ""}`}>
+                    <td className={`p-3 ${overdue ? "text-destructive font-medium" : ""}`}>
                       {t.dueDate ? formatDate(t.dueDate) : "—"}
                     </td>
                   </tr>
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         </CardContent>
       </Card>
     </div>

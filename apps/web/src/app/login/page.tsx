@@ -1,22 +1,22 @@
 "use client"
 
-import { useState, Suspense } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { SpaceField, SpaceControls } from "./space-field"
+import "./luxe.css"
 
-/**
- * Inner login form. Extracted so `useSearchParams()` runs inside a Suspense
- * boundary — required by Next for pages that can be statically prerendered.
- */
-function LoginForm() {
+export default function LoginPage() {
   const router = useRouter()
-  const params = useSearchParams()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [speed, setSpeed] = useState(1)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (loading) return
     setLoading(true)
     setError(null)
     try {
@@ -31,8 +31,14 @@ function LoginForm() {
         setLoading(false)
         return
       }
-      const next = params.get("next") || "/"
-      router.push(next)
+      const next = new URLSearchParams(window.location.search).get("next") || "/"
+      // Permit same-origin application paths only, not script or external URLs.
+      let target = "/"
+      if (next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\x00-\x1f\x7f]/.test(next)) {
+        const candidate = new URL(next, window.location.origin)
+        if (candidate.origin === window.location.origin && !candidate.pathname.startsWith("//")) target = candidate.pathname + candidate.search + candidate.hash
+      }
+      router.push(target)
       router.refresh()
     } catch {
       setError("Сеть недоступна")
@@ -41,67 +47,28 @@ function LoginForm() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-5 bg-background border rounded-xl p-8 shadow-sm"
-      >
-        <div className="text-center space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">ПРО Мебель</h1>
-          <p className="text-sm text-muted-foreground">Вход в систему управления</p>
-        </div>
-
-        {error && (
-          <div className="text-sm text-destructive bg-destructive/10 rounded-md p-2 text-center">
-            {error}
-          </div>
-        )}
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Эл. почта</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            autoFocus
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Пароль</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            placeholder="••••••••"
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-md bg-primary text-primary-foreground py-2 text-sm font-medium disabled:opacity-50"
-        >
-          {loading ? "Вход…" : "Войти"}
-        </button>
-
-      </form>
-    </div>
+    <main className="luxe-login">
+      <img className="luxe-interior" src="/signature/interior.webp" alt="" aria-hidden="true" fetchPriority="auto" decoding="async" />
+      <SpaceField paused={paused || loading} speed={speed} />
+      <SpaceControls paused={paused || loading} speed={speed} onPause={()=>setPaused(v=>!v)} onSpeed={setSpeed}/>
+      <div className="luxe-brand">
+        <img src="/signature/brand.webp" alt="Фирменный знак ПРО Мебель" width={280} height={274} fetchPriority="high" loading="eager" decoding="sync"/>
+        <h1>ПРО МЕБЕЛЬ</h1><p>КАЧЕСТВО И ИНДИВИДУАЛЬНОСТЬ</p>
+      </div>
+      <div className="luxe-form-wrap">
+        <form className="luxe-form" onSubmit={handleSubmit} aria-busy={loading}>
+          <div className="luxe-eyebrow">ЕДИНАЯ СИСТЕМА УПРАВЛЕНИЯ</div>
+          <h2>Рабочее пространство</h2>
+          <p className="luxe-sub">Единая система управления компанией</p>
+          {error && <div role="alert" className="luxe-error">{error}</div>}
+          <label htmlFor="login-email">Электронная почта</label>
+          <input id="login-email" type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required />
+          <label htmlFor="login-password">Пароль</label>
+          <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="••••••••"/>
+          <button type="submit" className="luxe-submit" disabled={loading}>{loading?"Вход…":"Войти"}</button>
+        </form>
+      </div>
+    </main>
   )
 }
 
-/**
- * Default export — wraps the form in a Suspense boundary so the page can be
- * statically prerendered despite `useSearchParams()` usage.
- */
-export default function LoginPage() {
-  return (
-    <Suspense fallback={null}>
-      <LoginForm />
-    </Suspense>
-  )
-}

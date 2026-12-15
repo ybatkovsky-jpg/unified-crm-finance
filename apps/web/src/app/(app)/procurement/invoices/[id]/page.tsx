@@ -147,7 +147,7 @@ export default function InvoiceReconcilePage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 flex items-center py-12">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 flex items-center py-12">
         <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
         <span className="ml-2 text-muted-foreground">Загрузка...</span>
       </div>
@@ -156,7 +156,7 @@ export default function InvoiceReconcilePage() {
 
   if (error && !invoice) {
     return (
-      <div className="container mx-auto p-6 space-y-4">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-4">
         <BackLink />
         <p className="text-destructive">{error}</p>
         <Button variant="outline" onClick={fetchAll}>
@@ -174,12 +174,12 @@ export default function InvoiceReconcilePage() {
   const matchedOrderIds = new Set(items.map((i) => i.bomItemId).filter(Boolean))
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <BackLink />
 
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold flex items-center gap-3">
+          <h1 className="signature-heading flex flex-wrap items-center gap-2 break-words text-2xl">
             {invoice.invoiceNumber || invoice.number}
             <Badge>{STATUS_LABELS[status] ?? status}</Badge>
           </h1>
@@ -188,7 +188,7 @@ export default function InvoiceReconcilePage() {
             {invoice.project ? ` · Проект: ${invoice.project.name}` : ""}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex max-w-full flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={handleRecompute} disabled={busy}>
             <RefreshCwIcon className="size-4" /> Пересчитать статус
           </Button>
@@ -219,7 +219,7 @@ export default function InvoiceReconcilePage() {
           {items.length === 0 ? (
             <p className="text-muted-foreground text-sm">Нет позиций в счёте</p>
           ) : (
-            <div className="rounded-md border">
+            <div className="min-w-0 max-w-full overflow-x-auto rounded-md border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -292,7 +292,7 @@ export default function InvoiceReconcilePage() {
           {orderItems.length === 0 ? (
             <p className="text-muted-foreground text-sm">Спецификация проекта не найдена или пуста</p>
           ) : (
-            <div className="rounded-md border">
+            <div className="min-w-0 max-w-full overflow-x-auto rounded-md border">
               <Table>
                 <TableHeader>
                   <TableRow>

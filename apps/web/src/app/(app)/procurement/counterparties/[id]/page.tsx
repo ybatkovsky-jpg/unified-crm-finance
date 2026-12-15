@@ -83,7 +83,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка контрагента...</span>
@@ -94,7 +94,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
 
   if (error || !counterparty) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -125,11 +125,11 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
       {/* Header card */}
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2">
                 <Building2Icon className="size-5 text-muted-foreground" />
-                <CardTitle className="text-2xl">{counterparty.name}</CardTitle>
+                <CardTitle className="signature-heading break-words text-2xl">{counterparty.name}</CardTitle>
               </div>
               <div className="flex items-center gap-2">
                 <Badge
@@ -150,37 +150,37 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2">
             {counterparty.inn && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                 <span className="text-muted-foreground">ИНН:</span>
                 <span>{counterparty.inn}</span>
               </div>
             )}
             {counterparty.kpp && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                 <span className="text-muted-foreground">КПП:</span>
                 <span>{counterparty.kpp}</span>
               </div>
             )}
             {counterparty.email && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                 <span className="text-muted-foreground">Эл. почта:</span>
                 <span>{counterparty.email}</span>
               </div>
             )}
             {counterparty.phone && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                 <span className="text-muted-foreground">Телефон:</span>
                 <span>{counterparty.phone}</span>
               </div>
             )}
             {counterparty.contactPerson && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                 <span className="text-muted-foreground">Контактное лицо:</span>
                 <span>{counterparty.contactPerson}</span>
               </div>
             )}
             {counterparty.address && (
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                 <span className="text-muted-foreground">Адрес:</span>
                 <span>{counterparty.address}</span>
               </div>
@@ -201,25 +201,25 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
           <CardContent>
             <div className="grid gap-4 md:grid-cols-2">
               {counterparty.bankName && (
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                   <span className="text-muted-foreground">Наименование банка:</span>
                   <span>{counterparty.bankName}</span>
                 </div>
               )}
               {counterparty.bankAccount && (
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                   <span className="text-muted-foreground">Счёт:</span>
                   <span>{counterparty.bankAccount}</span>
                 </div>
               )}
               {counterparty.korAccount && (
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                   <span className="text-muted-foreground">Корр. счёт:</span>
                   <span>{counterparty.korAccount}</span>
                 </div>
               )}
               {counterparty.bik && (
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
                   <span className="text-muted-foreground">БИК:</span>
                   <span>{counterparty.bik}</span>
                 </div>
@@ -272,7 +272,7 @@ export default function CounterpartyDetailPage({ params }: { params: Promise<{ i
   ]
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Back navigation */}
       <Link href="/procurement/counterparties" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />

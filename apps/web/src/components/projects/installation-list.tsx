@@ -150,9 +150,9 @@ export function InstallationList({ projectId, canEdit = true, canApprovePaymentE
         return (
           <div
             key={item.id}
-            className="border rounded-lg p-4 space-y-3 hover:bg-muted/50 transition-colors"
+            className="min-w-0 rounded-lg border bg-card p-3 sm:p-4 space-y-3 hover:border-primary/40 transition-colors motion-reduce:transition-none"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-medium">Заход #{item.number}</span>
                 <Badge variant={STATUS_VARIANTS[item.status] || "outline"}>
@@ -164,7 +164,7 @@ export function InstallationList({ projectId, canEdit = true, canApprovePaymentE
                   </Badge>
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {canEdit && nextStatus && (
                   <Button
                     variant="outline"
@@ -189,7 +189,7 @@ export function InstallationList({ projectId, canEdit = true, canApprovePaymentE
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
               <div>
                 <span className="text-muted-foreground">План: </span>
                 {formatDate(item.plannedStartDate)}

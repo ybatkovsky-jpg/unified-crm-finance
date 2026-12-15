@@ -38,9 +38,9 @@ const STATUS_OPTIONS = [
 ]
 
 const CURRENCY_OPTIONS = [
-  { value: "RUB", label: "RUB" },
-  { value: "USD", label: "USD" },
-  { value: "EUR", label: "EUR" },
+  { value: "RUB", label: "Рубли" },
+  { value: "USD", label: "Доллары США" },
+  { value: "EUR", label: "Евро" },
 ]
 
 export function CreateProjectModal({ onCreate }: CreateProjectModalProps) {

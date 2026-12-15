@@ -85,7 +85,7 @@ export default function WarehouseDetailPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6 flex items-center py-12">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 flex items-center py-12">
         <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
         <span className="ml-2 text-muted-foreground">Загрузка...</span>
       </div>
@@ -94,7 +94,7 @@ export default function WarehouseDetailPage() {
 
   if (error && !item) {
     return (
-      <div className="container mx-auto p-6 space-y-4">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-4">
         <BackLink />
         <p className="text-destructive">{error}</p>
         <Button variant="outline" onClick={fetchItem}>
@@ -109,13 +109,13 @@ export default function WarehouseDetailPage() {
   const isLow = item.availableQty <= item.minQuantity
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <BackLink />
 
       <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">{item.name}</h1>
+        <h1 className="signature-heading break-words text-2xl sm:text-3xl">{item.name}</h1>
         {isLow && (
-          <Badge variant="outline" className="text-amber-600 border-amber-400">
+          <Badge variant="outline" className="text-warning border-warning/40">
             Низкий остаток
           </Badge>
         )}

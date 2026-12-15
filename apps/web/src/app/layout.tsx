@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import "./globals.css"
 import { ThemeProvider } from "@/components/layout/theme-provider"
 
 // Все страницы приложения рендерятся на лету (данные из БД/API).
@@ -8,7 +7,7 @@ import { ThemeProvider } from "@/components/layout/theme-provider"
 export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
-  title: "ПРО Мебель — ERP/CRM",
+  title: "ПРО Мебель — система управления",
   description: "Единая система управления производством мебели",
 }
 
@@ -22,8 +21,8 @@ export default function RootLayout({
       <body className="antialiased">
         <ThemeProvider
           attribute="class"
-          defaultTheme="light"
-          enableSystem={false}
+          defaultTheme="system"
+          enableSystem
           disableTransitionOnChange
         >
           {children}

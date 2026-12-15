@@ -274,7 +274,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex items-center justify-center py-12">
           <div className="text-muted-foreground">Загрузка договора...</div>
         </div>
@@ -284,7 +284,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
 
   if (error && !contract) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -311,23 +311,23 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="size-4" />
           </Button>
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold">{contract.title}</h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">ДОГОВОРЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">{contract.title}</h1></div>
               <Badge
                 style={{
                   backgroundColor: statusColors[contract.status] || "#94a3b8",
                   color: "#fff",
                 }}
               >
-                {contract.status}
+                {({ draft: "Черновик", active: "Активный", signed: "Подписан", expired: "Истёк", cancelled: "Отменён", terminated: "Расторгнут" } as Record<string,string>)[contract.status] ?? "Не определён"}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
@@ -335,7 +335,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={handleGeneratePackage}
@@ -395,7 +395,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="amount">Сумма</Label>
                       <Input
@@ -416,15 +416,15 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="RUB">RUB</SelectItem>
-                          <SelectItem value="USD">USD</SelectItem>
-                          <SelectItem value="EUR">EUR</SelectItem>
+                          <SelectItem value="RUB">Рубли</SelectItem>
+                          <SelectItem value="USD">Доллары США</SelectItem>
+                          <SelectItem value="EUR">Евро</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="grid gap-2">
                       <Label htmlFor="startDate">Дата начала</Label>
                       <Input
@@ -476,7 +476,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                     />
                   </div>
 
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2 pt-2">
                     <Button onClick={handleSave} disabled={saving}>
                       <Save className="size-4" />
                       <span className="ml-1.5">{saving ? "Сохранение..." : "Сохранить"}</span>
@@ -489,13 +489,13 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                 </>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex items-center gap-2">
                       <DollarSign className="size-4 text-muted-foreground" />
                       <div>
                         <p className="text-xs text-muted-foreground">Сумма</p>
                         <p className="font-medium">
-                          {contract.amount.toLocaleString("ru-RU")} {contract.currency}
+                          {new Intl.NumberFormat("ru-RU", { style: "currency", currency: contract.currency }).format(contract.amount)}
                         </p>
                       </div>
                     </div>
@@ -513,7 +513,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex items-center gap-2">
                       <Calendar className="size-4 text-muted-foreground" />
                       <div>
@@ -572,7 +572,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
         <TabsContent value="versions">
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle>Версии контракта</CardTitle>
                 <Dialog open={versionModalOpen} onOpenChange={setVersionModalOpen}>
                   <DialogTrigger render={<Button size="sm" />}>
@@ -653,7 +653,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
         <TabsContent value="signers">
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle>Подписанты</CardTitle>
                 <Dialog open={signerModalOpen} onOpenChange={setSignerModalOpen}>
                   <DialogTrigger render={<Button size="sm" />}>

@@ -25,15 +25,15 @@ export function FilterBar({
   loading = false,
 }: FilterBarProps) {
   return (
-    <div className="flex gap-4 items-center">
-      <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 max-w-full flex-wrap gap-2 items-end">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <label className="text-sm text-muted-foreground">Статус</label>
         <Select
           value={statusFilter}
           onValueChange={(value) => onStatusChange(value ?? "all")}
           items={{ all: "Все", open: "Открытые", closed: "Закрытые" }}
         >
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-32 max-w-full sm:w-40">
             <SelectValue placeholder="Все" />
           </SelectTrigger>
           <SelectContent>
@@ -51,6 +51,7 @@ export function FilterBar({
         size="icon"
         onClick={onRefresh}
         disabled={loading}
+        aria-label="Обновить сделки"
       >
         <RefreshCwIcon className={`size-4 ${loading ? "animate-spin" : ""}`} />
       </Button>

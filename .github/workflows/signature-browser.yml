@@ -1,0 +1,279 @@
+name: Signature browser baseline
+on:
+  push:
+    branches: [release/signature-design-candidate, feature/signature-visual-polish]
+    paths: ['apps/web/**', '.github/workflows/signature-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_visual
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_visual"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build production image
+        run: docker build -f apps/web/Dockerfile -t crm-visual .
+      - name: Install isolated browser tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/signature-tools" "$RUNNER_TEMP/signature-report"
+          cd "$RUNNER_TEMP/signature-tools"
+          npm init -y
+          npm install --save-exact playwright@1.51.1 lighthouse@12.4.0
+          npx playwright install --with-deps chromium
+      - name: Start isolated CRM and capture baseline
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_visual
+          CRM_BOOTSTRAP_ADMIN_EMAIL: visual@pilot.test
+          SESSION_COOKIE_SECURE: 'false'
+          PORT: '3028'
+        run: |
+          set -euo pipefail
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          export CRM_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$AUTH_SECRET"
+          echo "::add-mask::$CRM_BOOTSTRAP_ADMIN_PASSWORD"
+          docker run --rm --network host -e DATABASE_URL crm-visual ./node_modules/.bin/prisma migrate deploy
+          docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-visual ./node_modules/.bin/tsx prisma/seed.ts --pilot
+          docker run -d --name crm-visual --network host -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT crm-visual
+          trap 'docker rm -f crm-visual >/dev/null 2>&1 || true' EXIT
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:3028/api/health | jq -e '.status == "UP" and .services.db == "OK"'
+          cd "$RUNNER_TEMP/signature-tools"
+          cat > audit.mjs <<'JS'
+          import { chromium } from 'playwright';
+          import lighthouse from 'lighthouse';
+          import fs from 'node:fs/promises';
+          import { spawn } from 'node:child_process';
+          import os from 'node:os';
+          import path from 'node:path';
+          const out=path.join(process.env.RUNNER_TEMP,'signature-report');
+          const origin='http://127.0.0.1:3028';
+          const browser=await chromium.launch();
+          const rows=[], failures=[];
+          const routes=['/deals','/crm/contacts','/projects','/contracts','/finance','/finance/transactions','/finance/categories','/finance/debts','/finance/payments','/finance/statements','/accounting','/accounting/pnl','/accounting/cashflow','/accounting/plan-fact','/accounting/articles','/analytics','/analytics/funnel','/analytics/margin','/analytics/procurement','/analytics/team','/procurement','/procurement/warehouse','/procurement/approvals','/procurement/counterparties','/procurement/deliveries','/procurement/invoices','/procurement/purchase-requests','/tasks','/tasks/all','/tasks/overdue','/org/board','/org/structure','/org/templates','/settings/general','/settings/users'];
+          const detailPrefixes=['/deals/','/crm/contacts/','/projects/','/contracts/','/finance/transactions/','/finance/categories/','/procurement/warehouse/','/procurement/approvals/','/procurement/counterparties/','/procurement/deliveries/','/procurement/invoices/','/procurement/purchase-requests/','/offers/'];
+          const visualIssues=[], missingDetails=[], detailCoverage=[];
+          const fixtures=new Map();
+          async function populate(request){
+            if(process.env.GITHUB_ACTIONS!=='true'||origin!=='http://127.0.0.1:3028')throw Error('Isolated CI only');
+            async function call(url,data){
+              const r=data===undefined?await request.get(origin+url):await request.post(origin+url,{data});
+              if(!r.ok())throw Error('Fixture '+url+' HTTP '+r.status());
+              const j=await r.json();return j.data??j;
+            }
+            const [pipeline]=await call('/api/pipelines');
+            const stages=(await call('/api/pipelines/'+pipeline.id)).DealStage;
+            const stage=stages.find(x=>!x.isWonStage&&!x.isLostStage&&x.code!=='contract');
+            const client=await call('/api/contacts',{type:'person',firstName:'Тестовый',lastName:'Заказчик',phone:'+70000000001',email:'client@example.invalid'});
+            fixtures.set('/crm/contacts/','/crm/contacts/'+client.id);
+            const supplier=await call('/api/counterparties',{name:'ДЕМО · Поставщик материалов',type:'supplier'});
+            fixtures.set('/procurement/counterparties/','/procurement/counterparties/'+supplier.id);
+            const deal=await call('/api/deals',{title:'ДЕМО · Кухня на заказ',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:446200});
+            fixtures.set('/deals/','/deals/'+deal.id);
+            const {project,contract}=await call('/api/deals/'+deal.id+'/convert-to-project',{});
+            fixtures.set('/projects/','/projects/'+project.id);fixtures.set('/contracts/','/contracts/'+contract.id);
+            const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:120000});
+            fixtures.set('/procurement/invoices/','/procurement/invoices/'+invoice.id);
+            const delivery=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,invoiceId:invoice.id,cost:5000});
+            fixtures.set('/procurement/deliveries/','/procurement/deliveries/'+delivery.id);
+            const stock=await call('/api/warehouse',{name:'ДЕМО · ЛДСП дуб',quantity:24,minQuantity:5,article:'DEMO-01'});
+            fixtures.set('/procurement/warehouse/','/procurement/warehouse/'+stock.id);
+            const category=await call('/api/categories',{name:'ДЕМО · Материалы',type:'expense'});
+            fixtures.set('/finance/categories/','/finance/categories/'+category.id);
+            const transaction=await call('/api/transactions',{categoryId:category.id,date:new Date().toISOString(),amount:25000,type:'expense',description:'ДЕМО · Оплата материалов'});
+            fixtures.set('/finance/transactions/','/finance/transactions/'+transaction.id);
+            const purchase=await call('/api/purchase-requests',{projectId:project.id,supplierId:supplier.id,notes:'ДЕМО · Комплект материалов'});
+            fixtures.set('/procurement/purchase-requests/','/procurement/purchase-requests/'+purchase.id);
+            const offer=await call('/api/deals/'+deal.id+'/offers',{title:'ДЕМО · Кухня на заказ',amount:446200,status:'draft'});
+            fixtures.set('/offers/','/offers/'+offer.id);
+            const me=await call('/api/auth/me');
+            if(!me.user?.id)throw Error('Missing fixture user');
+            const approval=await call('/api/approvals',{type:'payment',entityId:invoice.id,amount:120000,requestedBy:me.user.id,notifyUserId:me.user.id,comment:'ДЕМО · Согласование материалов'});
+            fixtures.set('/procurement/approvals/','/procurement/approvals/'+approval.id);
+            await call('/api/deals',{title:'ДЕМО · Гардеробная',contactId:client.id,pipelineId:pipeline.id,stageId:stage.id,amount:185000});
+          }
+          const interactive=[];
+          async function checkInteractive(page, viewport, theme){
+            const prefix=viewport.width+'-'+theme+'-interaction-';
+            const assertFits=async locator=>{
+              const box=await locator.boundingBox();
+              if(!box||box.x< -1||box.x+box.width>viewport.width+1||box.y< -1||box.y+box.height>viewport.height+1)throw Error('Interactive surface outside viewport: '+JSON.stringify(box));
+            };
+            const burger=page.getByRole('button',{name:'Открыть меню',exact:true});
+            await burger.click();
+            const close=page.getByRole('button',{name:'Закрыть меню',exact:true});
+            await close.waitFor();
+            await page.waitForTimeout(300);
+            await assertFits(close);
+            await page.screenshot({path:path.join(out,prefix+'menu.png'),animations:'disabled'});
+            await close.click();
+            await close.waitFor({state:'hidden'});
+            const nav=page.getByRole('navigation',{name:'Разделы текущего меню'});
+            await nav.waitFor();
+            await assertFits(nav);
+            const select=page.locator('main [data-slot="select-trigger"]').first();
+            await select.click();
+            const popup=page.locator('[data-slot="select-content"]:visible').first();
+            await popup.waitFor();
+            await assertFits(popup);
+            await page.screenshot({path:path.join(out,prefix+'filter.png'),animations:'disabled'});
+            await page.keyboard.press('Escape');
+            await popup.waitFor({state:'hidden'});
+            await page.getByRole('button',{name:'Создать сделку',exact:true}).click();
+            const dialog=page.getByRole('dialog',{name:'Новая сделка'});
+            await dialog.waitFor();
+            await assertFits(dialog);
+            await page.screenshot({path:path.join(out,prefix+'dialog.png'),animations:'disabled'});
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state:'hidden'});
+            interactive.push({viewport,theme,menu:true,subnav:true,select:true,dialog:true});
+          }
+          try {
+            for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:768,height:1024},{width:3840,height:2160}]){
+              for(const theme of ['light','dark']){
+                const context=await browser.newContext({viewport,colorScheme:theme,locale:'ru-RU'});
+                await context.addInitScript(theme=>{localStorage.setItem('theme',theme);},theme);
+                const page=await context.newPage();
+                await page.addInitScript(()=>{
+                  window.__audit={lcp:null,cls:0,longTasks:0};
+                  for(const type of ['largest-contentful-paint','layout-shift','longtask']){
+                    try{new PerformanceObserver(list=>{for(const e of list.getEntries()){
+                      if(type==='largest-contentful-paint')window.__audit.lcp=e.startTime;
+                      if(type==='layout-shift'&&!e.hadRecentInput)window.__audit.cls+=e.value;
+                      if(type==='longtask')window.__audit.longTasks++;
+                    }}).observe({type,buffered:true});}catch{}
+                  }
+                });
+                await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
+                await page.locator('input[type=email]').waitFor();
+                await page.screenshot({path:path.join(out,viewport.width+'-'+theme+'-login.png'),animations:'disabled'});
+                const login=await context.request.post(origin+'/api/auth/login',{data:{email:process.env.CRM_BOOTSTRAP_ADMIN_EMAIL,password:process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD}});
+                if(!login.ok())throw Error('Test login failed: '+login.status());
+                if(fixtures.size===0)await populate(context.request);
+                const queue=[...routes,...fixtures.values()]; const discovered=new Map(fixtures);
+                for(const route of queue){
+                  const name=viewport.width+'-'+theme+route.replaceAll('/','-');
+                  try{
+                    const response=await page.goto(origin+route,{waitUntil:'domcontentloaded',timeout:30000});
+                    await page.locator('main').waitFor({timeout:15000});
+                    await page.waitForTimeout(1500);
+                    if(new URL(page.url()).pathname!==route||!response?.ok())throw Error('Unexpected route or status');
+                    await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});
+                    const layout=await page.evaluate(()=>({documentWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,heading:document.querySelector('main h1')?.textContent?.trim()??null,theme:document.documentElement.classList.contains('dark')?'dark':'light',overflowElements:[...document.querySelectorAll('main *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>innerWidth+2&&getComputedStyle(e).position!=='fixed'&&!e.closest('[class*="overflow-x-auto"],[data-testid="kanban-scroll"]')}).slice(0,8).map(e=>({tag:e.tagName,className:String(e.className).slice(0,120)}))}));
+                    if(layout.documentWidth>layout.clientWidth+1||layout.theme!==theme)visualIssues.push({route,theme,viewport,layout});
+                    if(routes.includes(route)||detailPrefixes.some(p=>route.startsWith(p))){
+                      const links=await page.locator('main a[href]').evaluateAll(els=>els.map(e=>e.getAttribute('href')));
+                      for(const prefix of detailPrefixes){
+                        if(discovered.has(prefix))continue;
+                        const candidate=links.find(h=>h&&h.startsWith(prefix)&&/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|c[a-z0-9]{20,31})$/i.test(h.slice(prefix.length)));
+                        if(candidate){discovered.set(prefix,candidate);queue.push(candidate);}
+                      }
+                    }
+                    if(route==='/deals'){
+                      const dimensions=await page.evaluate(()=>{const board=document.querySelector('[data-testid="kanban-scroll"]');return {documentWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth,boardWidth:board?.clientWidth,boardScroll:board?.scrollWidth};});
+                      if(dimensions.documentWidth>dimensions.viewportWidth+1)throw Error('Document overflow: '+JSON.stringify(dimensions));
+                      if(viewport.width===390&&(!dimensions.boardWidth||dimensions.boardScroll<=dimensions.boardWidth))throw Error('Mobile Kanban scroll unavailable: '+JSON.stringify(dimensions));
+                    }
+                    if(route==='/deals' && viewport.width<1024)await checkInteractive(page,viewport,theme);
+                    rows.push({route,theme,viewport, ...await page.evaluate(()=>({ ...window.__audit,domContentLoaded:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd,scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,jsResources:performance.getEntriesByType('resource').filter(e=>e.name.includes('/_next/')&&e.name.includes('.js')).map(e=>({path:new URL(e.name).pathname,transferSize:e.transferSize,encodedBodySize:e.encodedBodySize}))}))});
+                  }catch(e){failures.push({route,theme,viewport,error:String(e).slice(0,250)});}
+                }
+                for(const prefix of detailPrefixes)if(!discovered.has(prefix))missingDetails.push({prefix,viewport,theme});
+                detailCoverage.push({viewport,theme,discovered:Object.fromEntries(discovered)});
+                await context.close();
+              }
+            }
+            // Dedicated public login animation checks, without session or credentials.
+            const animation=[];
+            for(const viewport of [{width:1920,height:1080},{width:3840,height:2160},{width:390,height:844}]){
+              const context=await browser.newContext({viewport,locale:'ru-RU'});
+              try{
+                const page=await context.newPage();
+                await page.goto(origin+'/login');
+                const canvas=page.getByTestId('luxe-stars');
+                await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='true');
+                const dimensions=await canvas.evaluate(c=>({width:c.width,height:c.height}));
+                if(dimensions.width*dimensions.height>320000)throw Error('Canvas exceeds pixel budget');
+                const rates=await page.evaluate(()=>new Promise(resolve=>{const canvas=document.querySelector('[data-testid="luxe-stars"]');const initial=Number(canvas?.getAttribute('data-draw-count')||0);let start=0,frames=0;function tick(t){if(!start)start=t;frames++;if(t-start>=2000){const draws=Number(canvas?.getAttribute('data-draw-count')||0)-initial;resolve({rafFps:(frames-1)*1000/(t-start),drawFps:draws*1000/(t-start)})}else requestAnimationFrame(tick)}requestAnimationFrame(tick)}));
+                await page.getByRole('button',{name:'Пауза',exact:true}).click();
+                await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='false');
+                await page.getByRole('button',{name:'Запустить',exact:true}).click();
+                await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='true');
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await page.waitForFunction(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+                await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='false',{},{polling:100});
+                if(!await page.getByRole('button',{name:'Запустить',exact:true}).isDisabled())throw Error('Reduced motion control not disabled');
+                await page.emulateMedia({reducedMotion:'no-preference'});
+                await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='true');
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await page.reload();
+                await page.waitForFunction(()=>document.querySelector('[data-testid="luxe-stars"]')?.getAttribute('data-running')==='false');
+                animation.push({viewport,dimensions,...rates,pause:true,resume:true,reducedMotion:true});
+              }finally{await context.close()}
+            }
+            await fs.writeFile(path.join(out,'luxe-animation.json'),JSON.stringify(animation,null,2));
+            // Public login only: Lighthouse does not receive session cookies or credentials.
+            const profile=await fs.mkdtemp(path.join(os.tmpdir(),'signature-lh-'));
+            const chrome=spawn(chromium.executablePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=9222','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+            const samples=[];
+            const metrics=['largest-contentful-paint','cumulative-layout-shift','total-blocking-time'];
+            try {
+              let ready=false;
+              for(let i=0;i<60;i++){
+                try{const res=await fetch('http://127.0.0.1:9222/json/version');if(res.ok){ready=true;break;}}catch{}
+                await new Promise(resolve=>setTimeout(resolve,250));
+              }
+              if(!ready)throw Error('Lighthouse browser did not start');
+              for(let i=0;i<5;i++){
+                const result=await lighthouse(origin+'/login',{port:9222,output:'json',onlyCategories:['performance','accessibility'],logLevel:'error',disableStorageReset:false});
+                if(!result?.lhr || result.lhr.runtimeError)throw Error('Lighthouse sample failed: '+i);
+                const lhr=result.lhr;
+                const categories=Object.fromEntries(Object.entries(lhr.categories).map(([k,v])=>[k,v.score]));
+                const audits=Object.fromEntries(metrics.map(k=>[k,lhr.audits[k]?.numericValue]));
+                if([...Object.values(categories),...Object.values(audits)].some(v=>typeof v!=='number'||!Number.isFinite(v)))throw Error('Incomplete Lighthouse metrics: '+i);
+                const diagnostics=Object.fromEntries(['largest-contentful-paint-element','lcp-breakdown-insight','lcp-discovery-insight','render-blocking-resources','server-response-time'].filter(k=>lhr.audits[k]).map(k=>[k,{displayValue:lhr.audits[k].displayValue??null,details:lhr.audits[k].details??null}]));
+                samples.push({sample:i+1,categories,audits,diagnostics});
+              }
+            } finally {chrome.kill();}
+            const median=values=>values.slice().sort((a,b)=>a-b)[Math.floor(values.length/2)];
+            const categories=Object.fromEntries(['performance','accessibility'].map(k=>[k,median(samples.map(x=>x.categories[k]))]));
+            const audits=Object.fromEntries(metrics.map(k=>[k,median(samples.map(x=>x.audits[k]))]));
+            const gate={sampleCount:samples.length,medianLcpAtMost2500:audits['largest-contentful-paint']<=2500,medianPerformanceAtLeast90:categories.performance>=.9,medianAccessibilityAtLeast90:categories.accessibility>=.9,medianClsAtMost01:audits['cumulative-layout-shift']<=.1,medianTbtAtMost200:audits['total-blocking-time']<=200};
+            const passed=Object.entries(gate).filter(([k])=>k!=='sampleCount').every(([,v])=>v===true);
+            await fs.writeFile(path.join(out,'lighthouse-login-summary.json'),JSON.stringify({categories,audits,method:'median of five Lighthouse mobile lab navigations; default storage reset; same CI runner; not field p75 or INP',gate,passed,samples:samples.map(({diagnostics,...rest})=>rest)},null,2));
+            await fs.writeFile(path.join(out,'lighthouse-login-diagnostics.json'),JSON.stringify(samples,null,2));
+            if(!passed)failures.push({route:'/login',kind:'lab-performance-gate',gate,audits,categories});
+          }finally{
+            await fs.writeFile(path.join(out,'interactive-coverage.json'),JSON.stringify(interactive,null,2));
+            await fs.writeFile(path.join(out,'visual-coverage.json'),JSON.stringify({visualIssues,missingDetails,detailCoverage,staticRoutes:routes},null,2));
+            await fs.writeFile(path.join(out,'browser-baseline.json'),JSON.stringify({commit:process.env.GITHUB_SHA,node:process.version,browser:browser.version(),platform:os.platform(),cpu:os.cpus()[0]?.model,ram:os.totalmem(),method:'single navigation per route/theme/viewport; 1500ms observation; pilot seed plus synthetic fixtures; lab only, not field p75 or final baseline',rows,failures},null,2));
+            await browser.close();
+          }
+          if(failures.length||visualIssues.length||missingDetails.length||interactive.length!==4)process.exitCode=1;
+          JS
+          node audit.mjs
+      - name: Upload synthetic screenshots and measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: signature-browser-baseline
+          path: ${{ runner.temp }}/signature-report
+          retention-days: 7
+          if-no-files-found: warn

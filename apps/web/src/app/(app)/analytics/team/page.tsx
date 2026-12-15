@@ -48,23 +48,23 @@ export default function TeamPerformancePage() {
   const maxAmount = data ? Math.max(...data.managers.map(m => m.totalAmount), 1) : 1
   const maxDeals = data ? Math.max(...data.managers.map(m => m.dealCount), 1) : 1
 
-  if (loading) return <div className="container mx-auto p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка...</span></div>
-  if (error || !data) return <div className="container mx-auto p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Нет данных"}</p><Button variant="outline" onClick={fetchData}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
+  if (loading) return <div className="container mx-auto min-w-0 p-3 sm:p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка...</span></div>
+  if (error || !data) return <div className="container mx-auto min-w-0 p-3 sm:p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Нет данных"}</p><Button variant="outline" onClick={fetchData}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
 
   const { managers, summary } = data
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Эффективность команды</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">АНАЛИТИКА</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Эффективность команды</h1></div>
         <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{summary.managerCount}</div><div className="text-sm text-muted-foreground">Менеджеров</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{summary.totalDeals}</div><div className="text-sm text-muted-foreground">Всего сделок</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{f(summary.totalAmount)}</div><div className="text-sm text-muted-foreground">Общая сумма</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{summary.avgConversion}%</div><div className="text-sm text-muted-foreground">Ср. конверсия</div></CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{summary.managerCount}</div><div className="text-sm text-muted-foreground">Менеджеров</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{summary.totalDeals}</div><div className="text-sm text-muted-foreground">Всего сделок</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{f(summary.totalAmount)}</div><div className="text-sm text-muted-foreground">Общая сумма</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{summary.avgConversion}%</div><div className="text-sm text-muted-foreground">Ср. конверсия</div></CardContent></Card>
       </div>
 
       {/* Amount comparison bar chart */}
@@ -73,14 +73,11 @@ export default function TeamPerformancePage() {
         <CardContent>
           <div className="space-y-2">
             {managers.map(m => (
-              <div key={m.userId} className="flex items-center gap-3">
-                <div className="w-32 text-sm font-medium text-right shrink-0 truncate">{m.userName}</div>
-                <div className="flex-1">
-                  <div className="h-6 bg-blue-500 rounded-r-md flex items-center justify-end px-2 min-w-[40px]" style={{ width: `${Math.max((m.totalAmount / maxAmount) * 100, 5)}%` }}>
-                    <span className="text-white text-xs font-semibold">{f(m.totalAmount)}</span>
-                  </div>
+              <div key={m.userId} className="signature-chart-row">
+                  <div className="signature-chart-label">{m.userName}</div>
+                  <div className="signature-chart-track"><div className="signature-chart-fill" style={{ width: `${Math.max(0, (m.totalAmount / maxAmount) * 100)}%` }} /></div>
+                  <div className="signature-chart-value">{f(m.totalAmount)}</div>
                 </div>
-              </div>
             ))}
           </div>
         </CardContent>
@@ -90,8 +87,8 @@ export default function TeamPerformancePage() {
       <Card>
         <CardHeader><CardTitle>Эффективность и нагрузка</CardTitle></CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="max-w-full overflow-x-auto">
+            <table className="w-full text-sm tabular-nums">
               <thead><tr className="border-b text-muted-foreground">
                 <th className="text-left py-2 font-medium">Сотрудник</th>
                 <th className="text-right py-2 font-medium">Сделки</th>
@@ -110,7 +107,7 @@ export default function TeamPerformancePage() {
                     <td className="py-2 text-right">{m.dealCount}</td>
                     <td className="py-2 text-right">{f(m.totalAmount)}</td>
                     <td className="py-2 text-right">
-                      <span className="text-green-600">{f(m.wonAmount)}</span>
+                      <span className="text-success">{f(m.wonAmount)}</span>
                       <span className="text-muted-foreground text-xs"> ({m.wonCount}✓ / {m.lostCount}✗)</span>
                     </td>
                     <td className="py-2 text-right">

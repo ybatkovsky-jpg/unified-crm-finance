@@ -14,15 +14,15 @@ interface ProjectGanttProps {
 function getStageStatusColor(status: string): string {
   switch (status) {
     case "completed":
-      return "#22c55e"
+      return "var(--success)"
     case "active":
-      return "#3b82f6"
+      return "var(--info)"
     case "pending":
-      return "#94a3b8"
+      return "var(--muted-foreground)"
     case "blocked":
-      return "#ef4444"
+      return "var(--destructive)"
     default:
-      return "#94a3b8"
+      return "var(--muted-foreground)"
   }
 }
 
@@ -44,7 +44,7 @@ export function ProjectGantt({ projectId, stages }: ProjectGanttProps) {
         start: stage.startDate ? new Date(stage.startDate) : new Date(),
         end: stage.endDate ? new Date(stage.endDate) : new Date(),
         className: `stage-status-${stage.status || "pending"}`,
-        title: `${stage.name} (${stage.code})\nStatus: ${stage.status || "pending"}`,
+        title: `${stage.name}\nСостояние: ${stage.status === "completed" ? "Завершён" : stage.status === "active" ? "В работе" : stage.status === "blocked" ? "Заблокирован" : stage.status === "pending" || !stage.status ? "Ожидает" : "Не определено"}`,
       }))
     )
     itemsDataSet.current = items
@@ -140,22 +140,22 @@ export function ProjectGantt({ projectId, stages }: ProjectGanttProps) {
       .vis-item.stage-status-completed {
         background-color: ${getStageStatusColor("completed")} !important;
         border-color: ${getStageStatusColor("completed")} !important;
-        color: white;
+        color: var(--chart-on-status);
       }
       .vis-item.stage-status-active {
         background-color: ${getStageStatusColor("active")} !important;
         border-color: ${getStageStatusColor("active")} !important;
-        color: white;
+        color: var(--chart-on-status);
       }
       .vis-item.stage-status-pending {
         background-color: ${getStageStatusColor("pending")} !important;
         border-color: ${getStageStatusColor("pending")} !important;
-        color: white;
+        color: var(--chart-on-status);
       }
       .vis-item.stage-status-blocked {
         background-color: ${getStageStatusColor("blocked")} !important;
         border-color: ${getStageStatusColor("blocked")} !important;
-        color: white;
+        color: var(--chart-on-status);
       }
     `
     document.head.appendChild(style)
@@ -176,7 +176,7 @@ export function ProjectGantt({ projectId, stages }: ProjectGanttProps) {
 
   return (
     <div className="space-y-3">
-      <div ref={timelineRef} className="border rounded-lg" />
+      <div ref={timelineRef} className="signature-gantt min-w-0 overflow-hidden rounded-lg border" />
       {loading && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <span className="inline-block size-4 animate-spin border-2 border-current border-t-transparent rounded-full" />

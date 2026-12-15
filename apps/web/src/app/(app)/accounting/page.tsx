@@ -67,7 +67,7 @@ export default function AccountingOverviewPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -78,7 +78,7 @@ export default function AccountingOverviewPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -99,46 +99,46 @@ export default function AccountingOverviewPage() {
     .slice(0, 5)
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
+      <div className="signature-executive-header flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Управленческий учёт</h1>
+          <p className="signature-dashboard-kicker">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl">Управленческий учёт</h1>
           <p className="text-muted-foreground text-sm">Здоровье организации — доходы, расходы, прибыль, план/факт</p>
         </div>
         <Link href="/accounting/pnl">
-          <Button variant="outline" size="sm"><FileBarChartIcon className="size-4" />Детальный P&L</Button>
+          <Button variant="outline" size="sm"><FileBarChartIcon className="size-4" />Отчёт о прибылях и убытках</Button>
         </Link>
       </div>
 
       {/* KPI */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingUpIcon className="size-4" /> Доходы ({PERIOD})</div>
-            <div className="text-2xl font-bold text-green-600 mt-1">{formatCurrency(s?.totalIncome ?? 0)}</div>
+      <div className="signature-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <Card className="signature-executive-metric">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label"><TrendingUpIcon className="size-4" /> Доходы (3 мес.)</div>
+            <div className="signature-number break-words text-2xl font-semibold text-success mt-1">{formatCurrency(s?.totalIncome ?? 0)}</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm"><TrendingDownIcon className="size-4" /> Расходы</div>
-            <div className="text-2xl font-bold text-red-600 mt-1">{formatCurrency(s?.totalExpenses ?? 0)}</div>
+        <Card className="signature-executive-metric">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label"><TrendingDownIcon className="size-4" /> Расходы</div>
+            <div className="signature-number break-words text-2xl font-semibold text-destructive mt-1">{formatCurrency(s?.totalExpenses ?? 0)}</div>
             <div className="text-xs text-muted-foreground mt-1">
               пост. {formatCurrency(s?.totalConstantExpenses ?? 0)} · проектн. {formatCurrency(s?.totalProjectExpenses ?? 0)}
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm"><ScaleIcon className="size-4" /> Прибыль / убыток</div>
-            <div className={`text-2xl font-bold mt-1 ${(s?.netProfit ?? 0) >= 0 ? "text-green-600" : "text-red-600"}`}>
+        <Card className="signature-executive-metric signature-executive-metric-featured">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label"><ScaleIcon className="size-4" /> Прибыль / убыток</div>
+            <div className={`signature-number break-words text-2xl font-semibold mt-1 ${(s?.netProfit ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>
               {formatCurrency(s?.netProfit ?? 0)}
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm">Сальдо ДДС (факт)</div>
-            <div className={`text-2xl font-bold mt-1 ${(cashflow?.summary.actual.net ?? 0) >= 0 ? "text-green-600" : "text-red-600"}`}>
+        <Card className="signature-executive-metric">
+          <CardContent className="signature-kpi-body">
+            <div className="signature-kpi-label">Сальдо ДДС (факт)</div>
+            <div className={`signature-number break-words text-2xl font-semibold mt-1 ${(cashflow?.summary.actual.net ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>
               {formatCurrency(cashflow?.summary.actual.net ?? 0)}
             </div>
             <div className="text-xs text-muted-foreground mt-1">квартал</div>
@@ -146,19 +146,19 @@ export default function AccountingOverviewPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
         {/* План/факт за месяц */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">План / факт за месяц</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle className="signature-panel-title">План / факт за месяц</CardTitle>
               <Link href="/accounting/plan-fact"><Button variant="outline" size="sm">Подробнее</Button></Link>
             </div>
           </CardHeader>
           <CardContent>
             {planFact ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-4 text-sm">
+                <div className="grid min-w-0 grid-cols-1 gap-3 text-sm sm:grid-cols-3 [&>div]:min-w-0 [&>div]:rounded-lg [&>div]:bg-muted/40 [&>div]:p-3 [&>div]:break-words">
                   <div>
                     <div className="text-muted-foreground">План</div>
                     <div className="font-medium mt-1">{formatCurrency(planFact.summary.totalPlanned)}</div>
@@ -169,13 +169,13 @@ export default function AccountingOverviewPage() {
                   </div>
                   <div>
                     <div className="text-muted-foreground">Отклонение</div>
-                    <div className={`font-medium mt-1 ${planFact.summary.totalVariance >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    <div className={`font-medium mt-1 ${planFact.summary.totalVariance >= 0 ? "text-success" : "text-destructive"}`}>
                       {formatCurrency(planFact.summary.totalVariance)}
                     </div>
                   </div>
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Освоение плана: <span className={planFact.summary.percentUsed > 100 ? "text-red-600 font-medium" : "font-medium"}>{planFact.summary.percentUsed}%</span>
+                  Освоение плана: <span className={planFact.summary.percentUsed > 100 ? "text-destructive font-medium" : "font-medium"}>{planFact.summary.percentUsed}%</span>
                 </div>
               </div>
             ) : (
@@ -187,9 +187,9 @@ export default function AccountingOverviewPage() {
         {/* Топ постоянных расходов */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Топ постоянных расходов</CardTitle>
-              <Badge variant="secondary">{PERIOD}</Badge>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle className="signature-panel-title">Топ постоянных расходов</CardTitle>
+              <Badge variant="secondary">3 мес.</Badge>
             </div>
           </CardHeader>
           <CardContent>
@@ -198,9 +198,9 @@ export default function AccountingOverviewPage() {
             ) : (
               <div className="space-y-1">
                 {topConstant.map((r) => (
-                  <div key={r.categoryId} className="flex items-center justify-between text-sm py-1">
+                  <div key={r.categoryId} className="signature-data-row">
                     <span className="truncate">{r.categoryName}</span>
-                    <span className="text-red-600 font-medium ml-2">{formatCurrency(r.amount)}</span>
+                    <span className="text-destructive font-medium ml-2">{formatCurrency(r.amount)}</span>
                   </div>
                 ))}
               </div>
@@ -212,8 +212,8 @@ export default function AccountingOverviewPage() {
       {/* ДДС по месяцам (факт) */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg">ДДС по месяцам (факт)</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="signature-panel-title">ДДС по месяцам (факт)</CardTitle>
             <Link href="/accounting/cashflow"><Button variant="outline" size="sm">Подробнее</Button></Link>
           </div>
         </CardHeader>
@@ -221,9 +221,9 @@ export default function AccountingOverviewPage() {
           {cashflow && cashflow.monthly.length > 0 ? (
             <div className="space-y-1">
               {cashflow.monthly.map((m) => (
-                <div key={m.month} className="flex items-center justify-between text-sm py-1">
+                <div key={m.month} className="signature-data-row">
                   <span className="text-muted-foreground">{formatMonthLabel(m.month)}</span>
-                  <span className={`font-medium ${m.actual.net >= 0 ? "text-green-600" : "text-red-600"}`}>
+                  <span className={`font-medium ${m.actual.net >= 0 ? "text-success" : "text-destructive"}`}>
                     {formatCurrency(m.actual.net)}
                   </span>
                 </div>
@@ -239,7 +239,7 @@ export default function AccountingOverviewPage() {
       {pnl?.estimatedUsnTax && (
         <Card>
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-muted-foreground text-sm">Прикидка налога УСН 15%</div>
                 <div className="text-xl font-bold mt-1">{formatCurrency(pnl.estimatedUsnTax.applicable)}</div>
@@ -251,8 +251,8 @@ export default function AccountingOverviewPage() {
       )}
 
       {/* Быстрые ссылки */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <QuickLink href="/accounting/pnl" icon={FileBarChartIcon} label="P&L" desc="Прибыли и убытки" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <QuickLink href="/accounting/pnl" icon={FileBarChartIcon} label="Прибыли и убытки" desc="Финансовый результат" />
         <QuickLink href="/accounting/plan-fact" icon={GitCompareArrowsIcon} label="План/факт" desc="По статьям" />
         <QuickLink href="/accounting/cashflow" icon={BanknoteIcon} label="ДДС" desc="Движение денег" />
         <QuickLink href="/accounting/articles" icon={TagsIcon} label="Статьи" desc="12 расходов" />
@@ -268,7 +268,7 @@ function QuickLink({ href, icon: Icon, label, desc }: {
     <Link href={href}>
       <Card className="hover:border-primary transition-colors cursor-pointer h-full">
         <CardContent className="pt-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Icon className="size-5 text-muted-foreground" />
             <ArrowRightIcon className="size-4 text-muted-foreground" />
           </div>

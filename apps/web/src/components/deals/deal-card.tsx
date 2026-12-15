@@ -12,13 +12,13 @@ interface DealCardProps {
 }
 
 const DEADLINE_STYLES: Record<string, string> = {
-  overdue: "bg-red-500/15 text-red-600 dark:text-red-400",
-  soon: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+  overdue: "bg-destructive/10 text-destructive",
+  soon: "bg-warning/10 text-warning",
   upcoming: "bg-muted text-muted-foreground",
 }
 
 function formatAmount(amount: number, currency: string): string {
-  const formatted = amount.toLocaleString("ru-RU", { maximumFractionDigits: 0 })
+  const formatted = amount.toLocaleString("ru-RU", { maximumFractionDigits: 2 })
   return currency === "RUB" ? `${formatted} ₽` : `${formatted} ${currency}`
 }
 
@@ -37,10 +37,10 @@ export function DealCard({ deal, isDragging }: DealCardProps) {
     >
       <div
         className={cn(
-          "rounded-lg border bg-card p-2.5 transition-[transform,box-shadow,border-color,background-color,opacity] duration-150",
-          "hover:shadow-md hover:border-primary/40 hover:-translate-y-0.5",
+          "rounded-lg border bg-card p-3 transition-[border-color,background-color,opacity] duration-150 motion-reduce:transition-none",
+          "hover:border-primary hover:bg-elevated",
           "group-active:cursor-grabbing",
-          isDragging && "opacity-40 scale-95 shadow-lg ring-2 ring-primary/50"
+          isDragging && "opacity-50 ring-2 ring-primary"
         )}
       >
         {/* Title + amount */}
@@ -51,18 +51,18 @@ export function DealCard({ deal, isDragging }: DealCardProps) {
         </div>
 
         {Number(deal.amount) > 0 && (
-          <div className="text-sm font-bold tabular-nums text-foreground mb-1.5">
+          <div className="text-lg font-semibold signature-number text-primary mb-2">
             {formatAmount(Number(deal.amount), deal.currency)}
           </div>
         )}
 
         {/* Tags row */}
         <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-          <span className="text-[10px] font-mono text-muted-foreground/70">
+          <span className="text-[11px] font-mono text-muted-foreground">
             {deal.number}
           </span>
           {deal.source && (
-            <Badge variant="outline" className="text-[9px] font-normal h-4 px-1">
+            <Badge variant="outline" className="text-[11px] font-normal h-5 px-1.5">
               {deal.source.name}
             </Badge>
           )}
@@ -82,17 +82,17 @@ export function DealCard({ deal, isDragging }: DealCardProps) {
 
         {/* Deadline */}
         {endDate && activeDeadline && (
-          <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             <CalendarDays className="size-3 shrink-0 text-muted-foreground" />
             <span className="text-muted-foreground tabular-nums">
               {new Date(endDate).toLocaleDateString("ru-RU", { day: "2-digit", month: "short" })}
             </span>
             {deal.project?.externalNumber && (
-              <span className="text-muted-foreground/60">· {deal.project.externalNumber}</span>
+              <span className="text-muted-foreground">· {deal.project.externalNumber}</span>
             )}
             <span
               className={cn(
-                "ml-auto rounded px-1 py-0.5 text-[9px] font-medium",
+                "ml-auto rounded px-1 py-0.5 text-[11px] font-medium",
                 DEADLINE_STYLES[activeDeadline.level]
               )}
             >

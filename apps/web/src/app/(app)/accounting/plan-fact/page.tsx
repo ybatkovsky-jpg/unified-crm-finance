@@ -75,7 +75,7 @@ export default function PlanFactPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -86,7 +86,7 @@ export default function PlanFactPage() {
 
   if (error || !data) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
@@ -104,9 +104,9 @@ export default function PlanFactPage() {
   const { summary, rows } = data
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-semibold tracking-[.18em] text-primary">УПРАВЛЕНЧЕСКИЙ УЧЁТ</p><h1 className="signature-heading break-words text-2xl sm:text-3xl flex items-center gap-2">
           <GitCompareArrowsIcon className="size-6" /> План / факт по статьям
         </h1>
         <Select value={period} onValueChange={(v) => { if (v) setPeriod(v) }} items={Object.fromEntries(monthOptions().map((p) => [p.v, p.l]))}>
@@ -118,24 +118,24 @@ export default function PlanFactPage() {
       </div>
 
       {/* Итоги */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card><CardContent className="pt-6">
           <div className="text-muted-foreground text-sm">План</div>
-          <div className="text-2xl font-bold mt-1">{formatCurrency(summary.totalPlanned)}</div>
+          <div className="signature-number break-words text-2xl font-semibold mt-1">{formatCurrency(summary.totalPlanned)}</div>
         </CardContent></Card>
         <Card><CardContent className="pt-6">
           <div className="text-muted-foreground text-sm">Факт</div>
-          <div className="text-2xl font-bold mt-1">{formatCurrency(summary.totalActual)}</div>
+          <div className="signature-number break-words text-2xl font-semibold mt-1">{formatCurrency(summary.totalActual)}</div>
         </CardContent></Card>
         <Card><CardContent className="pt-6">
           <div className="text-muted-foreground text-sm">Отклонение</div>
-          <div className={`text-2xl font-bold mt-1 ${summary.totalVariance >= 0 ? "text-green-600" : "text-red-600"}`}>
+          <div className={`signature-number break-words text-2xl font-semibold mt-1 ${summary.totalVariance >= 0 ? "text-success" : "text-destructive"}`}>
             {formatCurrency(summary.totalVariance)}
           </div>
         </CardContent></Card>
         <Card><CardContent className="pt-6">
           <div className="text-muted-foreground text-sm">Освоение плана</div>
-          <div className={`text-2xl font-bold mt-1 ${summary.percentUsed > 100 ? "text-red-600" : ""}`}>{summary.percentUsed}%</div>
+          <div className={`signature-number break-words text-2xl font-semibold mt-1 ${summary.percentUsed > 100 ? "text-destructive" : ""}`}>{summary.percentUsed}%</div>
         </CardContent></Card>
       </div>
 
@@ -166,12 +166,12 @@ export default function PlanFactPage() {
                     </td>
                     <td className="p-3 text-right">{formatCurrency(r.planned)}</td>
                     <td className="p-3 text-right">{formatCurrency(r.actual)}</td>
-                    <td className={`p-3 text-right ${r.variance < 0 ? "text-red-600" : "text-green-600"}`}>
+                    <td className={`p-3 text-right ${r.variance < 0 ? "text-destructive" : "text-success"}`}>
                       {r.variance > 0 ? "+" : ""}{formatCurrency(r.variance)}
                     </td>
                     <td className="p-3 text-right">
                       {r.planned > 0 ? (
-                        <span className={overspent ? "text-red-600 font-medium" : ""}>{r.percentUsed}%</span>
+                        <span className={overspent ? "text-destructive font-medium" : ""}>{r.percentUsed}%</span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
@@ -186,10 +186,10 @@ export default function PlanFactPage() {
                   <td className="p-3">Итого</td>
                   <td className="p-3 text-right">{formatCurrency(summary.totalPlanned)}</td>
                   <td className="p-3 text-right">{formatCurrency(summary.totalActual)}</td>
-                  <td className={`p-3 text-right ${summary.totalVariance < 0 ? "text-red-600" : "text-green-600"}`}>
+                  <td className={`p-3 text-right ${summary.totalVariance < 0 ? "text-destructive" : "text-success"}`}>
                     {summary.totalVariance > 0 ? "+" : ""}{formatCurrency(summary.totalVariance)}
                   </td>
-                  <td className={`p-3 text-right ${summary.percentUsed > 100 ? "text-red-600" : ""}`}>{summary.percentUsed}%</td>
+                  <td className={`p-3 text-right ${summary.percentUsed > 100 ? "text-destructive" : ""}`}>{summary.percentUsed}%</td>
                 </tr>
               </tfoot>
             )}

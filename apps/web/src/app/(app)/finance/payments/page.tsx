@@ -119,16 +119,16 @@ export default function PaymentListPage() {
   const totalPaid = payments.filter(p => p.status === "paid").reduce((s, p) => s + Number(p.amount), 0)
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Платежи по денежному потоку</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Платежи по денежному потоку</h1></div>
         <Button onClick={openCreate}>Создать</Button>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-blue-600">{formatCurrency(totalPlanned)}</div><div className="text-sm text-muted-foreground">Запланировано</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-yellow-600">{formatCurrency(totalScheduled)}</div><div className="text-sm text-muted-foreground">Назначено</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold text-green-600">{formatCurrency(totalPaid)}</div><div className="text-sm text-muted-foreground">Оплачено</div></CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold text-info">{formatCurrency(totalPlanned)}</div><div className="text-sm text-muted-foreground">Запланировано</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold text-warning">{formatCurrency(totalScheduled)}</div><div className="text-sm text-muted-foreground">Назначено</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold text-success">{formatCurrency(totalPaid)}</div><div className="text-sm text-muted-foreground">Оплачено</div></CardContent></Card>
       </div>
 
       <Card>
@@ -151,7 +151,7 @@ export default function PaymentListPage() {
       {!loading && !error && payments.length === 0 && <Card><CardContent className="pt-6"><p className="text-center text-muted-foreground py-8">Платежи не найдены</p></CardContent></Card>}
 
       {!loading && !error && payments.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <Table>
             <TableHeader><TableRow>
               <TableHead>Дата</TableHead><TableHead>Описание</TableHead><TableHead>Тип</TableHead><TableHead className="text-right">Сумма</TableHead><TableHead>Статус</TableHead><TableHead>Срок</TableHead><TableHead className="w-[100px]">Действия</TableHead>
@@ -162,7 +162,7 @@ export default function PaymentListPage() {
                   <TableCell><Link href={`/finance/payments/${p.id}`} className="text-primary hover:underline">{formatDate(p.date)}</Link></TableCell>
                   <TableCell className="max-w-[200px] truncate text-muted-foreground">{p.description || "—"}</TableCell>
                   <TableCell><Badge variant="outline">{TYPE_LABELS[p.type] ?? p.type}</Badge></TableCell>
-                  <TableCell className="text-right font-medium">{formatCurrency(Number(p.amount))}</TableCell>
+                  <TableCell className="signature-number text-right font-medium">{formatCurrency(Number(p.amount))}</TableCell>
                   <TableCell><Badge variant={statusVariant(p.status)}>{statusLabel(p.status)}</Badge></TableCell>
                   <TableCell className="text-muted-foreground">{p.dueDate ? formatDate(p.dueDate) : "—"}</TableCell>
                   <TableCell>
@@ -189,11 +189,11 @@ export default function PaymentListPage() {
           <form onSubmit={handleSubmit}>
             {fError && <div className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{fError}</div>}
             <div className="grid gap-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2"><Label>Дата *</Label><Input type="date" value={fDate} onChange={e => setFDate(e.target.value)} /></div>
                 <div className="grid gap-2"><Label>Сумма *</Label><Input type="number" value={fAmount} onChange={e => setFAmount(e.target.value)} min="0" step="any" /></div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2"><Label>Тип *</Label><Select value={fType} onValueChange={v => { if (v) setFType(v) }} items={{ income: "Доход", expense: "Расход" }}><SelectTrigger><SelectValue placeholder="Выбрать" /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="income">Доход</SelectItem><SelectItem value="expense">Расход</SelectItem></SelectGroup></SelectContent></Select></div>
                 <div className="grid gap-2"><Label>Статус</Label><Select value={fStatus} onValueChange={v => { if (v) setFStatus(v) }} items={Object.fromEntries(STATUSES.map(s => [s, statusLabel(s)]))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{STATUSES.map(s => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}</SelectGroup></SelectContent></Select></div>
               </div>

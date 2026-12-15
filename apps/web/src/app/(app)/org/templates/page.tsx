@@ -147,7 +147,7 @@ export default function OrgTemplatesPage() {
 
   if (meLoading || loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка...</span>
@@ -158,7 +158,7 @@ export default function OrgTemplatesPage() {
 
   if (!isDirector) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card><CardContent className="pt-6">
           <p className="text-center text-muted-foreground py-8">
             Управление шаблонами доступно только директору.
@@ -169,15 +169,15 @@ export default function OrgTemplatesPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Шаблоны задач</h1>
+          <p className="text-xs font-semibold tracking-[.18em] text-primary">ОРГАНИЗАЦИЯ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Шаблоны задач</h1>
           <p className="text-sm text-muted-foreground">
             Разовые и повторяющиеся задачи функций. Инстансы создаются автоматически по наступлению срока.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={fetchData}>
             <RefreshCwIcon className="size-4" /><span className="ml-1.5">Обновить</span>
           </Button>
@@ -212,7 +212,7 @@ export default function OrgTemplatesPage() {
                     </h4>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button variant="ghost" size="sm" onClick={() => handleToggleActive(t)} title={t.isActive ? "Остановить" : "Запустить"}>
-                        <PowerIcon className={`size-4 ${t.isActive ? "text-emerald-600" : "text-muted-foreground"}`} />
+                        <PowerIcon className={`size-4 ${t.isActive ? "text-success" : "text-muted-foreground"}`} />
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => handleDelete(t)}>
                         <Trash2Icon className="size-4 text-destructive" />

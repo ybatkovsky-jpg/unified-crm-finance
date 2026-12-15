@@ -1,41 +1,19 @@
 "use client"
-
-/**
- * Light/dark theme toggle using next-themes.
- * Renders a neutral placeholder until mounted to avoid hydration mismatch
- * (next-themes resolves the theme on the client only).
- */
 import { useTheme } from "next-themes"
 import { useEffect, useState } from "react"
-import { Sun, Moon } from "lucide-react"
-
+import { Sun, Moon, Monitor } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
+const modes = ["system", "light", "dark"] as const
+const labels = { system: "Системная", light: "Светлая", dark: "Тёмная" }
+
 export function ThemeToggle() {
-  const { resolvedTheme, setTheme } = useTheme()
+  const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
-
   useEffect(() => setMounted(true), [])
-
-  const isDark = resolvedTheme === "dark"
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      title={isDark ? "Светлая тема" : "Тёмная тема"}
-      aria-label="Переключить тему"
-    >
-      {mounted ? (
-        isDark ? (
-          <Sun className="size-4" />
-        ) : (
-          <Moon className="size-4" />
-        )
-      ) : (
-        <span className="size-4" />
-      )}
-    </Button>
-  )
+  const current = mounted && (theme === "light" || theme === "dark") ? theme : "system"
+  const next = modes[(modes.indexOf(current) + 1) % modes.length]
+  const Icon = current === "light" ? Sun : current === "dark" ? Moon : Monitor
+  const label = `Тема: ${labels[current]}. Следующая: ${labels[next]}`
+  return <Button variant="ghost" size="icon-sm" disabled={!mounted} onClick={() => setTheme(next)} title={label} aria-label={label}><Icon className="size-4" /></Button>
 }

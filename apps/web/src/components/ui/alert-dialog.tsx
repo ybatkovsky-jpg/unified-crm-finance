@@ -25,7 +25,7 @@ const AlertDialogOverlay = React.forwardRef<
   <DialogPrimitive.Backdrop
     data-slot="alert-dialog-overlay"
     className={cn(
-      "fixed inset-0 z-50 bg-black/80 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+      "fixed inset-0 z-50 bg-black/60 duration-150 motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
       className
     )}
     {...props}
@@ -44,7 +44,7 @@ const AlertDialogContent = React.forwardRef<
       data-slot="alert-dialog-content"
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-closed:slide-out-to-left-1/2 data-closed:slide-out-to-top-[48%] data-open:slide-in-from-left-1/2 data-open:slide-in-from-top-[48%] sm:rounded-lg",
+        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] max-h-[calc(100dvh-2rem)] overflow-y-auto gap-4 rounded-xl border bg-popover text-popover-foreground p-4 sm:p-6 shadow-lg duration-180 motion-reduce:animate-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-closed:zoom-out-[0.99] data-open:zoom-in-[0.99] ",
         className
       )}
       {...props}
@@ -73,7 +73,7 @@ const AlertDialogFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
       className
     )}
     {...props}
@@ -88,7 +88,7 @@ const AlertDialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     data-slot="alert-dialog-title"
     ref={ref}
-    className={cn("text-lg font-semibold", className)}
+    className={cn("text-lg font-semibold tracking-tight", className)}
     {...props}
   />
 ))
@@ -101,7 +101,7 @@ const AlertDialogDescription = React.forwardRef<
   <DialogPrimitive.Description
     data-slot="alert-dialog-description"
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm leading-relaxed text-muted-foreground", className)}
     {...props}
   />
 ))

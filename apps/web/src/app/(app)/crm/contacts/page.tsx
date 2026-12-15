@@ -119,9 +119,9 @@ export default function ContactListPage() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Контакты</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">КЛИЕНТЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Контакты</h1></div>
         <Button onClick={() => { setEditingContact(null); setFormOpen(true) }}>
           <UserPlus className="size-4" />
           Создать контакт
@@ -130,7 +130,7 @@ export default function ContactListPage() {
 
       <Card>
         <CardContent className="pt-6">
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="text-sm text-muted-foreground">Тип</label>
               <Select
@@ -210,7 +210,7 @@ export default function ContactListPage() {
       )}
 
       {!loading && !error && contacts.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

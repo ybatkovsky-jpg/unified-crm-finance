@@ -44,30 +44,30 @@ export default function ProcurementMetricsPage() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  if (loading) return <div className="container mx-auto p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка...</span></div>
-  if (error || !data) return <div className="container mx-auto p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Нет данных"}</p><Button variant="outline" onClick={fetchData}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
+  if (loading) return <div className="container mx-auto min-w-0 p-3 sm:p-6 flex justify-center py-12"><RefreshCwIcon className="size-6 animate-spin text-muted-foreground" /><span className="ml-2 text-muted-foreground">Загрузка...</span></div>
+  if (error || !data) return <div className="container mx-auto min-w-0 p-3 sm:p-6"><Card><CardContent className="pt-6"><div className="flex flex-col items-center gap-3 py-8"><p className="text-destructive">{error || "Нет данных"}</p><Button variant="outline" onClick={fetchData}><RefreshCwIcon className="size-4" /><span className="ml-1.5">Повторить</span></Button></div></CardContent></Card></div>
 
   const { summary, topSuppliers, monthlyTrend } = data
   const maxMonthAmount = Math.max(...monthlyTrend.map(m => m.amount), 1)
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Метрики закупок</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">АНАЛИТИКА</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Метрики закупок</h1></div>
         <Select value={period} onValueChange={v => { if (v) setPeriod(v) }} items={Object.fromEntries(PERIODS.map(p => [p.v, p.l]))}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{PERIODS.map(p => <SelectItem key={p.v} value={p.v}>{p.l}</SelectItem>)}</SelectGroup></SelectContent></Select>
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6 text-center"><FileTextIcon className="size-5 mx-auto mb-1 text-muted-foreground" /><div className="text-2xl font-bold">{summary.purchaseRequestCount}</div><div className="text-sm text-muted-foreground">Заявки на закупку</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><ShoppingCartIcon className="size-5 mx-auto mb-1 text-muted-foreground" /><div className="text-2xl font-bold">{summary.invoiceCount}</div><div className="text-sm text-muted-foreground">Счета</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><TruckIcon className="size-5 mx-auto mb-1 text-muted-foreground" /><div className="text-2xl font-bold">{summary.deliveryCount}</div><div className="text-sm text-muted-foreground">Поставки</div></CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <Card><CardContent className="pt-6 text-center"><FileTextIcon className="size-5 mx-auto mb-1 text-primary" /><div className="signature-number break-words text-2xl font-semibold">{summary.purchaseRequestCount}</div><div className="text-sm text-muted-foreground">Заявки на закупку</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><ShoppingCartIcon className="size-5 mx-auto mb-1 text-primary" /><div className="signature-number break-words text-2xl font-semibold">{summary.invoiceCount}</div><div className="text-sm text-muted-foreground">Счета</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><TruckIcon className="size-5 mx-auto mb-1 text-primary" /><div className="signature-number break-words text-2xl font-semibold">{summary.deliveryCount}</div><div className="text-sm text-muted-foreground">Поставки</div></CardContent></Card>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{f(summary.totalProcurementSpend)}</div><div className="text-sm text-muted-foreground">Общие расходы</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{summary.warehouseItemCount}</div><div className="text-sm text-muted-foreground">Позиций на складе</div></CardContent></Card>
-        <Card><CardContent className="pt-6 text-center"><div className="text-2xl font-bold">{summary.stockQuantity}</div><div className="text-sm text-muted-foreground">Кол-во единиц</div></CardContent></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{f(summary.totalProcurementSpend)}</div><div className="text-sm text-muted-foreground">Общие расходы</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{summary.warehouseItemCount}</div><div className="text-sm text-muted-foreground">Позиций на складе</div></CardContent></Card>
+        <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{summary.stockQuantity}</div><div className="text-sm text-muted-foreground">Кол-во единиц</div></CardContent></Card>
       </div>
 
       {/* Monthly Trend */}
@@ -77,13 +77,10 @@ export default function ProcurementMetricsPage() {
           {monthlyTrend.length === 0 ? <p className="text-muted-foreground text-sm py-4 text-center">Нет данных</p> : (
             <div className="space-y-1">
               {monthlyTrend.map(m => (
-                <div key={m.month} className="flex items-center gap-3">
-                  <div className="w-20 text-xs text-muted-foreground text-right shrink-0">{m.month}</div>
-                  <div className="flex-1">
-                    <div className="h-5 bg-purple-500 rounded-r-md flex items-center justify-end px-2 min-w-[40px]" style={{ width: `${Math.max((m.amount / maxMonthAmount) * 100, 5)}%` }}>
-                      <span className="text-white text-xs font-semibold">{f(m.amount)}</span>
-                    </div>
-                  </div>
+                <div key={m.month} className="signature-chart-row">
+                  <div className="signature-chart-label">{m.month}</div>
+                  <div className="signature-chart-track"><div className="signature-chart-fill" style={{ width: `${Math.max(0, (m.amount / maxMonthAmount) * 100)}%` }} /></div>
+                  <div className="signature-chart-value">{f(m.amount)}</div>
                 </div>
               ))}
             </div>
@@ -96,8 +93,8 @@ export default function ProcurementMetricsPage() {
         <CardHeader><CardTitle>Топ поставщиков по объёму</CardTitle></CardHeader>
         <CardContent>
           {topSuppliers.length === 0 ? <p className="text-muted-foreground text-sm py-4 text-center">Нет данных</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="max-w-full overflow-x-auto">
+              <table className="w-full text-sm tabular-nums">
                 <thead><tr className="border-b"><th className="text-left py-2">#</th><th className="text-left py-2">Поставщик</th><th className="text-right py-2">Счетов</th><th className="text-right py-2">Общая сумма</th></tr></thead>
                 <tbody>
                   {topSuppliers.map((s, i) => (

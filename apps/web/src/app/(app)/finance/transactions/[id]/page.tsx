@@ -48,7 +48,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
       setTransaction(response.data)
     } catch (err) {
       if (err instanceof ApiClientError) {
-        if (err.statusCode === 404) setError("Transaction not found")
+        if (err.statusCode === 404) setError("Транзакция не найдена")
         else setError(err.message)
       } else {
         setError("Не удалось загрузить транзакцию.")
@@ -77,7 +77,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">Загрузка транзакции...</span>
@@ -88,12 +88,12 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
 
   if (error || !transaction) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
               <p className="text-destructive">{error || "Транзакция не найдена"}</p>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <Button variant="outline" onClick={fetchTransaction}>
                   <RefreshCwIcon className="size-4" />
                   <span className="ml-1.5">Повторить</span>
@@ -125,7 +125,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
   )
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <Link href="/finance/transactions" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary">
         <ArrowLeftIcon className="size-4 mr-1" />
         Назад к транзакциям
@@ -133,15 +133,15 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
 
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1.5">
-              <CardTitle className="text-2xl">
+              <CardTitle className="signature-heading break-words text-2xl">
                 {formatTransactionDescription(transaction.description) || `Транзакция ${transaction.id.slice(0, 8)}`}
               </CardTitle>
               <div className="flex items-center gap-2">
                 {renderTypeBadge(transaction.type)}
                 {renderStatusBadge(transaction.status)}
-                <Badge variant="outline">{transaction.source}</Badge>
+                <Badge variant="outline">{({ manual: "Вручную", bank_import: "Импорт выписки", import: "Импорт", automatic: "Автоматически", bank: "Банк" } as Record<string,string>)[transaction.source] ?? "Другой источник"}</Badge>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
             </div>
             <div className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">Источник:</span>
-              <span>{transaction.source}</span>
+              <span>{({ manual: "Вручную", bank_import: "Импорт выписки", import: "Импорт", automatic: "Автоматически", bank: "Банк" } as Record<string,string>)[transaction.source] ?? "Другой источник"}</span>
             </div>
             {transaction.Project && (
               <div className="flex items-center gap-2 text-sm">

@@ -25,16 +25,16 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-12 text-center",
+        "signature-empty flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-4 py-10 text-center sm:px-6 sm:py-12",
         className
       )}
     >
-      <div className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
+      <div className="grid size-14 place-items-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
         <Icon className="size-6" />
       </div>
-      <p className="text-sm font-medium">{title}</p>
+      <p className="text-base font-semibold">{title}</p>
       {description && (
-        <p className="max-w-sm text-xs text-muted-foreground">{description}</p>
+        <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{description}</p>
       )}
       {action && <div className="mt-2">{action}</div>}
     </div>

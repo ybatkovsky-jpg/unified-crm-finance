@@ -74,15 +74,15 @@ export default function DeliveryListPage() {
   }, [statusFilter, fetchDeliveries])
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Поставки</h1>
+    <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">СНАБЖЕНИЕ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Поставки</h1></div>
         <Button onClick={() => setCreateOpen(true)}>Новая поставка</Button>
       </div>
 
       <Card>
         <CardContent className="pt-6">
-          <div className="flex flex-col gap-1.5 w-56">
+          <div className="flex w-full flex-col gap-1.5 sm:w-56">
             <label className="text-sm text-muted-foreground">Статус</label>
             <Select
               value={statusFilter}
@@ -136,7 +136,7 @@ export default function DeliveryListPage() {
       )}
 
       {!loading && !error && deliveries.length > 0 && (
-        <div className="rounded-xl border bg-card overflow-hidden">
+        <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>

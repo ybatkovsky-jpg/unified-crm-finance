@@ -54,7 +54,7 @@ export function OrderFinanceSummary({ projectId }: { projectId: string }) {
   ] : []
 
   return (
-    <Card id="order-finances" className="scroll-mt-24">
+    <Card id="order-finances" className="scroll-mt-24 border-t-2 border-t-primary/60">
       <CardHeader>
         <CardTitle>Оплаты и обязательства</CardTitle>
       </CardHeader>
@@ -71,16 +71,16 @@ export function OrderFinanceSummary({ projectId }: { projectId: string }) {
             <p className="text-sm text-muted-foreground">Сумма договора <strong className="text-foreground">{money.format(summary.contractAmount)}</strong></p>
             <dl className="grid gap-3 sm:grid-cols-2">
               {metrics.map(({ label, value }) => (
-                <div key={label} className="min-w-0 rounded-lg border bg-muted/40 p-3">
+                <div key={label} className="min-w-0 rounded-lg border bg-card p-3">
                   <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="mt-1 text-lg font-semibold tabular-nums">{money.format(value)}</dd>
+                  <dd className="mt-1 signature-number break-words text-lg font-semibold tabular-nums">{money.format(value)}</dd>
                 </div>
               ))}
             </dl>
             <p className="text-sm text-muted-foreground">Поступления за вычетом оплат <strong className="text-foreground">{money.format(summary.cashResult)}</strong></p>
             <section aria-label="Результат по заказу" className="rounded-lg border p-3">
               <p className="text-sm text-muted-foreground">Результат с учётом выполненных работ и расходов</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums">{money.format(summary.result.profit)}</p>
+              <p className="mt-1 signature-number break-words text-lg font-semibold tabular-nums">{money.format(summary.result.profit)}</p>
               <p className="text-sm text-muted-foreground">Маржа {summary.result.margin}% · Затраты {money.format(summary.result.expense)}</p>
               {summary.result.warehouseIssues.length > 0 && (
                 <details className="mt-2 border-t pt-2 text-sm">
