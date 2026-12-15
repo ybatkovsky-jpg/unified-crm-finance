@@ -17,6 +17,7 @@ import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { canViewAllProjects } from '@/lib/auth/roles'
 import { validPaymentDate } from '@/lib/db/cashflow-validation'
+import { validBudgetAmount,budgetId } from '@/lib/db/budget-validation'
 
 /**
  * GET /api/transactions
@@ -114,6 +115,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0 || !Number.isSafeInteger(Math.round(body.amount * 100)) || Math.abs(body.amount - Math.round(body.amount * 100) / 100) > 0.000001) return NextResponse.json({ error: 'Validation failed', message: 'Некорректная сумма.' }, { status: 400 })
     if (typeof body.date !== 'string' || Number.isNaN(new Date(body.date).getTime())) return NextResponse.json({ error: 'Validation failed', message: 'Некорректная дата.' }, { status: 400 })
 
+    if(!validBudgetAmount(body.amount)||!validPaymentDate(body.date)||!budgetId(body.categoryId)||['projectId','counterpartyId'].some(k=>body[k]!=null&&!budgetId(body[k]))||(body.description!=null&&(typeof body.description!=='string'||body.description.length>2000))||(body.paymentMethod!=null&&!['cash','bank','card'].includes(body.paymentMethod))||Object.keys(body).some(k=>!['categoryId','date','amount','type','projectId','counterpartyId','description','status','paymentMethod','invoiceId','source','paymentType','externalId'].includes(k)))return NextResponse.json({error:'Validation failed'},{status:400})
     // Validate required fields
     if (!body.categoryId) {
       return NextResponse.json(

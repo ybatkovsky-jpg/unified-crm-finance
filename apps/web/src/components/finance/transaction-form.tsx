@@ -47,6 +47,7 @@ export function TransactionForm({
   const [date, setDate] = useState("")
   const [amount, setAmount] = useState("")
   const [description, setDescription] = useState("")
+  const [correctionReason,setCorrectionReason]=useState("")
   const [status, setStatus] = useState("confirmed")
   const [paymentMethod, setPaymentMethod] = useState<string>("")
   const [submitting, setSubmitting] = useState(false)
@@ -56,6 +57,7 @@ export function TransactionForm({
 
   useEffect(() => {
     if (open) {
+      setCorrectionReason('')
       setCatsLoading(true)
       categoriesApi
         .getCategories()
@@ -97,6 +99,7 @@ export function TransactionForm({
     if (!date) { setFormError("Date is required"); return }
     if (!amount || isNaN(Number(amount))) { setFormError("Valid amount is required"); return }
     if (!type) { setFormError("Type is required"); return }
+    if(isEditing&&!correctionReason.trim()){setFormError('Укажите причину корректировки');return}
 
     setSubmitting(true)
     try {
@@ -108,6 +111,8 @@ export function TransactionForm({
           amount: Number(amount),
           description: description || null,
           status,
+          reason:correctionReason.trim(),
+          paymentMethod:(paymentMethod||null) as 'cash'|'bank'|'card'|null,
         })
       } else {
         await transactionsApi.createTransaction({
@@ -265,6 +270,7 @@ export function TransactionForm({
               />
             </div>
 
+            {isEditing && <div className="grid gap-2"><Label htmlFor="correction-reason">Причина корректировки *</Label><Input id="correction-reason" value={correctionReason} maxLength={2000} onChange={e=>setCorrectionReason(e.target.value)} required /></div>}
             {/* Payment method (FIN-03) */}
             <div className="grid gap-2">
               <Label htmlFor="paymentMethod">Способ оплаты</Label>

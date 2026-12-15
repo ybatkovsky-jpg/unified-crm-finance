@@ -10,6 +10,7 @@ import { RefreshCwIcon, ArrowLeftIcon, PencilIcon, Trash2Icon } from "lucide-rea
 import { transactionsApi, ApiClientError } from "@/lib/api/transactions"
 import type { TransactionData } from "@/lib/api/types"
 import { TransactionForm } from "@/components/finance/transaction-form"
+import { useMe } from "@/components/layout/use-me"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -33,6 +34,7 @@ function formatCurrency(amount: number): string {
 }
 
 export default function TransactionDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const {me,isAdmin,isDirector}=useMe()
   const { id: txId } = use(params)
   const [transaction, setTransaction] = useState<TransactionData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -62,10 +64,11 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
 
   const handleDelete = async () => {
     if (!transaction) return
-    if (!window.confirm(`Delete transaction "${transaction.description || transaction.id}"?`)) return
+    const correctionReason=window.prompt('Укажите причину удаления транзакции:')?.trim()
+    if(!correctionReason)return
     setDeleting(true)
     try {
-      await transactionsApi.deleteTransaction(transaction.id)
+      await transactionsApi.deleteTransaction(transaction.id,correctionReason)
       fetchTransaction()
     } catch (err) {
       if (err instanceof ApiClientError) setError(err.message)
@@ -144,7 +147,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
                 <Badge variant="outline">{({ manual: "Вручную", bank_import: "Импорт выписки", import: "Импорт", automatic: "Автоматически", bank: "Банк" } as Record<string,string>)[transaction.source] ?? "Другой источник"}</Badge>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            {(isAdmin||isDirector||me?.roleCodes?.includes("accountant")) && (isAdmin||transaction.createdBy===me?.id) && transaction.source==="manual" && !transaction.invoiceId && !transaction.paymentType && !transaction.externalId && <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                 <PencilIcon className="size-4" />
                 <span className="ml-1.5">Изменить</span>
@@ -158,7 +161,7 @@ export default function TransactionDetailPage({ params }: { params: Promise<{ id
                 <Trash2Icon className="size-4" />
                 <span className="ml-1.5">{deleting ? "Удаление..." : "Удалить"}</span>
               </Button>
-            </div>
+            </div>}
           </div>
         </CardHeader>
         <CardContent>

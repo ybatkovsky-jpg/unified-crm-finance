@@ -10,6 +10,19 @@
 import { prisma } from './prisma';
 import type { Transaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { ConflictError,NotFoundError } from './errors';
+type Tx=Prisma.TransactionClient;
+export type TransactionCorrection={actorId:string;reason:string;admin:boolean};
+async function lockManual(tx:Tx,id:string,correction:TransactionCorrection){
+  const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Transaction" WHERE id=${id} FOR UPDATE`;
+  if(!rows.length)throw new NotFoundError('Транзакция не найдена.');
+  const old=await tx.transaction.findUnique({where:{id}});
+  if(!old||old.deletedAt)throw new NotFoundError('Транзакция не найдена.');
+  if(!correction.admin&&old.createdBy!==correction.actorId)throw new ConflictError('Недоступная операция.');
+  if(old.source!=='manual'||old.invoiceId||old.paymentType||old.externalId)throw new ConflictError('Связанную транзакцию нельзя изменить.');
+  await tx.$queryRaw`SELECT set_config('crm.actor_id',${correction.actorId},true),set_config('crm.correction_reason',${correction.reason},true)`;
+  return old;
+}
 
 export type TransactionCreateInput = Omit<
   Prisma.TransactionUncheckedCreateInput,
@@ -51,9 +64,9 @@ export class TransactionRepository {
   /**
    * Find a single non-deleted transaction by ID.
    */
-  async findById(id: string): Promise<Transaction | null> {
+  async findById(id: string, scope?:Scope): Promise<Transaction | null> {
     return prisma.transaction.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, ...transactionWhere({},scope) },
       include: {
         Category: { select: { id: true, name: true, type: true } },
         Project: { select: { id: true, name: true } },
@@ -138,72 +151,26 @@ export class TransactionRepository {
   /**
    * Update an existing transaction.
    */
-  async update(
-    id: string,
-    data: TransactionUpdateInput
-  ): Promise<Transaction> {
-    const existing = await this.findById(id);
-    if (!existing) {
-      throw new Error(`Transaction with id ${id} not found`);
-    }
-
-    // Validate category if changed
-    if (data.categoryId !== undefined || data.type !== undefined) {
-      const category = await prisma.category.findFirst({
-        where: { id: String(data.categoryId ?? existing.categoryId), isActive: true, type: String(data.type ?? existing.type) },
-        select: { id: true },
-      });
-      if (!category) {
-        throw new Error(
-          `Category with id ${data.categoryId} not found or is inactive`
-        );
+  async update(id:string,data:TransactionUpdateInput,correction:TransactionCorrection):Promise<Transaction>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      const old=await lockManual(tx,id,correction);
+      if(data.categoryId!==undefined||data.type!==undefined){
+        const cat=await tx.category.findFirst({where:{id:String(data.categoryId??old.categoryId),type:String(data.type??old.type),isActive:true},select:{id:true}});
+        if(!cat)throw new ConflictError('Категория не соответствует типу операции.');
       }
-    }
-
-    // Validate project if changed
-    if (data.projectId !== undefined && data.projectId !== null) {
-      const project = await prisma.project.findUnique({
-        where: { id: String(data.projectId), deletedAt: null },
-        select: { id: true },
-      });
-      if (!project) {
-        throw new Error(`Project with id ${data.projectId} not found`);
-      }
-    }
-
-    return prisma.transaction.update({
-      where: { id },
-      data: { ...data, updatedAt: new Date() },
+      return tx.transaction.update({where:{id},data:{...data,updatedAt:new Date()}});
     });
   }
-
-  /**
-   * Soft-delete: sets deletedAt = now.
-   */
-  async softDelete(id: string): Promise<Transaction> {
-    const existing = await this.findById(id);
-    if (!existing) {
-      throw new Error(`Transaction with id ${id} not found`);
-    }
-
-    return prisma.transaction.update({
-      where: { id },
-      data: { deletedAt: new Date(), updatedAt: new Date() },
+  async softDelete(id:string,correction:TransactionCorrection):Promise<Transaction>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      await lockManual(tx,id,correction);
+      return tx.transaction.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}});
     });
   }
-
-  /**
-   * Hard-delete (admin only, use with caution).
-   */
-  async delete(id: string): Promise<Transaction> {
-    const existing = await prisma.transaction.findUnique({
-      where: { id },
-    });
-    if (!existing) {
-      throw new Error(`Transaction with id ${id} not found`);
-    }
-
-    return prisma.transaction.delete({ where: { id } });
+  async delete(id:string):Promise<Transaction>{
+    throw new ConflictError('Физическое удаление финансовых операций запрещено: '+id);
   }
 }
 

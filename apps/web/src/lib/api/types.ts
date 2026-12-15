@@ -1459,6 +1459,8 @@ export interface TransactionCreateInput {
  * Transaction update input (all fields optional, PATCH semantics)
  */
 export interface TransactionUpdateInput {
+  reason?: string;
+  paymentMethod?: PaymentMethod | null;
   categoryId?: string | null;
   projectId?: string | null;
   counterpartyId?: string | null;

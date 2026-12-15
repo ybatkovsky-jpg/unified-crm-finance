@@ -46,7 +46,8 @@ function formatCurrency(amount: number): string {
 }
 
 export default function TransactionListPage() {
-  const { isAdmin } = useMe()
+  const {me,isAdmin,isDirector}=useMe()
+  const canWrite=isAdmin||isDirector||!!me?.roleCodes?.includes('accountant')
   const [transactions, setTransactions] = useState<TransactionData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -84,10 +85,11 @@ export default function TransactionListPage() {
   }, [typeFilter, statusFilter, fetchTransactions])
 
   const handleDelete = async (tx: TransactionData) => {
-    if (!window.confirm(`Delete transaction "${tx.description || tx.id}"?`)) return
+    const correctionReason=window.prompt('Укажите причину удаления транзакции:')?.trim()
+    if(!correctionReason)return
     setDeletingId(tx.id)
     try {
-      await transactionsApi.deleteTransaction(tx.id)
+      await transactionsApi.deleteTransaction(tx.id,correctionReason)
       fetchTransactions(typeFilter, statusFilter)
     } catch (err) {
       if (err instanceof ApiClientError) setError(err.message)
@@ -120,7 +122,7 @@ export default function TransactionListPage() {
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">ФИНАНСЫ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Транзакции</h1></div>
-        <Button onClick={() => setCreateOpen(true)}>Создать</Button>
+        {canWrite && <Button onClick={() => setCreateOpen(true)}>Создать</Button>}
       </div>
 
       {/* Summary */}
@@ -251,7 +253,7 @@ export default function TransactionListPage() {
                   <TableCell>{renderStatusBadge(tx.status)}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {isAdmin && (
+                      {canWrite && (isAdmin||tx.createdBy===me?.id) && tx.source==='manual' && !tx.invoiceId && !tx.paymentType && !tx.externalId && (
                       <>
                       <Button variant="ghost" size="icon" className="size-8" onClick={() => setEditingTx(tx)} title="Изменить">
                         <PencilIcon className="size-4" />

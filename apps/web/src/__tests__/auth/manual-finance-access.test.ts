@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/session', () => session)
 vi.mock('@/lib/db/transactions', () => ({ transactions: repo }))
 import { POST as create } from '@/app/api/transactions/route'
 import { PATCH as patch, DELETE as remove } from '@/app/api/transactions/[id]/route'
-const req = (body: unknown, method = 'POST') => new NextRequest('http://localhost/api/transactions', { method, headers: { 'Content-Type': 'application/json' }, ...(method === 'DELETE' ? {} : { body: JSON.stringify(body) }) })
+const req = (body: unknown, method = 'POST') => new NextRequest('http://localhost/api/transactions', { method, headers: { 'Content-Type': 'application/json' }, ...(body === null ? {} : { body: JSON.stringify(body) }) })
 const params = () => ({ params: Promise.resolve({ id: 'tx-1' }) })
 const user = (role: RoleCode): SessionUser => ({ id: 'real-user', name: 'Test', email: 'test@example.test', isActive: true, roleCodes: [role] })
 const manual = { id: 'tx-1', createdBy: 'real-user', source: 'manual', invoiceId: null, paymentType: null, externalId: null }
@@ -55,7 +55,11 @@ describe('generic finance mutations', () => {
   it('allows ordinary manual operations by an accountant', async () => {
     expect((await create(req(valid))).status).toBe(201)
     expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ source: 'manual', invoiceId: null, paymentType: null, createdBy: 'real-user' }))
-    expect((await patch(req({ amount: 2 }, 'PATCH'), params())).status).toBe(200)
-    expect((await remove(req(null, 'DELETE'), params())).status).toBe(200)
+    expect((await patch(req({ amount: 2 }, 'PATCH'), params())).status).toBe(400)
+    expect((await remove(req(null, 'DELETE'), params())).status).toBe(400)
+    expect((await patch(req({ amount: 2,reason:'Исправление' }, 'PATCH'), params())).status).toBe(200)
+    expect(repo.update).toHaveBeenCalledWith('tx-1',{amount:2},{actorId:'real-user',admin:false,reason:'Исправление'})
+    expect((await remove(req({reason:'Дубликат'}, 'DELETE'), params())).status).toBe(200)
+    expect(repo.softDelete).toHaveBeenCalledWith('tx-1',{actorId:'real-user',admin:false,reason:'Дубликат'})
   })
 })

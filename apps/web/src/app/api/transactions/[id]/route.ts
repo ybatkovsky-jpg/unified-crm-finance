@@ -15,8 +15,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { transactions } from '../../../../lib/db/transactions'
 import type { TransactionUpdateInput } from '../../../../lib/db/transactions'
 import { getSession } from '@/lib/auth/session'
-import { canModify, canRecordFinance, requireSectionAccess } from '@/lib/auth/permissions'
+import { canModify, canRecordFinance, requireSectionAccess,isAdmin } from '@/lib/auth/permissions'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { canViewAllProjects } from '@/lib/auth/roles'
+import { validBudgetAmount,budgetId } from '@/lib/db/budget-validation'
+import { validPaymentDate } from '@/lib/db/cashflow-validation'
+function reason(value:unknown):string|null{return typeof value==='string'&&value.trim()&&value.length<=2000?value.trim():null}
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -48,18 +52,13 @@ export async function GET(
 
     const denied = requireSectionAccess(session, 'finance')
     if (denied) return denied
-    const transaction = await transactions.findById(id)
+    const transaction = await transactions.findById(id,{managerId:canViewAllProjects(session.roleCodes)?undefined:session.id,includeOrg:canRecordFinance(session)})
 
     if (!transaction) {
       return NextResponse.json(
         { error: 'Not found', message: `Transaction with id ${id} not found` },
         { status: 404 }
       )
-    }
-
-    // Проверка владельца: автор транзакции или админ
-    if (!canModify(session, transaction.createdBy === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     return NextResponse.json({ data: transaction })
@@ -134,6 +133,9 @@ export async function PATCH(
       )
     }
 
+    const correctionReason=reason(body.reason)
+    if(!correctionReason||Object.keys(body).some(k=>!['categoryId','projectId','counterpartyId','date','amount','type','description','status','paymentMethod','reason','invoiceId','source','paymentType','externalId'].includes(k))||('categoryId' in body&&!budgetId(body.categoryId))||['projectId','counterpartyId'].some(k=>k in body&&body[k]!==null&&!budgetId(body[k]))||('description' in body&&body.description!==null&&(typeof body.description!=='string'||body.description.length>2000))||('paymentMethod' in body&&body.paymentMethod!==null&&!['cash','bank','card'].includes(body.paymentMethod)))return NextResponse.json({error:'Validation failed',message:'Укажите причину и корректные поля изменения.'},{status:400})
+    if(body.amount!==undefined&&(!validBudgetAmount(body.amount)||body.amount<=0)||body.date!==undefined&&!validPaymentDate(body.date))return NextResponse.json({error:'Validation failed'},{status:400})
     // Prepare update data (only include provided fields)
     const updateData: TransactionUpdateInput = {}
     if (body.categoryId !== undefined) updateData.categoryId = body.categoryId
@@ -145,7 +147,9 @@ export async function PATCH(
     if (body.description !== undefined) updateData.description = body.description
     if (body.status !== undefined) updateData.status = body.status
 
-    const updatedTransaction = await transactions.update(id, updateData)
+    if(body.paymentMethod!==undefined)updateData.paymentMethod=body.paymentMethod
+    if(!Object.keys(updateData).length)return NextResponse.json({error:'Validation failed'},{status:400})
+    const updatedTransaction = await transactions.update(id, updateData,{actorId:session.id,admin:isAdmin(session),reason:correctionReason})
 
     return NextResponse.json({ data: updatedTransaction }, { status: 200 })
   } catch (error) {
@@ -205,7 +209,10 @@ export async function DELETE(
     }
 
     if (existing.source !== 'manual' || existing.invoiceId != null || existing.paymentType != null || existing.externalId != null) return NextResponse.json({ error: 'Conflict', message: 'Связанную финансовую операцию нельзя удалять вручную.' }, { status: 409 })
-    const deletedTransaction = await transactions.softDelete(id)
+    const body=await request.json().catch(()=>null)
+    const correctionReason=reason(body?.reason)
+    if(!correctionReason)return NextResponse.json({error:'Validation failed',message:'Укажите причину удаления.'},{status:400})
+    const deletedTransaction = await transactions.softDelete(id,{actorId:session.id,admin:isAdmin(session),reason:correctionReason})
 
     return NextResponse.json(
       { data: deletedTransaction, message: 'Transaction deleted successfully' },

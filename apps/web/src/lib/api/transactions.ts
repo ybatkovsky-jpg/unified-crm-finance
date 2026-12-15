@@ -147,7 +147,7 @@ export class TransactionApiClient {
    * Soft-deletes a transaction.
    */
   async deleteTransaction(
-    id: string
+    id: string, reason?:string
   ): Promise<ApiResponse<TransactionData> & { message: string }> {
     if (!id) {
       throw new ApiClientError(400, 'Validation failed', 'id is required');
@@ -156,6 +156,7 @@ export class TransactionApiClient {
     const response = await this.fetchFn(this.url(`/transactions/${id}`), {
       method: 'DELETE',
       headers: this.defaultHeaders,
+      body: JSON.stringify({reason}),
     });
 
     if (!response.ok) {
