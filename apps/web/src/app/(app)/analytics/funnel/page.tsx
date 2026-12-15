@@ -39,11 +39,6 @@ const PERIODS = [
   { value: "all", label: "Всё время" },
 ]
 
-// Color palette for funnel bars
-const FUNNEL_COLORS = [
-  "bg-blue-500", "bg-cyan-500", "bg-teal-500", "bg-emerald-500",
-  "bg-green-500", "bg-lime-500", "bg-yellow-500", "bg-amber-500",
-]
 
 export default function SalesFunnelPage() {
   const [funnel, setFunnel] = useState<FunnelData | null>(null)
@@ -110,26 +105,19 @@ export default function SalesFunnelPage() {
             <CardContent>
               <div className="space-y-3">
                 {funnel.stages.map((stage, idx) => {
-                  const widthPct = Math.max((stage.dealCount / maxDealCount) * 100, 8)
-                  const color = FUNNEL_COLORS[idx % FUNNEL_COLORS.length]
+                  const widthPct = (stage.dealCount / maxDealCount) * 100
                   return (
                     <div key={stage.stageId}>
-                      <div className="flex flex-wrap lg:flex-nowrap items-center gap-3 mb-1">
-                        <div className="w-32 text-sm font-medium text-right shrink-0">{stage.stageName}</div>
-                        <div className="min-w-0 flex-1">
-                          <div
-                            className={`h-8 ${color} rounded-r-md flex items-center justify-end px-3 min-w-[60px] transition-[width] duration-150 ease-out motion-reduce:transition-none`}
-                            style={{ width: `${widthPct}%` }}
-                          >
-                            <span className="text-white font-semibold text-sm">{stage.dealCount}</span>
-                          </div>
-                        </div>
-                        <div className="w-36 text-xs text-muted-foreground shrink-0">
+                      <div className="signature-chart-row mb-1">
+                        <div className="signature-chart-label">{stage.stageName}</div>
+                        <div className="signature-chart-track"><div className="signature-chart-fill" style={{ width: `${widthPct}%` }} /></div>
+                        <div className="signature-chart-value">{stage.dealCount}</div>
+                        <div className="signature-chart-amount">
                           {formatCurrency(stage.totalAmount)}
                         </div>
                       </div>
                       {idx < funnel.stages.length - 1 && (
-                        <div className="flex items-center gap-3 lg:ml-[140px] text-xs text-muted-foreground mb-2">
+                        <div className="flex items-center gap-3  text-xs text-muted-foreground mb-2">
                           <span>
                             Конверсия в {funnel.stages[idx + 1].stageName}:{" "}
                             <Badge variant="outline" className="ml-1">{stage.stageToStageConversion ?? 0}%</Badge>
@@ -192,14 +180,14 @@ export default function SalesFunnelPage() {
                     const pct = Math.round((r.count / maxCount) * 100)
                     return (
                       <div key={r.reason} className="space-y-1">
-                        <div className="flex items-center justify-between text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                           <span>{r.label}</span>
                           <span className="text-muted-foreground">
                             {r.count} · {formatCurrency(r.amount)}
                           </span>
                         </div>
                         <div className="h-2 bg-muted rounded-full overflow-hidden">
-                          <div className="h-full bg-red-500 rounded-full" style={{ width: `${pct}%` }} />
+                          <div className="h-full bg-destructive rounded-full" style={{ width: `${pct}%` }} />
                         </div>
                       </div>
                     )

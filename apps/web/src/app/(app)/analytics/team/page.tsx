@@ -73,14 +73,11 @@ export default function TeamPerformancePage() {
         <CardContent>
           <div className="space-y-2">
             {managers.map(m => (
-              <div key={m.userId} className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-                <div className="w-32 text-sm font-medium text-right shrink-0 truncate">{m.userName}</div>
-                <div className="min-w-0 flex-1">
-                  <div className="h-6 bg-primary rounded-r-md flex items-center justify-end px-2 min-w-[40px]" style={{ width: `${Math.max((m.totalAmount / maxAmount) * 100, 5)}%` }}>
-                    <span className="text-primary-foreground text-xs font-semibold">{f(m.totalAmount)}</span>
-                  </div>
+              <div key={m.userId} className="signature-chart-row">
+                  <div className="signature-chart-label">{m.userName}</div>
+                  <div className="signature-chart-track"><div className="signature-chart-fill" style={{ width: `${Math.max(0, (m.totalAmount / maxAmount) * 100)}%` }} /></div>
+                  <div className="signature-chart-value">{f(m.totalAmount)}</div>
                 </div>
-              </div>
             ))}
           </div>
         </CardContent>

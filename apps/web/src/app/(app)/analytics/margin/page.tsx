@@ -89,15 +89,19 @@ export default function MarginPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="text-sm font-medium mb-2">Распределение маржи</div>
-            <div className="flex h-6 rounded-full overflow-hidden">
-              {distribution.negative > 0 && <div className="bg-red-500 flex items-center justify-center text-xs text-white" style={{ width: `${Math.max((distribution.negative / summary.projectCount) * 100, 8)}%` }}>{distribution.negative}</div>}
-              {distribution.low > 0 && <div className="bg-yellow-500 flex items-center justify-center text-xs text-white" style={{ width: `${Math.max((distribution.low / summary.projectCount) * 100, 8)}%` }}>{distribution.low}</div>}
-              {distribution.medium > 0 && <div className="bg-blue-500 flex items-center justify-center text-xs text-white" style={{ width: `${Math.max((distribution.medium / summary.projectCount) * 100, 8)}%` }}>{distribution.medium}</div>}
-              {distribution.good > 0 && <div className="bg-green-500 flex items-center justify-center text-xs text-white" style={{ width: `${Math.max((distribution.good / summary.projectCount) * 100, 8)}%` }}>{distribution.good}</div>}
-              {distribution.excellent > 0 && <div className="bg-emerald-600 flex items-center justify-center text-xs text-white" style={{ width: `${Math.max((distribution.excellent / summary.projectCount) * 100, 8)}%` }}>{distribution.excellent}</div>}
+            <div className="signature-chart-stacked" aria-hidden="true">
+              {distribution.negative > 0 && <div className="signature-chart-bucket-loss" style={{ width: `${(distribution.negative / Math.max(summary.projectCount, 1)) * 100}%` }} />}
+              {distribution.low > 0 && <div className="signature-chart-bucket-low" style={{ width: `${(distribution.low / Math.max(summary.projectCount, 1)) * 100}%` }} />}
+              {distribution.medium > 0 && <div className="signature-chart-bucket-mid" style={{ width: `${(distribution.medium / Math.max(summary.projectCount, 1)) * 100}%` }} />}
+              {distribution.good > 0 && <div className="signature-chart-bucket-good" style={{ width: `${(distribution.good / Math.max(summary.projectCount, 1)) * 100}%` }} />}
+              {distribution.excellent > 0 && <div className="signature-chart-bucket-high" style={{ width: `${(distribution.excellent / Math.max(summary.projectCount, 1)) * 100}%` }} />}
             </div>
-            <div className="flex gap-3 text-xs text-muted-foreground mt-2">
-              <span>🔴 &lt;0%</span><span>🟡 0-10%</span><span>🔵 10-20%</span><span>🟢 20-30%</span><span>🟩 &gt;30%</span>
+            <div className="signature-chart-legend">
+              <div><span className="signature-chart-swatch signature-chart-bucket-loss" /><span>&lt;0%</span><strong>{distribution.negative}</strong></div>
+              <div><span className="signature-chart-swatch signature-chart-bucket-low" /><span>0–10%</span><strong>{distribution.low}</strong></div>
+              <div><span className="signature-chart-swatch signature-chart-bucket-mid" /><span>10–20%</span><strong>{distribution.medium}</strong></div>
+              <div><span className="signature-chart-swatch signature-chart-bucket-good" /><span>20–30%</span><strong>{distribution.good}</strong></div>
+              <div><span className="signature-chart-swatch signature-chart-bucket-high" /><span>&gt;30%</span><strong>{distribution.excellent}</strong></div>
             </div>
           </CardContent>
         </Card>

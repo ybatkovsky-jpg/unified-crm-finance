@@ -128,11 +128,11 @@ export default function AnalyticsDashboardPage() {
               <div className="space-y-3">
                 {fuData.stages.slice(0, 5).map((s: any, i: number) => {
                   const maxCount = Math.max(...(fuData.stages.map((st: any) => st.dealCount) || [1]), 1)
-                  const w = Math.max((s.dealCount / maxCount) * 100, 8)
+                  const w = (s.dealCount / maxCount) * 100
                   return (
                     <div key={s.stageId} className="flex items-center gap-2">
                       <span className="w-24 shrink-0 break-words text-sm text-muted-foreground sm:w-32">{s.stageName}</span>
-                      <div className="min-w-0 flex-1 rounded-full bg-muted"><div className="h-2.5 rounded-full bg-primary" style={{ width: `${w}%` }} /></div>
+                      <div className="signature-chart-track flex-1"><div className="signature-chart-fill" style={{ width: `${w}%` }} /></div>
                       <span className="text-xs font-medium w-8">{s.dealCount}</span>
                     </div>
                   )

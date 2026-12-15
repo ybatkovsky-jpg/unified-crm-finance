@@ -297,3 +297,28 @@ aside,
 .signature-contact-fields .signature-contact-field > * { min-width: 0; overflow-wrap: anywhere; }
 .signature-contact-fields .signature-contact-field svg { flex: none; color: var(--primary); }
 @media print { .signature-detail .signature-detail-actions { position: static; box-shadow: none; } }
+
+/* VP-05: chart presentation, theme-aware semantic colors. */
+:root { --chart-on-status: #fff; --chart-bucket-low: #9A793F; --chart-bucket-mid: #64748B; --chart-bucket-good: #527A66; --chart-bucket-high: #24634C; }
+.dark { --chart-on-status: #111318; --chart-bucket-low: #D5AA60; --chart-bucket-mid: #8F9DAF; --chart-bucket-good: #77B398; --chart-bucket-high: #A0D4B7; }
+.signature-chart-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.4rem .8rem; min-width:0; padding:.45rem 0; }
+.signature-chart-label { min-width:0; overflow-wrap:anywhere; color:var(--muted-foreground); font-size:.875rem; }
+.signature-chart-track { min-width:0; height:.75rem; background:var(--muted); border-radius:999px; overflow:hidden; }
+.signature-chart-row .signature-chart-track { grid-column:1/-1; grid-row:2; }
+.signature-chart-fill { height:100%; background:var(--primary); border-radius:999px; max-width:100%; }
+.signature-chart-value { font-size:.875rem; font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; text-align:right; min-width:0; }
+.signature-chart-amount { grid-column:1/-1; font-size:.8125rem; color:var(--muted-foreground); text-align:right; }
+@media (min-width:1024px) { .signature-chart-row { grid-template-columns:minmax(7rem,1fr) minmax(0,2fr) minmax(4rem,auto); } .signature-chart-row .signature-chart-track { grid-column:auto; grid-row:auto; } .signature-chart-amount { grid-column:3; } }
+.signature-chart-stacked { display:flex; height:1rem; border-radius:999px; overflow:hidden; background:var(--muted); }
+.signature-chart-bucket-loss { background:var(--destructive); }
+.signature-chart-bucket-low { background:var(--chart-bucket-low); }
+.signature-chart-bucket-mid { background:var(--chart-bucket-mid); }
+.signature-chart-bucket-good { background:var(--chart-bucket-good); }
+.signature-chart-bucket-high { background:var(--chart-bucket-high); }
+.signature-chart-legend { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin-top:.875rem; color:var(--muted-foreground); font-size:.8125rem; }
+.signature-chart-legend > div { display:flex; align-items:center; gap:.375rem; }
+.signature-chart-legend strong { color:var(--foreground); font-variant-numeric:tabular-nums; }
+.signature-chart-swatch { display:inline-block; width:.625rem; height:.625rem; border-radius:2px; flex:none; }
+.signature-gantt .vis-time-axis .vis-text { color:var(--muted-foreground); }
+.signature-gantt .vis-time-axis .vis-grid.vis-minor, .signature-gantt .vis-time-axis .vis-grid.vis-major, .signature-gantt .vis-panel { border-color:var(--border); }
+.signature-gantt .vis-timeline { border-color:var(--border); background:var(--card); }

@@ -77,13 +77,10 @@ export default function ProcurementMetricsPage() {
           {monthlyTrend.length === 0 ? <p className="text-muted-foreground text-sm py-4 text-center">Нет данных</p> : (
             <div className="space-y-1">
               {monthlyTrend.map(m => (
-                <div key={m.month} className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-                  <div className="w-20 text-xs text-muted-foreground text-right shrink-0">{m.month}</div>
-                  <div className="min-w-0 flex-1">
-                    <div className="h-5 bg-primary rounded-r-md flex items-center justify-end px-2 min-w-[40px]" style={{ width: `${Math.max((m.amount / maxMonthAmount) * 100, 5)}%` }}>
-                      <span className="text-primary-foreground text-xs font-semibold">{f(m.amount)}</span>
-                    </div>
-                  </div>
+                <div key={m.month} className="signature-chart-row">
+                  <div className="signature-chart-label">{m.month}</div>
+                  <div className="signature-chart-track"><div className="signature-chart-fill" style={{ width: `${Math.max(0, (m.amount / maxMonthAmount) * 100)}%` }} /></div>
+                  <div className="signature-chart-value">{f(m.amount)}</div>
                 </div>
               ))}
             </div>
