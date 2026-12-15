@@ -148,7 +148,7 @@ jobs:
           try {
             for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:768,height:1024},{width:3840,height:2160}]){
               for(const theme of ['light','dark']){
-                const context=await browser.newContext({viewport,colorScheme:theme});
+                const context=await browser.newContext({viewport,colorScheme:theme,locale:'ru-RU'});
                 await context.addInitScript(theme=>{localStorage.setItem('theme',theme);},theme);
                 const page=await context.newPage();
                 await page.addInitScript(()=>{
@@ -203,7 +203,7 @@ jobs:
             // Dedicated public login animation checks, without session or credentials.
             const animation=[];
             for(const viewport of [{width:1920,height:1080},{width:3840,height:2160},{width:390,height:844}]){
-              const context=await browser.newContext({viewport});
+              const context=await browser.newContext({viewport,locale:'ru-RU'});
               try{
                 const page=await context.newPage();
                 await page.goto(origin+'/login');

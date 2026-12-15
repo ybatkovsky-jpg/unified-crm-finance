@@ -784,15 +784,15 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                       <Select
                         value={editForm.currency}
                         onValueChange={(value) => setEditForm({ ...editForm, currency: value ?? "RUB" })}
-                        items={{ RUB: "RUB", USD: "USD", EUR: "EUR" }}
+                        items={{ RUB: "Рубли", USD: "Доллары США", EUR: "Евро" }}
                       >
                         <SelectTrigger id="currency">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="RUB">RUB</SelectItem>
-                          <SelectItem value="USD">USD</SelectItem>
-                          <SelectItem value="EUR">EUR</SelectItem>
+                          <SelectItem value="RUB">Рубли</SelectItem>
+                          <SelectItem value="USD">Доллары США</SelectItem>
+                          <SelectItem value="EUR">Евро</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

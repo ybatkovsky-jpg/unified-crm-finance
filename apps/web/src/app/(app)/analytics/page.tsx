@@ -130,10 +130,10 @@ export default function AnalyticsDashboardPage() {
                   const maxCount = Math.max(...(fuData.stages.map((st: any) => st.dealCount) || [1]), 1)
                   const w = (s.dealCount / maxCount) * 100
                   return (
-                    <div key={s.stageId} className="flex items-center gap-2">
-                      <span className="w-24 shrink-0 break-words text-sm text-muted-foreground sm:w-32">{s.stageName}</span>
-                      <div className="signature-chart-track flex-1"><div className="signature-chart-fill" style={{ width: `${w}%` }} /></div>
-                      <span className="text-xs font-medium w-8">{s.dealCount}</span>
+                    <div key={s.stageId} className="signature-chart-row">
+                      <span className="signature-chart-label">{s.stageName}</span>
+                      <div className="signature-chart-track"><div className="signature-chart-fill" style={{ width: `${w}%` }} /></div>
+                      <span className="signature-chart-value">{s.dealCount}</span>
                     </div>
                   )
                 })}
