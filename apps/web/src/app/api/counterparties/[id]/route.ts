@@ -85,7 +85,7 @@ export async function PUT(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
-    const body = await request.json()
+    const body = await request.json().catch(() => null)
 
     if (!id) {
       return NextResponse.json(
@@ -98,6 +98,7 @@ export async function PUT(
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (!isAdmin(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
+    if (!body || typeof body !== 'object' || Array.isArray(body) || ['name','inn','kpp','bankName','bankAccount','korAccount','bik'].some(field => body[field] !== undefined && body[field] !== null && typeof body[field] !== 'string') || (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim()))) return NextResponse.json({ error: 'Validation failed', message: 'Некорректные реквизиты.' }, { status: 400 })
     // Verify counterparty exists first
     const existing = await counterparties.findUnique(id)
     if (!existing) {
@@ -126,10 +127,11 @@ export async function PUT(
     if (body.rating !== undefined) updateData.rating = body.rating
     if (body.attributes !== undefined) updateData.attributes = body.attributes
 
-    const updatedCounterparty = await counterparties.update(id, updateData)
+    const updatedCounterparty = await counterparties.update(id, updateData, session.id)
 
     return NextResponse.json({ data: updatedCounterparty }, { status: 200 })
   } catch (error) {
+    if ((error as { code?: string }).code === 'P2025') return NextResponse.json({ error: 'Not found' }, { status: 404 })
     console.error('Failed to update counterparty:', error)
     return NextResponse.json(
       {
@@ -165,7 +167,7 @@ export async function DELETE(
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (!isAdmin(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-    const deletedCounterparty = await counterparties.softDelete(id)
+    const deletedCounterparty = await counterparties.softDelete(id, session.id)
 
     return NextResponse.json(
       { data: deletedCounterparty, message: 'Counterparty soft-deleted successfully' },
@@ -175,7 +177,7 @@ export async function DELETE(
     const message = error instanceof Error ? error.message : 'Unknown error'
 
     // Check if this is a "not found" error from repository
-    if (message.includes('not found')) {
+    if ((error as { code?: string }).code === 'P2025' || message.includes('not found')) {
       return NextResponse.json(
         { error: 'Not found', message },
         { status: 404 }

@@ -98,13 +98,12 @@ export class CounterpartyRepository {
    * Create a new counterparty
    * Generates UUID and updatedAt if not provided (schema requires these fields)
    */
-  async create(data: CounterpartyCreateInput): Promise<Counterparty> {
-    return prisma.counterparty.create({
-      data: {
-        ...data,
-        id: data.id ?? randomUUID(),
-        updatedAt: data.updatedAt ?? new Date(),
-      },
+  async create(data: CounterpartyCreateInput, actorId?: string): Promise<Counterparty> {
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('crm.actor_id', ${actorId ?? ''}, true)`;
+      return tx.counterparty.create({
+        data: { ...data, id: data.id ?? randomUUID(), updatedAt: data.updatedAt ?? new Date() },
+      });
     });
   }
 
@@ -114,16 +113,12 @@ export class CounterpartyRepository {
    */
   async update(
     id: string,
-    data: CounterpartyUpdateInput
+    data: CounterpartyUpdateInput,
+    actorId?: string,
   ): Promise<Counterparty> {
-    const existing = await this.findUnique(id);
-    if (!existing) {
-      throw new Error(`Counterparty with id ${id} not found`);
-    }
-
-    return prisma.counterparty.update({
-      where: { id },
-      data,
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('crm.actor_id', ${actorId ?? ''}, true)`;
+      return tx.counterparty.update({ where: { id, deletedAt: null }, data: { ...data, updatedAt: new Date() } });
     });
   }
 
@@ -132,15 +127,10 @@ export class CounterpartyRepository {
    * Does NOT actually delete the record from database
    * Throws Error if counterparty doesn't exist or is already soft-deleted
    */
-  async softDelete(id: string): Promise<Counterparty> {
-    const existing = await this.findUnique(id);
-    if (!existing) {
-      throw new Error(`Counterparty with id ${id} not found`);
-    }
-
-    return prisma.counterparty.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+  async softDelete(id: string, actorId?: string): Promise<Counterparty> {
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('crm.actor_id', ${actorId ?? ''}, true)`;
+      return tx.counterparty.update({ where: { id, deletedAt: null }, data: { deletedAt: new Date(), updatedAt: new Date() } });
     });
   }
 

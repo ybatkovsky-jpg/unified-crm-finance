@@ -68,8 +68,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const session = await getSession()
     const denied = requireSectionWrite(session, 'procurement')
     if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const body = await request.json()
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body) || ['name','inn','kpp','bankName','bankAccount','korAccount','bik'].some(field => body[field] !== undefined && body[field] !== null && typeof body[field] !== 'string')) return NextResponse.json({ error: 'Validation failed', message: 'Некорректные реквизиты.' }, { status: 400 })
 
     // Validate name is required
     if (!body.name) {
@@ -110,7 +112,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       attributes: body.attributes ?? null,
     }
 
-    const newCounterparty = await counterparties.create(createData)
+    const newCounterparty = await counterparties.create(createData, session.id)
 
     return NextResponse.json({ data: newCounterparty }, { status: 201 })
   } catch (error) {
