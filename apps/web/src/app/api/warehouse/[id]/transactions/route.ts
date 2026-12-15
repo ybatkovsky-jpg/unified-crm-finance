@@ -31,10 +31,11 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
         { status: 400 }
       )
     }
-    if (body.type === 'out' && typeof body.bomItemId === 'string') {
+    if (['out','reserve','release'].includes(body.type) && typeof body.bomItemId === 'string') {
       const forbidden = await requireBomAccess({ itemId: body.bomItemId }, 'write')
       if (forbidden) return forbidden
     }
+    if(body.reservationId!==undefined)return NextResponse.json({error:'Validation failed',message:'Отменяйте адресный резерв через заявку.'},{status:400})
     const input: TransactionInput = {
       type: body.type,
       quantity: Number(body.quantity),

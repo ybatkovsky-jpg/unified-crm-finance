@@ -21,6 +21,7 @@ import type {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { NotFoundError, ValidationError } from './errors';
+import { reserveLine,releaseRequestReservations } from './warehouse-reservations';
 
 export type PurchaseRequestStatus =
   | 'draft'
@@ -45,6 +46,7 @@ const COMPANY_EMAIL = process.env.COMPANY_EMAIL ?? 'zakupki@company.local';
 export type PurchaseRequestItemCreateInput = {
   bomItemId: string;
   quantity: number;
+  warehouseReservation?: {warehouseItemId:string;quantity:number};
   price?: number;
   available?: boolean;
   availableQty?: number;
@@ -95,24 +97,15 @@ export class PurchaseRequestRepository {
     data: PurchaseRequestCreateInput
   ): Promise<PurchaseRequest & { PurchaseRequestItem?: PurchaseRequestItem[] }> {
     const { items, ...requestData } = data;
-    return prisma.purchaseRequest.create({
-      data: {
-        ...requestData,
-        id: randomUUID(),
-        number: requestData.number ?? generateRequestNumber(),
-        status: 'draft',
-        updatedAt: new Date(),
-        PurchaseRequestItem: items
-          ? {
-              create: items.map((item) => ({
-                ...item,
-                id: randomUUID(),
-              })),
-            }
-          : undefined,
-      },
-      include: { PurchaseRequestItem: true },
-    });
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      const lines=(items??[]).map(({warehouseReservation,...item})=>({item:{...item,id:randomUUID()},warehouseReservation}));
+      const created=await tx.purchaseRequest.create({data:{...requestData,id:randomUUID(),number:requestData.number??generateRequestNumber(),status:'draft',updatedAt:new Date(),PurchaseRequestItem:{create:lines.map(({item})=>item)}},include:{PurchaseRequestItem:true}});
+      for(const {item,warehouseReservation:r} of lines.sort((a,b)=>(a.warehouseReservation?.warehouseItemId??'').localeCompare(b.warehouseReservation?.warehouseItemId??''))){
+        if(r)await reserveLine(tx,item,created.projectId,r.warehouseItemId,r.quantity);
+      }
+      return created;
+    },{isolationLevel:'ReadCommitted'});
   }
 
   async findById(
@@ -158,7 +151,13 @@ export class PurchaseRequestRepository {
   }
 
   async delete(id: string): Promise<PurchaseRequest> {
-    return prisma.purchaseRequest.delete({ where: { id } });
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${id} FOR UPDATE`;
+      const items=await tx.purchaseRequestItem.findMany({where:{requestId:id},select:{id:true}});
+      await releaseRequestReservations(tx,items.map(i=>i.id));
+      return tx.purchaseRequest.delete({where:{id}});
+    });
   }
 
   // ─── Grouping (PROC-07, PROC-11) ───────────────────────
@@ -342,7 +341,10 @@ export class PurchaseRequestRepository {
     newStatus: PurchaseRequestStatus,
     extra: Partial<Pick<PurchaseRequest, 'sentAt' | 'responseAt'>> = {}
   ): Promise<PurchaseRequest> {
-    const request = await prisma.purchaseRequest.findUnique({ where: { id: requestId } });
+    return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient;
+    await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
+    const request = await tx.purchaseRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundError('PurchaseRequest not found');
     const allowed = VALID_TRANSITIONS[request.status as PurchaseRequestStatus];
     if (!allowed || !allowed.includes(newStatus)) {
@@ -350,9 +352,11 @@ export class PurchaseRequestRepository {
         `Invalid status transition: ${request.status} → ${newStatus}`
       );
     }
-    return prisma.purchaseRequest.update({
-      where: { id: requestId },
-      data: { status: newStatus, updatedAt: new Date(), ...extra },
+    if(newStatus==='cancelled'){
+      const items=await tx.purchaseRequestItem.findMany({where:{requestId},select:{id:true}});
+      await releaseRequestReservations(tx,items.map(i=>i.id));
+    }
+    return tx.purchaseRequest.update({where:{id:requestId},data:{status:newStatus,updatedAt:new Date(),...extra}});
     });
   }
 
@@ -362,9 +366,8 @@ export class PurchaseRequestRepository {
     requestId: string,
     item: PurchaseRequestItemCreateInput
   ): Promise<PurchaseRequestItem> {
-    return prisma.purchaseRequestItem.create({
-      data: { ...item, id: randomUUID(), requestId },
-    });
+    const {warehouseReservation:_,...data}=item;
+    return prisma.purchaseRequestItem.create({data:{...data,id:randomUUID(),requestId}});
   }
 
   async findItems(requestId: string): Promise<PurchaseRequestItem[]> {
@@ -376,7 +379,12 @@ export class PurchaseRequestRepository {
   }
 
   async removeItem(itemId: string): Promise<PurchaseRequestItem> {
-    return prisma.purchaseRequestItem.delete({ where: { id: itemId } });
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${itemId} FOR UPDATE`;
+      await releaseRequestReservations(tx,[itemId]);
+      return tx.purchaseRequestItem.delete({where:{id:itemId}});
+    });
   }
 }
 

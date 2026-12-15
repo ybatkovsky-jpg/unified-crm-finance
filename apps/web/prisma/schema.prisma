@@ -1291,6 +1291,7 @@ model WarehouseTransaction {
   bomItemId       String?
   projectId       String?
   purchaseRequestItemId String? @unique
+  reservationId String?
   type            String
   quantity        Float
   unitCost        Decimal?      @db.Decimal(15, 2)
@@ -1453,4 +1454,16 @@ model OrderNumberSequence {
 model DealNumberSequence {
   year Int @id
   lastValue BigInt
+}
+
+model WarehouseReservation {
+  id String @id
+  purchaseRequestItemId String @unique
+  warehouseItemId String
+  projectId String
+  bomItemId String
+  quantity Float
+  remaining Float
+  createdAt DateTime @default(now())
+  @@index([warehouseItemId, bomItemId])
 }

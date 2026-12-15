@@ -57,6 +57,7 @@ export type TransactionInput = {
   quantity: number;
   bomItemId?: string;
   notes?: string;
+  reservationId?: string;
 };
 
 export type WarehouseItemWithTransactions = WarehouseItem & {
@@ -169,6 +170,7 @@ export class WarehouseRepository {
       throw new ValidationError('Некорректная трассировка прихода.');
     }
     const apply=async (tx: Prisma.TransactionClient) => {
+      if(input.type==='out') await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundError('WarehouseItem not found');
@@ -186,6 +188,28 @@ export class WarehouseRepository {
         throw new ValidationError('Укажите цену за единицу в спецификации перед списанием.');
       }
 
+      const reservations=await tx.warehouseReservation.findMany({where:{warehouseItemId:itemId,remaining:{gt:0}},orderBy:{id:'asc'}});
+      const addressed=reservations.reduce((sum,r)=>sum+r.remaining,0);
+      if(addressed>reservedQty+1e-8)throw new ConflictError('Складской резерв требует сверки.');
+      const reservation=input.reservationId?await tx.warehouseReservation.findUnique({where:{id:input.reservationId}}):null;
+      if(input.reservationId&&(!reservation||reservation.warehouseItemId!==itemId||reservation.bomItemId!==input.bomItemId))throw new ConflictError('Резерв не соответствует материалу.');
+      if(input.type==='reserve'&&input.bomItemId&&!reservation)throw new ValidationError('Адресный резерв создаётся вместе с заявкой.');
+      if(input.type==='release'&&input.bomItemId&&!reservation)throw new ValidationError('Укажите адресный резерв.');
+      if(input.type==='release'&&reservation&&input.quantity>reservation.remaining)throw new ConflictError('Резерв уже освобождён или количество превышено.');
+      if(input.type==='release'&&!reservation&&input.quantity>reservedQty-addressed+1e-8)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
+      if(input.type==='out'&&input.bomItemId){
+        const own=reservations.filter(r=>r.bomItemId===input.bomItemId&&r.projectId===specification?.BOM.projectId);
+        const usable=own.reduce((sum,r)=>sum+r.remaining,0);
+        if(input.quantity>availableQty+usable)throw new ValidationError('Insufficient available stock including own reservation');
+        let needed=input.quantity;
+        for(const r of own){
+          const used=Math.min(needed,r.remaining);
+          if(used<=0)break;
+          await tx.warehouseReservation.update({where:{id:r.id},data:{remaining:r.remaining-used}});
+          await tx.warehouseTransaction.create({data:{id:randomUUID(),warehouseItemId:itemId,projectId:r.projectId,bomItemId:r.bomItemId,reservationId:r.id,type:'release',quantity:used,notes:'Освобождение при списании'}});
+          reservedQty-=used;availableQty+=used;needed-=used;
+        }
+      }
       switch (input.type) {
         case 'in':
           quantity += input.quantity;
@@ -217,9 +241,12 @@ export class WarehouseRepository {
           }
           reservedQty -= input.quantity;
           availableQty += input.quantity;
+          if(reservation)await tx.warehouseReservation.update({where:{id:reservation.id},data:{remaining:reservation.remaining-input.quantity}});
           break;
       }
 
+      if(![quantity,reservedQty,availableQty].every(Number.isFinite)||quantity<0||reservedQty < -1e-8||availableQty < -1e-8)throw new ConflictError('Некорректный складской остаток.');
+      reservedQty=Math.max(0,reservedQty);availableQty=Math.max(0,availableQty);
       const updated = await tx.warehouseItem.update({
         where: { id: itemId },
         data: { quantity, reservedQty, availableQty, updatedAt: new Date() },
@@ -230,7 +257,8 @@ export class WarehouseRepository {
           id: randomUUID(),
           warehouseItemId: itemId,
           bomItemId: input.bomItemId,
-          projectId: receipt?.projectId ?? specification?.BOM.projectId,
+          projectId: receipt?.projectId ?? reservation?.projectId ?? specification?.BOM.projectId,
+          reservationId: reservation?.id,
           unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
           purchaseRequestItemId: receipt?.purchaseRequestItemId,
           type: input.type,

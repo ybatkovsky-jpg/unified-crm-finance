@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../lib/db/purchase-requests'
 import type { PurchaseRequestCreateInput } from '../../../lib/db/purchase-requests'
 import { getSession } from '../../../lib/auth/session'
+import { requireBomAccess } from '@/lib/auth/bom-access'
 import { requireSectionWrite } from '../../../lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -51,6 +52,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       notes: body.notes,
       items: body.items,
     }
+    if(Array.isArray(body.items)&&body.items.some((i:{warehouseReservation?:unknown})=>i.warehouseReservation)){
+      const forbidden=await requireBomAccess({projectId:body.projectId},'write')
+      if(forbidden)return forbidden
+    }
     const created = await purchaseRequests.create(createData)
     return NextResponse.json({ data: created }, { status: 201 })
   } catch (error) {
@@ -62,7 +67,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 function mapRepoError(error: unknown, action: string): NextResponse {
   const status = (error as { statusCode?: number }).statusCode
   const message = error instanceof Error ? error.message : 'Unknown error'
-  if (status === 400 || status === 404) {
+  if (status === 400 || status === 404 || status === 409) {
     return NextResponse.json(
       { error: status === 404 ? 'Not found' : 'Validation failed', message },
       { status }

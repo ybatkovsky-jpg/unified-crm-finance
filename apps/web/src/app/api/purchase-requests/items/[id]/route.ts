@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '../../../../../lib/db/prisma'
+import { purchaseRequests } from '@/lib/db/purchase-requests'
 import { getSession } from '@/lib/auth/session'
 import { canModify } from '@/lib/auth/permissions'
 import { getProjectManagerId } from '@/lib/db/projects'
@@ -80,7 +81,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     if (!canModify(session, managerId === session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
-    await prisma.purchaseRequestItem.delete({ where: { id } })
+    await purchaseRequests.removeItem(id)
     return NextResponse.json({ data: { id }, message: 'Item removed' })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
