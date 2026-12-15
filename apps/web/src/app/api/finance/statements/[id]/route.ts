@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { bankStatements } from '@/lib/db/bank-statements';
 import { getSession } from '@/lib/auth/session';
-import { isAdmin } from '@/lib/auth/permissions';
+import { isAdmin, requireSectionAccess } from '@/lib/auth/permissions';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -19,6 +19,8 @@ export async function GET(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
+    const denied = requireSectionAccess(await getSession(), 'finance');
+    if (denied) return denied;
     const { id } = await params;
     const data = await bankStatements.findById(id);
     if (!data) {
