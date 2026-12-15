@@ -14,7 +14,7 @@
  */
 
 import { Prisma, PrismaClient } from '@prisma/client';
-import { ConflictError } from './errors';
+import { rethrowFinancialPeriodError } from './financial-period-error';
 
 /** Рекурсивно in-place конвертирует Prisma.Decimal → number. */
 function normalizeDecimal(value: unknown): unknown {
@@ -52,12 +52,7 @@ export function withDecimalNumbers(client: PrismaClient) {
             return normalizeDecimal(result);
           } catch(error) {
             // PostgreSQL triggers protect every model write, including alternate routes.
-            const message=error instanceof Error?error.message:String(error);
-            if(message.includes('CRM_PERIOD_CLOSED:')) {
-              const period=message.match(/CRM_PERIOD_CLOSED:\s*([1-9]\d{3}(?:-Q[1-4]|-(?:0[1-9]|1[0-2]))?)(?![\d-])/)?.[1];
-              throw new ConflictError(period?`Финансовый период ${period} закрыт. Переоткройте его с причиной или оформите корректировку в открытом периоде.`:'Закрытый финансовый учёт: операция запрещена.');
-            }
-            throw error;
+            rethrowFinancialPeriodError(error);
           }
         },
       },

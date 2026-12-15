@@ -1,3 +1,4 @@
+import { rethrowFinancialPeriodError } from './financial-period-error';
 /**
  * InstallationRepository — progressive installation tracking (PROJ-10)
  *
@@ -132,7 +133,13 @@ export class InstallationRepository {
       await lockLogisticsProject(tx,inst.projectId,actor,'metadata');
       // Keep existing period guard error for closed historical periods.
       if(inst.status!=='planned'||inst.actualStartDate||inst.actualEndDate){
-        if(inst.actualEndDate)await tx.$queryRaw`SELECT 1 FROM assert_financial_period_open(${inst.actualEndDate}::timestamp)`;
+        if(inst.actualEndDate){
+          try {
+            await tx.$queryRaw`SELECT 1 FROM assert_financial_period_open(${inst.actualEndDate}::timestamp)`;
+          } catch(error) {
+            rethrowFinancialPeriodError(error);
+          }
+        }
         throw new ConflictError('Использованный монтаж нельзя удалить.');
       }
       if(await tx.installationWorker.count({where:{installationId:id}})||await tx.auditLog.count({where:{entityType:'installation',entityId:id}})||await tx.transaction.count({where:{projectId:inst.projectId,source:'installation_cost',externalId:id}}))throw new ConflictError('Монтаж имеет связанные записи.');
