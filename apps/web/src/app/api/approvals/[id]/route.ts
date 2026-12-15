@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { approvals } from '../../../../lib/db/approvals'
 import { getSession } from '@/lib/auth/session'
-import { canModify } from '@/lib/auth/permissions'
+import { requireSectionAccess, isAdminOrDirector } from '@/lib/auth/permissions'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -22,6 +22,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
 
     // IDOR-fix: проверка сессии и прав доступа
     const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const result = await approvals.findById(id)
@@ -30,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     }
 
     // Проверка: запрашивающий, ответственный или админ
-    if (!canModify(session, result.requestedBy === session.id || result.decidedBy === session.id)) {
+    if (!isAdminOrDirector(session) && result.requestedBy !== session.id && result.decidedBy !== session.id) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

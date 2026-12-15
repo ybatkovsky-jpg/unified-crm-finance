@@ -43,8 +43,8 @@ export type ApprovalDecisionInput = {
 };
 
 export type ApprovalRequestWithRelations = ApprovalRequest & {
-  requester?: User | null;
-  decider?: User | null;
+  requester?: Pick<User, 'id' | 'name' | 'email'> | null;
+  decider?: Pick<User, 'id' | 'name' | 'email'> | null;
 };
 
 /** Idempotently ensure a dev User exists so FKs resolve. */
@@ -108,7 +108,7 @@ export class ApprovalRequestRepository {
     if (!request) return null;
     // Relations are auto-named (User_ApprovalRequest_*); fetch users manually.
     const userIds = [request.requestedBy, ...(request.decidedBy ? [request.decidedBy] : [])];
-    const users = await prisma.user.findMany({ where: { id: { in: userIds } } });
+    const users = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } });
     const userMap = new Map(users.map((u) => [u.id, u]));
     return {
       ...request,
@@ -117,10 +117,10 @@ export class ApprovalRequestRepository {
     };
   }
 
-  async findMany(filters: { status?: ApprovalStatus | string; type?: string } = {}): Promise<ApprovalRequestWithRelations[]> {
+  async findMany(filters: { status?: ApprovalStatus | string; type?: string; participantId?: string } = {}): Promise<ApprovalRequestWithRelations[]> {
     // Map the named relation includes; Prisma uses the relation alias names.
     const rows = await prisma.approvalRequest.findMany({
-      where: { status: filters.status, type: filters.type },
+      where: { status: filters.status, type: filters.type, ...(filters.participantId ? { OR: [{ requestedBy: filters.participantId }, { decidedBy: filters.participantId }] } : {}) },
       orderBy: { requestedAt: 'desc' },
     });
     // Fetch related users in one pass
@@ -129,7 +129,7 @@ export class ApprovalRequestRepository {
       userIds.add(r.requestedBy);
       if (r.decidedBy) userIds.add(r.decidedBy);
     });
-    const users = await prisma.user.findMany({ where: { id: { in: [...userIds] } } });
+    const users = await prisma.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, name: true, email: true } });
     const userMap = new Map(users.map((u) => [u.id, u]));
     return rows.map((r) => ({
       ...r,
@@ -155,13 +155,12 @@ export class ApprovalRequestRepository {
     if (request.status !== 'pending') {
       throw new ValidationError(`Request already ${request.status}`);
     }
-    const decider = await ensureUser(input.decidedBy);
 
     const updated = await prisma.approvalRequest.update({
-      where: { id },
+      where: { id, status: 'pending' },
       data: {
         status: input.decision,
-        decidedBy: decider.id,
+        decidedBy: input.decidedBy,
         decidedAt: new Date(),
         comment: input.comment,
       },

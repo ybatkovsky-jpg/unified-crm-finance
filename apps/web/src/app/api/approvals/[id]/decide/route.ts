@@ -5,6 +5,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { getSession } from '@/lib/auth/session'
+import { isAdminOrDirector } from '@/lib/auth/permissions'
 import { approvals } from '../../../../../lib/db/approvals'
 import type { ApprovalDecisionInput } from '../../../../../lib/db/approvals'
 
@@ -14,20 +16,23 @@ interface RouteParams {
 
 export async function POST(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!isAdminOrDirector(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
     const body = await request.json()
-    if (!body.decision || !body.decidedBy) {
+    if (!['approved', 'rejected'].includes(body.decision)) {
       return NextResponse.json(
-        { error: 'Validation failed', message: 'decision and decidedBy are required' },
+        { error: 'Validation failed', message: 'Invalid decision' },
         { status: 400 }
       )
     }
     const input: ApprovalDecisionInput = {
       decision: body.decision,
-      decidedBy: body.decidedBy,
+      decidedBy: session.id,
       comment: body.comment,
     }
     const updated = await approvals.decide(id, input)

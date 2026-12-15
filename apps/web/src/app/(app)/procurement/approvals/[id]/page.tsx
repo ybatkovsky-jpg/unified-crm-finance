@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useMe } from "@/components/layout/use-me"
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Ожидает",
@@ -28,7 +29,8 @@ export default function ApprovalDetailPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [comment, setComment] = useState("")
-  const [decidedBy, setDecidedBy] = useState("owner")
+  const { me, isAdmin, isDirector } = useMe()
+  const canDecide = isAdmin || isDirector
 
   const fetchApproval = useCallback(async () => {
     setLoading(true)
@@ -53,7 +55,6 @@ export default function ApprovalDetailPage() {
     try {
       const res = await approvalsApi.decideApproval(id, {
         decision,
-        decidedBy: decidedBy.trim() || "owner",
         comment: comment.trim() || undefined,
       })
       setApproval(res.data)
@@ -144,15 +145,15 @@ export default function ApprovalDetailPage() {
         </CardContent>
       </Card>
 
-      {isPending && (
+      {isPending && canDecide && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Решение по заявке</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="decidedBy">Идентификатор согласующего</Label>
-              <Input id="decidedBy" value={decidedBy} onChange={(e) => setDecidedBy(e.target.value)} />
+              <Label>Согласующий</Label>
+              <p className="text-sm">{me?.name ?? "Текущий пользователь"}</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="comment">Комментарий</Label>

@@ -33,7 +33,6 @@ interface Props {
 export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
   const [approved, setApproved] = useState<InvoiceData[]>([])
   const [invoiceId, setInvoiceId] = useState("")
-  const [requestedBy, setRequestedBy] = useState("manager")
   const [comment, setComment] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,7 +47,6 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
 
   const reset = () => {
     setInvoiceId("")
-    setRequestedBy("manager")
     setComment("")
     setError(null)
     setSaving(false)
@@ -68,7 +66,6 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
         type: "payment",
         entityId: invoiceId,
         amount: selected?.totalAmount != null ? Number(selected.totalAmount) : undefined,
-        requestedBy: requestedBy.trim() || "manager",
         comment: comment.trim() || undefined,
       })
       onSuccess?.()
@@ -93,7 +90,7 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
         <DialogHeader>
           <DialogTitle>Заявка на оплату</DialogTitle>
           <DialogDescription>
-            Создаётся из одобренного счёта (PROC-28). Owner получит in-app уведомление.
+            Заявка на согласование оплаты создаётся от имени текущего пользователя.
           </DialogDescription>
         </DialogHeader>
 
@@ -126,11 +123,6 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="requestedBy">Идентификатор инициатора</Label>
-            <Input id="requestedBy" value={requestedBy} onChange={(e) => setRequestedBy(e.target.value)} />
           </div>
 
           <div className="space-y-1.5">

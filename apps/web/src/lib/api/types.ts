@@ -1213,7 +1213,7 @@ export interface ApprovalCreateInput {
   type: string;
   entityId: string;
   amount?: number;
-  requestedBy: string;
+  requestedBy?: string;
   comment?: string;
   notifyUserId?: string;
 }
@@ -1221,7 +1221,7 @@ export interface ApprovalCreateInput {
 /** Approval decision input (PROC-30) */
 export interface ApprovalDecisionInput {
   decision: ApprovalDecision;
-  decidedBy: string;
+  decidedBy?: string;
   comment?: string;
 }
 

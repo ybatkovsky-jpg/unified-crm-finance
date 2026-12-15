@@ -6,15 +6,22 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { getSession } from '@/lib/auth/session'
+import { requireSectionAccess, isAdminOrDirector } from '@/lib/auth/permissions'
 import { approvals } from '../../../lib/db/approvals'
 import type { ApprovalRequestCreateInput } from '../../../lib/db/approvals'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const sp = request.nextUrl.searchParams
     const data = await approvals.findMany({
       status: sp.get('status') ?? undefined,
       type: sp.get('type') ?? undefined,
+      participantId: isAdminOrDirector(session) ? undefined : session.id,
     })
     return NextResponse.json({ data, count: data.length })
   } catch (error) {
@@ -28,10 +35,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSession()
+    const denied = requireSectionAccess(session, 'procurement')
+    if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const body = await request.json()
-    if (!body.type || !body.entityId || !body.requestedBy) {
+    if (!body.type || !body.entityId) {
       return NextResponse.json(
-        { error: 'Validation failed', message: 'type, entityId and requestedBy are required' },
+        { error: 'Validation failed', message: 'type and entityId are required' },
         { status: 400 }
       )
     }
@@ -39,9 +50,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       type: body.type,
       entityId: body.entityId,
       amount: body.amount,
-      requestedBy: body.requestedBy,
+      requestedBy: session.id,
       comment: body.comment,
-      notifyUserId: body.notifyUserId,
     }
     const created = await approvals.create(createData)
     return NextResponse.json({ data: created }, { status: 201 })

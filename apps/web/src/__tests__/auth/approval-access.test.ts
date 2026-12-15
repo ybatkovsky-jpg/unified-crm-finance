@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import type { RoleCode } from '@/lib/auth/roles'
+import type { SessionUser } from '@/lib/auth/session'
+const { session, repo } = vi.hoisted(() => ({
+  session: { getSession: vi.fn() },
+  repo: { findMany: vi.fn(), findById: vi.fn(), create: vi.fn(), decide: vi.fn() },
+}))
+vi.mock('@/lib/auth/session', () => session)
+vi.mock('@/lib/db/approvals', () => ({ approvals: repo }))
+import { GET as list, POST as create } from '@/app/api/approvals/route'
+import { GET as detail } from '@/app/api/approvals/[id]/route'
+import { POST as decide } from '@/app/api/approvals/[id]/decide/route'
+const user = (role: RoleCode): SessionUser => ({ id: 'real-user', name: 'Test', email: 'test@example.test', isActive: true, roleCodes: [role] })
+const req = (body?: unknown) => new NextRequest('http://localhost/api/approvals', body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const params = () => ({ params: Promise.resolve({ id: 'approval-1' }) })
+beforeEach(() => {
+  vi.resetAllMocks()
+  repo.findMany.mockResolvedValue([])
+  repo.findById.mockResolvedValue({ id: 'approval-1', requestedBy: 'other-user', decidedBy: null })
+  repo.create.mockResolvedValue({ id: 'approval-1' })
+  repo.decide.mockResolvedValue({ id: 'approval-1', status: 'approved' })
+})
+describe('approval access', () => {
+  it('requires a current session on all four operations', async () => {
+    session.getSession.mockResolvedValue(null)
+    expect((await list(req())).status).toBe(401)
+    expect((await create(req({}))).status).toBe(401)
+    expect((await detail(req(), params())).status).toBe(401)
+    expect((await decide(req({}), params())).status).toBe(401)
+    for (const fn of Object.values(repo)) expect(fn).not.toHaveBeenCalled()
+  })
+  it.each(['installer', 'technologist', 'manager_designer', 'supply', 'accountant', 'storekeeper'] as RoleCode[])('denies decisions by %s', async role => {
+    session.getSession.mockResolvedValue(user(role))
+    expect((await decide(req({ decision: 'approved' }), params())).status).toBe(403)
+    expect(repo.decide).not.toHaveBeenCalled()
+  })
+  it.each(['admin', 'director'] as RoleCode[])('uses actual session identity for %s decisions', async role => {
+    session.getSession.mockResolvedValue(user(role))
+    expect((await decide(req({ decision: 'approved', decidedBy: 'other-user' }), params())).status).toBe(200)
+    expect(repo.decide).toHaveBeenCalledWith('approval-1', expect.objectContaining({ decidedBy: 'real-user' }))
+  })
+  it('rejects invalid decision', async () => {
+    session.getSession.mockResolvedValue(user('director'))
+    expect((await decide(req({ decision: 'invalid' }), params())).status).toBe(400)
+    expect(repo.decide).not.toHaveBeenCalled()
+  })
+  it('uses the session requester and ignores client notification recipient', async () => {
+    session.getSession.mockResolvedValue(user('supply'))
+    expect((await create(req({ type: 'payment', entityId: 'invoice-1', requestedBy: 'other-user', notifyUserId: 'other-user' }))).status).toBe(201)
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ requestedBy: 'real-user' }))
+    expect(repo.create.mock.calls[0][0]).not.toHaveProperty('notifyUserId')
+  })
+  it('filters non-director list and denies unrelated detail', async () => {
+    session.getSession.mockResolvedValue(user('supply'))
+    expect((await list(req())).status).toBe(200)
+    expect(repo.findMany).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'real-user' }))
+    expect((await detail(req(), params())).status).toBe(403)
+  })
+  it('allows director to read pending requests from others', async () => {
+    session.getSession.mockResolvedValue(user('director'))
+    expect((await detail(req(), params())).status).toBe(200)
+    expect((await list(req())).status).toBe(200)
+    expect(repo.findMany).toHaveBeenCalledWith(expect.objectContaining({ participantId: undefined }))
+  })
+  it('denies list and create outside procurement', async () => {
+    session.getSession.mockResolvedValue(user('installer'))
+    expect((await list(req())).status).toBe(403)
+    expect((await create(req({}))).status).toBe(403)
+    expect(repo.findMany).not.toHaveBeenCalled()
+    expect(repo.create).not.toHaveBeenCalled()
+  })
+})
