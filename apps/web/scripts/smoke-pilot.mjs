@@ -1404,6 +1404,111 @@ console.log('Last admin/director protection and concurrent deactivation verified
  console.log('E03-03: actual migration duplicate branch preserves history; concurrent HTTP fallback remains unique; index restored.')
  console.log('E03-03: concurrent numbering and versions, legacy high-water, deletion audit and validation verified.')
  }
+
+ // E03-04: one fresh authenticated sale from contact to signed-contract order.
+ {
+ const name='E03-04 sale '+stamp
+ const phone='+7800'+stamp.slice(-7)
+ const contactPayload={type:'person',firstName:'Покупатель',phone}
+ const buyer=await call('/api/contacts',contactPayload,201,'POST',managerAuth)
+ assert.equal(buyer.ownerId,manager.id)
+ assert.ok((await call('/api/contacts?search='+encodeURIComponent(phone),undefined,200,'GET',managerAuth)).some(c=>c.id===buyer.id))
+ await call('/api/contacts',{type:'person',firstName:'Покупатель'},400,'POST',managerAuth)
+ const payload={title:name,contactId:buyer.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:123456.78}
+ const sale=await call('/api/deals',payload,201,'POST',managerAuth)
+ const root='/api/deals/'+sale.id
+ const orderUrl=root+'/convert-to-project'
+ const tasks=()=>debtDb.task.findMany({where:{dealId:sale.id},orderBy:{id:'asc'}})
+ const leadNotices=()=>debtDb.notification.findMany({where:{userId:manager.id,type:'lead',message:'Поступил новый лид: '+name}})
+ const history=()=>debtDb.dealHistory.findMany({where:{dealId:sale.id},orderBy:{changedAt:'asc'}})
+ const dealAudit=()=>debtDb.auditLog.findMany({where:{entityType:'deal',entityId:sale.id}})
+ const offerUrl=root+'/offers'
+ const initial=await tasks()
+ assert.equal(initial.length,1);assert.ok(initial[0].id.endsWith(':call'))
+ for(let i=0;i<30&&(await leadNotices()).length===0;i++)await new Promise(resolve=>setTimeout(resolve,100))
+ assert.equal((await leadNotices()).length,1)
+ // Repeated workflow synchronization is idempotent.
+ await Promise.all(Array.from({length:4},()=>call(root+'/workflow',{},200,'POST',managerAuth)))
+ assert.deepEqual(await tasks(),initial)
+ const offerPayload={title:'Sale offer',amount:123456.78,status:'draft',validUntil:'2000-01-01'}
+ const [o1,o2]=await Promise.all([call(offerUrl,offerPayload,201,'POST',managerAuth),call(offerUrl,offerPayload,201,'POST',managerAuth)])
+ assert.deepEqual([o1.version,o2.version].sort((a,b)=>a-b),[1,2])
+ assert.notEqual(o1.number,o2.number)
+ const chosen=o1.version===2?o1:o2
+ await call('/api/offers/'+chosen.id,{status:'won',validUntil:'2099-12-31'},200,'PATCH',managerAuth)
+ const offerState=await call(offerUrl,undefined,200,'GET',managerAuth)
+ assert.equal(offerState.length,2)
+ assert.equal(offerState.find(o=>o.id===chosen.id).status,'won')
+ assert.equal(offerState.find(o=>o.id!==chosen.id).status,'draft')
+ assert.equal(offerState.find(o=>o.id!==chosen.id).validUntil,'2000-01-01T00:00:00.000Z')
+ await call('/api/offers/'+chosen.id,{validUntil:'2099-02-30'},400,'PATCH',managerAuth)
+ await call(offerUrl,{},404,'POST',otherManagerAuth)
+ await call(offerUrl,{},403,'POST',supplyAuth)
+ for(const code of ['call','meeting','present','approval']){
+   const [task]=await call(root+'/workflow',{},200,'POST',managerAuth)
+   assert.ok(task.id.endsWith(':'+code))
+   await call('/api/tasks/'+task.id,{status:'done'},200,'PATCH',managerAuth)
+ }
+ assert.ok((await call(root+'/workflow',{},200,'POST',managerAuth))[0].id.endsWith(':contract'))
+ const before=await debtDb.orderNumberSequence.findUnique({where:{year:new Date().getFullYear()}})
+ await call(orderUrl,{amount:-1},400,'POST',managerAuth)
+ await call(orderUrl,{},403,'POST',otherManagerAuth)
+ await call(orderUrl,{},403,'POST',supplyAuth)
+ await call('/api/deals/missing-e03-04-'+stamp+'/convert-to-project',{},404,'POST',managerAuth)
+ assert.equal(await debtDb.contract.count({where:{dealId:sale.id}}),0)
+ assert.equal(await debtDb.project.count({where:{dealId:sale.id}}),0)
+ assert.deepEqual(await debtDb.orderNumberSequence.findUnique({where:{year:new Date().getFullYear()}}),before)
+ const requests=await Promise.all(Array.from({length:5},async()=>{
+   const response=await fetch(new URL(orderUrl,base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:'{}'})
+   return {status:response.status,body:await response.json()}
+ }))
+ assert.deepEqual(requests.map(x=>x.status).sort(),[201,409,409,409,409],JSON.stringify(requests))
+ const {project:order,contract:agreement}=requests.find(x=>x.status===201).body.data
+ assert.equal(order.externalNumber,agreement.number)
+ assert.equal(order.externalNumber,'ПМ'+new Date().getFullYear()+'-'+String(before.lastValue+1n).padStart(4,'0'))
+ for(const x of requests.filter(x=>x.status===409)){assert.equal(x.body.projectId,order.id);assert.equal(x.body.contractId,agreement.id)}
+ const linked=await call(root,undefined,200,'GET',managerAuth)
+ assert.equal(linked.contactId,buyer.id);assert.equal(linked.projectId,order.id);assert.equal(linked.contractId,agreement.id)
+ assert.equal(linked.project.id,order.id);assert.equal(linked.contract.id,agreement.id);assert.equal(linked.stage.code,'contract')
+ const stored=await debtDb.project.findUnique({where:{id:order.id},include:{ProjectStage:true,ProjectPayment:true,DesignerBonus:true}})
+ assert.equal(stored.dealId,sale.id);assert.equal(stored.contactId,buyer.id);assert.equal(stored.contractId,agreement.id)
+ assert.equal(Number(stored.contractAmount),123456.78);assert.equal(stored.status,'lead')
+ assert.equal(agreement.dealId,sale.id);assert.equal(agreement.contactId,buyer.id);assert.equal(Number(agreement.amount),123456.78);assert.equal(agreement.status,'draft')
+ assert.equal(stored.ProjectStage.length,7);assert.equal(new Set(stored.ProjectStage.map(s=>s.code)).size,7)
+ assert.ok(stored.ProjectStage.every(s=>s.status==='pending'))
+ assert.deepEqual(stored.ProjectPayment.map(x=>[x.paymentType,Number(x.plannedAmount)]).sort(),[['final',37037.03],['prepayment',86419.75]])
+ assert.equal(Number(stored.DesignerBonus.amount),12345.68);assert.equal(Number(stored.DesignerBonus.percent),0.1);assert.equal(stored.DesignerBonus.designerId,manager.id)
+ const versionUrl='/api/contracts/'+agreement.id+'/versions'
+ const v=await call(versionUrl,{contentMd:'# Условия продажи E03-04'},201,'POST',managerAuth)
+ assert.equal(v.version,1);assert.equal(v.createdBy,manager.id);assert.equal(v.contractId,agreement.id)
+ assert.equal((await call(versionUrl,undefined,200,'GET',managerAuth)).length,1)
+ assert.equal((await history()).length,1)
+ assert.equal((await history())[0].changedBy,manager.id)
+ const conversionAudit=(await dealAudit()).filter(a=>a.action==='stage_transition')
+ assert.equal(conversionAudit.length,1);assert.equal(conversionAudit[0].userId,manager.id)
+ assert.equal(conversionAudit[0].metadata.historyId,(await history())[0].id)
+ assert.deepEqual(await call(offerUrl,undefined,200,'GET',managerAuth),offerState)
+ const signTask=(await call(root+'/workflow',{},200,'POST',managerAuth))[0]
+ assert.ok(signTask.id.endsWith(':sign'))
+ const stable={tasks:await tasks(),history:await history(),audit:await dealAudit(),notices:await leadNotices()}
+ await call(orderUrl,{},409,'POST',managerAuth)
+ await Promise.all(Array.from({length:3},()=>call(root+'/workflow',{},200,'POST',managerAuth)))
+ assert.deepEqual(await tasks(),stable.tasks);assert.deepEqual(await history(),stable.history);assert.deepEqual(await dealAudit(),stable.audit);assert.deepEqual(await leadNotices(),stable.notices)
+ assert.equal(await debtDb.project.count({where:{dealId:sale.id}}),1);assert.equal(await debtDb.contract.count({where:{dealId:sale.id}}),1)
+ await call('/api/contracts/'+agreement.id,{status:'signed'},200,'PATCH',managerAuth)
+ assert.ok((await call(root+'/workflow',{},200,'POST',managerAuth))[0].id.endsWith(':advance'))
+ // Duplicate contact and deal are deliberately allowed today. Record observed
+ // semantics, not an invented uniqueness rule for shared phones or repeat orders.
+ const duplicateContact=await call('/api/contacts',contactPayload,201,'POST',managerAuth)
+ assert.notEqual(duplicateContact.id,buyer.id)
+ const matches=await call('/api/contacts?search='+encodeURIComponent(phone),undefined,200,'GET',managerAuth)
+ assert.ok(matches.some(c=>c.id===buyer.id)&&matches.some(c=>c.id===duplicateContact.id))
+ const duplicateDeal=await call('/api/deals',payload,201,'POST',managerAuth)
+ assert.notEqual(duplicateDeal.id,sale.id)
+ assert.equal(await debtDb.project.count({where:{dealId:duplicateDeal.id}}),0)
+ assert.equal(await debtDb.contract.count({where:{dealId:duplicateDeal.id}}),0)
+ console.log('E03-04: authenticated contact -> deal -> offers -> atomic contract/order -> version/signature, exact 70/30/10%, conflict replay, audit/history and workflow identity verified; contact/deal/offer replay policy remains a business gate.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
