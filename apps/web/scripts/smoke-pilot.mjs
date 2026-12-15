@@ -1005,7 +1005,11 @@ try {
  // Already-posted bank confirmation is a read-only replay; it may return the existing financial fact.
  assert.equal((await bankConfirm(exactRow,{invoiceId:bankInvoiceId},200)).transactionId,exactResult.transactionId)
  // Closed operational facts and indirect management-cost coverage cannot be edited.
+ const operationalOnly=await debtDb.project.create({data:{id:crypto.randomUUID(),externalNumber:'E02-05-visibility-'+stamp,name:'Только операционный факт',updatedAt:new Date()}})
+ await debtDb.delivery.create({data:{id:crypto.randomUUID(),projectId:operationalOnly.id,supplierId:bankSupplierId,cost:0.15,status:'delivered',actualDate:new Date('2096-02-15T12:00:00Z'),updatedAt:new Date()}})
  const operationalPeriod=await closePeriod('2096-02')
+ periodError(await call('/api/projects/'+operationalOnly.id,undefined,409,'DELETE'),'2096-02')
+ assert.equal((await debtDb.project.findUnique({where:{id:operationalOnly.id}})).deletedAt,null)
  const operationalBefore=(await financeCall('/api/analytics/margin?period=2096-02&limit=100')).projects.find(x=>x.projectId===dp)
  periodError(await call('/api/deliveries/'+extraDeliveryId,{cost:0.21},409,'PATCH'),'2096-02')
  periodError(await call('/api/installations/'+installId,{cost:0.61},409,'PATCH'),'2096-02')

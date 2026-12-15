@@ -139,9 +139,12 @@ BEGIN
       PERFORM assert_financial_period_open(OLD."receivedAt");
       PERFORM assert_financial_period_open(NEW."receivedAt");
     END IF;
-    IF TG_OP='DELETE' OR (TG_OP='UPDATE' AND (OLD.status='cancelled') IS DISTINCT FROM (NEW.status='cancelled')) THEN
+    IF TG_OP='DELETE' OR (TG_OP='UPDATE' AND ((OLD.status='cancelled') IS DISTINCT FROM (NEW.status='cancelled') OR OLD."projectId" IS DISTINCT FROM NEW."projectId")) THEN
       FOR item IN SELECT "bomItemId" FROM "InvoiceItem" WHERE "invoiceId"=OLD.id LOOP
         PERFORM guard_closed_warehouse_coverage(OLD."projectId",item."bomItemId");
+        IF TG_OP='UPDATE' AND OLD."projectId" IS DISTINCT FROM NEW."projectId" THEN
+          PERFORM guard_closed_warehouse_coverage(NEW."projectId",item."bomItemId");
+        END IF;
       END LOOP;
     END IF;
   END IF;
@@ -260,3 +263,42 @@ BEGIN
 END $$;
 CREATE TRIGGER period_writer_lock BEFORE INSERT OR UPDATE OR DELETE ON "ProjectPayment" FOR EACH STATEMENT EXECUTE FUNCTION financial_period_writer();
 CREATE TRIGGER aa_period_stage BEFORE INSERT OR UPDATE OR DELETE ON "ProjectPayment" FOR EACH ROW EXECUTE FUNCTION guard_stage_period();
+
+-- Project visibility affects bounded reports; E01 already retains ledger and
+-- other financial references. Also protect operational-only projects, including
+-- restoration of archived rows. Operational completion itself is not blocked.
+CREATE FUNCTION guard_project_period_visibility() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE d timestamp;
+BEGIN
+  IF TG_OP='UPDATE' AND (OLD."deletedAt" IS NULL)=(NEW."deletedAt" IS NULL) THEN RETURN NEW; END IF;
+  PERFORM financial_period_lock();
+  FOR d IN
+    SELECT date FROM "Transaction" WHERE "projectId"=OLD.id AND status='confirmed' AND "deletedAt" IS NULL
+    UNION ALL SELECT t.date FROM "Transaction" t JOIN "Invoice" i ON i.id=t."invoiceId" WHERE i."projectId"=OLD.id AND t.status='confirmed' AND t."deletedAt" IS NULL
+    UNION ALL SELECT "paidAt" FROM "Invoice" WHERE "projectId"=OLD.id AND status<>'cancelled'
+    UNION ALL SELECT "actualDate" FROM "Delivery" WHERE "projectId"=OLD.id AND status='delivered'
+    UNION ALL SELECT "actualEndDate" FROM "Installation" WHERE "projectId"=OLD.id AND status='completed'
+    UNION ALL SELECT "paidAt" FROM "DesignerBonus" WHERE "projectId"=OLD.id AND status='paid'
+    UNION ALL SELECT "createdAt" FROM "WarehouseTransaction" WHERE "projectId"=OLD.id AND type='out'
+    UNION ALL SELECT date FROM "CashFlowPayment" WHERE "projectId"=OLD.id AND status='paid'
+  LOOP PERFORM assert_financial_period_open(d); END LOOP;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;
+END $$;
+CREATE TRIGGER aa_period_project_visibility BEFORE UPDATE OF "deletedAt" OR DELETE ON "Project" FOR EACH ROW EXECUTE FUNCTION guard_project_period_visibility();
+
+-- Financial operational facts must not appear on an archived project, including
+-- a race with project archiving. Reuse E01's project row share lock and check.
+CREATE FUNCTION require_active_operational_fact_project() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE archived_at timestamp; relevant boolean;
+BEGIN
+  relevant:=(TG_TABLE_NAME='Delivery' AND NEW.status='delivered') OR (TG_TABLE_NAME='Installation' AND NEW.status='completed');
+  IF relevant THEN
+    SELECT "deletedAt" INTO archived_at FROM "Project" WHERE id=NEW."projectId" FOR SHARE;
+    IF NOT FOUND OR archived_at IS NOT NULL THEN
+      RAISE EXCEPTION 'CRM_PERIOD_CLOSED: financial fact requires active project' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER active_operational_fact BEFORE INSERT OR UPDATE ON "Delivery" FOR EACH ROW EXECUTE FUNCTION require_active_operational_fact_project();
+CREATE TRIGGER active_operational_fact BEFORE INSERT OR UPDATE ON "Installation" FOR EACH ROW EXECUTE FUNCTION require_active_operational_fact_project();
