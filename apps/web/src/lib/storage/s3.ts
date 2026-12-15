@@ -22,6 +22,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import {validStorageKey,validStorageSegment} from './storage-key';
 
 // ── Определение стратегии хранения ──────────────────────────────────────
 let _useS3: boolean | null = null;
@@ -63,14 +64,22 @@ function getLocalDir(): string {
 }
 
 function localPath(storageKey: string): string {
-  // storageKey использует forward-slashes — конвертируем в OS-путь
-  return path.join(getLocalDir(), ...storageKey.split('/'));
+  if(!validStorageKey(storageKey))throw new Error('Invalid storage key');
+  const root=fs.realpathSync(getLocalDir());
+  let current=root;
+  for(const segment of storageKey.split('/')){
+    current=path.join(current,segment);
+    try{if(fs.lstatSync(current).isSymbolicLink())throw new Error('Symbolic links forbidden in storage');}
+    catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+  }
+  if(!current.startsWith(root+path.sep))throw new Error('Invalid storage path');
+  return current;
 }
 
 async function localUpload(key: string, buffer: Buffer | Uint8Array): Promise<string> {
   const filePath = localPath(key);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, buffer);
+  fs.writeFileSync(filePath, buffer,{flag:'wx',mode:0o600});
   return key;
 }
 
@@ -133,6 +142,7 @@ export async function deleteFile(key: string): Promise<void> {
 }
 
 export async function getPresignedUrl(key: string, expiresIn: number = 3600): Promise<string> {
+  if(!validStorageKey(key))throw new Error('Invalid storage key');
   if (isS3Configured()) {
     const client = getS3Client();
     const bucket = getBucket();
@@ -149,6 +159,7 @@ export async function getPresignedUrl(key: string, expiresIn: number = 3600): Pr
 }
 
 export function generateStorageKey(fileName: string, entityType: string, entityId: string): string {
+  if(!validStorageSegment(entityType)||!validStorageSegment(entityId)||entityType.includes(':')||entityId.includes(':'))throw new Error('Invalid storage namespace');
   const timestamp = Date.now();
   const sanitized = fileName
     .toLowerCase()
@@ -156,10 +167,16 @@ export function generateStorageKey(fileName: string, entityType: string, entityI
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     || 'file';
-  return `${entityType}/${entityId}/${timestamp}-${sanitized}`;
+  return `${entityType}/${entityId}/${timestamp}-${randomUUID()}-${sanitized.slice(0,200)}`;
 }
 
 /** Проверить, используется ли сейчас S3 (для диагностики). */
 export function storageMode(): 's3' | 'local' {
   return isS3Configured() ? 's3' : 'local';
+}
+
+/** Download only after the caller has authorized the corresponding FileEntity. */
+export async function readLocalFile(key:string):Promise<Buffer>{
+  if(isS3Configured())throw new Error('Local download unavailable');
+  return fs.promises.readFile(localPath(key));
 }

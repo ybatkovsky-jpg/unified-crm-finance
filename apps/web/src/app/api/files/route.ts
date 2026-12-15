@@ -12,6 +12,7 @@ import { files } from '../../../lib/db/files'
 import { uploadFile, generateStorageKey, storageMode } from '../../../lib/storage/s3'
 import { getSession } from '../../../lib/auth/session'
 import { isAdmin } from '@/lib/auth/permissions'
+import {validStorageSegment} from '@/lib/storage/storage-key'
 
 // Max upload size from environment (default 50MB)
 const MAX_UPLOAD_SIZE = Number(process.env.MAX_UPLOAD_SIZE_MB || 50) * 1024 * 1024
@@ -65,13 +66,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const uploadedBy = session.id
 
     // Validate file presence
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'file is required' },
         { status: 400 }
       )
     }
 
+    if(!validStorageSegment(entityType)||!validStorageSegment(entityId)||entityType.includes(':')||entityId.includes(':'))return NextResponse.json({error:'Validation failed',message:'Invalid storage namespace'},{status:400})
     // Validate file size
     if (file.size > MAX_UPLOAD_SIZE) {
       return NextResponse.json(
