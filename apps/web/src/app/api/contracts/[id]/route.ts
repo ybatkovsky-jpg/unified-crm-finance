@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { contracts } from '@/lib/db/contracts'
 import { getSession } from '@/lib/auth/session'
 import { isAdmin } from '@/lib/auth/permissions'
+import {requireContract} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -33,6 +34,7 @@ export async function GET(
   try {
     const { id } = await params
 
+    const {denied}=await requireContract(id);if(denied)return denied
     const contract = await contracts.findUnique(id, {
       Contact: true,
       ContractTemplate: true,
@@ -84,11 +86,7 @@ export async function PATCH(
   try {
     const { id } = await params
 
-    const session = await getSession()
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
+    const {actor:session,denied}=await requireContract(id);if(denied)return denied
     const body = await request.json()
 
     // Verify contract exists

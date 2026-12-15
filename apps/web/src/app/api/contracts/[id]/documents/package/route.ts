@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import fs from "fs"
 import path from "path"
 import { prisma } from "@/lib/db/prisma"
+import {requireContract,contractScope} from "@/lib/auth/crm-scope"
 import {
   buildPackageContext,
   renderDocumentPackage,
@@ -23,9 +24,9 @@ interface RouteParams {
 export async function GET(_request: NextRequest, { params }: RouteParams): Promise<Response> {
   try {
     const { id } = await params
-
-    const contract = await prisma.contract.findUnique({
-      where: { id },
+    const {actor,denied}=await requireContract(id);if(denied)return denied
+    const contract = await prisma.contract.findFirst({
+      where: { id,...contractScope(actor) },
       include: { Contact: true, Deal: true },
     })
 

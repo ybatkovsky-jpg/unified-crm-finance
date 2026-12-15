@@ -10,7 +10,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { contacts } from '../../../../lib/db/contacts'
 import { getSession } from '@/lib/auth/session'
-import { canModify } from '@/lib/auth/permissions'
+import { isAdminOrDirector } from '@/lib/auth/permissions'
+import {crmActor,contactScope,canUseContact} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -22,18 +23,17 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
     // IDOR-fix: проверка сессии
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const contact = await contacts.findUnique(id, {
       Company: { select: { id: true, companyName: true } },
-      Employees: { select: { id: true, firstName: true, lastName: true, position: true, phone: true, email: true } },
+      Employees: { where:contactScope(session),select: { id: true, firstName: true, lastName: true, position: true, phone: true, email: true } },
     })
 
     if (!contact) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     // Проверка владельца: админ — всё; остальные — только свои контакты
-    if (!canModify(session, !!contact.ownerId && contact.ownerId === session.id)) {
+    if (!(isAdminOrDirector(session)||contact.ownerId===session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
@@ -50,17 +50,17 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
     const body = await request.json()
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const existing = await contacts.findUnique(id)
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     // Админ — всё; остальные — только свои контакты (ownerId может быть null).
-    if (!canModify(session, !!existing.ownerId && existing.ownerId === session.id)) {
+    if (!(isAdminOrDirector(session)||existing.ownerId===session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    if(!isAdminOrDirector(session)&&body.ownerId!==undefined&&body.ownerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
     if (body.type === 'person' && body.firstName === '') {
       return NextResponse.json({ error: 'Validation failed', message: 'firstName cannot be empty' }, { status: 400 })
     }
@@ -77,6 +77,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
         return NextResponse.json({ error: 'Validation failed', message: 'companyId only for person contacts' }, { status: 400 })
       }
       if (body.companyId) {
+        if(!await canUseContact(session,body.companyId))return NextResponse.json({error:'Not found'},{status:404})
         const company = await contacts.findUnique(body.companyId)
         if (!company || company.type !== 'company') {
           return NextResponse.json({ error: 'Validation failed', message: 'companyId must reference an existing company' }, { status: 400 })
@@ -133,14 +134,13 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
     const { id } = await params
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-    const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const {actor:session,denied}=await crmActor();if(denied)return denied
 
     const existing = await contacts.findUnique(id)
     if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     // Админ — всё; остальные — только свои контакты (ownerId может быть null).
-    if (!canModify(session, !!existing.ownerId && existing.ownerId === session.id)) {
+    if (!(isAdminOrDirector(session)||existing.ownerId===session.id)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 

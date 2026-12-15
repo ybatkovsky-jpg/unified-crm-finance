@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { interactions } from '../../../../../lib/db/interactions'
 import { contacts } from '../../../../../lib/db/contacts'
+import {crmActor,canUseContact} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
       )
     }
 
+    const {actor,denied}=await crmActor();if(denied)return denied
+    if(!await canUseContact(actor,id))return NextResponse.json({error:'Not found'},{status:404})
     // Verify contact exists first
     const contact = await contacts.findUnique(id)
     if (!contact) {

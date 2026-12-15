@@ -14,6 +14,7 @@ import { contracts, type ContractCreateInput } from '@/lib/db/contracts'
 import { getSession } from '@/lib/auth/session'
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { isAdmin } from '@/lib/auth/permissions'
+import {crmActor,contractScope} from '@/lib/auth/crm-scope'
 
 /**
  * GET /api/contracts
@@ -23,12 +24,13 @@ import { isAdmin } from '@/lib/auth/permissions'
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const {actor,denied}=await crmActor();if(denied)return denied
     const searchParams = request.nextUrl.searchParams
     const status = searchParams.get('status')
     const contactId = searchParams.get('contactId')
     const dealId = searchParams.get('dealId')
 
-    const where: Record<string, unknown> = {}
+    const where: Record<string, unknown> = {...contractScope(actor)}
     if (status) where.status = status
     if (contactId) where.contactId = contactId
     if (dealId) where.dealId = dealId

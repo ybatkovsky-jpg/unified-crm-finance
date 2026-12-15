@@ -11,11 +11,14 @@ import { contacts } from '../../../lib/db/contacts'
 import { getSession } from '../../../lib/auth/session'
 import { requireSectionWrite } from '../../../lib/auth/permissions'
 import { prisma } from '../../../lib/db/prisma'
+import {crmActor,contactScope,canUseContact} from '@/lib/auth/crm-scope'
+import {isAdminOrDirector} from '@/lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const {actor,denied}=await crmActor();if(denied)return denied
     const sp = request.nextUrl.searchParams
-    const where: Record<string, unknown> = {}
+    const where: Record<string, unknown> = {...contactScope(actor)}
     const type = sp.get('type')
     const status = sp.get('status')
     const companyId = sp.get('companyId')
@@ -65,8 +68,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const session = await getSession()
     const denied = requireSectionWrite(session, 'crm')
     if (denied) return denied
-
+    if(!session)return NextResponse.json({error:'Unauthorized'},{status:401})
     const body = await request.json()
+    if(!isAdminOrDirector(session)&&body.ownerId!=null&&body.ownerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
 
     if (!body.type || (body.type !== 'person' && body.type !== 'company')) {
       return NextResponse.json({ error: 'Validation failed', message: 'type must be "person" or "company"' }, { status: 400 })
@@ -121,6 +125,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (body.type !== 'person') {
         return NextResponse.json({ error: 'Validation failed', message: 'companyId only for person contacts' }, { status: 400 })
       }
+      if(!await canUseContact(session,body.companyId))return NextResponse.json({error:'Not found'},{status:404})
       const company = await contacts.findUnique(body.companyId)
       if (!company || company.type !== 'company') {
         return NextResponse.json({ error: 'Validation failed', message: 'companyId must reference an existing company' }, { status: 400 })
@@ -135,7 +140,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       bankBik: body.bankBik || null, bankCorrAccount: body.bankCorrAccount || null,
       email: body.email || null, address: body.address || null, physicalAddress: body.physicalAddress || null,
       position: body.position || null, notes: body.notes || null,
-      sourceId: body.sourceId || null, ownerId: body.ownerId || null, companyId: body.companyId || null,
+      sourceId: body.sourceId || null, ownerId: isAdminOrDirector(session)?body.ownerId||session.id:session.id, companyId: body.companyId || null,
       status: body.status || 'active', tags: body.tags || [], attributes: body.attributes || null,
       passportSeries: body.passportSeries || null,
       passportNumber: body.passportNumber || null,

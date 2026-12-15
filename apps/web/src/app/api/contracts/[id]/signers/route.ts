@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { contracts } from '@/lib/db/contracts'
+import {requireContract,canAttachFile} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -27,6 +28,7 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { id } = await params
+    const {denied}=await requireContract(id);if(denied)return denied
 
     const signers = await contracts.getSigners(id)
 
@@ -51,6 +53,7 @@ export async function POST(
 ): Promise<NextResponse> {
   try {
     const { id: contractId } = await params
+    const {actor,denied}=await requireContract(contractId);if(denied)return denied
     const body = await request.json()
 
     // Validate required fields
@@ -70,6 +73,7 @@ export async function POST(
       )
     }
 
+    if(body.signatureFileId&&!await canAttachFile(actor,body.signatureFileId))return NextResponse.json({error:'Not found'},{status:404})
     const signer = await contracts.addSigner(
       contractId,
       body.name,

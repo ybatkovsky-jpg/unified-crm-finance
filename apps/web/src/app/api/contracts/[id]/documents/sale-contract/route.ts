@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db/prisma"
+import {requireContract,contractScope} from "@/lib/auth/crm-scope"
 import { renderDocx, buildSaleContractContext } from "@/server/documents/generator"
 
 export const dynamic = "force-dynamic"
@@ -15,9 +16,9 @@ interface RouteParams {
 export async function GET(_request: NextRequest, { params }: RouteParams): Promise<Response> {
   try {
     const { id } = await params
-
-    const contract = await prisma.contract.findUnique({
-      where: { id },
+    const {actor,denied}=await requireContract(id);if(denied)return denied
+    const contract = await prisma.contract.findFirst({
+      where: { id,...contractScope(actor) },
       include: { Contact: true },
     })
 
