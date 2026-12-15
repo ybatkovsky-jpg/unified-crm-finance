@@ -1,4 +1,6 @@
-import {describe,it,expect} from 'vitest'
+import {describe,it,expect,vi} from 'vitest'
+// Validator tests do not require a live session or JWT signing secret.
+vi.mock('@/lib/auth/session',()=>({getSession:vi.fn()}))
 import {installationFields,money,deliveryFields} from '@/lib/db/logistics-access'
 describe('logistics validation',()=>{
  it('rejects invalid monetary values',()=>{for(const x of [-1,NaN,Infinity,'5',0.001])expect(()=>money(x)).toThrow();expect(money(5.25)).toBe(5.25)})
