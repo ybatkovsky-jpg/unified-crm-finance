@@ -726,10 +726,15 @@ try {
      {id:crypto.randomUUID(),warehouseItemId:extraStock,projectId:dp,type:'out',quantity:1,unitCost:0.8,createdAt:dpAt},
    ]})
  })
+ // E01 allows deletion of an empty draft, but never a project with financial links.
+ const archivedId=crypto.randomUUID()
+ await debtDb.project.create({data:{id:archivedId,externalNumber:'E02-03-archive-'+stamp,name:'Архивный эталон',contractAmount:0.99,managerId:debtOwner.id,deletedAt:new Date(),updatedAt:new Date()}})
  const debtRead=()=>financeCall('/api/finance/debts')
  const dpMargin=async()=>(await financeCall('/api/analytics/margin?period='+dpPeriod+'&limit=100')).projects.find(x=>x.projectId===dp)
  const balance=await debtRead()
  assert.equal(balance.receivables.find(x=>x.projectId===dp).amount,4.71)
+ assert.ok(!balance.receivables.some(x=>x.projectId===archivedId))
+ await financeCall('/api/projects/'+archivedId+'/finances',undefined,404,'GET')
  assert.equal(balance.payables.find(x=>x.refId===partialId).amount,1.71)
  assert.equal(balance.payables.find(x=>x.refId===pendingBonus.id).amount,0.7)
  assert.ok(!balance.payables.some(x=>[settledId,cancelledId].includes(x.refId)))

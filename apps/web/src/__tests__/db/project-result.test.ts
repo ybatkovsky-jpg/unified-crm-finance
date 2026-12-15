@@ -112,3 +112,14 @@ it('partial invoice uses actual payments only and pending bonus is not recognize
  DesignerBonus:{id:'b',amount:0.25,status:'pending',paidAt:null}})
  expect(result).toMatchObject({expense:0.3,profit:0.7,margin:70,expenseBreakdown:{ledger:0.3,invoiceFallback:0,designerBonus:0}})
 })
+
+it('documents existing partial-payment warehouse coverage rather than changing recognition policy',()=>{
+ const result=projectResult({...emptyCosts,
+ Transaction:[entry('expense',0.1,'partial'),entry('expense',0.2,'partial')],
+ Invoice:[{id:'partial',status:'approved',totalAmount:0.9,paidAt:null,InvoiceItem:[{bomItemId:'material',quantity:1}]}],
+ WarehouseTransaction:[{id:'w',bomItemId:'material',quantity:1,unitCost:0.9,createdAt:date,WarehouseItem:{id:'w',name:'Material',unit:'шт'},BOMItem:null}]})
+ // Existing policy covers the warehouse quantity by the non-cancelled invoice, even if not yet fully paid.
+ // Full accrual recognition or proportional warehouse allocation is a business decision, not a bug fix here.
+ expect(result.expenseBreakdown).toMatchObject({ledger:0.3,invoiceFallback:0,warehouseMaterials:0})
+ expect(result.expense).toBe(0.3)
+})
