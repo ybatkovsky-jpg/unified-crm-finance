@@ -1,183 +1,115 @@
-/**
- * AcceptanceActRepository — акт приёмки выполненных работ (PROJ-12).
- *
- * Тип подписанта определяется по типу контрагента проекта (Contact.type):
- *  - person  (физлицо) → "individual": подписывает монтажник на объекте.
- *  - company (юрлицо)  → "legal":       подписывает менеджер (ЭДО/бумага).
- *
- * Статус-машина: draft → signed.
- */
+import {prisma} from './prisma'
+import type {Prisma} from '@prisma/client'
+import {randomUUID} from 'node:crypto'
+import {ValidationError,NotFoundError,ConflictError} from './errors'
+import type {SessionUser} from '@/lib/auth/session'
+import {canModify,isAdminOrDirector} from '@/lib/auth/permissions'
+import {canViewAllProjects} from '@/lib/auth/roles'
+import {LogisticsForbidden} from './logistics-access'
+import {objectBody} from './production-lifecycle'
 
-import { prisma } from './prisma';
-import type { AcceptanceAct, Prisma } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
-import { ValidationError, NotFoundError } from './errors';
-
-export type AcceptanceActStatus = 'draft' | 'signed';
-export type AcceptanceSignerType = 'individual' | 'legal';
-export type AcceptanceSignMethod = 'paper' | 'edo';
-
-const VALID_STATUSES: AcceptanceActStatus[] = ['draft', 'signed'];
-const VALID_SIGNER_TYPES: AcceptanceSignerType[] = ['individual', 'legal'];
-const VALID_SIGN_METHODS: AcceptanceSignMethod[] = ['paper', 'edo'];
-
-export type AcceptanceActCreateInput = {
-  signerType?: AcceptanceSignerType;
-  signMethod?: AcceptanceSignMethod;
-  actFileId?: string;
-  notes?: string;
-};
-
-export type AcceptanceActUpdateInput = {
-  signMethod?: AcceptanceSignMethod | null;
-  actFileId?: string | null;
-  notes?: string | null;
-  status?: AcceptanceActStatus;
-};
-
-export type SignActInput = {
-  signedById: string;
-  signerType?: AcceptanceSignerType;
-  signMethod?: AcceptanceSignMethod;
-};
-
-/** Вывести тип подписанта из типа контрагента: person→individual, company→legal. */
-export function signerTypeFromContactType(contactType: string | null | undefined): AcceptanceSignerType {
-  return contactType === 'company' ? 'legal' : 'individual';
+export type AcceptanceActStatus='draft'|'signed'
+export type AcceptanceSignerType='individual'|'legal'
+export type AcceptanceSignMethod='paper'|'edo'
+export type AcceptanceActCreateInput={signerType?:AcceptanceSignerType;signMethod?:AcceptanceSignMethod|null;actFileId?:string|null;notes?:string|null}
+export type AcceptanceActUpdateInput=Omit<AcceptanceActCreateInput,'signerType'>
+export type SignActInput={signMethod?:AcceptanceSignMethod}
+export function signerTypeFromContactType(type:string|null|undefined):AcceptanceSignerType{return type==='company'?'legal':'individual'}
+export function actFields(value:unknown,create=false):AcceptanceActCreateInput{
+ const b=objectBody(value,['signMethod','actFileId','notes',...(create?['signerType']:[])])
+ const out:AcceptanceActCreateInput={}
+ if(b.signerType!==undefined){if(b.signerType!=='individual'&&b.signerType!=='legal')throw new ValidationError('Некорректный тип подписанта.');out.signerType=b.signerType}
+ if(b.signMethod!==undefined){if(b.signMethod!==null&&b.signMethod!=='paper'&&b.signMethod!=='edo')throw new ValidationError('Некорректный способ подписи.');out.signMethod=b.signMethod}
+ if(b.actFileId!==undefined){if(b.actFileId!==null&&(typeof b.actFileId!=='string'||!b.actFileId.trim()))throw new ValidationError('Некорректный файл акта.');out.actFileId=b.actFileId as string|null}
+ if(b.notes!==undefined){if(b.notes!==null&&typeof b.notes!=='string')throw new ValidationError('Некорректные заметки.');out.notes=b.notes as string|null}
+ return out
 }
-
-export class AcceptanceActRepository {
-  /**
-   * Найти акт проекта (1:1). Возвращает null, если акта нет.
-   */
-  async findByProject(projectId: string): Promise<AcceptanceAct | null> {
-    return prisma.acceptanceAct.findUnique({
-      where: { projectId },
-      include: {
-        SignedBy: { select: { id: true, name: true, email: true } },
-        ActFile: true,
-      },
-    });
-  }
-
-  async findById(id: string): Promise<AcceptanceAct | null> {
-    return prisma.acceptanceAct.findUnique({
-      where: { id },
-      include: {
-        SignedBy: { select: { id: true, name: true, email: true } },
-        ActFile: true,
-      },
-    });
-  }
-
-  /**
-   * Создать акт для проекта. Если акт уже существует — возвращаем существующий (идемпотентно).
-   * signerType по умолчанию выводится из Contact.type проекта.
-   */
-  async create(projectId: string, data: AcceptanceActCreateInput): Promise<AcceptanceAct> {
-    if (data.signerType && !VALID_SIGNER_TYPES.includes(data.signerType)) {
-      throw new ValidationError(`Invalid signerType: ${data.signerType}`);
-    }
-    if (data.signMethod && !VALID_SIGN_METHODS.includes(data.signMethod)) {
-      throw new ValidationError(`Invalid signMethod: ${data.signMethod}`);
-    }
-
-    // Идемпотентность: если акт уже есть — возвращаем его.
-    const existing = await prisma.acceptanceAct.findUnique({ where: { projectId } });
-    if (existing) return existing;
-
-    // Вывести тип подписанта из контрагента, если не задан явно.
-    let signerType = data.signerType;
-    if (!signerType) {
-      const project = await prisma.project.findUnique({
-        where: { id: projectId },
-        select: { Contact: { select: { type: true } } },
-      });
-      signerType = signerTypeFromContactType(project?.Contact?.type);
-    }
-
-    return prisma.acceptanceAct.create({
-      data: {
-        id: randomUUID(),
-        projectId,
-        number: 1,
-        status: 'draft',
-        signerType,
-        signMethod: data.signMethod ?? null,
-        actFileId: data.actFileId ?? null,
-        notes: data.notes ?? null,
-        updatedAt: new Date(),
-      },
-    });
-  }
-
-  async update(id: string, data: AcceptanceActUpdateInput): Promise<AcceptanceAct> {
-    const act = await prisma.acceptanceAct.findUnique({ where: { id } });
-    if (!act) throw new NotFoundError('Acceptance act not found');
-
-    if (data.signMethod !== undefined && data.signMethod && !VALID_SIGN_METHODS.includes(data.signMethod)) {
-      throw new ValidationError(`Invalid signMethod: ${data.signMethod}`);
-    }
-    if (data.status !== undefined && !VALID_STATUSES.includes(data.status)) {
-      throw new ValidationError(`Invalid status: ${data.status}`);
-    }
-
-    const updateData: Prisma.AcceptanceActUpdateInput = { updatedAt: new Date() };
-    if (data.signMethod !== undefined) updateData.signMethod = data.signMethod;
-    if (data.actFileId !== undefined) {
-      updateData.ActFile = data.actFileId ? { connect: { id: data.actFileId } } : { disconnect: true };
-    }
-    if (data.notes !== undefined) updateData.notes = data.notes;
-    if (data.status !== undefined) updateData.status = data.status;
-
-    return prisma.acceptanceAct.update({ where: { id }, data: updateData });
-  }
-
-  /**
-   * Подписать акт: переход draft → signed, проставляет signedAt и подписанта.
-   * signerType, если не передан, выводится из Contact.type проекта.
-   */
-  async sign(id: string, input: SignActInput): Promise<AcceptanceAct> {
-    const act = await prisma.acceptanceAct.findUnique({ where: { id } });
-    if (!act) throw new NotFoundError('Acceptance act not found');
-
-    if (act.status === 'signed') {
-      throw new ValidationError('Act is already signed');
-    }
-
-    let signerType = input.signerType;
-    if (!signerType) {
-      const project = await prisma.project.findUnique({
-        where: { id: act.projectId },
-        select: { Contact: { select: { type: true } } },
-      });
-      signerType = signerTypeFromContactType(project?.Contact?.type);
-    }
-    if (!VALID_SIGNER_TYPES.includes(signerType)) {
-      throw new ValidationError(`Invalid signerType: ${signerType}`);
-    }
-    if (input.signMethod && !VALID_SIGN_METHODS.includes(input.signMethod)) {
-      throw new ValidationError(`Invalid signMethod: ${input.signMethod}`);
-    }
-
-    const now = new Date();
-    return prisma.acceptanceAct.update({
-      where: { id },
-      data: {
-        status: 'signed',
-        signedById: input.signedById,
-        signedAt: now,
-        signerType,
-        signMethod: input.signMethod ?? act.signMethod,
-        updatedAt: now,
-      },
-    });
-  }
-
-  async delete(id: string): Promise<AcceptanceAct> {
-    return prisma.acceptanceAct.delete({ where: { id } });
-  }
+export function signFields(value:unknown):SignActInput{
+ // Legacy clients send signedById; it is deliberately ignored, never trusted.
+ const b=objectBody(value,['signMethod','signedById'])
+ if(b.signMethod!==undefined&&b.signMethod!=='paper'&&b.signMethod!=='edo')throw new ValidationError('Некорректный способ подписи.')
+ return {signMethod:b.signMethod as AcceptanceSignMethod|undefined}
 }
-
-export const acceptanceActs = new AcceptanceActRepository();
-export default acceptanceActs;
+const db=prisma as unknown as Prisma.TransactionClient
+const include={SignedBy:{select:{id:true,name:true,email:true}},ActFile:true} as const
+type Mode='read'|'create'|'edit'|'sign'
+async function access(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,mode:Mode){
+ const project=await tx.project.findFirst({where:{id:projectId,deletedAt:null},select:{managerId:true,Contact:{select:{type:true}}}})
+ if(!project)throw new NotFoundError('Заказ не найден.')
+ const owner=project.managerId===actor.id
+ const assigned=actor.roleCodes.includes('installer')&&project.Contact?.type==='person'&&!!await tx.installationWorker.findFirst({where:{userId:actor.id,Installation:{projectId}},select:{id:true}})
+ const allowed=mode==='read'?owner||canViewAllProjects(actor.roleCodes)||assigned:
+ mode==='sign'||mode==='create'?isAdminOrDirector(actor)||canModify(actor,owner)||assigned:canModify(actor,owner)
+ if(!allowed)throw new LogisticsForbidden(403)
+ return project
+}
+async function lockProject(tx:Prisma.TransactionClient,id:string){
+ await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${id} FOR UPDATE`
+}
+async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+ // Project first, then act: same lock order as create.
+ const first=await tx.acceptanceAct.findUnique({where:{id},select:{projectId:true}})
+ if(!first)throw new NotFoundError('Акт не найден.')
+ await lockProject(tx,first.projectId)
+ await tx.$queryRaw`SELECT id FROM "AcceptanceAct" WHERE id=${id} FOR UPDATE`
+ const act=await tx.acceptanceAct.findUnique({where:{id}})
+ if(!act)throw new NotFoundError('Акт не найден.')
+ const project=await access(tx,act.projectId,actor,mode)
+ if(act.status!=='draft')throw new ConflictError('Подписанный акт нельзя изменить, удалить или подписать повторно.')
+ return {act,project}
+}
+async function checkFile(tx:Prisma.TransactionClient,id:string|null|undefined,actor:SessionUser,actId?:string){
+ if(!id)return
+ const file=await tx.fileEntity.findUnique({where:{id},select:{uploadedBy:true,AcceptanceActFile:{select:{id:true}}}})
+ if(!file)throw new ValidationError('Файл акта не найден.')
+ if(!canModify(actor,file.uploadedBy===actor.id))throw new LogisticsForbidden(403)
+ if(file.AcceptanceActFile&&file.AcceptanceActFile.id!==actId)throw new ConflictError('Файл уже связан с другим актом.')
+}
+export class AcceptanceActRepository{
+ async findByProject(projectId:string,actor?:SessionUser){
+  if(actor)await access(db,projectId,actor,'read')
+  return db.acceptanceAct.findUnique({where:{projectId},include})
+ }
+ async findById(id:string){return db.acceptanceAct.findUnique({where:{id},include})}
+ async create(projectId:string,value:unknown,actor:SessionUser){
+  const data=actFields(value,true)
+  return prisma.$transaction(async extended=>{
+   const tx=extended as unknown as Prisma.TransactionClient
+   await lockProject(tx,projectId)
+   const project=await access(tx,projectId,actor,'create')
+   const existing=await tx.acceptanceAct.findUnique({where:{projectId},include})
+   if(existing)return {data:existing,created:false}
+   await checkFile(tx,data.actFileId,actor)
+   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:1,status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   return {data:result,created:true}
+  },{isolationLevel:'ReadCommitted'})
+ }
+ async update(id:string,value:unknown,actor:SessionUser){
+  return prisma.$transaction(async extended=>{
+   const tx=extended as unknown as Prisma.TransactionClient
+   await lockAct(tx,id,actor,'edit')
+   const data=actFields(value)
+   await checkFile(tx,data.actFileId,actor,id)
+   return tx.acceptanceAct.update({where:{id},data:{...data,updatedAt:new Date()},include})
+  },{isolationLevel:'ReadCommitted'})
+ }
+ async sign(id:string,value:unknown,actor:SessionUser){
+  const input=signFields(value)
+  return prisma.$transaction(async extended=>{
+   const tx=extended as unknown as Prisma.TransactionClient
+   const {act,project}=await lockAct(tx,id,actor,'sign')
+   const now=new Date()
+   return tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
+  },{isolationLevel:'ReadCommitted'})
+ }
+ async delete(id:string,actor:SessionUser){
+  return prisma.$transaction(async extended=>{
+   const tx=extended as unknown as Prisma.TransactionClient
+   const {act}=await lockAct(tx,id,actor,'edit')
+   if(act.actFileId||act.signedById||act.signedAt||await tx.auditLog.count({where:{entityType:'acceptance_act',entityId:id}}))throw new ConflictError('Акт содержит связанные записи.')
+   return tx.acceptanceAct.delete({where:{id}})
+  },{isolationLevel:'ReadCommitted'})
+ }
+}
+export const acceptanceActs=new AcceptanceActRepository()
+export default acceptanceActs
