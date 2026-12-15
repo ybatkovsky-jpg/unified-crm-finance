@@ -18,7 +18,7 @@ export async function createOfferAtomic(dealId:string, actor:SessionUser, data:P
     const prefix='КП'+year+'-'
     await tx.$executeRaw`INSERT INTO "CommercialOfferNumberSequence" ("year","lastValue") VALUES (${year},0) ON CONFLICT ("year") DO NOTHING`
     const rows=await tx.$queryRaw<{lastValue:bigint}[]>`SELECT "lastValue" FROM "CommercialOfferNumberSequence" WHERE "year"=${year} FOR UPDATE`
-    const max=await tx.$queryRaw<{n:bigint}[]>`SELECT COALESCE(MAX(substring(number from ${prefix.length+1})::bigint),0) AS n FROM "CommercialOffer" WHERE number ~ ${'^'+prefix+'[0-9]{1,18}$'}`
+    const max=await tx.$queryRaw<{n:bigint}[]>`SELECT COALESCE(MAX(substring(number from ${prefix.length+1}::int)::bigint),0) AS n FROM "CommercialOffer" WHERE number ~ ${'^'+prefix+'[0-9]{1,18}$'}`
     const n=(rows[0].lastValue>max[0].n?rows[0].lastValue:max[0].n)+BigInt(1)
     await tx.$executeRaw`UPDATE "CommercialOfferNumberSequence" SET "lastValue"=${n} WHERE "year"=${year}`
     const latest=await tx.commercialOffer.findFirst({where:{dealId},orderBy:{version:'desc'},select:{version:true}})
