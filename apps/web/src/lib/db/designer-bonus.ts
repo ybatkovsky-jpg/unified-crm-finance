@@ -11,7 +11,13 @@
 import { prisma } from './prisma';
 import type { DesignerBonus, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { NotFoundError, ConflictError } from './errors';
+import { NotFoundError, ConflictError,ValidationError } from './errors';
+import { parseBonus } from './designer-bonus-validation';
+import { validBudgetAmount } from './budget-validation';
+type Tx=Prisma.TransactionClient;
+const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
+async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
+async function audit(tx:Tx,actorId:string|undefined,action:string,before:DesignerBonus|null,after:DesignerBonus,metadata?:Prisma.InputJsonValue){await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'designer_bonus',entityId:after.id,action,changes:{before:before?snapshot(before):null,after:snapshot(after)},metadata}});}
 
 export type DesignerBonusStatus = 'pending' | 'paid';
 
@@ -49,96 +55,44 @@ export class DesignerBonusRepository {
    * При создании без явного amount и designerId — сумма считается как
    * percent * contractAmount, дизайнер берётся из managerId проекта.
    */
-  async upsert(projectId: string, data: DesignerBonusUpsertInput): Promise<DesignerBonus> {
-    const now = new Date();
-    const existing = await prisma.designerBonus.findUnique({ where: { projectId } });
-
-    // Если сумма не задана — посчитать из percent * contractAmount проекта.
-    let amount = data.amount;
-    let designerId = data.designerId;
-    const percent = data.percent ?? existing?.percent ?? 0.1;
-
-    if ((amount === undefined || amount === null) || (designerId === undefined && !existing)) {
-      const project = await prisma.project.findUnique({
-        where: { id: projectId },
-        select: { contractAmount: true, managerId: true },
-      });
-      if (amount === undefined || amount === null) {
-        const contractAmount = Number(project?.contractAmount ?? 0);
-        amount = Math.round(contractAmount * (percent ?? 0.1) * 100) / 100;
-      }
-      if (designerId === undefined && !existing) {
-        designerId = project?.managerId ?? null;
-      }
-    }
-
-    if (existing) {
-      const updateData: Prisma.DesignerBonusUpdateInput = {
-        updatedAt: now,
-        percent: data.percent ?? existing.percent,
-        amount: amount ?? existing.amount,
-      };
-      if (data.designerId !== undefined) updateData.Designer = data.designerId ? { connect: { id: data.designerId } } : { disconnect: true };
-      if (data.notes !== undefined) updateData.notes = data.notes;
-
-      return prisma.designerBonus.update({ where: { projectId }, data: updateData });
-    }
-
-    return prisma.designerBonus.create({
-      data: {
-        id: randomUUID(),
-        projectId,
-        designerId: designerId ?? null,
-        percent,
-        amount: amount ?? 0,
-        status: 'pending',
-        notes: data.notes ?? null,
-        updatedAt: now,
-      },
+  async upsert(projectId:string,input:DesignerBonusUpsertInput,actorId?:string):Promise<DesignerBonus>{
+    const data=parseBonus(input);
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      const project=await lockProject(tx,projectId);
+      const old=await tx.designerBonus.findUnique({where:{projectId}});
+      if(old?.status==='paid')throw new ConflictError('Выплаченный бонус нельзя изменить.');
+      const percent=data.percent??old?.percent??0.1;
+      const amount=data.amount??(data.percent!==undefined||!old?Math.round(Number(project.contractAmount??0)*percent*100)/100:Number(old.amount));
+      if(!validBudgetAmount(amount))throw new ValidationError('Некорректная сумма бонуса.');
+      const designerId=data.designerId===undefined?(old?old.designerId:project.managerId):data.designerId;
+      if(designerId&&!await tx.user.findFirst({where:{id:designerId,isActive:true,deletedAt:null},select:{id:true}}))throw new ValidationError('Получатель бонуса не найден или неактивен.');
+      const updated=old?await tx.designerBonus.update({where:{id:old.id},data:{designerId,percent,amount,notes:data.notes===undefined?old.notes:data.notes,updatedAt:new Date()}}):
+        await tx.designerBonus.create({data:{id:randomUUID(),projectId,designerId,percent,amount,notes:data.notes??null,status:'pending',updatedAt:new Date()}});
+      await audit(tx,actorId,old?'update':'create',old,updated);
+      return updated;
     });
   }
 
-  /**
-   * Отметить бонус выплаченным: status → paid, paidAt = now.
-   * Идемпотентно: повторный вызов не сбрасывает paidAt.
-   *
-   * Guard (FIN-06): бонус выплачивается разово ПОСЛЕ всех денег клиента.
-   * Проверяет, что полученные income-платежи покрывают contractAmount.
-   * Принимает `overrideUnmet` для принудительной выплаты (нестандартные ситуации).
-   */
-  async markPaid(id: string, overrideUnmet: boolean = false): Promise<DesignerBonus> {
-    const bonus = await prisma.designerBonus.findUnique({ where: { id } });
-    if (!bonus) throw new NotFoundError('Designer bonus not found');
-
-    // FIN-06: проверка получения всех денег клиента.
-    if (!overrideUnmet) {
-      const project = await prisma.project.findUnique({
-        where: { id: bonus.projectId },
-        select: {
-          contractAmount: true,
-          Transaction: {
-            where: { type: 'income', deletedAt: null },
-            select: { amount: true },
-          },
-        },
-      });
-      const contractAmount = Number(project?.contractAmount ?? 0);
-      const received = project?.Transaction.reduce((s, t) => s + Number(t.amount), 0) ?? 0;
-      if (received < contractAmount - 0.01) {
-        throw new ConflictError(
-          `Бонус выплачивается после получения всех денег клиента. Получено ${received.toFixed(2)} из ${contractAmount.toFixed(2)}.`
-        );
-      }
-    }
-
-    const now = new Date();
-    return prisma.designerBonus.update({
-      where: { id },
-      data: {
-        status: 'paid',
-        paidAt: bonus.paidAt ?? now,
-        updatedAt: now,
-      },
+  /** Record an actual bonus payout declaration; no bank transfer is performed. */
+  async markPaid(id:string,overrideUnmet=false,actorId?:string,reason?:string):Promise<DesignerBonus>{
+    if(overrideUnmet&&!reason?.trim())throw new ValidationError('Укажите причину досрочной выплаты.');
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      const initial=await tx.designerBonus.findUnique({where:{id},select:{projectId:true}});
+      if(!initial)throw new NotFoundError('Бонус не найден.');
+      const project=await lockProject(tx,initial.projectId);
+      const bonus=await tx.designerBonus.findUnique({where:{id}});
+      if(!bonus)throw new NotFoundError('Бонус не найден.');
+      if(bonus.status==='paid')return bonus;
+      if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
+      if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
+      const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+      const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
+      if(!overrideUnmet&&(contract<=0||received<contract))throw new ConflictError('Бонус выплачивается после подтверждённой оплаты договора.');
+      const updated=await tx.designerBonus.update({where:{id},data:{status:'paid',paidAt:new Date(),updatedAt:new Date()}});
+      await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:received/100,contractAmount:contract/100});
+      return updated;
     });
   }
 

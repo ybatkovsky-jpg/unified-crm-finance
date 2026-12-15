@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { useMe } from "@/components/layout/use-me"
 import { Gift, Loader2, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -28,6 +29,8 @@ function formatRub(n: number): string {
 }
 
 export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProps) {
+  const {me,isAdmin,isDirector}=useMe()
+  const canWrite=isAdmin||isDirector||!!me?.roleCodes?.includes('accountant')
   const [bonus, setBonus] = useState<DesignerBonusData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -56,11 +59,14 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
   }, [fetchBonus])
 
   const handleSetup = async () => {
+    if(!canWrite||saving)return
+    const parsed=Number(percent)
+    if(!percent.trim()||!Number.isFinite(parsed)||parsed<0||parsed>100){setError('Укажите процент от 0 до 100');return}
     setSaving(true)
     setError(null)
     try {
       const response = await designerBonusesApi.upsertDesignerBonus(projectId, {
-        percent: (parseFloat(percent) || 10) / 100,
+        percent: parsed / 100,
       })
       setBonus(response.data)
       setSetupOpen(false)
@@ -77,7 +83,7 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
   }
 
   const handleMarkPaid = async () => {
-    if (!bonus) return
+    if (!bonus||!canWrite||marking||bonus.status==='paid') return
     setMarking(true)
     setError(null)
     try {
@@ -123,7 +129,7 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
         <p className="text-xs text-muted-foreground mt-1 mb-3">
           По умолчанию 10% от суммы договора
         </p>
-        <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
+        {canWrite && <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
           <DialogTrigger render={<Button size="sm">Завести бонус</Button>} />
           <DialogContent>
             <DialogHeader>
@@ -151,7 +157,7 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
               </Button>
             </DialogFooter>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </div>
     )
   }
@@ -167,7 +173,7 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
             {isPaid ? "Выплачен" : "Ожидает выплаты"}
           </Badge>
         </div>
-        {!isPaid && (
+        {!isPaid && canWrite && (
           <Button size="sm" onClick={handleMarkPaid} disabled={marking}>
             <Check className="size-3 mr-1" />
             {marking ? "..." : "Отметить выплаченным"}
