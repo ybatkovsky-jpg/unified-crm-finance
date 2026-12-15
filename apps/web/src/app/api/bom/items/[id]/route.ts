@@ -188,6 +188,7 @@ export async function DELETE(
       { status: 200 }
     )
   } catch (error) {
+    if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Документ связан с другими финансовыми записями и не может быть удалён.' }, { status: 409 })
     const message = error instanceof Error ? error.message : 'Unknown error'
 
     if (message.includes('Record to delete does not exist')) {

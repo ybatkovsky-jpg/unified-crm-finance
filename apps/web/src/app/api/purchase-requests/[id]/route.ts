@@ -92,6 +92,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     const deleted = await purchaseRequests.delete(id)
     return NextResponse.json({ data: deleted, message: 'Purchase request deleted' })
   } catch (error) {
+    if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Документ связан с другими финансовыми записями и не может быть удалён.' }, { status: 409 })
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {
       return NextResponse.json({ error: 'Not found', message: 'Purchase request not found' }, { status: 404 })

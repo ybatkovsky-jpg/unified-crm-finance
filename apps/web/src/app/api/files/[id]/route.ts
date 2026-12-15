@@ -135,6 +135,9 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
     const searchParams = request.nextUrl.searchParams
     const removeFromStorage = searchParams.get('removeFromStorage') === 'true'
 
+    // Delete metadata first: RESTRICT must succeed before any irreversible storage deletion.
+    const deletedFile = await files.softDelete(id)
+
     if (removeFromStorage) {
       try {
         await deleteFromStorage(existingFile.storageKey)
@@ -144,9 +147,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
         // Log the failure but don't block the operation
       }
     }
-
-    // Soft-delete the FileEntity record
-    const deletedFile = await files.softDelete(id)
 
     return NextResponse.json(
       {
@@ -167,6 +167,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams): Pro
       )
     }
 
+    if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Файл связан с финансовыми документами и защищён от удаления.' }, { status: 409 })
     console.error('Failed to delete file:', error)
     return NextResponse.json(
       { error: 'Failed to delete file', message },

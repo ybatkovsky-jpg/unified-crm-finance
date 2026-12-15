@@ -166,6 +166,8 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const invUrl = '/api/invoices/'+invoice.id
+await call(prefix, undefined, 409, 'DELETE')
+assert.equal((await call(invUrl)).id, invoice.id)
 const invItem = await supplyCall(invUrl+'/items', { name: 'Пилотная позиция', quantity: 1, price: 55000 }, 201)
 const itemUrl = '/api/invoices/items/'+invItem.id
 await call(invUrl, { status: 'approved' }, 400, 'PATCH')
@@ -268,12 +270,15 @@ async function upload(contents) {
  return financeCall('/api/finance/statements/import',form,201)
 }
 const imported=await upload(file)
+await call('/api/finance/statements/'+imported.id, undefined, 409, 'DELETE')
 assert.equal(imported.id,(await upload(file)).id)
 const income=imported.BankTransaction.find(x=>x.direction==='incoming')
 const expense=imported.BankTransaction.find(x=>x.direction==='outgoing')
 await financeCall('/api/finance/bank-transactions/'+income.id+'/confirm',{projectPaymentId:final.id},201)
 await financeCall('/api/finance/bank-transactions/'+expense.id+'/confirm',{invoiceId:invoice.id},201)
 await financeCall('/api/finance/bank-transactions/'+expense.id+'/confirm',{invoiceId:invoice.id},200)
+await call('/api/finance/statements/'+imported.id, undefined, 409, 'DELETE')
+assert.equal((await financeCall('/api/finance/statements/'+imported.id)).id, imported.id)
 const matchingOrders = await financeCall('/api/search/entities?type=project&q='+encodeURIComponent(project.externalNumber))
 assert.ok(matchingOrders.some(item => item.id === project.id))
 const openFinances = await financeCall(prefix+'/finances')

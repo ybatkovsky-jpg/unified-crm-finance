@@ -93,6 +93,8 @@ jobs:
             -e CRM_PILOT_IMAP_PORT="$PRODUCTION_MAIL_IMAP_PORT" \
             crm-smoke node smoke-pilot.mjs | tee "$RUNNER_TEMP/crm-pilot.log"
 
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d crm_smoke -v ON_ERROR_STOP=1 < apps/web/scripts/test-financial-retention.sql
+
           docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres --format=custom crm_smoke > "$RUNNER_TEMP/crm-smoke.dump"
           docker exec "$POSTGRES_CONTAINER" createdb -U postgres crm_restored
           docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error \
