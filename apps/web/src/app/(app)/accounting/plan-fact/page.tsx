@@ -5,13 +5,16 @@ import Link from "next/link"
 import { RefreshCwIcon, GitCompareArrowsIcon } from "lucide-react"
 
 import { ApiClientError, parseJson } from "@/lib/api/shared"
-import { formatCurrency } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
+
+// The report is reconciled in kopecks, so display the same precision locally.
+const planCurrency = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const formatCurrency = (amount: number) => planCurrency.format(amount)
 
 interface PlanFactRow {
   categoryId: string
