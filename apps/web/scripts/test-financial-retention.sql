@@ -97,6 +97,24 @@ BEGIN
   EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected referenced category deactivation rejection'; END;
   IF (SELECT count(*) FROM "AuditLog" WHERE "entityType"='category' AND "userId" IS NOT NULL AND action IN ('create','update','deactivate')) < 5
     THEN RAISE EXCEPTION 'Missing authenticated category audit records'; END IF;
-  RAISE NOTICE 'Financial retention, payment, budget, cashflow and category checks passed';
+  FOREACH sql_text IN ARRAY ARRAY[
+    format('UPDATE "Transaction" SET amount=1 WHERE id=%L',tx_id),
+    format('UPDATE "Transaction" SET "deletedAt"=now() WHERE id=%L',tx_id),
+    format('DELETE FROM "Transaction" WHERE id=%L',tx_id),
+    format('UPDATE "DesignerBonus" SET amount=1 WHERE "projectId"=%L',project_id),
+    format('DELETE FROM "DesignerBonus" WHERE "projectId"=%L',project_id)
+  ] LOOP
+    BEGIN
+      EXECUTE sql_text;
+      RAISE EXCEPTION 'Immutable evidence mutation accepted: %',sql_text;
+    EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'Expected evidence rejection: %',sql_text;
+    END;
+  END LOOP;
+  IF (SELECT count(*) FROM "AuditLog" a JOIN "DesignerBonus" b ON b.id=a."entityId"
+      WHERE b."projectId"=project_id AND a."entityType"='designer_bonus' AND a.action='mark_paid' AND a."userId" IS NOT NULL) <> 1
+    THEN RAISE EXCEPTION 'Bonus payout audit missing or duplicated'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM "DesignerBonus" WHERE "projectId"=project_id AND status='paid' AND amount=10000 AND "paidAt" IS NOT NULL)
+    THEN RAISE EXCEPTION 'Bonus evidence changed'; END IF;
+  RAISE NOTICE 'Financial retention, payment, budget, cashflow, category and bonus checks passed';
 END $$;
 ROLLBACK;
