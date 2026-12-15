@@ -14,12 +14,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess } from '@/lib/auth/permissions'
 import { prisma } from '../../../../lib/db/prisma'
-import { parsePeriodToDateRange } from '../../../../lib/periods'
+import { parsePeriodToDateRange,validReportPeriod } from '../../../../lib/periods'
+import {toKopecks,fromKopecks,sumKopecks,percent} from '@/lib/finance/money'
 
 interface ArticleRow {
   categoryId: string
   categoryName: string
-  amount: number
+  amount: bigint
   transactionCount: number
 }
 
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const searchParams = request.nextUrl.searchParams
     const period = searchParams.get('period') ?? '12m'
 
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed',message:'Unsupported period format'},{status:400})
     const range = parsePeriodToDateRange(period)
 
     // Базовый фильтр: подтверждённые, не удалённые транзакции в периоде.
@@ -65,12 +67,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         row = {
           categoryId: t.categoryId,
           categoryName: t.Category.name,
-          amount: 0,
+          amount: 0n,
           transactionCount: 0,
         }
         map.set(key, row)
       }
-      row.amount += Number(t.amount)
+      row.amount += toKopecks(t.amount)
       row.transactionCount += 1
     }
 
@@ -80,32 +82,32 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const constantExpenses = [...constantMap.values()].sort(byOrder)
     const projectExpenses = [...projectMap.values()].sort(byOrder)
 
-    const totalIncome = income.reduce((s, r) => s + r.amount, 0)
-    const totalConstant = constantExpenses.reduce((s, r) => s + r.amount, 0)
-    const totalProject = projectExpenses.reduce((s, r) => s + r.amount, 0)
+    const totalIncome = sumKopecks(income,r=>r.amount)
+    const totalConstant = sumKopecks(constantExpenses,r=>r.amount)
+    const totalProject = sumKopecks(projectExpenses,r=>r.amount)
     const totalExpenses = totalConstant + totalProject
     const netProfit = totalIncome - totalExpenses
 
     // УСН 15% (расчётно): если доход/расход положительный — прикидка налога.
-    const usnTaxBase = Math.max(0, totalIncome - totalExpenses)
+    const usnTaxBase = Math.max(0, fromKopecks(netProfit))
     const usnTax15 = Math.round(usnTaxBase * 0.15)
-    const usnTaxMin = Math.round(totalIncome * 0.01) // мин. 1% от дохода
+    const usnTaxMin = Math.round(fromKopecks(totalIncome) * 0.01) // existing indicative estimate; not tax accounting
     const estimatedTax = Math.max(usnTax15, usnTaxMin)
 
     return NextResponse.json({
       data: {
         period,
         range: range ? { start: range.start, end: range.end } : null,
-        income,
-        constantExpenses,
-        projectExpenses,
+        income:income.map(r=>({...r,amount:fromKopecks(r.amount)})),
+        constantExpenses:constantExpenses.map(r=>({...r,amount:fromKopecks(r.amount)})),
+        projectExpenses:projectExpenses.map(r=>({...r,amount:fromKopecks(r.amount)})),
         summary: {
-          totalIncome,
-          totalConstantExpenses: totalConstant,
-          totalProjectExpenses: totalProject,
-          totalExpenses,
-          netProfit,
-          marginPct: totalIncome > 0 ? Math.round((netProfit / totalIncome) * 100) : 0,
+          totalIncome:fromKopecks(totalIncome),
+          totalConstantExpenses:fromKopecks(totalConstant),
+          totalProjectExpenses:fromKopecks(totalProject),
+          totalExpenses:fromKopecks(totalExpenses),
+          netProfit:fromKopecks(netProfit),
+          marginPct:percent(netProfit,totalIncome),
         },
         // Прикидка налога УСН — ориентир, не финрезультат (учёт в 1С).
         estimatedUsnTax: {

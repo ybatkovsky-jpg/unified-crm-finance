@@ -16,6 +16,7 @@ import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess } from '@/lib/auth/permissions'
 import { prisma } from '../../../../lib/db/prisma'
 import { parsePeriodToDateRange, monthsInRange } from '../../../../lib/periods'
+import {toKopecks,fromKopecks,sumKopecks} from '@/lib/finance/money'
 
 const now0 = () => new Date()
 
@@ -33,7 +34,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const searchParams = request.nextUrl.searchParams
     const period = searchParams.get('period') ?? defaultQuarterPeriod()
 
-    const range = parsePeriodToDateRange(period)
+    const asOf=new Date()
+    const range = parsePeriodToDateRange(period,asOf)
     if (!range) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'Unsupported period format' },
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       )
     }
 
-    const months = monthsInRange(period)
+    const months = monthsInRange(period,asOf)
 
     // --- План: плановые/запланированные платежи ---
     const plannedPayments = await prisma.cashFlowPayment.findMany({
@@ -65,16 +67,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 
     // По месяцам: { planned: {in,out}, actual: {in,out} }
-    type Bucket = { plannedIn: number; plannedOut: number; actualIn: number; actualOut: number }
+    type Bucket = { plannedIn: bigint; plannedOut: bigint; actualIn: bigint; actualOut: bigint }
     const buckets = new Map<string, Bucket>()
     for (const m of months) {
-      buckets.set(m, { plannedIn: 0, plannedOut: 0, actualIn: 0, actualOut: 0 })
+      buckets.set(m, { plannedIn: 0n, plannedOut: 0n, actualIn: 0n, actualOut: 0n })
     }
 
     const touch = (key: string): Bucket => {
       let b = buckets.get(key)
       if (!b) {
-        b = { plannedIn: 0, plannedOut: 0, actualIn: 0, actualOut: 0 }
+        b = { plannedIn: 0n, plannedOut: 0n, actualIn: 0n, actualOut: 0n }
         buckets.set(key, b)
       }
       return b
@@ -82,28 +84,29 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     for (const p of plannedPayments) {
       const b = touch(monthKey(p.date))
-      if (p.type === 'income') b.plannedIn += Number(p.amount)
-      else b.plannedOut += Number(p.amount)
+      if (p.type === 'income') b.plannedIn += toKopecks(p.amount)
+      else b.plannedOut += toKopecks(p.amount)
     }
     for (const t of actualTxs) {
       const b = touch(monthKey(t.date))
-      if (t.type === 'income') b.actualIn += Number(t.amount)
-      else b.actualOut += Number(t.amount)
+      if (t.type === 'income') b.actualIn += toKopecks(t.amount)
+      else b.actualOut += toKopecks(t.amount)
     }
 
     const monthly = months.map((m) => {
       const b = buckets.get(m)!
       return {
         month: m,
-        planned: { income: b.plannedIn, expense: b.plannedOut, net: b.plannedIn - b.plannedOut },
-        actual: { income: b.actualIn, expense: b.actualOut, net: b.actualIn - b.actualOut },
+        planned: { income: fromKopecks(b.plannedIn), expense: fromKopecks(b.plannedOut), net: fromKopecks(b.plannedIn - b.plannedOut) },
+        actual: { income: fromKopecks(b.actualIn), expense: fromKopecks(b.actualOut), net: fromKopecks(b.actualIn - b.actualOut) },
       }
     })
 
-    const totalPlannedIn = monthly.reduce((s, m) => s + m.planned.income, 0)
-    const totalPlannedOut = monthly.reduce((s, m) => s + m.planned.expense, 0)
-    const totalActualIn = monthly.reduce((s, m) => s + m.actual.income, 0)
-    const totalActualOut = monthly.reduce((s, m) => s + m.actual.expense, 0)
+    const totals=months.map(m=>buckets.get(m)!)
+    const totalPlannedIn = sumKopecks(totals,b=>b.plannedIn)
+    const totalPlannedOut = sumKopecks(totals,b=>b.plannedOut)
+    const totalActualIn = sumKopecks(totals,b=>b.actualIn)
+    const totalActualOut = sumKopecks(totals,b=>b.actualOut)
 
     return NextResponse.json({
       data: {
@@ -112,14 +115,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         monthly,
         summary: {
           planned: {
-            income: totalPlannedIn,
-            expense: totalPlannedOut,
-            net: totalPlannedIn - totalPlannedOut,
+            income: fromKopecks(totalPlannedIn),
+            expense: fromKopecks(totalPlannedOut),
+            net: fromKopecks(totalPlannedIn - totalPlannedOut),
           },
           actual: {
-            income: totalActualIn,
-            expense: totalActualOut,
-            net: totalActualIn - totalActualOut,
+            income: fromKopecks(totalActualIn),
+            expense: fromKopecks(totalActualOut),
+            net: fromKopecks(totalActualIn - totalActualOut),
           },
           monthCount: monthly.length,
         },

@@ -20,6 +20,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '../../../../lib/db/prisma'
 import { parsePeriodToDateRange } from '../../../../lib/periods'
 import { validBudgetPeriod } from '@/lib/db/budget-validation'
+import {toKopecks,fromKopecks,sumKopecks,percent} from '@/lib/finance/money'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -83,10 +84,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       select: { categoryId: true, amount: true, Category: { select: { name: true } } },
     })
 
-    const actualByCategory = new Map<string, { amount: number; count: number }>()
+    const actualByCategory = new Map<string, { amount: bigint; count: number }>()
     for (const t of actualTxs) {
-      const e = actualByCategory.get(t.categoryId) ?? { amount: 0, count: 0 }
-      e.amount += Number(t.amount)
+      const e = actualByCategory.get(t.categoryId) ?? { amount: 0n, count: 0 }
+      e.amount += toKopecks(t.amount)
       e.count += 1
       actualByCategory.set(t.categoryId, e)
     }
@@ -105,15 +106,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     for (const b of planBudgets) {
       seen.add(b.categoryId)
-      const actual = actualByCategory.get(b.categoryId)?.amount ?? 0
-      const planned = Number(b.amount)
+      const actual = actualByCategory.get(b.categoryId)?.amount ?? 0n
+      const planned = toKopecks(b.amount)
       rows.push({
         categoryId: b.categoryId,
         categoryName: b.Category.name,
-        planned,
-        actual,
-        variance: planned - actual,
-        percentUsed: planned > 0 ? Math.round((actual / planned) * 100) : 0,
+        planned:fromKopecks(planned),
+        actual:fromKopecks(actual),
+        variance:fromKopecks(planned - actual),
+        percentUsed:percent(actual,planned),
         transactionCount: actualByCategory.get(b.categoryId)?.count ?? 0,
       })
     }
@@ -126,8 +127,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         categoryId,
         categoryName: name,
         planned: 0,
-        actual: e.amount,
-        variance: -e.amount,
+        actual: fromKopecks(e.amount),
+        variance: fromKopecks(-e.amount),
         percentUsed: 0,
         transactionCount: e.count,
       })
@@ -135,8 +136,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     rows.sort((a, b) => a.categoryName.localeCompare(b.categoryName, 'ru'))
 
-    const totalPlanned = rows.reduce((s, r) => s + r.planned, 0)
-    const totalActual = rows.reduce((s, r) => s + r.actual, 0)
+    const totalPlanned = sumKopecks(rows,r=>toKopecks(r.planned))
+    const totalActual = sumKopecks(rows,r=>toKopecks(r.actual))
 
     return NextResponse.json({
       data: {
@@ -146,10 +147,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         range: { start: range.start, end: range.end },
         rows,
         summary: {
-          totalPlanned,
-          totalActual,
-          totalVariance: totalPlanned - totalActual,
-          percentUsed: totalPlanned > 0 ? Math.round((totalActual / totalPlanned) * 100) : 0,
+          totalPlanned:fromKopecks(totalPlanned),
+          totalActual:fromKopecks(totalActual),
+          totalVariance:fromKopecks(totalPlanned - totalActual),
+          percentUsed:percent(totalActual,totalPlanned),
           rowCount: rows.length,
         },
       },

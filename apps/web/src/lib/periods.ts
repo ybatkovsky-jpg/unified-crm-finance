@@ -18,14 +18,20 @@ export interface DateRange {
 
 const QUARTER_MONTHS = [0, 3, 6, 9] // старт-месяц Q1..Q4
 
-export function parsePeriodToDateRange(period: string): DateRange | null {
-  if (!period || period === 'all') return null
+export function validReportPeriod(period:unknown,allowAll=false):period is string {
+  if(typeof period!=='string')return false;
+  if(period==='all')return allowAll;
+  if(/^[1-9]\d{3}(?:-Q[1-4]|-(?:0[1-9]|1[0-2]))?$/.test(period))return true;
+  return /^(?:[1-9]|[1-9]\d|1[01]\d|120)m$/.test(period);
+}
+
+export function parsePeriodToDateRange(period: string,now=new Date()): DateRange | null {
+  if (!validReportPeriod(period) || period === 'all') return null
 
   // Скользящее окно: "3m" / "6m" / "12m" — от начала месяца (N месяцев назад) до конца текущего месяца.
   const rolling = period.match(/^(\d+)m$/)
   if (rolling) {
     const months = parseInt(rolling[1], 10)
-    const now = new Date()
     const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1)
     const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999)
     return { start, end }
@@ -66,8 +72,8 @@ export function parsePeriodToDateRange(period: string): DateRange | null {
  * Перечень месяцев в диапазоне (включительно) в формате "YYYY-MM".
  * Используется для ДДС-отчётов — разбивка по месяцам периода.
  */
-export function monthsInRange(period: string): string[] {
-  const range = parsePeriodToDateRange(period)
+export function monthsInRange(period: string,now=new Date()): string[] {
+  const range = parsePeriodToDateRange(period,now)
   if (!range) return []
 
   const out: string[] = []

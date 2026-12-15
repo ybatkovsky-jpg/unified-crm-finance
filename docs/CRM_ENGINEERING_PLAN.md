@@ -142,3 +142,6 @@ E01-FINAL compile follow-up: CI 61/62 failed at typecheck due Prisma generic omi
 
 ## E01 FINAL — ACCEPTED
 Engineering scope 14/14 accepted on SHA `6003dabab7793d2845e773a4097f1943627bc79b`, CI 49582462377 success. 37 test files, 483/483 tests, 146 protected API routes, 484/484 rejected unauthenticated/revoked method requests. HTTP pilot, SQL retention and recovery/preflight pass. Formal protocol in CRM_ENGINEERING_E01_ACCEPTANCE.md. E01 scope frozen, release gates retained; no production deployment or main merge. Start E02.
+
+## E02-01 — точность денежных отчётов и периодов
+Исправлены два подтверждённых класса ошибок: неопознанный period в P&L/margin раньше превращался в all; даты 00/13 и rolling 0m/огромные интервалы принимались. Общий parser ограничивает корректные календарные периоды 1000–9999 и rolling 1–120 месяцев, all только явно поддерживаемым отчётам. P&L, ДДС, план/факт считают в целых копейках (BigInt), преобразуют в числовой JSON на границе с проверкой точности и переполнения; проценты округляются по прежнему правилу. Фискальная оценка УСН сохранена как прежняя прикидка, не налоговый расчёт; границы календаря оставлены в timezone сервера, часовой пояс бизнеса и политика начисления требуют отдельной фиксации. Следующий пакет: квартальные/годовые бюджеты, пересечение периодов, правила распределения плана без двойного учёта. E02-01 требует CI.

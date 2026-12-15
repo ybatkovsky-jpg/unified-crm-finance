@@ -9,7 +9,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
-import { parsePeriodToDateRange } from '@/lib/periods'
+import { parsePeriodToDateRange,validReportPeriod } from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
 import { hasSection } from '@/lib/auth/roles'
@@ -30,6 +30,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const limit = Math.max(1, Math.min(100, Number.parseInt(searchParams.get('limit') ?? '', 10) || 20))
 
     // Parse period date filter (滚动ное окно "3m"/"6m"/"12m" или "all").
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed',message:'Unsupported period format'},{status:400})
     const range = parsePeriodToDateRange(period)
 
     // RBAC-fix: не-viewAllProjects видят только свои проекты.
