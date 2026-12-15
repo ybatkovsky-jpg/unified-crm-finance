@@ -20,7 +20,8 @@ export function SpaceField({ paused, speed }: { paused: boolean; speed: number }
     let disposed=false
     let ready=false
     let draws=0
-    let startupTimer: ReturnType<typeof setTimeout> | undefined
+    let startupFrame=0
+    const brand=root.querySelector<HTMLImageElement>(".luxe-brand img")
     let isWide=false
     const allowed = () => ready && !disposed && !settings.current.paused && !motion.matches && !document.hidden
     function draw(dt: number) {
@@ -81,9 +82,24 @@ export function SpaceField({ paused, speed }: { paused: boolean; speed: number }
     document.addEventListener("visibilitychange",sync)
     syncRef.current=sync
     resize();sync()
-    startupTimer=setTimeout(()=>{if(disposed)return;ready=true;draw(0);sync()},250)
+    // Let the critical brand image paint before starting decorative animation.
+    function startAfterBrand(){
+      if(disposed||ready||startupFrame)return
+      startupFrame=requestAnimationFrame(()=>{
+        startupFrame=requestAnimationFrame(()=>{
+          startupFrame=0
+          if(disposed)return
+          ready=true;draw(0);sync()
+        })
+      })
+    }
+    brand?.addEventListener("load",startAfterBrand)
+    brand?.addEventListener("error",startAfterBrand)
+    if(!brand||brand.complete)startAfterBrand()
     return ()=>{
-      disposed=true;clearTimeout(startupTimer);sync();observer.disconnect()
+      disposed=true;cancelAnimationFrame(startupFrame);sync();observer.disconnect()
+      brand?.removeEventListener("load",startAfterBrand)
+      brand?.removeEventListener("error",startAfterBrand)
       motion.removeEventListener("change",sync);mobile.removeEventListener("change",resize)
       document.removeEventListener("visibilitychange",sync);window.removeEventListener("focus",sync);syncRef.current=()=>{}
     }

@@ -48,11 +48,11 @@ export default function LoginPage() {
 
   return (
     <main className="luxe-login">
-      <img className="luxe-interior" src="/signature/interior.webp" alt="" aria-hidden="true" fetchPriority="high" decoding="async" />
+      <img className="luxe-interior" src="/signature/interior.webp" alt="" aria-hidden="true" fetchPriority="auto" decoding="async" />
       <SpaceField paused={paused || loading} speed={speed} />
       <SpaceControls paused={paused || loading} speed={speed} onPause={()=>setPaused(v=>!v)} onSpeed={setSpeed}/>
       <div className="luxe-brand">
-        <img src="/signature/brand.webp" alt="Фирменный знак ПРО Мебель" width={220} height={220} decoding="async"/>
+        <img src="/signature/brand.webp" alt="Фирменный знак ПРО Мебель" width={280} height={274} fetchPriority="high" loading="eager" decoding="sync"/>
         <h1>ПРО МЕБЕЛЬ</h1><p>КАЧЕСТВО И ИНДИВИДУАЛЬНОСТЬ</p>
       </div>
       <div className="luxe-form-wrap">

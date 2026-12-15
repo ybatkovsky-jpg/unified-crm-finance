@@ -3,7 +3,7 @@
 .luxe-login::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(8,9,11,.16),rgba(8,9,11,.08) 48%,rgba(8,9,11,.56));pointer-events:none}
 .luxe-stars{position:absolute;top:0;z-index:-2;pointer-events:none;contain:strict}
 .luxe-brand{text-align:center;padding:clamp(20px,4vw,70px);align-self:center}
-.luxe-brand img{display:block;width:clamp(120px,15vw,220px);height:auto;margin:auto;filter:drop-shadow(0 6px 12px #0006)}
+.luxe-brand img{display:block;width:clamp(120px,15vw,220px);height:auto;margin:auto}
 .luxe-brand h1{font-size:clamp(22px,3vw,42px);letter-spacing:.14em;font-weight:500;color:#e5cda2;text-shadow:0 2px 16px #000;margin-top:12px}
 .luxe-brand p{font-size:11px;letter-spacing:.16em;color:#e9d8bd;text-shadow:0 2px 5px #000}
 .luxe-form-wrap{padding:clamp(20px,4vw,70px);display:flex;justify-content:center;align-items:center}
