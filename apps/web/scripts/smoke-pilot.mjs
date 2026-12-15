@@ -1185,10 +1185,27 @@ try {
  assert.equal((await debtDb.project.findUnique({where:{id:archivedProject.id}})).externalNumber,archivedProject.externalNumber)
  assert.equal((await debtDb.contract.findUnique({where:{id:archivedContract.id}})).number,archivedContract.number)
  console.log('E03-01: cross-route same-deal race, distinct-deal numbering, legacy/archived high-water, 7 stages/70-30/10%, repeated conflict IDs and rollback verified.')
+// Test leadership removal on the disposable database. Seed has one admin, no director.
+const currentAdmin=await call('/api/auth/me')
+const adminId=currentAdmin.user?.id??currentAdmin.id
+assert.ok(adminId)
+await call('/api/users/'+adminId,{isActive:false},409,'PATCH')
+await call('/api/users/'+adminId,{roleCodes:['installer']},409,'PATCH')
+const createDirector=async name=>(await call('/api/users',{email:'director-'+crypto.randomUUID()+'@pilot.test',password:crypto.randomUUID(),name,roleCodes:['director']},201)).user
+const directorA=await createDirector('Директор А')
+const directorB=await createDirector('Директор Б')
+const removals=await Promise.all([directorA,directorB].map(user=>fetch(new URL('/api/users/'+user.id,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({isActive:false})})))
+assert.deepEqual(removals.map(r=>r.status).sort(),[200,409])
+await Promise.all(removals.map(r=>r.json()))
+const remainingDirectors=(await call('/api/users')).filter(u=>u.isActive&&u.roleCodes.includes('director'))
+assert.equal(remainingDirectors.length,1)
+await call('/api/users/'+remainingDirectors[0].id,{roleCodes:['installer']},409,'PATCH')
+await call('/api/users/'+remainingDirectors[0].id,undefined,409,'DELETE')
+await call('/api/users/'+remainingDirectors[0].id,{roleCodes:['constructor']},400,'PATCH')
+console.log('Last admin/director protection and concurrent deactivation verified.')
  {
  // E03-02: deterministic concurrent transitions on a fresh isolated deal.
- let director=await debtDb.user.findFirst({where:{deletedAt:null,isActive:true,UserRole:{some:{Role:{code:'director'}}}},select:{id:true}})
- if(!director)director=(await call('/api/users',{name:'Директор E03-02',email:'e03-02-'+stamp+'@pilot.test',password:crypto.randomUUID(),roleCodes:['director']},201)).user
+ const director=remainingDirectors[0]
  const funnelDeal=await call('/api/deals',{title:'E03-02 transitions '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const targetStages=stages.filter(x=>x.id!==initialStage.id&&!x.isWonStage&&!x.isLostStage).slice(0,2)
  assert.equal(targetStages.length,2)
@@ -1287,24 +1304,6 @@ try {
  console.log('E03-02: deterministic concurrent stage history, same-stage replay, closed/reopened fields, immutable loss reason and RBAC verified.')
  }
 } finally { await debtDb.$disconnect() }
-// Test leadership removal on the disposable database. Seed has one admin, no director.
-const currentAdmin=await call('/api/auth/me')
-const adminId=currentAdmin.user?.id??currentAdmin.id
-assert.ok(adminId)
-await call('/api/users/'+adminId,{isActive:false},409,'PATCH')
-await call('/api/users/'+adminId,{roleCodes:['installer']},409,'PATCH')
-const createDirector=async name=>(await call('/api/users',{email:'director-'+crypto.randomUUID()+'@pilot.test',password:crypto.randomUUID(),name,roleCodes:['director']},201)).user
-const directorA=await createDirector('Директор А')
-const directorB=await createDirector('Директор Б')
-const removals=await Promise.all([directorA,directorB].map(user=>fetch(new URL('/api/users/'+user.id,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({isActive:false})})))
-assert.deepEqual(removals.map(r=>r.status).sort(),[200,409])
-await Promise.all(removals.map(r=>r.json()))
-const remainingDirectors=(await call('/api/users')).filter(u=>u.isActive&&u.roleCodes.includes('director'))
-assert.equal(remainingDirectors.length,1)
-await call('/api/users/'+remainingDirectors[0].id,{roleCodes:['installer']},409,'PATCH')
-await call('/api/users/'+remainingDirectors[0].id,undefined,409,'DELETE')
-await call('/api/users/'+remainingDirectors[0].id,{roleCodes:['constructor']},400,'PATCH')
-console.log('Last admin/director protection and concurrent deactivation verified.')
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
 await call('/api/auth/logout',{},200,'POST',otherManagerAuth)
