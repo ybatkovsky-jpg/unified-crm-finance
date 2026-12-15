@@ -36,7 +36,7 @@ export async function POST(
     }, session);
 
     const { projectId, ...data } = result;
-    if (body?.projectPaymentId) await syncDealWorkflowAfterChange({ projectId }, session.id);
+    if (body?.projectPaymentId && !data.replayed) await syncDealWorkflowAfterChange({ projectId }, session.id);
     return NextResponse.json({ data }, { status: data.replayed ? 200 : 201 });
   } catch (error) {
     console.error('Failed to confirm bank transaction match:', error);

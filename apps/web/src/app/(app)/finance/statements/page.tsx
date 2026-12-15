@@ -43,7 +43,7 @@ interface StatementDetail extends StatementListItem {
 }
 
 function formatRub(n: number): string {
-  return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(n)
+  return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
 }
 
 const MATCH_VARIANTS: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
@@ -170,10 +170,8 @@ export default function BankStatementsPage() {
       const res = await fetch(`/api/finance/statements/${selectedId}/match`, { method: "POST" })
       const json = await res.json()
       if (!res.ok) throw new Error(json.message || "Ошибка сверки")
-      setMatchSummary(
-        `Сверено: ${json.data.matched} сопоставлено, ${json.data.unmatched} требуют ручного подтверждения (из ${json.data.total})`
-      )
       await openDetail(selectedId)
+      setMatchSummary(`Предложения: ${json.data.matched}; требуют ручного разбора: ${json.data.unmatched} (из ${json.data.total}). Проведение — только вручную.`)
     } catch (err) {
       setMatchSummary(err instanceof Error ? err.message : "Ошибка сверки")
     } finally {
@@ -197,9 +195,11 @@ export default function BankStatementsPage() {
         const j = await res.json()
         throw new Error(j.message || "Ошибка подтверждения")
       }
+      const confirmed=await res.json()
       setConfirmFor(null)
       setConfirmProject("")
       if (selectedId) await openDetail(selectedId)
+      if(confirmed.data?.stageOverpayment>0) setMatchSummary(`Поступление проведено полностью. Переплата этапа: ${formatRub(confirmed.data.stageOverpayment)}. Без распределения по другим этапам.`)
     } catch (error) {
       setConfirmError(error instanceof Error ? error.message : "Не удалось провести операцию.")
     } finally {
@@ -263,7 +263,7 @@ export default function BankStatementsPage() {
           )}
           <p className="text-xs text-muted-foreground">
             Поддерживается формат 1C Client-Bank и текстовые выгрузки (Тинькофф, Озон).
-            Приходные платежи сверяются с контрагентами/счетами по ИНН и сумме.
+            Исходящие платежи сопоставляются по ИНН и точному остатку счёта. Неоднозначные операции требуют ручного разбора.
           </p>
         </CardContent>
       </Card>

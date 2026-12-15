@@ -6,13 +6,17 @@
  */
 
 import { prisma } from '@/lib/db/prisma';
-import type { BankTransaction, Counterparty, Invoice, Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization';
 import { lockProjectPayment } from '@/lib/db/project-payments';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors';
 import { canViewAllProjects } from '@/lib/auth/roles';
 import type { SessionUser } from '@/lib/auth/session';
+import { bankKopecks,bankStoredAmount } from './bank-money';
+import { fromKopecks } from './money';
+import { supplierBalance, positiveBalance } from './debt-balance';
+import { bankExternalId,bankRowsOverlap } from './bank-identity';
 
 export interface MatchResult {
   bankTransactionId: string;
@@ -22,6 +26,7 @@ export interface MatchResult {
   invoiceId: string | null;
   counterpartyId: string | null;
   matchedBy: string | null;
+  candidateInvoiceIds?: string[];
 }
 
 export interface MatchSummary {
@@ -31,137 +36,57 @@ export interface MatchSummary {
   results: MatchResult[];
 }
 
-/** Найти кандидатов для несверенных исходящих операций выписки. */
-export async function matchBankTransactions(statementId: string): Promise<MatchSummary> {
-  const statement = await prisma.bankStatement.findUnique({ where: { id: statementId } });
-  if (!statement) throw new NotFoundError('Bank statement not found');
-
-  const bankTxns = await prisma.bankTransaction.findMany({
-    where: { statementId, direction: 'outgoing', matchingStatus: 'unmatched' },
+/** Pure candidate selection: exact remaining balance, no amount tolerance.
+ * A partial payment can only be a weak/manual candidate; no automatic allocation.
+ */
+export function chooseInvoiceCandidate(amount:bigint, invoices:readonly {id:string;totalAmount:unknown;status?:string;paidAt?:Date|null;Transaction:readonly {amount:unknown}[]}[], supplierKnown:boolean) {
+  const available=invoices.flatMap(invoice=>{
+    const b=supplierBalance(invoice);
+    return b.outstanding>0n&&!b.paymentMarkerMismatch?[{id:invoice.id,remaining:b.outstanding}]:[];
   });
-
-  const results: MatchResult[] = [];
-  let matchedCount = 0;
-
-  for (const bt of bankTxns) {
-    const result = await matchSingle(bt);
-    results.push(result);
-    if (result.matched) matchedCount++;
-  }
-
-  return {
-    total: bankTxns.length,
-    matched: matchedCount,
-    unmatched: bankTxns.length - matchedCount,
-    results,
-  };
+  const exact=available.filter(i=>i.remaining===amount).map(i=>i.id).sort();
+  const partial=supplierKnown?available.filter(i=>i.remaining>amount).map(i=>i.id).sort():[];
+  const candidateInvoiceIds=exact.length?exact:partial;
+  const ambiguous=candidateInvoiceIds.length>1;
+  return {invoiceId:exact.length===1?exact[0]:null,candidateInvoiceIds,
+    confidence:ambiguous?0:exact.length===1?(supplierKnown?1:0.5):partial.length===1?0.4:0,
+    method:ambiguous?'ambiguous':exact.length===1?(supplierKnown?'inn+remaining':'remaining'):partial.length===1?'partial_manual':'no_exact_remaining'};
 }
 
-/** Сверить одну банк-транзакцию: найти контрагента по ИНН, счёт по сумме. */
-async function matchSingle(bt: BankTransaction): Promise<MatchResult> {
-  const now = new Date();
-  const amount = Number(bt.amount);
-
-  // 1. Найти контрагента по ИНН.
-  let counterparty: Counterparty | null = null;
-  if (bt.counterpartyInn) {
-    counterparty = await prisma.counterparty.findFirst({
-      where: { inn: bt.counterpartyInn },
+/** Each attempt locks the bank row and records a proposal at most once.
+ * Repeated unmatched attempts replay the recorded decision, not a second audit.
+ */
+export async function matchBankTransactions(statementId:string):Promise<MatchSummary>{
+  if(!await prisma.bankStatement.findUnique({where:{id:statementId}}))throw new NotFoundError('Bank statement not found');
+  const bankTxns=await prisma.bankTransaction.findMany({where:{statementId,direction:'outgoing',matchingStatus:{in:['unmatched','suggested']}},select:{id:true},orderBy:{id:'asc'}});
+  const results:MatchResult[]=[];
+  for(const {id} of bankTxns){
+    const result=await prisma.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT id FROM "BankTransaction" WHERE id=${id} FOR UPDATE`;
+      const bt=await tx.bankTransaction.findUnique({where:{id}});
+      if(!bt||!['unmatched','suggested'].includes(bt.matchingStatus))return null;
+      const previous=await tx.transactionMatchingAudit.findFirst({where:{bankTransactionId:id,method:{not:'operator_confirmation'}},orderBy:[{createdAt:'desc'},{id:'desc'}]});
+      if(previous)return {bankTransactionId:id,matched:bt.matchingStatus==='suggested',confidence:Number(previous.confidenceScore),method:previous.method,invoiceId:previous.invoiceId,counterpartyId:null,matchedBy:previous.matchedBy};
+      const suppliers=bt.counterpartyInn?await tx.counterparty.findMany({where:{inn:bt.counterpartyInn,deletedAt:null},select:{id:true},orderBy:{id:'asc'}}):[];
+      const supplier=suppliers.length===1?suppliers[0]:null;
+      const amount=bankKopecks(bt.amount);
+      const invoices=amount>0n&&suppliers.length<2?await tx.invoice.findMany({
+        where:{status:{not:'cancelled'},Project:{deletedAt:null},...(supplier?{supplierId:supplier.id}:{}),totalAmount:{gte:bankStoredAmount(amount)}},
+        select:{id:true,totalAmount:true,status:true,paidAt:true,Transaction:{where:{type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}}},
+      }):[];
+      const selection=suppliers.length>1?{invoiceId:null,candidateInvoiceIds:[],confidence:0,method:'ambiguous_supplier'}:chooseInvoiceCandidate(amount,invoices,!!supplier);
+      const matched=selection.confidence===1&&!!selection.invoiceId;
+      const matchedBy=supplier?'ИНН '+bt.counterpartyInn+' + точный остаток':null;
+      const reason=selection.method==='ambiguous'||selection.method==='ambiguous_supplier'?'Несколько равноценных кандидатов':selection.method==='partial_manual'?'Возможная частичная оплата — требуется выбор счёта':'Нет однозначного точного остатка';
+      await tx.transactionMatchingAudit.create({data:{id:randomUUID(),bankTransactionId:id,invoiceId:selection.invoiceId,confidenceScore:selection.confidence,method:selection.method,decision:matched?'auto':'manual',matchedBy,notes:JSON.stringify({reason:matched?'Предложение для ручного подтверждения':reason,candidateInvoiceIds:selection.candidateInvoiceIds})}});
+      if(matched)await tx.bankTransaction.update({where:{id},data:{matchingStatus:'suggested'}});
+      else if(!await tx.unresolvedTransaction.findFirst({where:{bankTransactionId:id,status:'open'}}))await tx.unresolvedTransaction.create({data:{id:randomUUID(),bankTransactionId:id,amount:bankStoredAmount(amount),reason,status:'open',updatedAt:new Date()}});
+      return {bankTransactionId:id,matched,...selection,counterpartyId:supplier?.id??null,matchedBy};
     });
+    if(result)results.push(result);
   }
-
-  // 2. Найти счёт по контрагенту + сумме (если контрагент найден).
-  let invoice: Invoice | null = null;
-  let confidence = 0;
-  let method = '';
-  let matchedBy: string | null = null;
-
-  if (counterparty) {
-    // Счета этого контрагента-поставщика на близкую сумму.
-    invoice = await prisma.invoice.findFirst({
-      where: {
-        supplierId: counterparty.id, paidAt: null, status: { not: 'cancelled' },
-        // допуск ±1% от суммы
-        totalAmount: { gte: amount * 0.99, lte: amount * 1.01 },
-      },
-    });
-
-    if (invoice) {
-      confidence = 1.0;
-      method = 'inn+amount';
-      matchedBy = `ИНН ${bt.counterpartyInn} + сумма`;
-    } else {
-      // Контрагент найден, но точной суммы нет — средний confidence.
-      confidence = 0.7;
-      method = 'inn';
-      matchedBy = `ИНН ${bt.counterpartyInn}`;
-    }
-  } else if (amount > 0) {
-    // ИНН не найден — попробовать по сумме + назначению (слабое совпадение).
-    invoice = await prisma.invoice.findFirst({
-      where: {
-        paidAt: null, status: { not: 'cancelled' },
-        totalAmount: { gte: amount * 0.99, lte: amount * 1.01 },
-      },
-    });
-    if (invoice) {
-      confidence = 0.5;
-      method = 'amount';
-      matchedBy = 'сумма';
-    }
-  }
-
-  const matched = confidence >= 0.7;
-
-  // Записать аудит.
-  await prisma.transactionMatchingAudit.create({
-    data: {
-      id: randomUUID(),
-      bankTransactionId: bt.id,
-      invoiceId: invoice?.id ?? null,
-      confidenceScore: confidence,
-      method,
-      decision: matched ? 'auto' : 'manual',
-      matchedBy,
-      notes: matched ? 'Предложение для подтверждения' : 'Требует ручного разбора',
-      createdAt: now,
-    },
-  });
-
-  // Обновить статус банк-транзакции.
-  if (matched) {
-    await prisma.bankTransaction.updateMany({
-      where: { id: bt.id, matchingStatus: 'unmatched' },
-      data: { matchingStatus: 'suggested' },
-    });
-  } else {
-    // В очередь ручного разбора (если ещё не в очереди).
-    const existingUnresolved = await prisma.unresolvedTransaction.findFirst({
-      where: { bankTransactionId: bt.id },
-    });
-    if (!existingUnresolved) {
-      await prisma.unresolvedTransaction.create({
-        data: {
-          id: randomUUID(),
-          bankTransactionId: bt.id,
-          amount: bt.amount,
-          reason: 'Низкий confidence сверки',
-          status: 'open',
-          updatedAt: now,
-        },
-      });
-    }
-  }
-
-  return {
-    bankTransactionId: bt.id,
-    matched,
-    confidence,
-    method,
-    invoiceId: invoice?.id ?? null,
-    counterpartyId: counterparty?.id ?? null,
-    matchedBy,
-  };
+  const matched=results.filter(r=>r.matched).length;
+  return {total:results.length,matched,unmatched:results.length-matched,results};
 }
 
 /** Подтвердить банковскую операцию и её привязку в одной транзакции. */
@@ -169,9 +94,9 @@ export async function confirmMatch(
   bankTransactionId: string,
   options: { invoiceId?: string; projectPaymentId?: string },
   actor: SessionUser,
-): Promise<{ transactionId: string; replayed: boolean; projectId: string }> {
+): Promise<{ transactionId: string; replayed: boolean; projectId: string; stageOverpayment: number | null }> {
   return prisma.$transaction(async (tx) => {
-    const bt = await tx.bankTransaction.findUnique({
+    let bt = await tx.bankTransaction.findUnique({
       where: { id: bankTransactionId },
       include: { BankStatement: { select: { accountNumber: true } } },
     });
@@ -185,11 +110,12 @@ export async function confirmMatch(
     }
 
     const account = bt.BankStatement.accountNumber;
-    const externalId = account && bt.externalId ? createHash('sha256').update(JSON.stringify([
-      account, bt.externalId, bt.direction, bt.transactionDate.toISOString(), String(bt.amount),
-      bt.counterpartyAccount || bt.counterpartyInn || bt.counterpartyName,
-    ])).digest('hex') : bt.id;
+    // Keep the legacy key (including when counterparty evidence is absent).
+    const externalId = bankExternalId(account,bt) ?? bt.id;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${externalId}, 0))`;
+    await tx.$queryRaw`SELECT id FROM "BankTransaction" WHERE id=${bankTransactionId} FOR UPDATE`;
+    bt=await tx.bankTransaction.findUnique({where:{id:bankTransactionId},include:{BankStatement:{select:{accountNumber:true}}}});
+    if(!bt||bt.matchingStatus==='ignored')throw new ConflictError('Операция недоступна для сверки.');
 
     const invoice = outgoing ? await tx.invoice.findUnique({
       where: { id: options.invoiceId },
@@ -204,7 +130,7 @@ export async function confirmMatch(
 
     const existing = await tx.transaction.findFirst({
       where: { source: 'import', externalId: { in: [bt.id, externalId] } },
-      select: { id: true, projectId: true, invoiceId: true, paymentType: true, deletedAt: true },
+      select: { id: true, projectId: true, invoiceId: true, paymentType: true, deletedAt: true, amount:true, type:true, date:true },
     });
     if (existing && (existing.deletedAt || existing.projectId !== target.projectId ||
       existing.invoiceId !== (invoice?.id ?? null) || existing.paymentType !== (stage?.paymentType ?? null))) {
@@ -212,11 +138,28 @@ export async function confirmMatch(
     }
 
     const now = new Date();
-    const amount = Number(bt.amount);
-    const kopecks = Math.round(amount * 100);
-    if (kopecks <= 0) throw new ValidationError('Сумма операции должна быть положительной.');
+    const kopecks = bankKopecks(bt.amount);
+    const amount=bankStoredAmount(kopecks);
+    if (kopecks <= 0n) throw new ValidationError('Сумма операции должна быть положительной.');
     const type = outgoing ? 'expense' : 'income';
     let transactionId = existing?.id;
+    let stageOverpayment:number|null=null;
+    if(existing){
+      const audit=await tx.transactionMatchingAudit.findFirst({where:{bankTransactionId,method:'operator_confirmation'},orderBy:{createdAt:'asc'}});
+      if(!audit||bankKopecks(existing.amount)!==kopecks||existing.type!==type||existing.date.getTime()!==bt.transactionDate.getTime()||
+        (stage&&audit.notes?.split(';')[0]!==`Этап оплаты ${stage.id}`))
+        throw new ConflictError('Найдена ранее проведённая операция с другим банковским идентификатором или этапом. Требуется сверка.');
+      if(stage){
+        const original=audit.notes?.match(/;overpaymentKopecks=(\d+)$/)?.[1];
+        stageOverpayment=original!==undefined?fromKopecks(BigInt(original)):null;
+      }
+      return {transactionId:existing.id,replayed:true,projectId:target.projectId,stageOverpayment};
+    }
+    if(bt.matchingStatus==='matched')throw new ConflictError('Операция отмечена проведённой, но финансовый факт не найден. Требуется сверка.');
+    // Historical duplicate rows with weak evidence cannot safely be allocated.
+    const peers=await tx.bankTransaction.findMany({where:{id:{not:bt.id},transactionDate:bt.transactionDate,direction:bt.direction,amount},include:{BankStatement:{select:{accountNumber:true}}}});
+    if(peers.some(peer=>bankRowsOverlap(account,bt!,peer.BankStatement.accountNumber,peer)))throw new ConflictError('Найдены совпадающие банковские строки. Требуется ручная сверка дублей.');
+
 
     if (!transactionId) {
       const category = await tx.category.findFirst({
@@ -232,13 +175,11 @@ export async function confirmMatch(
         `;
         if (!locked || locked.status === 'cancelled') throw new ConflictError('Этот счёт недоступен для оплаты.');
         if (locked.projectId !== invoice.projectId || locked.supplierId !== invoice.supplierId) throw new ConflictError('Реквизиты счёта изменились. Повторите сверку.');
-        const { _sum } = await tx.transaction.aggregate({
-          where: { invoiceId: invoice.id, type: 'expense', status: 'confirmed', deletedAt: null },
-          _sum: { amount: true },
-        });
-        if (locked.paidAt && _sum.amount == null) throw new ConflictError('Счёт уже оплачен.');
-        const remainder = Math.round(Number(locked.totalAmount) * 100) - Math.round(Number(_sum.amount ?? 0) * 100);
-        if (kopecks > remainder) throw new ConflictError('Сумма операции превышает остаток по счёту.');
+        const payments=await tx.transaction.findMany({where:{invoiceId:invoice.id,type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}});
+        const balance=supplierBalance({...locked,Transaction:payments});
+        if(balance.paymentMarkerMismatch)throw new ConflictError('Отметка оплаты счёта не согласована с проводками. Требуется сверка.');
+        const remainder=balance.outstanding;
+        if(kopecks>remainder)throw new ConflictError(`Сумма банковской операции превышает остаток по счёту (${bankStoredAmount(remainder)} ₽). Операция сохранена в выписке без проведения; требуется решение по переплате.`);
         await tx.invoice.update({
           where: { id: invoice.id },
           data: { paidAt: kopecks === remainder ? bt.transactionDate : null },
@@ -259,24 +200,21 @@ export async function confirmMatch(
       if (invoice) await syncInvoiceCashflow(tx as unknown as Prisma.TransactionClient, invoice.id, transaction.id, actor.id, bt.transactionDate);
 
       if (stage) {
-        const updated = await tx.projectPayment.update({
-          where: { id: stage.id },
-          data: {
-            receivedAmount: { increment: amount }, transactionId, paymentMethod: 'bank', updatedAt: now,
-          },
-        });
-        const paid = Math.round(Number(updated.receivedAmount) * 100) >= Math.round(Number(updated.plannedAmount) * 100);
-        await tx.projectPayment.update({
-          where: { id: stage.id },
-          data: { status: paid ? 'paid' : 'partial', receivedAt: paid ? updated.receivedAt ?? bt.transactionDate : null },
-        });
+        const received=bankKopecks(stage.receivedAmount)+kopecks;
+        const planned=bankKopecks(stage.plannedAmount);
+        const paid=received>=planned;
+        stageOverpayment=bankStoredAmount(positiveBalance(received-planned));
+        await tx.projectPayment.update({where:{id:stage.id},data:{
+          receivedAmount:bankStoredAmount(received),transactionId,paymentMethod:'bank',updatedAt:now,
+          status:paid?'paid':'partial',receivedAt:paid?stage.receivedAt??bt.transactionDate:null,
+        }});
       }
 
       await tx.transactionMatchingAudit.create({
         data: {
           id: randomUUID(), bankTransactionId, invoiceId: invoice?.id ?? null, confidenceScore: 1,
           method: 'operator_confirmation', decision: 'manual', matchedBy: actor.id,
-          notes: stage ? `Этап оплаты ${stage.id}` : null,
+          notes: stage ? `Этап оплаты ${stage.id};overpaymentKopecks=${bankKopecks(stageOverpayment ?? 0)}` : null,
         },
       });
     }
@@ -286,6 +224,6 @@ export async function confirmMatch(
       where: { bankTransactionId, status: 'open' },
       data: { status: 'resolved', resolvedAt: now, updatedAt: now },
     });
-    return { transactionId: transactionId!, replayed: Boolean(existing), projectId: target.projectId };
+    return { transactionId: transactionId!, replayed: false, projectId: target.projectId,stageOverpayment };
   });
 }
