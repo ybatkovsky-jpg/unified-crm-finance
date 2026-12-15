@@ -580,6 +580,27 @@ const reservedStock = await supplyCall(stockRoute)
 assert.equal(reservedStock.reservedQty, 5)
 assert.equal(reservedStock.availableQty, 3)
 assert.equal(reservedStock.transactions.filter(transaction => transaction.type === 'reserve').length, 1)
+// E02-01: isolated financial reference month, no overlap with pilot project or seeded calendar.
+const centCategory=await call('/api/categories',{name:'Контроль копеек '+stamp,type:'expense'},201)
+for(const [amount,day] of [[0.1,15],[0.2,16]]){
+  await financeCall('/api/transactions',{categoryId:centCategory.id,date:'2098-02-'+day+'T12:00:00Z',type:'expense',amount,status:'confirmed',description:'Эталон копеек'},201)
+}
+await financeCall('/api/budgets',{categoryId:centCategory.id,projectId:null,amount:0.5,period:'2098-02'},201)
+await financeCall('/api/cashflow-payments',{date:'2098-02-20T12:00:00Z',amount:0.4,type:'expense'},201)
+const exactPnl=await financeCall('/api/accounting/pnl?period=2098-02')
+assert.equal(exactPnl.constantExpenses.find(x=>x.categoryId===centCategory.id).amount,0.3)
+assert.equal(exactPnl.summary.netProfit,-0.3)
+const exactCashflow=await financeCall('/api/accounting/cashflow?period=2098-02')
+assert.deepEqual(exactCashflow.summary.actual,{income:0,expense:0.3,net:-0.3})
+assert.equal(exactCashflow.summary.planned.expense,0.4)
+const exactPlan=await financeCall('/api/accounting/plan-fact?period=2098-02')
+assert.equal(exactPlan.summary.totalPlanned,0.5)
+assert.equal(exactPlan.summary.totalActual,0.3)
+assert.equal(exactPlan.summary.totalVariance,0.2)
+for(const path of ['/api/accounting/pnl','/api/accounting/cashflow','/api/accounting/plan-fact','/api/analytics/margin']){
+  await financeCall(path+'?period=2098-13',undefined,400,'GET')
+}
+console.log('E02-01: real financial reports reconcile exact kopecks and reject invalid periods.')
 // Test leadership removal on the disposable database. Seed has one admin, no director.
 const currentAdmin=await call('/api/auth/me')
 const adminId=currentAdmin.user?.id??currentAdmin.id
