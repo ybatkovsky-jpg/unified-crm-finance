@@ -5,10 +5,27 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const container = React.useRef<HTMLDivElement>(null)
+  const [scrollable, setScrollable] = React.useState(false)
+  React.useEffect(() => {
+    const root = container.current
+    if (!root) return
+    const update = () => setScrollable(root.scrollWidth > root.clientWidth + 1)
+    const observer = new ResizeObserver(update)
+    observer.observe(root)
+    const table = root.querySelector("table")
+    if (table) observer.observe(table)
+    update()
+    return () => observer.disconnect()
+  }, [])
   return (
     <div
+      ref={container}
       data-slot="table-container"
-      className="relative w-full min-w-0 max-w-full overflow-x-auto"
+      tabIndex={scrollable ? 0 : undefined}
+      role={scrollable ? "region" : undefined}
+      aria-label={scrollable ? (props["aria-label"] || "Таблица — горизонтальная прокрутка") : undefined}
+      className="relative w-full min-w-0 max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
     >
       <table
         data-slot="table"

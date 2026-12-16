@@ -20,7 +20,7 @@ import { GlobalSearch } from "./global-search"
 import { getActiveSection, visibleNavSection } from "./nav-config"
 import { useMe } from "./use-me"
 
-export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
+export function Topbar({ onOpenMobile, mobileOpen }: { onOpenMobile: () => void; mobileOpen: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
   const reduceMotion = useReducedMotion()
@@ -63,6 +63,10 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
       <button
         onClick={onOpenMobile}
         className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted lg:hidden"
+        id="mobile-menu-trigger"
+        aria-expanded={mobileOpen}
+        aria-haspopup="dialog"
+        aria-controls={mobileOpen ? "mobile-menu-drawer" : undefined}
         aria-label="Открыть меню"
       >
         <Menu className="size-5" />

@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {runMultiSupplier} from './crm-uat-multi.mjs'
 import {runLoad} from './crm-uat-load.mjs'
+import {runUX} from './crm-uat-ux.mjs'
 
 const origin='http://127.0.0.1:3038'
 assert.equal(process.env.GITHUB_ACTIONS,'true','isolated CI only')
@@ -2501,6 +2502,9 @@ try{
   report.baselineObservations=report.observations.map(o=>({...o}))
   await runLoad({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname,browser,runMultiSupplier})
  }
+ if(report.results.length===347&&report.uat06?.integrity==='pass'&&report.results.every(x=>x.status==='pass')){
+  await runUX({origin,out,report,check,browser,actors,admin,manager})
+ }
  const bomEvents=[
   {projectId:report.uat02a?.entities?.projectId,created:report.uat02c1?.transitions?.find(t=>t.step==='bom-created')?.at},
   ...[report.uat02f,report.uat02g,...[5,10,20,50].map(n=>report['uat06-setup-'+n])].map(s=>({projectId:s?.entities?.projectId,created:s?.transitions?.find(t=>t.step==='bom')?.at}))
@@ -2519,11 +2523,13 @@ try{
 const failed=report.results.filter(x=>x.status==='fail')
 console.log(JSON.stringify({total:report.results.length,passed:report.results.length-failed.length,failed:failed.length,observations:report.observations.length}))
 assert.equal(failed.length,0,'UAT failures; see results.json')
-assert.equal(report.results.length,347,'All 327 accepted checks, 16 load-fixture checks and four load tiers must run')
+assert.equal(report.results.filter(x=>!x.id.startsWith('uat07-')).length,347,'Preserve every accepted baseline and load case')
+assert.equal(report.results.length,383,'All 347 accepted checks and 36 UAT-07 cases must run')
+assert.equal(report.uat07?.state,'executed')
 assert.equal(report.results.filter(x=>x.id.startsWith('uat06-')).length,20)
 assert.equal(report.uat06?.state,'executed')
 assert.equal(report.uat06?.integrity,'pass')
 assert.equal(report.uat04?.state,'passed')
-assert.equal(report.results.filter(x=>!x.id.startsWith('uat04-')&&!x.id.startsWith('uat06-')).length,321)
+assert.equal(report.results.filter(x=>!x.id.startsWith('uat04-')&&!x.id.startsWith('uat06-')&&!x.id.startsWith('uat07-')).length,321)
 assert.equal(report.uat02f?.state,'passed')
 assert.equal(report.uat02g?.state,'passed')

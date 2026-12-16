@@ -87,7 +87,7 @@ export default function WarehouseDetailPage() {
     return (
       <div className="container mx-auto min-w-0 p-3 sm:p-6 flex items-center py-12">
         <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
-        <span className="ml-2 text-muted-foreground">Загрузка...</span>
+        <span role="status" className="ml-2 text-muted-foreground">Загрузка...</span>
       </div>
     )
   }
@@ -120,7 +120,7 @@ export default function WarehouseDetailPage() {
           </Badge>
         )}
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <Card>
         <CardHeader>
@@ -144,9 +144,9 @@ export default function WarehouseDetailPage() {
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1.5 w-44">
-            <Label>Тип</Label>
+            <Label htmlFor="warehouse-operation-type">Тип</Label>
             <Select value={txType} onValueChange={(v) => v && setTxType(v as WarehouseTransactionType)} items={TYPE_LABELS}>
-              <SelectTrigger>
+              <SelectTrigger id="warehouse-operation-type" aria-label="Тип операции">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

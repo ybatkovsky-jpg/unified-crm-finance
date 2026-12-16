@@ -88,8 +88,9 @@ export default function WarehouseListPage() {
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3 pt-6">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:max-w-xs">
-            <label className="text-sm text-muted-foreground">Поиск</label>
+            <label htmlFor="warehouse-search" className="text-sm text-muted-foreground">Поиск</label>
             <Input
+              id="warehouse-search"
               placeholder="Название или артикул..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -107,7 +108,7 @@ export default function WarehouseListPage() {
       {loading && (
         <div className="flex items-center justify-center py-12">
           <RefreshCwIcon className="size-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">Загрузка...</span>
+          <span role="status" className="ml-2 text-muted-foreground">Загрузка...</span>
         </div>
       )}
 
@@ -115,7 +116,7 @@ export default function WarehouseListPage() {
         <Card>
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-3 py-8">
-              <p className="text-destructive">{error}</p>
+              <p role="alert" className="text-destructive">{error}</p>
               <Button variant="outline" onClick={() => fetchItems(debouncedSearch, lowStockOnly)}>
                 <RefreshCwIcon className="size-4" /> Повторить
               </Button>
@@ -127,7 +128,7 @@ export default function WarehouseListPage() {
       {!loading && !error && items.length === 0 && (
         <Card>
           <CardContent className="pt-6">
-            <p className="text-center text-muted-foreground py-8">Позиции не найдены</p>
+            <p role="status" className="text-center text-muted-foreground py-8">Позиции не найдены</p>
           </CardContent>
         </Card>
       )}

@@ -154,9 +154,9 @@ export default function TransactionListPage() {
         <CardContent className="pt-6">
           <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm text-muted-foreground">Тип</label>
+              <label htmlFor="transaction-filter-type" className="text-sm text-muted-foreground">Тип</label>
               <Select value={typeFilter} onValueChange={(v) => { if (v) setTypeFilter(v as TypeFilter) }} items={{ all: "Все типы", income: "Доход", expense: "Расход" }}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger id="transaction-filter-type" aria-label="Тип транзакции" className="w-40">
                   <SelectValue placeholder="Все типы" />
                 </SelectTrigger>
                 <SelectContent>
@@ -169,9 +169,9 @@ export default function TransactionListPage() {
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm text-muted-foreground">Статус</label>
+              <label htmlFor="transaction-filter-status" className="text-sm text-muted-foreground">Статус</label>
               <Select value={statusFilter} onValueChange={(v) => { if (v) setStatusFilter(v as StatusFilter) }} items={{ all: "Все статусы", confirmed: "Подтверждён", pending: "Ожидает" }}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger id="transaction-filter-status" aria-label="Статус транзакции" className="w-40">
                   <SelectValue placeholder="Все статусы" />
                 </SelectTrigger>
                 <SelectContent>

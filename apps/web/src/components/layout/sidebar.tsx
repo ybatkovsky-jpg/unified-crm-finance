@@ -10,8 +10,8 @@
  */
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useState } from "react"
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
+import { useEffect, useRef, useState } from "react"
+import { motion, useReducedMotion } from "framer-motion"
 import { signatureMotion } from "@/lib/signature-motion"
 import { Sofa, ChevronsLeft, ChevronsRight, X } from "lucide-react"
 
@@ -27,6 +27,28 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
   const { me } = useMe()
   const { brand } = useBrand()
 
+  const drawer = useRef<HTMLElement>(null)
+  const closeRef = useRef(onMobileClose)
+  closeRef.current = onMobileClose
+  useEffect(() => {
+    if (!mobileOpen || !drawer.current) return
+    const root = drawer.current
+    root.querySelector<HTMLElement>("[data-mobile-menu-close]")?.focus()
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); closeRef.current(); return }
+      if (event.key !== "Tab") return
+      const items = [...root.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),[tabindex="0"]')].filter(el => el.getClientRects().length > 0 && el.tabIndex >= 0)
+      if (!items.length) { event.preventDefault(); return }
+      const first = items[0], last = items[items.length - 1]
+      if (!root.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+        event.preventDefault(); (event.shiftKey ? last : first).focus()
+      }
+    }
+    document.addEventListener("keydown", handleKey)
+    return () => { document.removeEventListener("keydown", handleKey); document.body.style.overflow = previousOverflow }
+  }, [mobileOpen])
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
 
@@ -39,6 +61,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
       {/* Brand + collapse toggle */}
       <Link
         href="/"
+        aria-label="ПРО Мебель — главная"
         className={cn(
           "flex h-[var(--topbar-height)] shrink-0 items-center gap-2.5 border-b px-4",
           compact && "justify-center px-0", mobileOpen && !compact && "pr-12"
@@ -64,7 +87,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
       </Link>
 
       {/* Sections */}
-      <nav className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+      <nav aria-label="Основное меню" className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
         {sections.map((section) => {
           const isActive = activeSection.id === section.id
           const Icon = section.icon
@@ -133,8 +156,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
       </aside>
 
       {/* Mobile drawer */}
-      <AnimatePresence>
-        {mobileOpen && (
+      {mobileOpen && (
           <>
             <motion.div
               initial={reduceMotion ? false : { opacity: 0 }}
@@ -145,6 +167,11 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
               className="fixed inset-0 z-40 bg-black/50 lg:hidden"
             />
             <motion.aside
+              ref={drawer}
+              id="mobile-menu-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Основное меню"
               data-slot="sidebar"
               initial={reduceMotion ? false : { x: "-100%" }}
               animate={{ x: 0 }}
@@ -155,6 +182,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
               <button
                 onClick={onMobileClose}
                 className="absolute right-1.5 top-1.5 z-10 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-sidebar-accent"
+                data-mobile-menu-close
                 aria-label="Закрыть меню"
               >
                 <X className="size-4" />
@@ -162,8 +190,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
               {renderContent(false)}
             </motion.aside>
           </>
-        )}
-      </AnimatePresence>
+      )}
     </>
   )
 }
