@@ -324,7 +324,7 @@ export default function PurchaseRequestDetailPage() {
             <p className="text-sm text-muted-foreground">Нет позиций</p>
           ) : (
             <div className="rounded-md border">
-              <Table>
+              <Table aria-label="Сверка ответа поставщика">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Позиция</TableHead>
@@ -420,7 +420,7 @@ export default function PurchaseRequestDetailPage() {
             <p className="text-muted-foreground text-sm">Нет позиций</p>
           ) : (
             <div className="rounded-md border">
-              <Table>
+              <Table aria-label="Позиции заявки">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Позиция</TableHead>
@@ -490,7 +490,7 @@ export default function PurchaseRequestDetailPage() {
               </Table>
             </div>
           )}
-          <p className="text-right text-sm font-medium mt-2">Итого: {total.toLocaleString("ru-RU")}</p>
+          <p className="text-right text-sm font-medium mt-2" data-purchase-request-total>Итого: {total.toLocaleString("ru-RU")}</p>
         </CardContent>
       </Card>
 

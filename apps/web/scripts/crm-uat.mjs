@@ -951,7 +951,36 @@ try{
        await sp.getByRole('link',{name:request.number,exact:true}).click()
        await sp.waitForURL(u=>u.pathname==='/procurement/purchase-requests/'+request.id)
        await sp.getByRole('heading',{name:new RegExp(request.number)}).waitFor({state:'visible'})
-       for(const row of fixture)await sp.getByText(row.name,{exact:true}).waitFor({state:'visible'})
+       // The request detail intentionally renders each item twice:
+       // supplier response matching and the actual purchase line table.
+       // Validate BOTH tables independently, not first()/nth() of a
+       // globally ambiguous text match.
+       const matchingTable=sp.getByRole('table',{name:'Сверка ответа поставщика',exact:true})
+       const itemsTable=sp.getByRole('table',{name:'Позиции заявки',exact:true})
+       await matchingTable.waitFor({state:'visible'})
+       await itemsTable.waitFor({state:'visible'})
+       assert.equal(await matchingTable.locator('tbody tr').count(),fixture.length)
+       assert.equal(await itemsTable.locator('tbody tr').count(),fixture.length)
+       const parseMoney=text=>kopecks(text.replace(/[\s\u00a0\u202f]/g,'').replace(',','.'))
+       const uiRows=[]
+       for(const f of fixture){
+        const matched=matchingTable.getByRole('row').filter({has:matchingTable.getByRole('cell',{name:f.name,exact:true})})
+        await matched.waitFor({state:'visible'})
+        assert.equal(await matched.count(),1)
+        const requested=Number(await matched.getByRole('cell').nth(1).innerText())
+        const line=itemsTable.getByRole('row').filter({has:itemsTable.getByText(f.name,{exact:true})})
+        await line.waitFor({state:'visible'})
+        assert.equal(await line.count(),1)
+        const cells=line.getByRole('cell')
+        assert.equal(await cells.count(),6)
+        await cells.nth(0).getByText(f.name,{exact:true}).waitFor({state:'visible'})
+        await cells.nth(0).getByText('арт. '+f.article,{exact:true}).waitFor({state:'visible'})
+        uiRows.push({name:f.name,article:f.article,requested,quantity:Number(await cells.nth(1).innerText()),price:parseMoney(await cells.nth(2).innerText()),amount:parseMoney(await cells.nth(3).innerText())})
+       }
+       const uiTotal=await sp.locator('[data-purchase-request-total]').innerText()
+       assert.ok(uiTotal.startsWith('Итого:'))
+       record('purchase-request-ui-detail',{rows:fixture.map(f=>({name:f.name,article:f.article,requested:f.quantity,quantity:f.quantity,price:f.price,amount:f.quantity*f.price})),totalKopecks:7900000},{rows:uiRows,totalKopecks:parseMoney(uiTotal.slice('Итого:'.length))})
+       await itemsTable.scrollIntoViewIfNeeded()
        await pic(sp,'purchase-detail')
       })
       if(report.results.every(x=>x.status==='pass')){
