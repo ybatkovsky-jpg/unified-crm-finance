@@ -107,7 +107,7 @@ export function CreateDealModal({
       requestAnimationFrame(() => {
         const trigger = document.getElementById(triggerId)
         if (trigger?.isConnected && !trigger.closest("[inert]") &&
-            (document.activeElement === document.body || !document.activeElement?.isConnected || document.activeElement?.closest(\'[data-slot="dialog-content"]\'))) trigger.focus()
+            (document.activeElement === document.body || !document.activeElement?.isConnected || document.activeElement?.closest('[data-slot="dialog-content"]'))) trigger.focus()
       })
     }
   }, [open, triggerId])
@@ -116,8 +116,8 @@ export function CreateDealModal({
     if (event.key !== "Tab" || event.defaultPrevented) return
     const root = event.currentTarget
     if (!root.contains(event.target as Node)) return // nested portaled popup owns its keyboard
-    const items = [...root.querySelectorAll<HTMLElement>(\'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]\')]
-      .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest(\'[inert],[hidden],[aria-hidden="true"]\') && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible")
+    const items = [...root.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest('[inert],[hidden],[aria-hidden="true"]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible")
     const first = items[0], last = items[items.length - 1]
     const active = document.activeElement
     if (!first || !last) { event.preventDefault(); return }
