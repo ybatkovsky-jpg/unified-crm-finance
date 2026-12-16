@@ -8,7 +8,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
         await init_db()
         logger.info("Database connection established")
     except Exception as e:
-        logger.error(f"Failed to connect to database: {e}")
+        logger.error("Failed to connect to database (%s)", type(e).__name__)
         raise
 
     # Initialize RabbitMQ consumer
@@ -67,7 +67,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(consume_messages(consumer))
         logger.info("RabbitMQ consumer started, listening to 'notifications' queue")
     except Exception as e:
-        logger.error(f"Failed to start RabbitMQ consumer: {e}")
+        logger.error("Failed to start RabbitMQ consumer (%s)", type(e).__name__)
         # Don't fail startup if RabbitMQ is unavailable
         # Health check will report degraded status
 
@@ -121,7 +121,7 @@ async def root() -> dict[str, str]:
 
 
 @app.get("/health", tags=["Health"])
-async def health_check() -> HealthResponse:
+async def health_check(response: Response) -> HealthResponse:
     """
     Health check endpoint with real connection verification.
 
@@ -143,6 +143,7 @@ async def health_check() -> HealthResponse:
     if rabbitmq_status.status != "connected":
         overall_status = "DOWN"
 
+    response.status_code = 200 if overall_status == "UP" else 503
     return HealthResponse(
         status=overall_status,
         services=services,

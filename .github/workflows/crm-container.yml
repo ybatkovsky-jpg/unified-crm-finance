@@ -3,10 +3,10 @@ name: CRM container
 on:
   push:
     branches: [main, feature/crm-engineering]
-    paths: ['apps/web/**', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']
+    paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']
   pull_request:
     branches: [main]
-    paths: ['apps/web/**', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']
+    paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,13 @@ jobs:
 
       - name: Check worker deploy workflow contract (offline)
         run: ruby apps/web/scripts/check-worker-deploy.rb
+
+      - name: Verify retired deploy entry point and worker health (offline)
+        run: |
+          python3 -m pip install --quiet -r apps/worker/requirements.txt
+          python3 apps/web/scripts/check-retired-deploy.py
+          cd apps/worker
+          python3 -m pytest tests/test_health.py -q
 
       - name: Build CRM image
         run: docker build -f apps/web/Dockerfile -t crm-smoke .

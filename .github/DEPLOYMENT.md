@@ -1,102 +1,39 @@
-# Deployment Guide
+# Worker deployment guide — controlled release only
 
-This document describes how to deploy the FastAPI worker to production using GitHub Actions and Coolify.
+Engineering validation is not authorization to deploy. E08 does not execute GHCR login,
+push an image, invoke Coolify or alter production. The legacy root deploy.py is retired
+and intentionally fails without network or database operations.
 
-## Overview
+## Approved workflow contract
 
-The deployment pipeline:
-1. Push to `main` branch triggers the `deploy` workflow
-2. Docker image is built and pushed to GitHub Container Registry (GHCR)
-3. Coolify webhook is triggered to pull the new image and deploy to VPS
+- Push to main affecting apps/worker/** or explicitly approved workflow_dispatch on main only.
+- The repository GITHUB_TOKEN is provided by GitHub Actions; contents:read and packages:write.
+- No GH_PAT secret is required for publishing. Verify existing package provenance, repository
+  association and Actions write access before a live run. Coolify pull credentials are separate.
+- Image: ghcr.io/<owner>/<repository>/worker, latest on default branch and main-SHA tag.
+- COOLIFY_WEBHOOK_URL is a repository secret. Never copy it or credentials into logs or payloads.
+- Only a successful image push may precede the webhook; missing URL, network error and non-2xx
+  fail the job. A successful webhook response is not proof of a healthy release.
 
-## Prerequisites
+## Release gates (not executed by engineering CI)
 
-### GitHub Secrets
+1. Owner approves exact SHA, deployment window, UAT, backup/restore and rollback plan.
+2. Verify package access/provenance, pull credentials and production configuration.
+3. Rotate any credentials previously committed to Git; remove/restrict historical exposure
+   through a separately approved security procedure. No history rewrite performed here.
+4. Review migrations and read-only preflight results; never use db push --accept-data-loss.
+5. On explicit authorization only, deploy the approved main SHA; verify deployed image digest,
+   worker /health (200 UP, 503 DOWN), web /api/health, service logs and agreed smoke checks.
+6. Roll back to the verified previous artifact if health or acceptance criteria fail.
+   Database rollback/recovery requires its own approved procedure.
+7. Record actual evidence and go/no-go decision. Do not equate static CI with live success.
 
-Configure these secrets in your GitHub repository Settings > Secrets and variables > Actions:
+Worker uses port 8000, DATABASE_URL (asyncpg), RABBITMQ_URL, production environment and
+appropriately provisioned secrets. /ping is liveness; /health checks dependency connectivity,
+not delivery/consumer end-to-end readiness. Do not disclose connection strings or tokens.
 
-| Secret | Description | Example |
-|--------|-------------|---------|
-| `GH_PAT` | GitHub Personal Access Token with `read:packages` and `write:packages` scopes | `ghp_xxxxxxxxxxxx` |
-| `COOLIFY_WEBHOOK_URL` | Coolify webhook URL for autodeploy | `https://coolify.example.com/api/webhooks/xxx` |
+## Offline validation
 
-#### Creating a GitHub Personal Access Token
-
-1. Go to GitHub Settings > Developer settings > Personal access tokens > Tokens (classic)
-2. Click "Generate new token (classic)"
-3. Select scopes:
-   - `read:packages` - to read from GHCR
-   - `write:packages` - to push to GHCR
-4. Generate and copy the token
-5. Add it as repository secret `GH_PAT`
-
-#### Finding your Coolify Webhook URL
-
-1. Log in to your Coolify instance
-2. Navigate to your project > Services
-3. Select the worker service
-4. Go to the "Webhooks" tab
-5. Copy the webhook URL
-6. Add it as repository secret `COOLIFY_WEBHOOK_URL`
-
-## GitHub Actions Workflows
-
-### CI Workflow (`.github/workflows/ci.yml`)
-
-Runs on every push and pull request:
-- **Lint**: `ruff check` on Python code
-- **Test**: `pytest` with coverage reporting
-
-This must pass before merge is allowed.
-
-### Deploy Workflow (`.github/workflows/deploy.yml`)
-
-Runs on push to `main` branch:
-- Builds Docker image with git SHA tag
-- Pushes to `ghcr.io/<repo>/worker:latest` and `ghcr.io/<repo>/worker:main-<sha>`
-- Triggers Coolify webhook to deploy
-
-## Manual Deployment
-
-To trigger a manual deployment without pushing to `main`:
-
-1. Go to Actions tab in GitHub
-2. Select "deploy" workflow
-3. Click "Run workflow"
-4. Select branch and click "Run workflow"
-
-## Coolify Configuration
-
-Your Coolify service should be configured with:
-
-- **Image**: `ghcr.io/<your-org>/unified-crm-finance/worker:latest`
-- **Port**: `8000`
-- **Environment Variables**: Configure via Coolify UI
-  - `DATABASE_URL`
-  - `RABBITMQ_URL`
-  - Any other required secrets
-
-## VPS Details
-
-Production VPS: `64.188.56.25`
-
-Coolify manages deployments to this VPS automatically when the webhook is triggered.
-
-## Troubleshooting
-
-### Deploy workflow fails at webhook trigger
-
-Check the COOLIFY_WEBHOOK_URL secret is correct and that Coolify is accessible.
-
-### Docker image not found
-
-Verify:
-1. GH_PAT has correct `read:packages` and `write:packages` scopes
-2. Image was pushed successfully (check workflow logs)
-3. Coolify service uses correct image path
-
-### Health check failing
-
-The Dockerfile includes a health check at `/health`. Ensure:
-1. Application is binding to `0.0.0.0:8000`
-2. Port 8000 is exposed in Coolify service configuration
+CRM container checks the deployment YAML and shell contract without executing it.
+Worker tests exercise health behaviour without production dependencies.
+No deployment or real registry access is authorized by these tests.

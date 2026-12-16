@@ -46,7 +46,7 @@ async def test_health_endpoint_returns_status(async_client: AsyncClient) -> None
         assert response.status_code == 200
         data = response.json()
         assert "status" in data
-        assert data["status"] in ["UP", "DOWN"]
+        assert data["status"] == "UP"
         assert "services" in data
         assert "db" in data["services"]
         assert "rabbitmq" in data["services"]
@@ -66,7 +66,7 @@ async def test_health_endpoint_down_when_services_fail(async_client: AsyncClient
 
         response = await async_client.get("/health")
 
-        assert response.status_code == 200  # Endpoint returns 200, status in body
+        assert response.status_code == 503
         data = response.json()
         assert data["status"] == "DOWN"
         assert data["services"]["db"]["status"] == "error"
@@ -86,8 +86,41 @@ async def test_health_endpoint_partial_degradation(async_client: AsyncClient) ->
 
         response = await async_client.get("/health")
 
-        assert response.status_code == 200
+        assert response.status_code == 503
         data = response.json()
         assert data["status"] == "DOWN"
         assert data["services"]["db"]["status"] == "error"
         assert data["services"]["rabbitmq"]["status"] == "connected"
+
+
+@pytest.mark.asyncio
+async def test_postgres_health_uses_executable_sql() -> None:
+    from unittest.mock import MagicMock
+    from sqlalchemy.sql.elements import TextClause
+    from app.health import check_postgres
+
+    engine = MagicMock()
+    conn = AsyncMock()
+    engine.begin.return_value.__aenter__.return_value = conn
+    result = await check_postgres(engine)
+    assert result.status == "connected"
+    statement = conn.execute.await_args.args[0]
+    assert isinstance(statement, TextClause)
+    assert str(statement) == "SELECT 1"
+
+
+@pytest.mark.asyncio
+async def test_dependency_errors_do_not_expose_credentials(caplog) -> None:
+    from unittest.mock import MagicMock
+    from app.health import check_postgres, check_rabbitmq
+
+    marker = "sensitive-test-marker"
+    engine = MagicMock()
+    engine.begin.side_effect = RuntimeError(marker)
+    pg = await check_postgres(engine)
+    with patch("app.health.connect_robust", new=AsyncMock(side_effect=RuntimeError(marker))):
+        mq = await check_rabbitmq()
+    assert pg.status == mq.status == "error"
+    assert marker not in str(pg.to_dict())
+    assert marker not in str(mq.to_dict())
+    assert marker not in caplog.text

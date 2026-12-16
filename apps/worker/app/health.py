@@ -9,6 +9,7 @@ import time
 
 from aio_pika import Connection, connect_robust
 from aio_pika.exceptions import AMQPError
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import settings
@@ -61,13 +62,13 @@ async def check_postgres(engine: AsyncEngine) -> ServiceStatus:
     try:
         start = time.time()
         async with engine.begin() as conn:
-            await conn.execute("SELECT 1")
+            await conn.execute(text("SELECT 1"))
         latency = int((time.time() - start) * 1000)
         logger.debug(f"PostgreSQL health check passed: {latency}ms")
         return ServiceStatus(status="connected", latency_ms=latency)
     except Exception as e:
-        logger.error(f"PostgreSQL health check failed: {e}")
-        return ServiceStatus(status="error", error=str(e))
+        logger.error("PostgreSQL health check failed (%s)", type(e).__name__)
+        return ServiceStatus(status="error", error="Database connectivity check failed")
 
 
 async def check_rabbitmq(url: str | None = None) -> ServiceStatus:
@@ -85,14 +86,14 @@ async def check_rabbitmq(url: str | None = None) -> ServiceStatus:
     amqp_url = url or settings.rabbitmq_url
     try:
         start = time.time()
-        connection: Connection = await connect_robust(amqp_url)
+        connection: Connection = await connect_robust(amqp_url, timeout=3)
         latency = int((time.time() - start) * 1000)
         await connection.close()
         logger.debug(f"RabbitMQ health check passed: {latency}ms")
         return ServiceStatus(status="connected", latency_ms=latency)
     except AMQPError as e:
-        logger.error(f"RabbitMQ health check failed (AMQP): {e}")
-        return ServiceStatus(status="error", error=f"AMQP error: {e}")
+        logger.error("RabbitMQ health check failed (%s)", type(e).__name__)
+        return ServiceStatus(status="error", error="Broker connectivity check failed")
     except Exception as e:
-        logger.error(f"RabbitMQ health check failed: {e}")
-        return ServiceStatus(status="error", error=str(e))
+        logger.error("RabbitMQ health check failed (%s)", type(e).__name__)
+        return ServiceStatus(status="error", error="Broker connectivity check failed")
