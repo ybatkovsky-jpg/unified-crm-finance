@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
 import {
   EntitySearchSelect,
   type EntitySearchOption,
@@ -182,6 +184,11 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
   const [actionError, setActionError] = useState<string | null>(null)
   const [excelFile, setExcelFile] = useState<File | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [addRowOpen, setAddRowOpen] = useState(false)
+  const [newRowName, setNewRowName] = useState("")
+  const [addingRow, setAddingRow] = useState(false)
+  const addingRowRef = useRef(false)
+  const editInFlight = useRef(false)
 
   // -----------------------------------------------------------------------
   // Data fetching
@@ -332,34 +339,34 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
   // Item CRUD
   // -----------------------------------------------------------------------
 
+  const openAddRow = () => {
+    setNewRowName("")
+    setActionError(null)
+    setAddRowOpen(true)
+  }
+
   const handleAddRow = async () => {
-    if (state.kind !== "has-bom") return
-
-    const newRowNumber =
-      state.items.length > 0
-        ? Math.max(...state.items.map((i) => i.rowNumber)) + 1
-        : 1
-
-    const newItem: BOMItemCreateInput = {
-      rowNumber: newRowNumber,
-      name: "",
-      quantity: 1,
-      unit: "шт",
-    }
-
+    if (state.kind !== "has-bom" || state.bom.status !== "draft" || !canEdit || addingRowRef.current) return
+    const name = newRowName.trim()
+    if (!name) return
+    addingRowRef.current = true
+    setAddingRow(true)
+    setActionError(null)
     try {
-      const response = await bomApi.addBOMItems(state.bom.id, [newItem])
-      const created = response.data[0]
-      if (!created) throw new Error("No item returned")
-
-      setState({
-        kind: "has-bom",
-        bom: state.bom,
-        items: [...state.items, created],
-      })
+      const rowNumber = Math.max(0, ...state.items.map(i => i.rowNumber)) + 1
+      const response = await bomApi.addBOMItems(state.bom.id, [{ rowNumber, name, quantity: 1, unit: "шт" }])
+      if (response.data.count !== 1) throw new Error("Неожиданное количество созданных строк")
+      // The endpoint returns {count}, not rows. Close before readback:
+      // if the subsequent GET fails, never invite a duplicate POST.
+      setAddRowOpen(false)
+      setNewRowName("")
+      await fetchBOM()
     } catch (err) {
-      const msg = err instanceof ApiClientError ? err.message : "Не удалось добавить позицию"
+      const msg = err instanceof Error ? err.message : "Не удалось добавить позицию"
       setActionError(msg)
+    } finally {
+      addingRowRef.current = false
+      setAddingRow(false)
     }
   }
 
@@ -386,9 +393,15 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
   }
 
   const commitEdit = async () => {
-    if (!editingCell || state.kind !== "has-bom") return
+    if (!editingCell || state.kind !== "has-bom" || editInFlight.current) return
 
     const { itemId, field } = editingCell
+    if (field === "name" && !editValue.trim()) {
+      setActionError("Наименование не может быть пустым")
+      setEditingCell(null)
+      return
+    }
+    editInFlight.current = true
     setSavingItemId(itemId)
 
     try {
@@ -411,6 +424,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
     } finally {
       setEditingCell(null)
       setSavingItemId(null)
+      editInFlight.current = false
     }
   }
 
@@ -525,6 +539,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
     if (isEditing) {
       return (
         <Input
+          data-bom-edit-field={field}
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           onBlur={commitEdit}
@@ -539,6 +554,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
     return (
       <button
         type="button"
+        data-bom-field={field}
         className={`cursor-pointer rounded px-1 py-0.5 text-left text-sm hover:bg-muted ${className}`}
         onClick={() => startEditing(item.id, field, item[field] as string | number | null)}
       >
@@ -800,7 +816,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
                     <Upload className="size-3.5" />
                     <span className="ml-1">Загрузить Excel</span>
                   </Button>
-                  <Button size="sm" variant="outline" onClick={handleAddRow}>
+                  <Button size="sm" variant="outline" onClick={openAddRow}>
                     <Plus className="size-3.5" />
                     <span className="ml-1">Добавить строку</span>
                   </Button>
@@ -887,6 +903,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
                             variant="ghost"
                             size="icon-xs"
                             onClick={() => handleDeleteItem(item.id)}
+                            aria-label={`Удалить позицию ${item.name}`}
                             className="text-destructive hover:text-destructive"
                           >
                             <Trash2 className="size-3.5" />
@@ -930,7 +947,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
                     <Upload className="size-3.5" />
                     <span className="ml-1">Excel</span>
                   </Button>
-                  <Button variant="outline" size="sm" onClick={handleAddRow}>
+                  <Button variant="outline" size="sm" onClick={openAddRow}>
                     <Plus className="size-3.5" />
                     <span className="ml-1">Добавить строку</span>
                   </Button>
@@ -940,6 +957,25 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
           </>
         )}
       </CardContent>
+      <Dialog open={addRowOpen && canEditItems} onOpenChange={open => { if (!addingRowRef.current) setAddRowOpen(open) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Новая позиция спецификации</DialogTitle>
+            <DialogDescription>Введите наименование. Количество и цену можно уточнить в таблице.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={event => { event.preventDefault(); void handleAddRow() }} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="bom-new-row-name">Наименование</Label>
+              <Input id="bom-new-row-name" value={newRowName} onChange={event => setNewRowName(event.target.value)} disabled={addingRow} required />
+            </div>
+            {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAddRowOpen(false)} disabled={addingRow}>Отмена</Button>
+              <Button type="submit" disabled={addingRow || !newRowName.trim()}>Добавить</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

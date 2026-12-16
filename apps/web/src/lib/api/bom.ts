@@ -268,7 +268,7 @@ export class BOMApiClient {
   async addBOMItems(
     bomId: string,
     items: BOMItemCreateInput[]
-  ): Promise<ApiListResponse<BOMItemData>> {
+  ): Promise<ApiResponse<{ count: number }>> {
     if (!bomId) {
       throw new ApiClientError(400, 'Validation failed', 'bomId is required');
     }
@@ -286,7 +286,7 @@ export class BOMApiClient {
       return parseApiError(response);
     }
 
-    return parseJson<ApiListResponse<BOMItemData>>(response);
+    return parseJson<ApiResponse<{ count: number }>>(response);
   }
 
   /**

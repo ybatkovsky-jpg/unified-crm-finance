@@ -11,7 +11,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + UAT-02a/b + gated UAT-02c.1 technologist/BOM + object-access matrix',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + UAT-02a/b/c.1 + gated UAT-02c.2a manual BOM and supplier request',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -757,6 +757,226 @@ try{
       }
      }
      report.uat02c1.state=report.results.length===152&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+     report.uat02c2a={state:'blocked',reason:'all 152 prior cases must pass',transitions:[],access:[],entities:{}}
+     if(report.results.length===152&&report.uat02c1.state==='passed'&&report.results.every(x=>x.status==='pass')){
+      report.uat02c2a.state='started'
+      const supply=actors.get('supply'),sp=supply.page
+      const root='/api/bom/'+bom.id
+      const projectURL='/projects/'+projectId
+      const supplierName='Поставщик УАТ '+stamp
+      const rowName='Контрольная позиция УАТ '+stamp
+      const changedName='Контрольная позиция изменена '+stamp
+      let manualId,supplier,request
+      const record=(step,expected,actual)=>{
+       report.uat02c2a.transitions.push({step,at:new Date().toISOString(),entityIds:{...report.uat02a.entities,...report.uat02c1.entities,...report.uat02c2a.entities},expected,actual})
+       assert.deepEqual(actual,expected,step)
+      }
+      const snap=async()=>{
+       const data=await readBom()
+       return {id:data.id,projectId:data.projectId,status:data.status,version:data.version,rows:snapshot(data),totalKopecks:total(snapshot(data))}
+      }
+      const rowByName=(page,name)=>page.getByRole('row').filter({has:page.getByText(name,{exact:true})})
+      const pic=async(page,name)=>page.screenshot({path:path.join(out,'uat02c2a-'+name+'.png'),animations:'disabled'})
+      await guarded('uat02c2a-unlock-unused-bom-ui',dp,async()=>{
+       const prior=await readAs(director,'/api/purchase-requests?projectId='+projectId)
+       assert.equal(prior.length,0)
+       await visit(dp,projectURL,true,'director')
+       await action(dp,root+'/unlock','POST',()=>dp.getByRole('button',{name:'Разблокировать',exact:true}).click(),200)
+       record('unlock-unused',{id:bom.id,projectId,status:'draft',version:1,rows:fixture,totalKopecks:7900000},await snap())
+       await dp.getByRole('button',{name:'Добавить строку',exact:true}).waitFor({state:'visible'})
+      })
+      await guarded('uat02c2a-manual-add-ui',tp,async()=>{
+       await visit(tp,projectURL,true,'technologist')
+       await tp.getByRole('button',{name:'Добавить строку',exact:true}).click()
+       const modal=tp.getByRole('dialog',{name:'Новая позиция спецификации'})
+       const submit=modal.getByRole('button',{name:'Добавить',exact:true})
+       assert.equal(await submit.isEnabled(),false)
+       await modal.locator('#bom-new-row-name').fill('   ')
+       assert.equal(await submit.isEnabled(),false)
+       await modal.locator('#bom-new-row-name').fill(rowName)
+       const added=await action(tp,root+'/items','POST',()=>submit.click(),201)
+       assert.deepEqual(added,{count:1})
+       await modal.waitFor({state:'hidden'})
+       const row=rowByName(tp,rowName)
+       await row.waitFor({state:'visible'})
+       assert.equal(await row.count(),1)
+       const stored=await readBom(),item=stored.items.find(i=>i.name===rowName)
+       assert.ok(item?.id)
+       manualId=item.id
+       report.uat02c2a.entities.manualItemId=manualId
+       const expected={rowNumber:3,name:rowName,article:null,quantity:1,unit:'шт',price:0}
+       record('manual-add',{count:3,manual:{id:manualId,bomId:bom.id,...expected},totalKopecks:7900000},{count:stored.items.length,manual:{id:item.id,bomId:item.bomId,...snapshot({items:[item]})[0]},totalKopecks:total(snapshot(stored))})
+       await row.scrollIntoViewIfNeeded()
+       await pic(tp,'manual-add')
+      })
+      await guarded('uat02c2a-manual-edit-ui',tp,async()=>{
+       assert.ok(manualId)
+       const edit=async(name,field,value)=>{
+        const row=rowByName(tp,name)
+        await row.locator('[data-bom-field="'+field+'"]').click()
+        const input=row.locator('[data-bom-edit-field="'+field+'"]')
+        await input.fill(value)
+        await action(tp,'/api/bom/items/'+manualId,'PATCH',()=>input.press('Enter'),200)
+        await tp.locator('[data-bom-edit-field="'+field+'"]').waitFor({state:'hidden'})
+       }
+       await edit(rowName,'name',changedName)
+       await edit(changedName,'quantity','3')
+       await edit(changedName,'price','1200')
+       const stored=await readBom(),item=stored.items.find(i=>i.id===manualId)
+       const expected={rowNumber:3,name:changedName,article:null,quantity:3,unit:'шт',price:120000}
+       record('manual-edit',{count:3,manual:{id:manualId,bomId:bom.id,...expected},totalKopecks:8260000},{count:stored.items.length,manual:{id:item.id,bomId:item.bomId,...snapshot({items:[item]})[0]},totalKopecks:total(snapshot(stored))})
+       await rowByName(tp,changedName).scrollIntoViewIfNeeded()
+       await pic(tp,'manual-edit')
+      })
+      await guarded('uat02c2a-manual-delete-ui',tp,async()=>{
+       assert.ok(manualId)
+       await action(tp,'/api/bom/items/'+manualId,'DELETE',()=>tp.getByRole('button',{name:'Удалить позицию '+changedName,exact:true}).click(),200)
+       await rowByName(tp,changedName).waitFor({state:'hidden'})
+       record('manual-delete',{id:bom.id,projectId,status:'draft',version:1,rows:fixture,totalKopecks:7900000},await snap())
+       const absent=await director.context.request.get(origin+'/api/bom/items/'+manualId)
+       assert.equal(absent.status(),404)
+       assert.equal(Object.hasOwn(await absent.json(),'data'),false)
+       await tp.getByRole('button',{name:'Добавить строку',exact:true}).scrollIntoViewIfNeeded()
+       await pic(tp,'manual-delete')
+      })
+      await guarded('uat02c2a-create-supplier-ui',sp,async()=>{
+       await visit(sp,'/procurement/counterparties',true,'supply')
+       await sp.getByRole('button',{name:'Создать',exact:true}).click()
+       const modal=sp.getByRole('dialog',{name:'Новый контрагент'})
+       await modal.locator('#name').fill(supplierName)
+       await modal.getByText('Выберите тип',{exact:true}).click()
+       await sp.getByRole('option',{name:'Поставщик',exact:true}).click()
+       await modal.locator('#email').fill('supplier-'+stamp+'@example.invalid')
+       supplier=await action(sp,'/api/counterparties','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+       assert.ok(supplier.id)
+       report.uat02c2a.entities.supplierId=supplier.id
+       await modal.waitFor({state:'hidden'})
+       const stored=await readAs(director,'/api/counterparties/'+supplier.id)
+       record('supplier-created',{id:supplier.id,name:supplierName,type:'supplier',email:'supplier-'+stamp+'@example.invalid'},{id:stored.id,name:stored.name,type:stored.type,email:stored.email})
+       await sp.getByText(supplierName,{exact:true}).waitFor({state:'visible'})
+       await pic(sp,'supplier')
+      })
+      await guarded('uat02c2a-assign-supplier-ui',sp,async()=>{
+       assert.ok(supplier?.id)
+       await visit(sp,projectURL,true,'supply')
+       const stored=await readBom()
+       for(const item of stored.items){
+        const row=rowByName(sp,item.name)
+        await row.getByPlaceholder('Выберите поставщика',{exact:true}).fill(supplierName)
+        await action(sp,'/api/bom/items/'+item.id,'PATCH',()=>sp.locator('[data-slot="entity-search-content"]').getByText(supplierName,{exact:true}).click(),200)
+        await sp.locator('[data-slot="entity-search-content"]').waitFor({state:'hidden'})
+       }
+       const after=await readBom()
+       record('supplier-assigned',{rows:fixture,totalKopecks:7900000,supplierIds:[supplier.id,supplier.id]},{rows:snapshot(after),totalKopecks:total(snapshot(after)),supplierIds:after.items.map(i=>i.supplierId)})
+       await rowByName(sp,fixture[0].name).scrollIntoViewIfNeeded()
+       await pic(sp,'supplier-assigned')
+      })
+      await guarded('uat02c2a-relock-bom-ui',dp,async()=>{
+       assert.ok(supplier?.id)
+       await visit(dp,projectURL,true,'director')
+       await action(dp,root+'/lock','POST',()=>dp.getByRole('button',{name:'Заблокировать',exact:true}).click(),200)
+       const stored=await readBom()
+       record('relocked',{id:bom.id,projectId,status:'locked',version:1,rows:fixture,totalKopecks:7900000,supplierIds:[supplier.id,supplier.id]},{...await snap(),supplierIds:stored.items.map(i=>i.supplierId)})
+       await dp.getByRole('button',{name:'Разблокировать',exact:true}).waitFor({state:'visible'})
+      })
+      await guarded('uat02c2a-purchase-request-ui',sp,async()=>{
+       assert.ok(supplier?.id)
+       const stored=await readBom()
+       const stockBefore=[]
+       for(const row of fixture){
+        const matches=await readAs(supply,'/api/warehouse?search='+encodeURIComponent(row.article))
+        assert.deepEqual(matches.filter(i=>i.article===row.article),[])
+        stockBefore.push({article:row.article,quantity:0,reservedQty:0,availableQty:0})
+       }
+       await visit(sp,'/procurement/purchase-requests',true,'supply')
+       await sp.getByRole('button',{name:'Создать из спецификации',exact:true}).click()
+       const modal=sp.getByRole('dialog',{name:'Создать запросы из спецификации'})
+       await modal.locator('#projectId').fill(title)
+       await sp.locator('[data-slot="entity-search-content"]').getByText(title,{exact:true}).click()
+       await modal.getByRole('button',{name:'Предпросмотр групп',exact:true}).click()
+       await modal.getByText('Найдено поставщиков: 1',{exact:true}).waitFor({state:'visible'})
+       for(const row of fixture)await modal.getByText(row.name,{exact:true}).waitFor({state:'visible'})
+       assert.equal(await modal.getByText('Не найден',{exact:true}).count(),2)
+       await pic(sp,'purchase-preview')
+       request=await action(sp,'/api/purchase-requests','POST',()=>modal.getByRole('button',{name:'Создать 1 запрос(ов)',exact:true}).click(),201)
+       assert.ok(request.id)
+       report.uat02c2a.entities.purchaseRequestId=request.id
+       const detail=await readAs(director,'/api/purchase-requests/'+request.id)
+       const items=await readAs(director,'/api/purchase-requests/'+request.id+'/items')
+       report.uat02c2a.entities.purchaseItemIds=items.map(i=>i.id)
+       const expected=fixture.map(f=>({bomItemId:stored.items.find(i=>i.article===f.article).id,quantity:f.quantity,price:f.price,available:false,availableQty:0})).sort((a,b)=>a.bomItemId.localeCompare(b.bomItemId))
+       const actual=items.map(i=>({bomItemId:i.bomItemId,quantity:Number(i.quantity),price:kopecks(i.price),available:i.available,availableQty:Number(i.availableQty)})).sort((a,b)=>a.bomItemId.localeCompare(b.bomItemId))
+       const related=await readAs(director,'/api/purchase-requests?projectId='+projectId)
+       record('purchase-request',{id:request.id,projectId,supplierId:supplier.id,status:'draft',count:1,items:expected,totalKopecks:7900000},{id:detail.id,projectId:detail.projectId,supplierId:detail.supplierId,status:detail.status,count:related.length,items:actual,totalKopecks:actual.reduce((n,i)=>n+i.quantity*i.price,0)})
+       assert.ok(items.every(i=>i.requestId===request.id&&i.id))
+       for(const row of fixture){
+        const matches=await readAs(supply,'/api/warehouse?search='+encodeURIComponent(row.article))
+        assert.deepEqual(matches.filter(i=>i.article===row.article),[])
+       }
+       report.uat02c2a.stock={before:stockBefore,after:stockBefore,warehouseCardsPresent:false,note:'No matching initial stock: no reservations should be created; physical receipt not tested in this slice.'}
+       await modal.getByText('Создано запросов: 1. Запрошенные складские резервы сохранены.',{exact:true}).waitFor({state:'visible'})
+       await pic(sp,'purchase-created')
+       await modal.getByRole('button',{name:'Готово',exact:true}).click()
+       await sp.getByRole('link',{name:request.number,exact:true}).click()
+       await sp.waitForURL(u=>u.pathname==='/procurement/purchase-requests/'+request.id)
+       await sp.getByRole('heading',{name:new RegExp(request.number)}).waitFor({state:'visible'})
+       for(const row of fixture)await sp.getByText(row.name,{exact:true}).waitFor({state:'visible'})
+       await pic(sp,'purchase-detail')
+      })
+      if(report.results.every(x=>x.status==='pass')){
+       const prRoot='/api/purchase-requests/'+request.id
+       const original=await readAs(director,prRoot)
+       const originalItems=await readAs(director,prRoot+'/items')
+       const originalBom=await readBom()
+       for(const role of [...Object.keys(roles),'foreign_manager']){
+        const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+        await check('uat03-purchase-nested-'+role,actor?.page,async()=>{
+         assert.ok(actor)
+         const readable=['admin','director','manager_designer','technologist','supply','accountant'].includes(role)
+         const canModify=['admin','manager_designer'].includes(role)
+         const records=[]
+         const probe=async(method,url,expected,data)=>{
+          const response=await actor.context.request.fetch(origin+url,{method,...(data===undefined?{}:{data})})
+          const body=await response.json()
+          records.push({method,url,expected,actual:response.status(),hasData:Object.hasOwn(body,'data')})
+          assert.equal(response.status(),expected,method+' '+url)
+          if(expected!==200)assert.equal(Object.hasOwn(body,'data'),false,url)
+          return body.data
+         }
+         const detail=await probe('GET',prRoot,readable?200:403)
+         const lines=await probe('GET',prRoot+'/items',readable?200:403)
+         await probe('GET','/api/purchase-requests/group?bomId='+bom.id,readable?200:403)
+         if(readable){
+          assert.equal(detail.id,request.id)
+          assert.deepEqual(lines.map(i=>i.id).sort(),originalItems.map(i=>i.id).sort())
+         }
+         if(!canModify){
+          await probe('PATCH',prRoot,403,{notes:'forbidden change'})
+          await probe('DELETE',prRoot,403)
+          const line='/api/purchase-requests/items/'+originalItems[0].id
+          await probe('PATCH',line,403,{availableQty:999})
+          await probe('DELETE',line,403)
+          await probe('PATCH',line+'/receive',403)
+          await probe('DELETE',line+'/reservation',403)
+         }
+         // The current purchase contract is 403 for foreign existing and
+         // 404 for absent IDs for scoped procurement roles; record it,
+         // never confuse this with BOM's already hardened 404 contract.
+         if(role==='foreign_manager'||role==='storekeeper'){
+          await probe('GET','/api/purchase-requests/'+randomUUID(),404)
+          records.push({finding:'existence distinction on purchase object: 403 existing / 404 absent; open hardening gate'})
+         }
+         assert.deepEqual(await readAs(director,prRoot),original)
+         assert.deepEqual(await readAs(director,prRoot+'/items'),originalItems)
+         assert.deepEqual(await readBom(),originalBom)
+         report.uat02c2a.access.push({role,checks:records})
+        })
+       }
+      }
+      report.uat02c2a.state=report.results.length===169&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+     }
+
     }
 
    }
