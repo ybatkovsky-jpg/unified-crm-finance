@@ -2267,7 +2267,57 @@ console.log('Last admin/director protection and concurrent deactivation verified
  // Zero-value pilot order requires the existing administrator override, with an audited reason.
  const bonusId=beforePendingBonus.bonus.id
  await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{},409,'PATCH',accountantAuth)
- const paid=await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{overrideUnmet:true,reason:'E05-04: zero-value disposable pilot order'},200,'PATCH',auth)
+ // E05-05: observe actual HTTP writers waiting on the canonical lock.
+ // Hold Project using the canonical shared lock, queue bonus writer, then closure.
+ // In the reverse order, hold exclusive advisory and Project, queue closure then writer.
+ const waitFor=async(predicate,label)=>{
+  for(let i=0;i<100;i++){
+   const rows=await debtDb.$queryRaw`SELECT pid,query,wait_event,pg_blocking_pids(pid) AS blockers FROM pg_stat_activity WHERE wait_event_type='Lock' AND pid<>pg_backend_pid()`
+   const match=rows.find(predicate)
+   if(match)return match
+   await new Promise(resolve=>setTimeout(resolve,20))
+  }
+  throw Error('E05-05 lock wait not observed: '+label)
+ }
+ const request=(path,method,body)=>fetch(new URL(path,base),{method,headers:{...auth,'content-type':'application/json'},body:JSON.stringify(body)})
+ const hold=async(exclusive,fn)=>{
+  let ready,release
+  const started=new Promise(resolve=>{ready=resolve}),gate=new Promise(resolve=>{release=resolve})
+  const holder=debtDb.$transaction(async tx=>{
+   if(exclusive)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`
+   else await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
+   await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.id} FOR UPDATE`
+   const [row]=await tx.$queryRaw`SELECT pg_backend_pid() AS pid`
+   ready(row.pid);await gate
+  },{timeout:15000})
+  try{const pid=await Promise.race([started,holder.then(()=>{throw Error('holder exited early')})]);return await fn(pid,async()=>{release();await holder})}
+  finally{release();await holder}
+ }
+ const bonusRoute=url+'/designer-bonus',closeRoute=url+'/complete'
+ await hold(false,async(pid,release)=>{
+  const writing=request(bonusRoute,'PUT',{notes:'E05-05 writer-first'})
+  const writer=await waitFor(row=>row.blockers.includes(pid)&&row.query.includes('FOR UPDATE'),'bonus update waits on Project')
+  const closing=request(closeRoute,'POST',{})
+  await waitFor(row=>row.query.includes('pg_advisory_xact_lock(19261216,45)')&&row.blockers.includes(writer.pid),'closure waits on bonus shared lock')
+  await release()
+  const [w,c]=await Promise.all([writing,closing])
+  assert.equal(w.status,200,await w.text());assert.equal(c.status,409,await c.text())
+ })
+ assert.equal((await debtDb.designerBonus.findUniqueOrThrow({where:{id:bonusId}})).notes,'E05-05 writer-first')
+ assert.equal(await debtDb.projectStatusHistory.count({where:{projectId:p.id,toStatus:'completed'}}),0)
+ const paid=await hold(true,async(pid,release)=>{
+  const closing=request(closeRoute,'POST',{})
+  const closer=await waitFor(row=>row.blockers.includes(pid)&&row.query.includes('pg_advisory_xact_lock(19261216,45)'),'closure queued first')
+  const writing=request('/api/designer-bonuses/'+bonusId+'/mark-paid','PATCH',{overrideUnmet:true,reason:'E05-04: zero-value disposable pilot order'})
+  await waitFor(row=>row.query.includes('pg_advisory_xact_lock_shared(19261216,45)')&&(row.blockers.includes(pid)||row.blockers.includes(closer.pid)),'bonus writer waits before Project')
+  await release()
+  const [c,w]=await Promise.all([closing,writing])
+  assert.equal(c.status,409,await c.text())
+  const body=await w.json();assert.equal(w.status,200,JSON.stringify(body));return body.data
+ })
+ assert.equal(await debtDb.projectStatusHistory.count({where:{projectId:p.id,toStatus:'completed'}}),0)
+ console.log('E05-05: actual bonus update/payment and closure lock queues verified in both orders.')
+
  assert.equal(paid.id,bonusId)
  assert.equal(paid.status,'paid')
  assert.ok(Number.isFinite(Date.parse(paid.paidAt)))
