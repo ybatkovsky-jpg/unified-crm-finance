@@ -10,7 +10,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + gated UAT-02a sales UI',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + gated UAT-02a sales UI + UAT-02b payment/kickoff + object-access matrix',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -60,6 +60,23 @@ async function contextFor(role,credential,landing){
 }
 async function visit(page,url,allowed,role){
  const problems=[]
+ const restrictedRequest=req=>{
+  const u=new URL(req.url())
+  if(u.origin!==origin)return
+  const allowed=roles[role]??[]
+  const leadership=role==='admin'||role==='director'
+  const permitted={
+   '/api/finance/summary':allowed.includes('finance'),
+   '/api/analytics/funnel':allowed.includes('analytics')&&allowed.includes('crm'),
+   '/api/analytics/margin':allowed.includes('analytics')&&allowed.includes('finance'),
+   '/api/analytics/team-performance':leadership,
+   '/api/analytics/procurement-metrics':leadership||role==='supply'
+  }
+  if(Object.hasOwn(permitted,u.pathname)&&!permitted[u.pathname]){
+   (report.restrictedBackgroundRequests??=[]).push({role,route:url,path:u.pathname})
+  }
+ }
+ page.on('request',restrictedRequest)
  const observe=e=>problems.push('pageerror: '+String(e).slice(0,300))
  const response=r=>{const u=new URL(r.url());if(u.origin!==origin||!u.pathname.startsWith('/api/'))return;if(r.status()>=500||r.status()===401||(role==='admin'&&r.status()>=400))problems.push(u.pathname+' '+r.status());else if(r.status()>=400)report.observations.push({role,route:url,path:u.pathname,status:r.status()})}
  page.on('pageerror',observe);page.on('response',response)
@@ -74,7 +91,7 @@ async function visit(page,url,allowed,role){
   assert.deepEqual(problems,[])
   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}))
   assert.ok(layout.width<=layout.client+1,'document horizontal overflow '+JSON.stringify(layout))
- }finally{page.off('pageerror',observe);page.off('response',response)}
+ }finally{page.off('pageerror',observe);page.off('response',response);page.off('request',restrictedRequest)}
 }
 const stamp=randomUUID().slice(0,8)
 const surname='Клиент-'+[...stamp].map(c=>'абвгдежзиклмнопр'[parseInt(c,16)]).join('')
@@ -331,6 +348,140 @@ try{
    report.uat02a.entities={contactId:contact.id,dealId:linkedDeal.id,offerId:offer.id,projectId:project.id,contractId:contract.id}
   })
   report.uat02a.state=report.results.filter(x=>x.id.startsWith('uat02a-')).every(x=>x.status==='pass')?'passed':'failed'
+
+  report.uat02b={state:'blocked',reason:'UAT-02a and access checks must pass',transitions:[]}
+  if(report.uat02a.state==='passed'){
+   const projectId=order.project.id,contractId=order.contract.id
+   const projectRoute='/api/projects/'+projectId,contractRoute='/api/contracts/'+contractId
+   const director=actors.get('director')
+   const readAs=async(actor,route)=>{
+    const response=await actor.context.request.get(origin+route)
+    assert.equal(response.status(),200,route)
+    return (await response.json()).data
+   }
+   const kopecks=value=>{const n=Number(value);assert.ok(Number.isFinite(n));return Math.round(n*100)}
+   const evidence=(step,expected,actual)=>{
+    report.uat02b.transitions.push({step,at:new Date().toISOString(),entityIds:report.uat02a.entities,expected,actual})
+    assert.deepEqual(actual,expected,step)
+   }
+   await check('uat03-background-policy',null,async()=>{
+    assert.deepEqual(report.restrictedBackgroundRequests??[],[])
+   })
+   report.objectAccess=[]
+   for(const role of [...Object.keys(roles),'foreign_manager']){
+    const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+    await check('uat03-object-api-'+role,actor?.page,async()=>{
+     assert.ok(actor,'role session missing')
+     const isLeadership=role==='admin'||role==='director'
+     const crmStatus=isLeadership||role==='manager_designer'?200:role==='foreign_manager'?404:403
+     const projectStatus=isLeadership||['manager_designer','technologist','supply'].includes(role)?200:403
+     const paymentStatus=isLeadership||['manager_designer','supply','accountant'].includes(role)?200:403
+     const matrix=[
+      ['/api/contacts/'+contact.id,crmStatus,contact.id],
+      ['/api/deals/'+linkedDeal.id,crmStatus,linkedDeal.id],
+      ['/api/offers/'+offer.id,crmStatus,offer.id],
+      ['/api/deals/'+linkedDeal.id+'/offers',crmStatus,null],
+      [contractRoute,crmStatus,contractId],
+      [contractRoute+'/versions',crmStatus,null],
+      [projectRoute,projectStatus,projectId],
+      [projectRoute+'/payments',paymentStatus,null],
+      [projectRoute+'/payments/coverage',paymentStatus,null],
+     ]
+     const actual=[]
+     for(const [route,expected,id] of matrix){
+      const response=await actor.context.request.get(origin+route)
+      const body=await response.json()
+      actual.push({method:'GET',route,expected,actual:response.status(),hasData:Object.hasOwn(body,'data')})
+      if(response.status()===200&&id)assert.equal(body.data?.id,id)
+      if(expected!==200)assert.equal(Object.hasOwn(body,'data'),false,route)
+     }
+     report.objectAccess.push({role,checks:actual})
+     for(const row of actual)assert.equal(row.actual,row.expected,row.route)
+    })
+   }
+   if(report.results.every(x=>x.status==='pass')){
+    report.uat02b.state='started'
+    let prepaymentId
+    await check('uat02b-kitchen-initial-payment-plan',p,async()=>{
+     const stages=await read(projectRoute+'/payments')
+     const project=await read(projectRoute)
+     const contract=await read(contractRoute)
+     const before=await read('/api/transactions?projectId='+projectId)
+     const pre=stages.find(x=>x.paymentType==='prepayment')
+     const final=stages.find(x=>x.paymentType==='final')
+     assert.ok(pre?.id&&final?.id)
+     prepaymentId=pre.id
+     report.uat02b.paymentIds={prepayment:pre.id,final:final.id}
+     evidence('initial-plan',
+      {count:2,pre:31234000,final:13386000,received:0,preStatus:'planned',finalStatus:'planned',projectStatus:'lead',contractStatus:'draft',signed:false,due:31234000,ready:false,transactions:0,bonus:4462000},
+      {count:stages.length,pre:kopecks(pre.plannedAmount),final:kopecks(final.plannedAmount),received:stages.reduce((n,x)=>n+kopecks(x.receivedAmount),0),preStatus:pre.status,finalStatus:final.status,projectStatus:project.status,contractStatus:contract.status,signed:project.kickoff.signed,due:kopecks(project.kickoff.prepaymentDue),ready:project.kickoff.ready,transactions:before.length,bonus:kopecks(project.DesignerBonus.amount)})
+     assert.equal(pre.projectId,projectId);assert.equal(final.projectId,projectId)
+     await visit(p,'/projects/'+projectId,true,'manager_designer')
+     assert.equal(await p.getByRole('button',{name:'Начать выполнение',exact:true}).count(),0)
+     await p.screenshot({path:path.join(out,'uat02b-before-signing.png'),animations:'disabled'})
+    })
+    if(report.results.every(x=>x.status==='pass'))await check('uat02b-kitchen-contract-status-ui',p,async()=>{
+     await visit(p,'/contracts/'+contractId,true,'manager_designer')
+     await p.getByRole('button',{name:'Изменить',exact:true}).click()
+     await p.locator('#status').click()
+     await p.getByRole('option',{name:'Подписан',exact:true}).click()
+     await receive(contractRoute,'PATCH',()=>p.getByRole('button',{name:'Сохранить',exact:true}).click(),200)
+     const contract=await read(contractRoute)
+     const project=await read(projectRoute)
+     report.uat02b.signatureEvidence={mode:'UI status only, no legal/electronic signature',signedAt:contract.signedAt??null,signedFileId:contract.signedFileId??null,updatedAt:contract.updatedAt}
+     evidence('contract-status',
+      {id:contractId,status:'signed',amount:44620000,contactId:contact.id,dealId:linkedDeal.id,signed:true,ready:false,due:31234000},
+      {id:contract.id,status:contract.status,amount:kopecks(contract.amount),contactId:contract.contactId,dealId:contract.dealId,signed:project.kickoff.signed,ready:project.kickoff.ready,due:kopecks(project.kickoff.prepaymentDue)})
+     await p.locator('#status').waitFor({state:'hidden'})
+     await p.screenshot({path:path.join(out,'uat02b-contract-signed-status.png'),animations:'disabled'})
+     await visit(p,'/projects/'+projectId,true,'manager_designer')
+     assert.equal(await p.getByRole('button',{name:'Начать выполнение',exact:true}).count(),0)
+    })
+    if(report.results.every(x=>x.status==='pass'))await check('uat02b-kitchen-director-prepayment-ui',director?.page,async()=>{
+     assert.ok(director&&prepaymentId)
+     const dp=director.page
+     await visit(dp,'/projects/'+projectId,true,'director')
+     const stage=dp.locator('#order-payment-stages').getByText('Предоплата',{exact:true}).locator('../..').locator('..')
+     await stage.getByRole('button',{name:'Платёж',exact:true}).click()
+     const modal=dp.getByRole('dialog',{name:'Зафиксировать платёж'})
+     assert.equal(kopecks(await modal.locator('#pay-amount').inputValue()),31234000)
+     await modal.locator('#pay-amount').fill('312340')
+     const [response]=await Promise.all([
+      dp.waitForResponse(r=>new URL(r.url()).pathname==='/api/project-payments/'+prepaymentId+'/record'&&r.request().method()==='POST'),
+      modal.getByRole('button',{name:'Зафиксировать',exact:true}).click()
+     ])
+     assert.equal(response.status(),201,await response.text())
+     await modal.waitFor({state:'hidden'})
+     const stages=await readAs(director,projectRoute+'/payments')
+     const pre=stages.find(x=>x.id===prepaymentId)
+     const final=stages.find(x=>x.paymentType==='final')
+     const txs=await readAs(director,'/api/transactions?projectId='+projectId)
+     assert.equal(txs.length,1)
+     const tx=txs[0]
+     const coverage=await readAs(director,projectRoute+'/payments/coverage')
+     const project=await readAs(director,projectRoute)
+     assert.ok(pre.transactionId&&pre.receivedAt)
+     report.uat02b.transactionId=tx.id
+     evidence('prepayment',
+      {stageId:prepaymentId,projectId,received:31234000,status:'paid',finalReceived:0,finalPlanned:13386000,finalStatus:'planned',txId:pre.transactionId,txProjectId:projectId,txAmount:31234000,txType:'income',txStatus:'confirmed',txActor:director.user.id,txMethod:'bank',coverageReceived:31234000,coverageTotal:44620000,percent:70,prepaymentMet:true,fullyPaid:false,ready:true,due:0},
+      {stageId:pre.id,projectId:pre.projectId,received:kopecks(pre.receivedAmount),status:pre.status,finalReceived:kopecks(final.receivedAmount),finalPlanned:kopecks(final.plannedAmount),finalStatus:final.status,txId:tx.id,txProjectId:tx.projectId,txAmount:kopecks(tx.amount),txType:tx.type,txStatus:tx.status,txActor:tx.createdBy,txMethod:tx.paymentMethod,coverageReceived:kopecks(coverage.received),coverageTotal:kopecks(coverage.total),percent:coverage.percent,prepaymentMet:coverage.prepaymentMet,fullyPaid:coverage.fullyPaid,ready:project.kickoff.ready,due:kopecks(project.kickoff.prepaymentDue)})
+     await dp.getByRole('button',{name:'Начать выполнение',exact:true}).waitFor({state:'visible'})
+     await dp.screenshot({path:path.join(out,'uat02b-prepayment.png'),animations:'disabled'})
+    })
+    if(report.results.every(x=>x.status==='pass'))await check('uat02b-kitchen-kickoff-ui',p,async()=>{
+     await visit(p,'/projects/'+projectId,true,'manager_designer')
+     await receive(projectRoute,'PATCH',()=>p.getByRole('button',{name:'Начать выполнение',exact:true}).click(),200)
+     const project=await read(projectRoute)
+     const contract=await read(contractRoute)
+     evidence('kickoff',
+      {id:projectId,status:'active',contractId,dealId:linkedDeal.id,contactId:contact.id,contractStatus:'signed',amount:44620000},
+      {id:project.id,status:project.status,contractId:project.contractId,dealId:project.dealId,contactId:project.contactId,contractStatus:contract.status,amount:kopecks(project.contractAmount)})
+     await p.getByRole('button',{name:'Начать выполнение',exact:true}).waitFor({state:'hidden'})
+     await p.screenshot({path:path.join(out,'uat02b-active-order.png'),animations:'disabled'})
+    })
+    report.uat02b.state=report.results.filter(x=>x.id.startsWith('uat02b-')).length===4&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+   }
+  }
  }
  await save()
 }finally{

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
+import { useMe } from "@/components/layout/use-me"
 import {
   RefreshCwIcon, PackageIcon, TruckIcon, FileTextIcon, ShoppingCartIcon,
   ReceiptIcon, CheckSquareIcon, Building2Icon, ArrowRightIcon,
@@ -31,10 +32,16 @@ export default function ProcurementDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [restricted, setRestricted] = useState(false)
+  const { me, loading: meLoading } = useMe()
+  const roleKey = me?.roleCodes?.join(",") ?? ""
 
   const fetchData = useCallback(async () => {
+    if (meLoading) return
     setLoading(true); setError(null); setRestricted(false); setData(null)
     try {
+      if (!roleKey) throw new Error("Missing session roles")
+      const roles = roleKey.split(",")
+      if (!roles.some(role => ["admin", "director", "supply"].includes(role))) { setRestricted(true); return }
       const res = await fetch("/api/analytics/procurement-metrics?period=all")
       if (res.status === 403) { setRestricted(true); return }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -43,7 +50,7 @@ export default function ProcurementDashboardPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить панель закупок.")
     } finally { setLoading(false) }
-  }, [])
+  }, [roleKey, meLoading]
 
   useEffect(() => { fetchData() }, [fetchData])
 

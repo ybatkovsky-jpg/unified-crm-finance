@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
+import { useMe } from "@/components/layout/use-me"
+import { canShowNavPath } from "@/components/layout/nav-config"
 import { RefreshCwIcon, TrendingUpIcon, TrendingDownIcon, DollarSignIcon, UsersIcon, BarChart3Icon, ShoppingCartIcon, WalletIcon } from "lucide-react"
 
 import { parseJson, ApiClientError } from "@/lib/api/shared"
@@ -32,21 +34,28 @@ export default function AnalyticsDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [period, setPeriod] = useState("all")
+  const { me, loading: meLoading } = useMe()
+  const roleKey = me?.roleCodes?.join(",") ?? ""
 
   const fetchAll = useCallback(async () => {
-    setLoading(true); setError(null)
+    if (meLoading) return
+    setLoading(true); setError(null); setData(null)
     try {
+      if (!roleKey) throw new Error("Missing session roles")
+      const roles = roleKey.split(",")
       const params = `period=${period}`
+      const get = (href: string, url: string): Promise<Response | null> =>
+        canShowNavPath(href, roles) ? fetch(url) : Promise.resolve(null)
       const [financeRes, funnelRes, marginRes, teamRes, procRes] = await Promise.all([
-        fetch(`/api/finance/summary`),
-        fetch(`/api/analytics/funnel?${params}`),
-        fetch(`/api/analytics/margin?${params}&limit=5`),
-        fetch(`/api/analytics/team-performance?${params}`),
-        fetch(`/api/analytics/procurement-metrics?${params}`),
+        get("/finance", "/api/finance/summary"),
+        get("/analytics/funnel", `/api/analytics/funnel?${params}`),
+        get("/analytics/margin", `/api/analytics/margin?${params}&limit=5`),
+        get("/analytics/team", `/api/analytics/team-performance?${params}`),
+        get("/analytics/procurement", `/api/analytics/procurement-metrics?${params}`),
       ])
 
-      const parse = async (res: Response): Promise<{ value: any; state: MetricState }> => {
-        if (res.status === 403) return { value: null, state: "forbidden" }
+      const parse = async (res: Response | null): Promise<{ value: any; state: MetricState }> => {
+        if (!res || res.status === 403) return { value: null, state: "forbidden" }
         if (!res.ok) return { value: null, state: "error" }
         try {
           const value = (await parseJson<any>(res)).data
@@ -64,7 +73,7 @@ export default function AnalyticsDashboardPage() {
       })
     } catch (err) { setError("Не удалось загрузить панель аналитики.") }
     finally { setLoading(false) }
-  }, [period])
+  }, [period, roleKey, meLoading]
 
   useEffect(() => { fetchAll() }, [fetchAll])
 
