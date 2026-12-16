@@ -9,7 +9,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { warehouse } from '../../../../lib/db/warehouse'
 import { getSession } from '@/lib/auth/session'
-import { isAdmin } from '@/lib/auth/permissions'
+import { isAdmin, requireSectionAccess } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -17,16 +18,24 @@ interface RouteParams {
 
 export async function GET(_request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
+    const actor = await getSession()
+    const denied = requireSectionAccess(actor, 'procurement')
+    if (denied) return denied
+    if (!actor) return NextResponse.json({error:'Unauthorized'},{status:401})
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const result = await warehouse.findById(id, true)
+    const result = await warehouse.findForRead(id, canViewAllProjects(actor.roleCodes)?undefined:actor.id)
     if (!result) {
-      return NextResponse.json({ error: 'Not found', message: `Item ${id} not found` }, { status: 404 })
+      return NextResponse.json({ error: 'Not found', message: 'Складская позиция не найдена.' }, { status: 404 })
     }
+    const { WarehouseTransaction: history = [], ...stock } = result
+    // Keep both existing aliases consistent; never spread the unfiltered relation.
+    const transactions = history.map(row => row.projectId === null && row.bomItemId === null && !canViewAllProjects(actor.roleCodes)
+      ? { ...row, notes: null } : row)
     return NextResponse.json({
-      data: { ...result, transactions: result.WarehouseTransaction ?? [] },
+      data: { ...stock, WarehouseTransaction: transactions, transactions },
     })
   } catch (error) {
     console.error('Failed to fetch warehouse item:', error)

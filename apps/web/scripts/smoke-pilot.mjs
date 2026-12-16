@@ -1815,6 +1815,68 @@ console.log('Last admin/director protection and concurrent deactivation verified
  console.log('SEC-RECEIPT: linked delivery sole writer, 4-way cross-path race, both replays, reverse order, unlinked ambiguity and quantity mismatch; exact stock/reservations/dual traces verified.')
  }
 
+ // SEC-WAREHOUSE-01: shared physical stock, scoped project history.
+ {
+ const name='Warehouse scope '+stamp,article='SEC-WH-'+stamp
+ const w=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name,article,quantity:12,reservedQty:3,availableQty:9,updatedAt:new Date()}})
+ const projectFixture=async(owner,label)=>debtDb.project.create({data:{id:crypto.randomUUID(),externalNumber:'SEC-WH-'+stamp+'-'+label,name:'Scope '+label,managerId:owner,updatedAt:new Date()}})
+ const own=await projectFixture(manager.id,'own'),other=await projectFixture(otherManager.id,'foreign')
+ const deleted=await projectFixture(manager.id,'deleted')
+ await debtDb.project.update({where:{id:deleted.id},data:{deletedAt:new Date()}})
+ const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:other.id,updatedAt:new Date()}})
+ const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1,name,article,quantity:1,price:25,updatedAt:new Date()}})
+ const movement=async(data)=>debtDb.warehouseTransaction.create({data:{id:crypto.randomUUID(),warehouseItemId:w.id,type:'in',quantity:1,...data}})
+ const common=await movement({notes:'general free text '+other.id})
+ const a=await movement({projectId:own.id,notes:'own '+own.id})
+ const z=await movement({projectId:other.id,bomItemId:part.id,notes:'foreign '+other.id})
+ const legacy=await movement({bomItemId:part.id,notes:'legacy '+other.id})
+ const orphan=await movement({deliveryId:crypto.randomUUID(),notes:'orphan '+other.id})
+ const removed=await movement({projectId:deleted.id,notes:'deleted '+deleted.id})
+ // Conflicting direct and BOM scope must not disclose a foreign BOM.
+ const mixed=await movement({projectId:own.id,bomItemId:part.id,notes:'mixed '+other.id})
+ const root='/api/warehouse/'+w.id
+ const missing='/api/warehouse/'+crypto.randomUUID()
+ const director=await createPilotUser('director','Warehouse scope director')
+ const tech=await createPilotUser('technologist','Warehouse scope technologist')
+ const installer=await createPilotUser('installer','Warehouse scope installer')
+ const keeper=await createPilotUser('storekeeper','Warehouse scope keeper')
+ const cases=[
+   ['admin',auth,[common.id,a.id,z.id,legacy.id,mixed.id],false],
+   ['director',director.headers,[common.id,a.id,z.id,legacy.id,mixed.id],false],
+   ['manager_designer',managerAuth,[common.id,a.id],true],
+   ['technologist',tech.headers,[common.id,a.id,z.id,legacy.id,mixed.id],false],
+   ['supply',supplyAuth,[common.id,a.id,z.id,legacy.id,mixed.id],false],
+   ['installer',installer.headers,null,true],
+   ['accountant',accountantAuth,[common.id,a.id,z.id,legacy.id,mixed.id],false],
+   ['storekeeper',keeper.headers,[common.id],true],
+   ['foreign_manager',otherManagerAuth,[common.id,z.id,legacy.id],true],
+ ]
+ const evidence=[]
+ for(const [role,headers,ids,restricted] of cases){
+   const status=ids?200:403
+   const list=await call('/api/warehouse?search='+encodeURIComponent(article),undefined,status,'GET',headers)
+   if(ids){assert.equal(list.length,1);assert.equal(list[0].id,w.id);assert.equal(list[0].quantity,12);assert.equal(list[0].reservedQty,3);assert.equal(list[0].availableQty,9);assert.equal(Object.hasOwn(list[0],'WarehouseTransaction'),false)}
+   const detail=await call(root,undefined,status,'GET',headers)
+   const absent=await call(missing,undefined,ids?404:403,'GET',headers)
+   if(!ids){assert.deepEqual(detail,absent);assert.equal(Object.hasOwn(detail,'data'),false)}
+   else{
+     assert.equal(detail.id,w.id);assert.equal(detail.quantity,12);assert.equal(detail.reservedQty,3);assert.equal(detail.availableQty,9)
+     assert.deepEqual(detail.transactions,detail.WarehouseTransaction)
+     assert.deepEqual(detail.transactions.map(t=>t.id).sort(),[...ids].sort(),role)
+     assert.equal(detail.transactions.find(t=>t.id===common.id).notes,restricted?null:common.notes)
+     const raw=JSON.stringify(detail)
+     for(const hidden of [orphan,removed,...(role==='manager_designer'?[z,legacy,mixed]:role==='foreign_manager'?[a,mixed]:role==='storekeeper'?[a,z,legacy,mixed]:[])])assert.equal(raw.includes(hidden.id),false,role)
+     if(role==='manager_designer'||role==='storekeeper')assert.equal(raw.includes(other.id),false,role)
+     if(role==='foreign_manager'||role==='storekeeper')assert.equal(raw.includes(own.id),false,role)
+   }
+   evidence.push({role,listStatus:status,detailStatus:status,missingStatus:ids?404:403,expectedHistory:ids?.length??0,actualHistory:detail.transactions?.length??0})
+ }
+ await call(root,undefined,401,'GET',{});await call('/api/warehouse',undefined,401,'GET',{})
+ assert.equal(await debtDb.warehouseTransaction.count({where:{warehouseItemId:w.id}}),7)
+ assert.deepEqual(await debtDb.warehouseItem.findUnique({where:{id:w.id}}),w)
+ console.log('SEC-WAREHOUSE-01 '+JSON.stringify(evidence))
+ }
+
  // E04-02: addressed reservation lifecycle on real HTTP and PostgreSQL.
  {
  const d=await call('/api/deals',{title:'E04 reserve '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)

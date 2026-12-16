@@ -9,10 +9,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { warehouse } from '../../../lib/db/warehouse'
 import type { WarehouseItemCreateInput } from '../../../lib/db/warehouse'
 import { getSession } from '../../../lib/auth/session'
-import { requireSectionWrite } from '../../../lib/auth/permissions'
+import { requireSectionAccess, requireSectionWrite } from '../../../lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const denied = requireSectionAccess(await getSession(), 'procurement')
+    if (denied) return denied
     const sp = request.nextUrl.searchParams
     const data = await warehouse.findMany({
       search: sp.get('search') ?? undefined,

@@ -99,6 +99,30 @@ export class WarehouseRepository {
     });
   }
 
+  /** Stock cards are shared inventory, not project-owned records.
+   * Scope history in SQL before ORDER/LIMIT. Legacy rows with no reliable
+   * project identity and non-null trace IDs fail closed.
+   */
+  async findForRead(id:string, managerId?:string):Promise<WarehouseItemWithTransactions|null>{
+    const projectScope:Prisma.ProjectWhereInput={deletedAt:null,...(managerId===undefined?{}:{managerId})}
+    const general:Prisma.WarehouseTransactionWhereInput={
+      projectId:null,bomItemId:null,purchaseRequestItemId:null,deliveryId:null,deliveryInvoiceItemId:null,reservationId:null,
+    }
+    const projectBound:Prisma.WarehouseTransactionWhereInput={
+      Project:{is:projectScope},
+      OR:[{bomItemId:null},{BOMItem:{is:{BOM:{Project:projectScope}}}}],
+    }
+    // Older generic movements carrying a BOM reference but no trace can
+    // be attributed through the BOM itself, rather than exposed globally.
+    const bomBound:Prisma.WarehouseTransactionWhereInput={
+      projectId:null,purchaseRequestItemId:null,deliveryId:null,deliveryInvoiceItemId:null,reservationId:null,
+      BOMItem:{is:{BOM:{Project:projectScope}}},
+    }
+    return prisma.warehouseItem.findUnique({where:{id},include:{WarehouseTransaction:{
+      where:{OR:[general,projectBound,bomBound]},orderBy:[{createdAt:'desc'},{id:'desc'}],take:50,
+    }}})
+  }
+
   async findMany(filters: {
     search?: string;
     lowStockOnly?: boolean;
