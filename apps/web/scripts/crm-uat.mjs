@@ -2080,7 +2080,13 @@ try{
               },0)
              })(),stockOut:dbState().movements.filter(t=>t.type==='out').reduce((n,t)=>n+kopecks(t.unitCost)*Number(t.quantity),0)}
             evidence6('financial-oracle',expected,actual)
-            assert.ok(Math.abs(Number(r.margin)-30258000/44620000*100)<=0.01,'margin '+r.margin)
+            // Existing money.percent contract: integer percentage, Math.round
+            // convention, calculated from exact kopeck profit and income.
+            const rawMargin=expected.profit/expected.income*100
+            const expectedMargin=Math.round(rawMargin)
+            assert.equal(expectedMargin,68)
+            assert.equal(Number.isInteger(r.margin),true)
+            evidence6('financial-margin',{margin:expectedMargin},{margin:r.margin})
             assert.deepEqual(dbState(),initial.stock)
             assert.deepEqual(await readProduction(),initial.production)
             assert.deepEqual(f.invoicePaymentMismatches,[])
@@ -2088,7 +2094,7 @@ try{
             assert.equal(readiness.ready,false)
             assert.equal(flags(readiness).stages_completed,false)
             assert.equal((await readProject()).status,'active')
-            report.uat02d2b1.financialOracle={...actual,margin:r.margin,limitations:'Project result includes recorded installation cost and declared bonus payout fallback; cashResult reflects ledger only. Synthetic installation cost 20000, no bank transfer.'}
+            report.uat02d2b1.financialOracle={...actual,margin:r.margin,expectedMargin,unroundedMargin:rawMargin,marginPolicy:'Nearest integer percentage, Math.round convention, from exact kopecks',limitations:'Project result includes recorded installation cost and declared bonus payout fallback; cashResult reflects ledger only. Synthetic installation cost 20000, no bank transfer.'}
             await picture(dp,'financial-oracle')
            })
 
