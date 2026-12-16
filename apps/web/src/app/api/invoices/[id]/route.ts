@@ -30,9 +30,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     }
     const result = await invoices.findById(id, true)
     if (!result?.Project || result.Project.deletedAt || (scope.managerId && result.Project.managerId !== scope.managerId)) {
-      return NextResponse.json({ error: 'Not found', message: `Invoice ${id} not found` }, { status: 404 })
+      return NextResponse.json({ error: 'Not found', message: 'Счёт не найден.' }, { status: 404 })
     }
-    return NextResponse.json({ data: result })
+    // Preserve raw Prisma keys for existing API consumers, and expose
+    // the normalized detail contract consumed by the reconciliation UI.
+    const items=(result.InvoiceItem??[]).map(item=>({...item,bomItem:item.BOMItem??null}));
+    return NextResponse.json({ data: {...result,items,supplier:result.Counterparty??null,project:result.Project??null} })
   } catch (error) {
     return mapErrorToResponse(error, 'fetch invoice')
   }

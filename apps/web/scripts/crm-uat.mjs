@@ -1253,6 +1253,198 @@ try{
         evidence2('confirmed-no-physical-receipt',{reservations:[],movements:[],totalKopecks:7900000},{reservations:db.reservations,movements:db.movements,totalKopecks:actual.reduce((n,i)=>n+i.quantity*i.price,0)})
        })
        report.uat02c2b1.state=report.results.length===189&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+       report.uat02c2b2={state:'blocked',reason:'all 189 prior cases must pass',transitions:[],entities:{},access:[]}
+       if(report.results.length===189&&report.uat02c2b1.state==='passed'&&report.results.every(x=>x.status==='pass')){
+        report.uat02c2b2.state='started'
+        const invoiceNumber='UAT-INV-'+stamp,tracking='UAT-DEL-'+stamp
+        let invoice,delivery
+        const evidence3=(step,expected,actual)=>{
+         report.uat02c2b2.transitions.push({step,at:new Date().toISOString(),entityIds:{projectId,purchaseRequestId:request.id,...report.uat02c2b2.entities},expected,actual})
+         assert.deepEqual(actual,expected,step)
+        }
+        const snapInvoice=async()=>{
+         const d=await readAs(director,'/api/invoices/'+invoice.id)
+         const lines=await readAs(director,'/api/invoices/'+invoice.id+'/items')
+         const norm=rows=>rows.map(i=>({id:i.id,name:i.name,quantity:Number(i.quantity),price:kopecks(i.price),bomItemId:i.bomItemId??null,isMatch:i.isMatch})).sort((a,b)=>a.name.localeCompare(b.name))
+         assert.deepEqual(norm(d.items),norm(lines))
+         assert.deepEqual(norm(d.InvoiceItem),norm(lines))
+         return {id:d.id,projectId:d.projectId,supplierId:d.supplierId,purchaseRequestId:d.purchaseRequestId,invoiceNumber:d.invoiceNumber,status:d.status,totalKopecks:kopecks(d.totalAmount),items:norm(lines)}
+        }
+        const amount=text=>kopecks(text.replace(/[\s\u00a0\u202f]/g,'').replace(',','.'))
+        const assertInvoiceUI=async(page,saved)=>{
+         const table=page.getByRole('table',{name:'Позиции счёта',exact:true})
+         await table.waitFor({state:'visible'})
+         assert.equal(await table.locator('tbody tr').count(),2)
+         const rows=[]
+         for(const line of saved.items){
+          const row=table.locator('tbody tr[data-invoice-item-id="'+line.id+'"]')
+          await row.waitFor({state:'visible'})
+          assert.equal(await row.count(),1)
+          const cells=row.getByRole('cell')
+          assert.equal(await cells.count(),5)
+          rows.push({id:line.id,name:(await cells.nth(0).innerText()).trim(),quantity:Number(await cells.nth(1).innerText()),price:amount(await cells.nth(2).innerText()),sum:amount(await cells.nth(3).innerText())})
+         }
+         evidence3('invoice-ui-'+saved.status,{rows:saved.items.map(i=>({id:i.id,name:i.name,quantity:i.quantity,price:i.price,sum:i.quantity*i.price})),total:7900000},{rows,total:amount(await page.locator('[data-invoice-total]').innerText())})
+         assert.equal(await page.getByRole('link',{name:'Связанная заявка',exact:true}).getAttribute('href'),'/procurement/purchase-requests/'+request.id)
+        }
+        await guarded('uat02c2b2-invoice-create-ui',sp,async()=>{
+         await visit(sp,'/procurement/invoices',true,'supply')
+         await sp.getByRole('button',{name:'Загрузить счёт',exact:true}).click()
+         const modal=sp.getByRole('dialog',{name:'Загрузить счёт (вручную)'})
+         await modal.locator('#projectId').fill(title)
+         await sp.locator('[data-slot="entity-search-content"]').getByText(title,{exact:true}).click()
+         await modal.getByPlaceholder('Выберите поставщика',{exact:true}).fill(supplierName)
+         await sp.locator('[data-slot="entity-search-content"]').getByText(supplierName,{exact:true}).click()
+         await modal.getByRole('combobox',{name:'Заявка на закупку',exact:true}).click()
+         await sp.getByRole('option',{name:request.number,exact:true}).click()
+         await modal.locator('#invoiceNumber').fill(invoiceNumber)
+         await modal.getByRole('button',{name:'Добавить',exact:true}).click()
+         assert.equal(await modal.getByPlaceholder('Наименование',{exact:true}).count(),2)
+         for(let i=0;i<expectedLines.length;i++){
+          const f=expectedLines[i]
+          await modal.getByPlaceholder('Наименование',{exact:true}).nth(i).fill(f.name)
+          await modal.getByPlaceholder('Кол-во',{exact:true}).nth(i).fill(String(f.quantity))
+          await modal.getByPlaceholder('Цена',{exact:true}).nth(i).fill(String(f.price/100))
+         }
+         invoice=await action(sp,'/api/invoices','POST',()=>modal.getByRole('button',{name:'Создать счёт',exact:true}).click(),201)
+         assert.ok(invoice?.id)
+         report.uat02c2b2.entities.invoiceId=invoice.id
+         const stored=await snapInvoice()
+         assert.equal(stored.items.length,2)
+         const expected=expectedLines.map(f=>({id:stored.items.find(i=>i.name===f.name).id,name:f.name,quantity:f.quantity,price:f.price,bomItemId:null,isMatch:false})).sort((a,b)=>a.name.localeCompare(b.name))
+         report.uat02c2b2.entities.invoiceItemIds=expected.map(x=>x.id)
+         evidence3('invoice-created',{id:invoice.id,projectId,supplierId:supplier.id,purchaseRequestId:request.id,invoiceNumber,status:'received',totalKopecks:7900000,items:expected},stored)
+         const related=await readAs(director,'/api/invoices?purchaseRequestId='+request.id)
+         assert.deepEqual(related.map(i=>i.id),[invoice.id])
+         await modal.waitFor({state:'hidden'})
+         await sp.getByRole('link',{name:invoiceNumber,exact:true}).waitFor({state:'visible'})
+         await pic(sp,'invoice-created')
+        })
+        await guarded('uat02c2b2-invoice-match-ui',sp,async()=>{
+         await sp.getByRole('link',{name:invoiceNumber,exact:true}).click()
+         await sp.waitForURL(u=>u.pathname==='/procurement/invoices/'+invoice.id)
+         const before=await snapInvoice()
+         await assertInvoiceUI(sp,before)
+         for(const f of expectedLines){
+          const item=before.items.find(i=>i.name===f.name)
+          const select=sp.getByRole('combobox',{name:'Сопоставление позиции '+f.name,exact:true})
+          await select.click()
+          await action(sp,'/api/invoices/items/'+item.id+'/match','POST',()=>sp.getByRole('option',{name:f.name,exact:true}).click(),200)
+          await select.getByText(f.name,{exact:true}).waitFor({state:'visible'})
+         }
+         await action(sp,'/api/invoices/'+invoice.id+'/recompute','POST',()=>sp.getByRole('button',{name:'Пересчитать статус',exact:true}).click(),200)
+         const expected=expectedLines.map(f=>({id:before.items.find(i=>i.name===f.name).id,name:f.name,quantity:f.quantity,price:f.price,bomItemId:f.bomItemId,isMatch:true})).sort((a,b)=>a.name.localeCompare(b.name))
+         const after=await snapInvoice()
+         evidence3('invoice-verified',{...before,status:'verified',items:expected},after)
+         await sp.getByText('Сверка позиций (2/2 сопоставлено)',{exact:true}).waitFor({state:'visible'})
+         await assertInvoiceUI(sp,after)
+         await pic(sp,'invoice-verified')
+        })
+        await guarded('uat02c2b2-invoice-approve-ui',dp,async()=>{
+         await visit(dp,'/procurement/invoices/'+invoice.id,true,'director')
+         const before=await snapInvoice()
+         assert.equal(before.status,'verified')
+         await action(dp,'/api/invoices/'+invoice.id+'/approve','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
+         const after=await snapInvoice()
+         evidence3('invoice-approved',{...before,status:'approved'},after)
+         await dp.getByRole('heading',{name:new RegExp(invoiceNumber)}).getByText('Одобрен',{exact:true}).waitFor({state:'visible'})
+         await assertInvoiceUI(dp,after)
+         await pic(dp,'invoice-approved')
+        })
+        await guarded('uat02c2b2-delivery-create-ui',sp,async()=>{
+         await visit(sp,'/procurement/deliveries',true,'supply')
+         await sp.getByRole('button',{name:'Новая поставка',exact:true}).click()
+         const modal=sp.getByRole('dialog',{name:'Новая поставка'})
+         await modal.getByText('Выберите счёт',{exact:true}).click()
+         await sp.getByRole('option',{name:invoiceNumber,exact:true}).click()
+         await modal.locator('#from').fill('Склад поставщика УАТ')
+         await modal.locator('#to').fill('Производство УАТ')
+         await modal.locator('#carrier').fill('Перевозчик УАТ')
+         await modal.locator('#tracking').fill(tracking)
+         await modal.locator('#cost').fill('0')
+         delivery=await action(sp,'/api/deliveries','POST',()=>modal.getByRole('button',{name:'Создать поставку',exact:true}).click(),201)
+         assert.ok(delivery?.id)
+         report.uat02c2b2.entities.deliveryId=delivery.id
+         const d=await readAs(director,'/api/deliveries/'+delivery.id)
+         evidence3('delivery-created',{id:delivery.id,projectId,supplierId:supplier.id,invoiceId:invoice.id,status:'pending',trackingNumber:tracking,costKopecks:0,actualDate:null},{id:d.id,projectId:d.projectId,supplierId:d.supplierId,invoiceId:d.invoiceId,status:d.status,trackingNumber:d.trackingNumber,costKopecks:kopecks(d.cost),actualDate:d.actualDate??null})
+         await modal.waitFor({state:'hidden'})
+         await sp.getByRole('link',{name:tracking,exact:true}).waitFor({state:'visible'})
+         await pic(sp,'delivery-created')
+        })
+        await guarded('uat02c2b2-delivery-receipt-ui',sp,async()=>{
+         const route='/api/deliveries/'+delivery.id
+         await sp.getByRole('link',{name:tracking,exact:true}).click()
+         await sp.waitForURL(u=>u.pathname==='/procurement/deliveries/'+delivery.id)
+         for(const [status,label] of [['shipped','Отгружена'],['in_transit','В пути'],['delivered','Доставлена']]){
+          await sp.getByText('Выберите статус',{exact:true}).click()
+          await sp.getByRole('option',{name:label,exact:true}).click()
+          await action(sp,route+'/status','PATCH',()=>sp.getByRole('button',{name:'Применить',exact:true}).click(),200)
+          const d=await readAs(director,route)
+          if(status==='delivered'){assert.ok(d.actualDate);report.uat02c2b2.receivedAt=d.actualDate}
+          else assert.equal(d.actualDate,null)
+          evidence3('delivery-'+status,{id:delivery.id,projectId,supplierId:supplier.id,invoiceId:invoice.id,status,actualDate:status==='delivered'?d.actualDate:null},{id:d.id,projectId:d.projectId,supplierId:d.supplierId,invoiceId:d.invoiceId,status:d.status,actualDate:d.actualDate??null})
+          const db=dbState()
+          assert.equal(db.movements.length,status==='delivered'?2:0)
+          assert.deepEqual(db.reservations,[])
+          await sp.getByRole('heading',{name:/Поставка/}).getByText(label,{exact:true}).waitFor({state:'visible'})
+          await pic(sp,'delivery-'+status)
+         }
+         await sp.getByText('Поставка доставлена — склад обновлён автоматически.',{exact:true}).waitFor({state:'visible'})
+        })
+        let stockIds=[]
+        const reconcileStock=async()=>{
+         const bill=await snapInvoice(),state=dbState(),pr=await readAs(director,prRoot)
+         const purchaseLines=await readAs(director,prRoot+'/items')
+         assert.equal(pr.status,'closed')
+         assert.deepEqual(purchaseLines.map(i=>i.itemStatus),['received','received'])
+         assert.deepEqual(state.reservations,[])
+         assert.equal(state.movements.length,2)
+         assert.equal(bill.totalKopecks,7900000)
+         const cards=[]
+         for(const f of expectedLines){
+          const found=(await readAs(supply,'/api/warehouse?search='+encodeURIComponent(f.article))).filter(i=>i.article===f.article)
+          assert.equal(found.length,1)
+          const card=await readAs(director,'/api/warehouse/'+found[0].id)
+          const movement=state.movements.filter(m=>m.bomItemId===f.bomItemId)
+          assert.equal(movement.length,1)
+          const tx=movement[0],line=bill.items.find(i=>i.bomItemId===f.bomItemId)
+          assert.ok(tx.id&&tx.createdAt)
+          assert.equal(card.transactions.filter(m=>m.id===tx.id).length,1)
+          const expected={article:f.article,name:f.name,unit:f.unit,quantity:f.quantity,reservedQty:0,availableQty:f.quantity,movement:{warehouseItemId:card.id,projectId,bomItemId:f.bomItemId,purchaseRequestItemId:f.purchaseItemId,deliveryId:delivery.id,deliveryInvoiceItemId:line.id,type:'in',quantity:f.quantity,unitCost:null}}
+          const actual={article:card.article,name:card.name,unit:card.unit,quantity:Number(card.quantity),reservedQty:Number(card.reservedQty),availableQty:Number(card.availableQty),movement:{warehouseItemId:tx.warehouseItemId,projectId:tx.projectId,bomItemId:tx.bomItemId,purchaseRequestItemId:tx.purchaseRequestItemId,deliveryId:tx.deliveryId,deliveryInvoiceItemId:tx.deliveryInvoiceItemId,type:tx.type,quantity:Number(tx.quantity),unitCost:tx.unitCost}}
+          evidence3('warehouse-'+f.article,expected,actual)
+          cards.push({id:card.id,name:card.name,article:card.article,transactionId:tx.id,createdAt:tx.createdAt,quantity:card.quantity,reservedQty:card.reservedQty,availableQty:card.availableQty})
+         }
+         return {cards,state,pr,purchaseLines,bill}
+        }
+        await guarded('uat02c2b2-warehouse-reconcile-ui',sp,async()=>{
+         const before=await reconcileStock()
+         stockIds=before.cards.map(x=>x.id)
+         report.uat02c2b2.stock=before.cards
+         for(const card of before.cards){
+          await visit(sp,'/procurement/warehouse/'+card.id,true,'supply')
+          await sp.getByRole('heading',{name:card.name,exact:true}).waitFor({state:'visible'})
+          await sp.getByText('История операций',{exact:true}).waitFor({state:'visible'})
+          await sp.getByRole('row').filter({has:sp.getByText('Приём',{exact:true})}).getByRole('cell',{name:String(card.quantity),exact:true}).waitFor({state:'visible'})
+          await pic(sp,'warehouse-'+card.article)
+         }
+        })
+        await guarded('uat02c2b2-receipt-replay-negative',p,async()=>{
+         // Negative probes only; the business receipt was performed by UI.
+         const before=await reconcileStock()
+         const probes=await Promise.all([
+          manager.context.request.patch(origin+'/api/deliveries/'+delivery.id+'/status',{data:{status:'delivered'}}),
+          ...expectedLines.map(f=>manager.context.request.patch(origin+'/api/purchase-requests/items/'+f.purchaseItemId+'/receive',{data:{}}))
+         ])
+         for(const response of probes){assert.equal(response.status(),409);assert.equal(Object.hasOwn(await response.json(),'data'),false)}
+         const after=await reconcileStock()
+         assert.deepEqual(after,before)
+         evidence3('receipt-replay',{statuses:[409,409,409],movementCount:2,reservationCount:0},{statuses:probes.map(r=>r.status()),movementCount:after.state.movements.length,reservationCount:after.state.reservations.length})
+        })
+        report.uat02c2b2.state=report.results.length===196&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+       }
+
       }
 
 

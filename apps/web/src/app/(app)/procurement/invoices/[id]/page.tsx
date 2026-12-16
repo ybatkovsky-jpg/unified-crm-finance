@@ -37,7 +37,7 @@ import {
 
 const STATUS_LABELS: Record<InvoiceStatus, string> = {
   received: "Получен",
-  verified: "Свёран",
+  verified: "Сверен",
   discrepancy: "Расхождение",
   approved: "Одобрен",
 }
@@ -206,6 +206,8 @@ export default function InvoiceReconcilePage() {
             Поставщик: {invoice.supplier?.name ?? invoice.supplierId}
             {invoice.project ? ` · Проект: ${invoice.project.name}` : ""}
           </p>
+          {invoice.purchaseRequestId&&<Link href={"/procurement/purchase-requests/"+invoice.purchaseRequestId} className="text-sm text-primary hover:underline">Связанная заявка</Link>}
+          <p className="font-medium">Итого: <span data-invoice-total>{Number(invoice.totalAmount).toLocaleString("ru-RU")}</span> ₽</p>
         </div>
         <div className="flex max-w-full flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={handleRecompute} disabled={busy || status === "approved" || !!invoice.paidAt}>
@@ -249,21 +251,23 @@ export default function InvoiceReconcilePage() {
             <p className="text-muted-foreground text-sm">Нет позиций в счёте</p>
           ) : (
             <div className="min-w-0 max-w-full overflow-x-auto rounded-md border">
-              <Table>
+              <Table aria-label="Позиции счёта">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Позиция счёта</TableHead>
                     <TableHead>Кол-во</TableHead>
                     <TableHead>Цена</TableHead>
+                    <TableHead>Сумма</TableHead>
                     <TableHead>Сопоставлено с (заказ)</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {items.map((it) => (
-                    <TableRow key={it.id}>
+                    <TableRow key={it.id} data-invoice-item-id={it.id}>
                       <TableCell className="font-medium">{it.name}</TableCell>
                       <TableCell>{it.quantity}</TableCell>
                       <TableCell>{Number(it.price ?? 0).toLocaleString("ru-RU")}</TableCell>
+                      <TableCell>{(Math.round(it.quantity*Number(it.price??0)*100)/100).toLocaleString("ru-RU")}</TableCell>
                       <TableCell>
                         {status === "approved" ? (
                           <span className="text-sm">
@@ -281,7 +285,7 @@ export default function InvoiceReconcilePage() {
                               ...orderItems.map((oi) => [oi.id, oi.name]),
                             ])}
                           >
-                            <SelectTrigger className="w-full min-w-[180px]">
+                            <SelectTrigger aria-label={"Сопоставление позиции "+it.name} className="w-full min-w-[180px]">
                               <SelectValue placeholder="Не сопоставлено" />
                             </SelectTrigger>
                             <SelectContent>

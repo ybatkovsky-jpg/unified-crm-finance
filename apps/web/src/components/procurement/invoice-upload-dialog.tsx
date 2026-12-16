@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import {
   Dialog,
   DialogContent,
@@ -15,6 +15,9 @@ import { Label } from "@/components/ui/label"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { invoicesApi, ApiClientError } from "@/lib/api/invoices"
+import { purchaseRequestsApi } from "@/lib/api/purchase-requests"
+import type { PurchaseRequestData } from "@/lib/api/types"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 interface Props {
   open: boolean
@@ -33,6 +36,22 @@ export function InvoiceUploadDialog({ open, onOpenChange, onSuccess }: Props) {
   const [projectId, setProjectId] = useState("")
   const [supplierId, setSupplierId] = useState("")
   const [invoiceNumber, setInvoiceNumber] = useState("")
+  const [purchaseRequestId, setPurchaseRequestId] = useState("")
+  const [requests, setRequests] = useState<PurchaseRequestData[]>([])
+  const [requestsLoading, setRequestsLoading] = useState(false)
+  const [requestError, setRequestError] = useState<string|null>(null)
+  useEffect(()=>{
+    let cancelled=false
+    setPurchaseRequestId("")
+    setRequests([])
+    setRequestError(null)
+    setRequestsLoading(!!(open&&projectId&&supplierId))
+    if(open && projectId && supplierId)purchaseRequestsApi.getPurchaseRequests({projectId,supplierId})
+      .then(result=>{if(!cancelled)setRequests(result.data.filter(r=>["sent","responded","partial"].includes(r.status)))})
+      .catch(()=>{if(!cancelled)setRequestError("Не удалось загрузить заявки. Повторите выбор проекта или поставщика.")})
+      .finally(()=>{if(!cancelled)setRequestsLoading(false)})
+    return ()=>{cancelled=true}
+  },[open,projectId,supplierId])
   const [items, setItems] = useState<ItemRow[]>([{ name: "", quantity: "1", price: "0" }])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -41,6 +60,9 @@ export function InvoiceUploadDialog({ open, onOpenChange, onSuccess }: Props) {
     setProjectId("")
     setSupplierId("")
     setInvoiceNumber("")
+    setPurchaseRequestId("")
+    setRequests([])
+    setRequestError(null)
     setItems([{ name: "", quantity: "1", price: "0" }])
     setError(null)
     setSaving(false)
@@ -66,6 +88,7 @@ export function InvoiceUploadDialog({ open, onOpenChange, onSuccess }: Props) {
       await invoicesApi.createInvoice({
         projectId: projectId.trim(),
         supplierId,
+        purchaseRequestId:purchaseRequestId||undefined,
         invoiceNumber: invoiceNumber.trim() || undefined,
         items: validItems.map((it) => ({
           name: it.name.trim(),
@@ -123,6 +146,17 @@ export function InvoiceUploadDialog({ open, onOpenChange, onSuccess }: Props) {
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <Label>Заявка на закупку (необязательно)</Label>
+            <Select value={purchaseRequestId||"__none__"} onValueChange={v=>setPurchaseRequestId(v&&v!=="__none__"?v:"")} disabled={!projectId||!supplierId||requestsLoading||!!requestError} items={Object.fromEntries([["__none__","Без заявки"],...requests.map(r=>[r.id,r.number])])}>
+              <SelectTrigger aria-label="Заявка на закупку"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Без заявки</SelectItem>
+                {requests.map(r=><SelectItem key={r.id} value={r.id}>{r.number}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {requestError&&<p className="text-sm text-destructive">{requestError}</p>}
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="invoiceNumber">Номер счёта поставщика</Label>
             <Input
@@ -184,7 +218,7 @@ export function InvoiceUploadDialog({ open, onOpenChange, onSuccess }: Props) {
         </div>
 
         <DialogFooter>
-          <Button onClick={handleCreate} disabled={saving}>
+          <Button onClick={handleCreate} disabled={saving||requestsLoading||!!requestError}>
             {saving ? "Создание..." : "Создать счёт"}
           </Button>
         </DialogFooter>

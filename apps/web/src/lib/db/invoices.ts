@@ -43,6 +43,7 @@ export type InvoiceItemCreateInput = {
 export type InvoiceCreateInput = {
   projectId: string;
   supplierId: string;
+  purchaseRequestId?: string;
   number?: string;
   invoiceNumber?: string;
   totalAmount?: number;
@@ -124,6 +125,25 @@ async function editItem<T>(id: string, scope: InvoiceScope | undefined, fn: (tx:
   });
 }
 
+// Linked procurement receipts use the full, unambiguous allocation model
+// established by SEC-RECEIPT-01. No inferred cross-project/supplier links.
+async function linkedPurchaseLines(tx:InvoiceTx, link:{purchaseRequestId?:string|null;projectId:string;supplierId:string}){
+  if(!link.purchaseRequestId)return null;
+  await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${link.purchaseRequestId} FOR UPDATE`;
+  const request=await tx.purchaseRequest.findFirst({where:{id:link.purchaseRequestId,projectId:link.projectId,supplierId:link.supplierId},include:{PurchaseRequestItem:true}});
+  if(!request)throw new NotFoundError('Заявка на закупку этого проекта и поставщика не найдена.');
+  if(!['sent','responded','partial'].includes(request.status)||!request.PurchaseRequestItem.length||
+     request.PurchaseRequestItem.some(item=>item.itemStatus!=='ordered')||
+     new Set(request.PurchaseRequestItem.map(item=>item.bomItemId)).size!==request.PurchaseRequestItem.length)
+    throw new ConflictError('Заявка не готова к однозначному сопоставлению счёта.');
+  return request.PurchaseRequestItem;
+}
+
+function coversPurchase(items:InvoiceItem[], lines:{bomItemId:string;quantity:number}[]){
+  return items.length===lines.length&&new Set(items.map(item=>item.bomItemId)).size===lines.length&&
+    items.every(item=>item.isMatch&&item.bomItemId&&lines.some(line=>line.bomItemId===item.bomItemId&&line.quantity===item.quantity));
+}
+
 export class InvoiceRepository {
   // ─── CRUD ───────────────────────────────────────────────
 
@@ -132,10 +152,16 @@ export class InvoiceRepository {
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
     await lockFinancialWriter(tx)
+      if(data.purchaseRequestId)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
       const project = await tx.$queryRaw<Array<{managerId:string|null}>>`SELECT "managerId" FROM "Project" WHERE "id"=${data.projectId} AND "deletedAt" IS NULL FOR SHARE`;
       if (!project.length || (scope?.managerId !== undefined && project[0].managerId !== scope.managerId)) throw new NotFoundError('Проект не найден.');
       const supplier = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Counterparty" WHERE "id"=${data.supplierId} AND "deletedAt" IS NULL FOR SHARE`;
       if (!supplier.length) throw new ValidationError('Поставщик не найден.');
+      if(data.purchaseRequestId){
+        await linkedPurchaseLines(tx,data);
+        if(await tx.invoice.findFirst({where:{purchaseRequestId:data.purchaseRequestId},select:{id:true}}))
+          throw new ConflictError('Для заявки уже создан счёт. Частичное распределение не поддерживается.');
+      }
       const total = items?.length ? items.reduce((sum,item)=>sum+Math.round(item.quantity*Number(item.price??0)*100),0)/100 : invoiceData.totalAmount ?? 0;
       if (!Number.isFinite(total)||total<0||total>9999999999999.99) throw new ValidationError('Некорректная сумма счёта.');
       return tx.invoice.create({ data:{
@@ -181,8 +207,9 @@ export class InvoiceRepository {
   }
 
   async update(id: string, data: InvoiceUpdateInput, scope?: InvoiceScope): Promise<Invoice> {
-    return editInvoice(id, scope, async tx => {
+    return editInvoice(id, scope, async (tx, invoice) => {
       if (data.supplierId !== undefined) {
+        if(invoice.purchaseRequestId && data.supplierId!==invoice.supplierId)throw new ConflictError('Счёт связан с заявкой другого поставщика.');
         if (typeof data.supplierId !== 'string' || !await tx.counterparty.findFirst({ where: { id: data.supplierId, deletedAt: null }, select: { id: true } })) {
           throw new ValidationError('Поставщик не найден.');
         }
@@ -217,6 +244,14 @@ export class InvoiceRepository {
       const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: item.invoiceId } });
       const bomItem = await tx.bOMItem.findFirst({ where: { id: bomItemId, BOM: { projectId: invoice.projectId } } });
       if (!bomItem) throw new NotFoundError('Позиция спецификации этого проекта не найдена.');
+      const lines=await linkedPurchaseLines(tx,invoice);
+      if(lines){
+        const line=lines.find(line=>line.bomItemId===bomItemId);
+        if(!line)throw new NotFoundError('Позиция спецификации этой заявки не найдена.');
+        if(line.quantity!==item.quantity)throw new ConflictError('Количество счёта не совпадает с заявкой.');
+        if(await tx.invoiceItem.findFirst({where:{invoiceId:invoice.id,bomItemId,id:{not:item.id}},select:{id:true}}))
+          throw new ConflictError('Позиция заявки уже сопоставлена.');
+      }
       return tx.invoiceItem.update({ where: { id: item.id }, data: { bomItemId, isMatch: true, mismatchReason: null } });
     });
   }
@@ -236,10 +271,11 @@ export class InvoiceRepository {
   }
 
   async recomputeStatus(id: string, scope?: InvoiceScope): Promise<Invoice> {
-    return editInvoice(id, scope, async tx => {
+    return editInvoice(id, scope, async (tx,invoice) => {
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
       if (!items.length) throw new ValidationError('Cannot reconcile an invoice with no items');
-      const status = items.every(it => it.isMatch) ? 'verified' : 'discrepancy';
+      const lines=await linkedPurchaseLines(tx,invoice);
+      const status = (lines?coversPurchase(items,lines):items.every(it => it.isMatch)) ? 'verified' : 'discrepancy';
       return tx.invoice.update({ where: { id }, data: { status, updatedAt: new Date() } });
     });
   }
@@ -248,6 +284,8 @@ export class InvoiceRepository {
     return editInvoice(id, undefined, async (tx, invoice) => {
       if (!['verified', 'discrepancy'].includes(invoice.status)) throw new ValidationError('Can only approve verified/discrepancy invoices');
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
+      const lines=await linkedPurchaseLines(tx,invoice);
+      if(lines&&!coversPurchase(items,lines))throw new ConflictError('Счёт не покрывает все позиции заявки по количеству.');
       const total = items.length ? Math.round(items.reduce((sum, it) => sum + it.quantity * Number(it.price), 0) * 100) / 100 : Number(invoice.totalAmount);
       if (!Number.isFinite(total) || total <= 0) throw new ValidationError('Сумма счёта должна быть положительной.');
       return tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'approved', updatedAt: new Date() } });

@@ -48,7 +48,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       )
     }
-    if (Object.keys(body).some(k=>!['projectId','supplierId','number','invoiceNumber','totalAmount','dueDate','notes','sourceFileId','items'].includes(k)) ||
+    if (Object.keys(body).some(k=>!['projectId','supplierId','purchaseRequestId','number','invoiceNumber','totalAmount','dueDate','notes','sourceFileId','items'].includes(k)) ||
+      (body.purchaseRequestId != null && !budgetId(body.purchaseRequestId)) ||
       (body.totalAmount !== undefined && !validBudgetAmount(body.totalAmount)) ||
       (body.dueDate != null && !validPaymentDate(body.dueDate)) ||
       (body.number !== undefined && !budgetId(body.number)) ||
@@ -65,6 +66,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const createData: InvoiceCreateInput = {
       projectId: body.projectId,
       supplierId: body.supplierId,
+      purchaseRequestId: body.purchaseRequestId ?? undefined,
       number: body.number,
       invoiceNumber: body.invoiceNumber,
       totalAmount: body.totalAmount,

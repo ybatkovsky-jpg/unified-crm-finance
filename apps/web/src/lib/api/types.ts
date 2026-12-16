@@ -1157,6 +1157,7 @@ export interface InvoiceListParams {
 export interface InvoiceCreateInput {
   projectId: string;
   supplierId: string;
+  purchaseRequestId?: string;
   number?: string;
   invoiceNumber?: string | null;
   totalAmount?: number;
