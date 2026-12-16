@@ -52,7 +52,7 @@ export default function AccountingOverviewPage() {
       const [pnlRes, planFactRes, cashflowRes] = await Promise.allSettled([
         fetch(`/api/accounting/pnl?period=${PERIOD}`).then((r) => r.ok ? parseJson<{ data: PnlSummary }>(r) : null),
         fetch(`/api/accounting/plan-fact?scope=org`).then((r) => r.ok ? parseJson<{ data: PlanFactSummary }>(r) : null),
-        fetch(`/api/accounting/cashflow?period=this-q`).then((r) => r.ok ? parseJson<{ data: CashflowSummary }>(r) : null),
+        fetch(`/api/accounting/cashflow`).then((r) => r.ok ? parseJson<{ data: CashflowSummary }>(r) : null),
       ])
       if (pnlRes.status === "fulfilled" && pnlRes.value) setPnl(pnlRes.value.data)
       if (planFactRes.status === "fulfilled" && planFactRes.value) setPlanFact(planFactRes.value.data)

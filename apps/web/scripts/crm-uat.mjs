@@ -23,6 +23,7 @@ const roles={
  accountant:['finance','accounting','analytics','procurement','tasks','org'],
  storekeeper:['procurement','tasks','org']
 }
+const home={crm:'/deals',projects:'/projects',tasks:'/tasks',org:'/org/board',procurement:'/procurement',finance:'/finance',accounting:'/accounting',analytics:'/analytics',settings:'/settings/general'}
 const sections={crm:'/deals',projects:'/projects',tasks:'/tasks',org:'/org/board',procurement:'/procurement/warehouse',finance:'/finance/transactions',accounting:'/accounting/periods',analytics:'/analytics',settings:'/settings/general'}
 const pages=['/deals','/crm/contacts','/projects','/contracts','/finance','/finance/transactions','/finance/categories','/finance/debts','/finance/payments','/finance/statements','/accounting','/accounting/pnl','/accounting/cashflow','/accounting/plan-fact','/accounting/articles','/accounting/periods','/analytics','/analytics/funnel','/analytics/margin','/analytics/procurement','/analytics/team','/procurement','/procurement/warehouse','/procurement/approvals','/procurement/counterparties','/procurement/deliveries','/procurement/invoices','/procurement/purchase-requests','/tasks','/tasks/all','/tasks/overdue','/org/board','/org/structure','/org/templates','/settings','/settings/general','/settings/users']
 const pathname=p=>new URL(p.url()).pathname
@@ -67,7 +68,7 @@ async function visit(page,url,allowed,role){
   assert.ok(res?.ok(),'navigation HTTP '+res?.status())
   const target=url==='/settings'?'/settings/general':url
   if(allowed){await page.waitForURL(u=>u.pathname===target)}
-  else{assert.notEqual(pathname(page),url,'forbidden section did not redirect');assert.notEqual(pathname(page),'/login','authenticated session unexpectedly lost')}
+  else{await page.waitForURL(u=>u.pathname===home[roles[role][0]],{timeout:10000});assert.notEqual(pathname(page),url,'forbidden section did not redirect');assert.notEqual(pathname(page),'/login','authenticated session unexpectedly lost')}
   await page.locator('main').waitFor({state:'visible'})
   await page.waitForLoadState('networkidle',{timeout:12000})
   assert.deepEqual(problems,[])
@@ -76,6 +77,7 @@ async function visit(page,url,allowed,role){
  }finally{page.off('pageerror',observe);page.off('response',response)}
 }
 const stamp=randomUUID().slice(0,8)
+const surname='Клиент-'+[...stamp].map(c=>'абвгдежзиклмнопр'[parseInt(c,16)]).join('')
 let admin,manager,foreign,contact,deal
 try{
  await check('anonymous-protected-page',null,async()=>{
@@ -111,12 +113,16 @@ try{
   await modal.getByPlaceholder('Иванов',{exact:true}).fill('Клиент-'+stamp)
   await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill('+79990001234')
   await modal.getByPlaceholder('ivan@example.com',{exact:true}).fill('client-'+stamp+'@example.invalid')
+  // Invalid surname must be rejected; then use a valid letters-only fixture.
+  await modal.locator('button[type=submit]').click()
+  await modal.getByText('Фамилия должна содержать только буквы, пробелы и дефисы.',{exact:true}).waitFor({timeout:5000})
+  await modal.getByPlaceholder('Иванов',{exact:true}).fill(surname)
   const [res]=await Promise.all([p.waitForResponse(r=>new URL(r.url()).pathname==='/api/contacts'&&r.request().method()==='POST'),modal.locator('button[type=submit]').click()])
   assert.equal(res.status(),201)
   contact=(await res.json()).data
   assert.ok(contact.id)
   await modal.waitFor({state:'hidden'})
-  await p.getByRole('link',{name:'Клиент-'+stamp+' УАТ',exact:true}).waitFor()
+  await p.getByRole('link',{name:surname+' УАТ',exact:true}).waitFor()
   await p.screenshot({path:path.join(out,'manager-contact.png'),animations:'disabled'})
  })
  await check('manager-create-deal-ui',manager.page,async()=>{
@@ -137,11 +143,25 @@ try{
   await p.screenshot({path:path.join(out,'manager-deal.png'),animations:'disabled'})
  })
  await check('foreign-manager-ui-login',null,async()=>{foreign=await contextFor('manager_designer',await createUser('manager_designer','foreign'),'/deals')})
- await check('foreign-manager-object-scope',foreign?.page,async()=>{
-  assert.ok(foreign&&contact&&deal,'fixture prerequisite missing')
-  for(const [resource,id] of [['contacts',contact.id],['deals',deal.id]]){
-   const response=await foreign.context.request.get(origin+'/api/'+resource+'/'+id)
-   assert.equal(response.status(),404)
+ await check('foreign-manager-contact-scope',foreign?.page,async()=>{
+  assert.ok(foreign&&contact,'contact fixture prerequisite missing')
+  assert.equal((await manager.context.request.get(origin+'/api/contacts/'+contact.id)).status(),200)
+  assert.equal((await foreign.context.request.get(origin+'/api/contacts/'+contact.id)).status(),404)
+  const query='/api/contacts?search='+encodeURIComponent('client-'+stamp+'@example.invalid')
+  for(const [actor,expected] of [[manager,true],[foreign,false]]){
+   const response=await actor.context.request.get(origin+query)
+   assert.equal(response.status(),200)
+   assert.equal((await response.json()).data.some(x=>x.id===contact.id),expected)
+  }
+ })
+ await check('foreign-manager-deal-scope',foreign?.page,async()=>{
+  assert.ok(foreign&&deal,'deal fixture prerequisite missing')
+  assert.equal((await manager.context.request.get(origin+'/api/deals/'+deal.id)).status(),200)
+  assert.equal((await foreign.context.request.get(origin+'/api/deals/'+deal.id)).status(),404)
+  for(const [actor,expected] of [[manager,true],[foreign,false]]){
+   const response=await actor.context.request.get(origin+'/api/deals?pageSize=100')
+   assert.equal(response.status(),200)
+   assert.equal((await response.json()).data.some(x=>x.id===deal.id),expected)
   }
   await visit(foreign.page,'/deals',true,'manager_designer')
   await foreign.page.getByPlaceholder('Поиск по сделке…').fill(deal.title)
