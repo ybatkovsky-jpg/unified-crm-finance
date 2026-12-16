@@ -2377,6 +2377,7 @@ try{
               [manager,'PATCH',stageRoot(finalState.project.ProjectStage[0].id),{status:'blocked'}],
               [supply,'POST',projectRoute+'/productions',{title:'Запрещённый новый наряд'}],
               [supply,'PATCH','/api/productions/'+prod.id,{notes:'Запрещённое изменение'}],
+              [supply,'POST','/api/productions/'+prod.id+'/mail',{action:'confirm-date',date:'2099-06-20'}],
               [manager,'POST',installRoute,{cost:0}],
               [manager,'PATCH',installRoot(),{cost:1}],
               [supply,'POST','/api/deliveries',{projectId,supplierId:supplier.id,cost:0}],
@@ -2455,6 +2456,9 @@ try{
                if(readScope){
                 await visit(actor.page,'/projects/'+projectId,true,role)
                 await actor.page.locator('[data-order-warranty]').waitFor({state:'visible'})
+                const rows=actor.page.locator('[data-project-stage-id]')
+                assert.equal(await rows.count(),7)
+                assert.equal(await actor.page.locator('[data-project-stage-id][data-stage-status="completed"]').count(),7)
                 assert.equal(await actor.page.getByRole('button',{name:'Закрыть заказ',exact:true}).count(),0)
                 assert.equal(await actor.page.locator('[data-project-stage-id]').getByRole('button',{name:'Начать',exact:true}).count(),0)
                 assert.equal(await actor.page.locator('[data-project-stage-id]').getByRole('button',{name:'Завершить',exact:true}).count(),0)

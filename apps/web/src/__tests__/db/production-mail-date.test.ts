@@ -8,13 +8,14 @@ const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.up
 beforeEach(()=>{
  vi.resetAllMocks()
  mocks.transaction.mockImplementation(async fn=>fn(tx))
- mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'owner'},plannedStartDate:new Date('2099-06-01')})
+ mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'owner',status:'active'},plannedStartDate:new Date('2099-06-01')})
  mocks.reply.mockResolvedValue({id:'reply'})
 })
 describe('production mail date transaction',()=>{
  it('rejects invalid date before writes',async()=>{await expect(confirmProductionMailDate('x','2099-02-29',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.transaction).not.toHaveBeenCalled()})
  it('checks current dates and refuses invalid range',async()=>{await expect(confirmProductionMailDate('x','2099-05-31',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.update).not.toHaveBeenCalled()})
- it('rechecks ownership under lock',async()=>{mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'other'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
+ it('rechecks ownership under lock',async()=>{mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'other',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
+ it('rejects confirmation on a closed project before checking mail or writing',async()=>{mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'owner',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409});expect(mocks.query).toHaveBeenCalledTimes(3);expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
  it('requires incoming mail',async()=>{mocks.reply.mockResolvedValue(null);await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409});expect(mocks.update).not.toHaveBeenCalled()})
  it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(3)
   const sql=mocks.query.mock.calls.map(([strings])=>strings.join(' ').replace(/\s+/g,' '))

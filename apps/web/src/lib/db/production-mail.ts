@@ -11,7 +11,7 @@ export async function getMailProduction(id: string, actor: SessionUser, manage =
   const production = await db.production.findFirst({
     where: { id, deletedAt: null, Project: { deletedAt: null } },
     include: {
-      Project: { select: { managerId: true, externalNumber: true, name: true } },
+      Project: { select: { managerId: true, externalNumber: true, name: true, status: true } },
       Counterparty: { select: { email: true, name: true, deletedAt: true } },
     },
   })
@@ -113,6 +113,9 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
     if (!current) throw new NotFoundError('Наряд не найден.')
     await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${current.projectId} FOR UPDATE`
     const production = await getMailProduction(id, actor, true, tx)
+    // Scope has been checked under the project row lock. Confirming a date mutates
+    // the production order and must obey the same terminal guard as PATCH.
+    if (production.Project.status === 'completed') throw new ConflictError('Заказ уже закрыт.')
     dateRange(production.plannedStartDate, date)
     const reply = await tx.productionMail.findFirst({
       where: { productionId: id, direction: 'incoming' }, select: { id: true },
