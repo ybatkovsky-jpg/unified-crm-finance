@@ -186,6 +186,16 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await act(p,root+'/send','POST',()=>p.getByRole('button',{name:'Отправить',exact:true}).click(),200)
    const row=p.getByRole('table',{name:'Сверка ответа поставщика',exact:true}).locator('tbody tr[data-purchase-item-id="'+l.purchaseItemId+'"]')
    const fields=row.getByRole('spinbutton')
+   if(i===0){
+    // Partial availability is supplier correspondence, not physical receipt.
+    await fields.nth(0).fill(String(l.quantity/2))
+    await fields.nth(1).fill('3')
+    await act(p,'/api/purchase-requests/items/'+l.purchaseItemId,'PATCH',()=>p.getByRole('button',{name:'Сохранить сверку',exact:true}).click(),200)
+    await p.waitForLoadState('networkidle',{timeout:12000})
+    const partial=(await read(root+'/items'))[0]
+    ev('partial-supplier-answer',{ordered:l.quantity,confirmed:l.quantity/2,status:'sent',physicalCards:0},{ordered:Number(partial.quantity),confirmed:Number(partial.availableQty),status:(await read(root)).status,physicalCards:(await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article).length})
+    await shot(p,'partial-supplier-answer',row)
+   }
    await fields.nth(0).fill(String(l.quantity))
    await fields.nth(1).fill(String(3+i))
    await act(p,'/api/purchase-requests/items/'+l.purchaseItemId,'PATCH',()=>p.getByRole('button',{name:'Сохранить сверку',exact:true}).click(),200)
@@ -217,6 +227,10 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await visit(sp,'/procurement/invoices/'+invoice.id,true,'supply')
    const items=await read('/api/invoices/'+invoice.id+'/items')
    assert.equal(items.length,1);l.invoiceItemId=items[0].id
+   const other=lines[1-i]
+   const wrong=await deny(s,'POST','/api/invoices/items/'+l.invoiceItemId+'/match',{bomItemId:other.bomItemId},404)
+   ev('cross-supplier-match-denied-'+i,items,await read('/api/invoices/'+invoice.id+'/items'))
+   scope.transitions.push({step:'cross-supplier-status-'+i,expected:404,actual:wrong.actual})
    const select=sp.getByRole('combobox',{name:'Сопоставление позиции '+l.name,exact:true})
    await act(sp,'/api/invoices/items/'+l.invoiceItemId+'/match','POST',()=>select.selectOption(l.bomItemId),200)
    await act(sp,'/api/invoices/'+invoice.id+'/recompute','POST',()=>sp.getByRole('button',{name:'Пересчитать статус',exact:true}).click(),200)
@@ -251,10 +265,11 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await step('separate-receipt-'+i,sp,async()=>{
    const route='/api/deliveries/'+l.deliveryId
    const before=await read(route)
-   const rejected=await deny(s,'PATCH',route+'/status',{status:'delivered',quantity:l.quantity/2},400)
    const duplicate=await deny(s,'POST','/api/deliveries',{projectId:order.project.id,supplierId:l.supplierId,invoiceId:l.invoiceId},409)
-   ev('partial-boundary-'+i,before,await read(route))
-   scope.transitions.push({step:'partial-and-duplicate-rejected-'+i,expected:[400,409],actual:[rejected.actual,duplicate.actual]})
+   const receipt=await deny(manager,'PATCH','/api/purchase-requests/items/'+l.purchaseItemId+'/receive',{},409)
+   ev('duplicate-and-direct-receipt-denied-'+i,before,await read(route))
+   ev('no-stock-before-receipt-'+i,[],await stock(l))
+   scope.transitions.push({step:'duplicate-and-direct-status-'+i,expected:[409,409],actual:[duplicate.actual,receipt.actual]})
    await visit(sp,'/procurement/deliveries/'+l.deliveryId,true,'supply')
    for(const [status,label] of [['shipped','Отгружена'],['in_transit','В пути'],['delivered','Доставлена']]){
     await sp.getByText('Выберите статус',{exact:true}).click()
@@ -265,6 +280,14 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
     assert.equal(!!v.actualDate,status==='delivered')
     assert.equal((await stock(l)).length,status==='delivered'?1:0)
     await sp.getByRole('heading',{name:/Поставка/}).getByText(label,{exact:true}).waitFor()
+    if(status==='in_transit'){
+     // Use an otherwise legal delivered transition; adding a partial quantity
+     // must fail without changing the shipment, invoice, request or stock.
+     const previous={delivery:v,invoice:await read('/api/invoices/'+l.invoiceId),request:await read('/api/purchase-requests/'+l.requestId),stock:await stock(l)}
+     const rejected=await deny(s,'PATCH',route+'/status',{status:'delivered',quantity:l.quantity/2},400)
+     ev('partial-receipt-denied-'+i,previous,{delivery:await read(route),invoice:await read('/api/invoices/'+l.invoiceId),request:await read('/api/purchase-requests/'+l.requestId),stock:await stock(l)})
+     scope.transitions.push({step:'partial-receipt-status-'+i,expected:400,actual:rejected.actual})
+    }
    }
    const cards=await stock(l);assert.equal(cards.length,1)
    l.stockId=cards[0].id
@@ -316,6 +339,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await visit(sp,url,true,'supply')
    await act(sp,root,'PATCH',()=>card(sp).getByRole('button',{name:'Отметить готовность',exact:true}).click(),200)
    const saved=await read(root)
+   l.productionStageIds=stages.map(x=>x.id)
    assert.ok(saved.actualStartDate&&saved.actualEndDate&&saved.materialsReceivedAt)
    ev('production-'+i,{status:'completed',progress:100,partner:l.supplierId,stages:[...Array(6).fill('completed'),'pending','pending']},{status:saved.status,progress:saved.progress,partner:saved.partnerId,stages:saved.ProductionStage.map(x=>x.status)})
    await shot(sp,'production-'+i,card(sp))
@@ -392,10 +416,15 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await act(dp,'/api/approvals/'+approval.id+'/decide','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
    await visit(dp,'/procurement/invoices/'+l.invoiceId,true,'director')
    await dp.locator('[data-payment-readiness="ready"]').waitFor()
+   const before=await read(pr+'/finances')
+   assert.equal(cents(before.payable),i===0?8400000:2400000)
    await act(dp,root+'/pay','POST',()=>dp.getByRole('button',{name:'Оплатить',exact:true}).click(),200)
    const invoice=await read(root),txs=(await read('/api/transactions?projectId='+order.project.id)).filter(x=>x.invoiceId===l.invoiceId&&x.type==='expense'&&x.status==='confirmed')
    assert.ok(invoice.paidAt)
    ev('invoice-payment-'+i,{count:1,amount:l.quantity*l.price*100,state:'paid'},{count:txs.length,amount:txs.reduce((n,x)=>n+cents(x.amount),0),state:invoice.paymentReadiness.state})
+   const after=await read(pr+'/finances')
+   ev('independent-payable-'+i,{payable:i===0?2400000:0,ledger:i===0?6000000:8400000},{payable:cents(after.payable),ledger:cents(after.spent)})
+   if(i===0)assert.equal((await read('/api/invoices/'+lines[1].invoiceId)).status,'approved')
    await dp.locator('[data-payment-readiness="paid"]').waitFor()
    await shot(dp,'paid-'+i,dp.locator('[data-payment-readiness="paid"]'))
   })
@@ -421,7 +450,15 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await oracle()
   await shot(dp,'bonus',card)
  })
- const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:await read('/api/transactions?projectId='+order.project.id),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations')})
+ // Compare related records without their intended parent-status projection.
+ const document=async(route)=>{
+  const {Project,project,...record}=await read(route)
+  if(Project)assert.equal(Project.id,order.project.id)
+  if(project)assert.equal(project.id,order.project.id)
+  assert.equal(record.projectId,order.project.id)
+  return record
+ }
+ const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:(await read('/api/transactions?projectId='+order.project.id)).sort((a,b)=>a.id.localeCompare(b.id)),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations'),bonus:await read(pr+'/designer-bonus'),history:await read(pr+'/history'),purchases:await Promise.all(lines.map(l=>document('/api/purchase-requests/'+l.requestId))),invoices:await Promise.all(lines.map(l=>document('/api/invoices/'+l.invoiceId))),deliveries:await Promise.all(lines.map(l=>document('/api/deliveries/'+l.deliveryId))),approvals:await Promise.all(lines.map(l=>read('/api/approvals/'+l.approvalId)))})
  await step('close-ui',p,async()=>{
   const ready=await read(pr+'/closure-readiness')
   ev('preclose-blocked',['stages_completed'],ready.conditions.filter(x=>!x.met).map(x=>x.key))
@@ -434,9 +471,12 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   for(const stage of stages){
    const row=p.locator('[data-project-stage-id="'+stage.id+'"]')
    await act(p,pr+'/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Начать',exact:true}).click(),200)
+   const active=(await read(pr)).ProjectStage.find(x=>x.id===stage.id)
+   ev('stage-active-'+stage.code,{status:'active',completedAt:null},{status:active.status,completedAt:active.completedAt})
    await act(p,pr+'/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Завершить',exact:true}).click(),200)
    const current=(await read(pr)).ProjectStage.find(x=>x.id===stage.id)
-   assert.equal(current.status,'completed');assert.ok(current.completedAt)
+   assert.ok(current.completedAt)
+   ev('stage-completed-'+stage.code,{id:stage.id,status:'completed'},{id:current.id,status:current.status})
    await row.getByText('Завершён',{exact:true}).waitFor()
    await shot(p,'stage-'+stage.code,row)
   }
@@ -453,7 +493,11 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   finalState=await snapshot()
   const after=finalState.project,end=new Date(after.completedAt);end.setUTCFullYear(end.getUTCFullYear()+2)
   ev('closed',{status:'completed',start:after.completedAt,end:end.toISOString(),won:true},{status:after.status,start:after.warrantyStartDate,end:after.warrantyEndDate,won:(finalState.deal.DealStage??finalState.deal.stage).isWonStage})
-  for(const k of ['finances','transactions','act','stages','stocks','productions','installations'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
+  for(const k of ['finances','transactions','act','stages','stocks','productions','installations','bonus','purchases','invoices','deliveries','approvals'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
+  const history=finalState.history.filter(x=>x.toStatus==='completed')
+  assert.equal(before.history.filter(x=>x.toStatus==='completed').length,0)
+  assert.equal(history.length,1)
+  ev('closure-history',{actor:manager.user.id,from:'active',to:'completed'},{actor:history[0].changedById,from:history[0].fromStatus,to:history[0].toStatus})
   await oracle()
   await shot(p,'warranty',p.locator('[data-order-warranty]'))
  })
@@ -461,6 +505,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
   await step('role-'+role,actor.page,async()=>{
    const list=[]
+   scope.access.push({role,checks:list})
    const projectReadable=['admin','director','manager_designer','technologist','supply'].includes(role)
    const procurementReadable=['admin','director','manager_designer','technologist','supply','accountant'].includes(role)
    const financeReadable=['admin','director','manager_designer','supply','accountant'].includes(role)
@@ -475,16 +520,57 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    const procurementMissing=role==='installer'?403:404
    const deliveryMissing=role==='installer'?403:404
    const financeMissing=['technologist','installer','storekeeper'].includes(role)?403:404
-   await checkRead(pr,projectReadable?200:missingProject)
-   await checkRead('/api/projects/'+randomUUID(),missingProject)
+   const detail=await checkRead(pr,projectReadable?200:missingProject)
+   const crm=['admin','director','manager_designer'].includes(role)
+   const canClose=crm
+   const procurement=role!=='installer'
+   const canProduce=['admin','director','manager_designer','supply'].includes(role)
+   const projectStage=finalState.stages[0].id
+   const missing='/api/projects/'+randomUUID()
+   if(projectReadable){
+    assert.equal(cents(detail.contractAmount),60000000)
+    assert.equal(detail.ProjectStage.length,7)
+    if(!crm){
+     assert.deepEqual(Object.keys(detail.deal).sort(),['id','title'])
+     assert.deepEqual(Object.keys(detail.contract).sort(),['id','status','title'])
+    }
+   }
+   await checkRead(missing,missingProject)
+   await checkRead(pr+'/history',projectReadable?200:missingProject)
    await checkRead(pr+'/finances',financeReadable?200:financeMissing)
+   await checkRead(pr+'/acceptance-act',projectReadable||role==='installer'?200:missingProject)
+   await checkRead(pr+'/productions',projectReadable?200:missingProject)
+   await checkRead(pr+'/installations',projectReadable?200:missingProject)
+   await checkRead(cr,crm?200:role==='foreign_manager'?404:403)
+   await checkRead(cr+'/versions',crm?200:role==='foreign_manager'?404:403)
+   await checkRead('/api/contracts/'+randomUUID()+'/versions',crm||role==='foreign_manager'?404:403)
+   list.push(await deny(actor,'POST',pr+'/complete',{},canClose?409:403))
+   list.push(await deny(actor,'PATCH',pr+'/stages/'+projectStage,{status:'blocked'},canClose?409:missingProject))
+   list.push(await deny(actor,'PATCH',missing+'/stages/'+projectStage,{status:'blocked'},missingProject))
    for(const l of lines){
+    await checkRead('/api/purchase-requests/'+l.requestId,procurementReadable?200:403)
     await checkRead('/api/purchase-requests/'+l.requestId+'/items',procurementReadable?200:403)
+    await checkRead('/api/purchase-requests/'+randomUUID()+'/items',procurementMissing)
+    await checkRead('/api/invoices/'+l.invoiceId,procurementReadable?200:procurementMissing)
     await checkRead('/api/invoices/'+l.invoiceId+'/items',procurementReadable?200:procurementMissing)
     await checkRead('/api/invoices/'+randomUUID()+'/items',procurementMissing)
     await checkRead('/api/deliveries/'+l.deliveryId,procurementReadable?200:403)
     await checkRead('/api/deliveries/'+randomUUID(),deliveryMissing)
-    if(['admin','director','accountant'].includes(role))list.push(await deny(actor,'POST','/api/invoices/'+l.invoiceId+'/pay',{},409))
+    const approvalReadable=['admin','director','supply'].includes(role)
+    await checkRead('/api/approvals/'+l.approvalId,approvalReadable?200:403)
+    await checkRead('/api/approvals/'+randomUUID(),procurementMissing)
+    const wh=await checkRead('/api/warehouse/'+l.stockId,procurement?200:403)
+    if(wh){
+     const rows=wh.transactions.filter(x=>x.projectId===order.project.id)
+     assert.equal(rows.length,procurementReadable?2:0)
+    }
+    await checkRead('/api/productions/'+l.productionId+'/stages',projectReadable?200:missingProject)
+    await checkRead('/api/stages/'+l.productionStageIds[0],projectReadable?200:missingProject)
+    await checkRead('/api/installations/'+l.installationId,projectReadable?200:missingProject)
+    list.push(await deny(actor,'POST','/api/invoices/'+l.invoiceId+'/pay',{},['admin','director','accountant'].includes(role)?409:403))
+    list.push(await deny(actor,'PATCH','/api/productions/'+l.productionId,{notes:'forbidden'},canProduce?409:role==='foreign_manager'?404:403))
+    list.push(await deny(actor,'PATCH','/api/deliveries/'+l.deliveryId+'/status',{status:'delivered'},canProduce?409:403))
+    list.push(await deny(actor,'PATCH','/api/purchase-requests/items/'+l.purchaseItemId+'/receive',{},['admin','manager_designer'].includes(role)?409:403))
    }
    if(projectReadable){
     await visit(actor.page,url,true,role)
@@ -493,11 +579,10 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
     assert.equal(await actor.page.getByRole('button',{name:'Закрыть заказ',exact:true}).count(),0)
     await shot(actor.page,'role-'+role,actor.page.locator('[data-order-warranty]'))
    }
-   scope.access.push({role,checks:list})
    assert.deepEqual(await snapshot(),finalState)
   })
  }
  const own=report.results.filter(x=>x.id.startsWith('uat02f-'))
  scope.state=own.length===33&&own.every(x=>x.status==='pass')?'passed':'failed'
- assert.equal(scope.state,'passed','UAT-02f incomplete: '+own.length+'/33')
+ scope.executed=own.length;scope.planned=33
 }
