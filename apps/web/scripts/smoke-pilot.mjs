@@ -2643,7 +2643,17 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const before=new Date('2043-05-15T12:00:00Z'),within=new Date('2043-06-15T12:00:00Z'),after=new Date('2043-07-15T12:00:00Z')
  await add(active.id,within,0.1);await add(active.id,within,0.2)
  await add(active.id,before,10);await add(active.id,after,20)
- await add(archived.id,within,30)
+ // E01 forbids new financial links to an archived project. Do not bypass the guard.
+ await assert.rejects(add(archived.id,within,30),{code:'P2003'})
+ assert.equal(await debtDb.purchaseRequest.count({where:{projectId:archived.id}}),0)
+ assert.equal(await debtDb.invoice.count({where:{projectId:archived.id}}),0)
+ assert.equal(await debtDb.delivery.count({where:{projectId:archived.id}}),0)
+ // Conversely, a project with financial links cannot be archived.
+ await call('/api/projects/'+active.id,undefined,409,'DELETE')
+ assert.equal((await debtDb.project.findUniqueOrThrow({where:{id:active.id}})).deletedAt,null)
+ // Historical archived projects with pre-existing financial links are not
+ // manufactured here; their exclusion is checked in the route predicate.
+
  const report=await call(p)
  assert.equal(report.summary.purchaseRequestCount,2)
  assert.equal(report.summary.invoiceCount,2);assert.equal(report.summary.deliveryCount,2)
@@ -2653,7 +2663,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.deepEqual(await supplyCall(p),report)
  await call(p,undefined,403,'GET',managerAuth)
  for(const route of ['procurement-metrics','funnel','team-performance'])await call('/api/analytics/'+route+'?period=invalid',undefined,400)
- console.log('E07 final: procurement period boundaries, archived exclusion, cent-exact supplier totals and existing RBAC verified.')
+ console.log('E07 final: procurement period boundaries, archive invariants, cent-exact supplier totals and existing RBAC verified.')
  }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
