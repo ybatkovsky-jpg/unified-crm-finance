@@ -152,7 +152,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       createdBy: session.id,
     }
 
-    const task = await tasks.create(createData)
+    const task = await tasks.create(createData,session.id)
     return NextResponse.json({ data: task }, { status: 201 })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'

@@ -37,7 +37,7 @@ export async function POST(
       failedReason: body.failedReason,
       cancel: body.cancel === true,
       assigneeId: body.assigneeId,
-    },taskAuthorization(session,body.assigneeId))
+    },taskAuthorization(session,body.assigneeId),session.id)
 
     return NextResponse.json({ data: newTask }, { status: 201 })
   } catch (error) {

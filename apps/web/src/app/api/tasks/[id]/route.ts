@@ -12,7 +12,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess } from '@/lib/auth/permissions'
-import {canEditTask} from '@/lib/auth/task-scope'
 import {taskAuthorization,taskMutationError} from '@/lib/auth/task-mutation'
 
 export async function PATCH(
@@ -38,7 +37,7 @@ export async function PATCH(
       updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null
     }
 
-    const task = await tasks.update(id, updateData,taskAuthorization(session,body.assigneeId))
+    const task = await tasks.update(id, updateData,taskAuthorization(session,body.assigneeId),session.id)
     if (task.dealId && dealTaskStep(task.id)) await syncDealWorkflowAfterChange({ dealId: task.dealId }, session.id)
     return NextResponse.json({ data: task })
   } catch (error) {
@@ -57,19 +56,9 @@ export async function DELETE(
 
     const { id } = await params
 
-    // IDOR-fix: проверка владения.
-    const existing = await tasks.findById(id)
-    if (!existing||existing.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    if (!canEditTask(session,existing)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-
-    if (dealTaskStep(id)) return NextResponse.json({ error: 'Conflict', message: 'Автоматическая задача закрывается вместе с этапом сделки.' }, { status: 409 })
-    await tasks.softDelete(id)
+    await tasks.softDelete(id,taskAuthorization(session,undefined),session.id)
     return NextResponse.json({ data: { id }, message: 'Task deleted' })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    const status = message.includes('not found') ? 404 : 500
-    return NextResponse.json({ error: 'Failed to delete task', message }, { status })
+    return taskMutationError(error,'delete task')
   }
 }

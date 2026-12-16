@@ -11,6 +11,7 @@ import type { Task, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 
 /** Контролируемые значения type/status (модель хранит String, валидация — в коде). */
+import {auditTask} from './task-audit'
 import { ConflictError,NotFoundError,ValidationError } from './errors'
 import { dealTaskStep,manualDealSteps } from '@/lib/deal-workflow'
 
@@ -91,7 +92,7 @@ export class TaskRepository {
   }
 
   /** Создание задачи. Валидирует type/status и существование assignee/project. */
-  async create(data: TaskCreateInput): Promise<Task> {
+  async create(data: TaskCreateInput,actorId?:string): Promise<Task> {
     if (data.type && !TASK_TYPES.includes(data.type as TaskType)) {
       throw new Error(`Invalid task type: ${data.type}`)
     }
@@ -108,13 +109,14 @@ export class TaskRepository {
       if (!p) throw new Error(`Project ${data.projectId} not found`)
     }
 
-    return prisma.task.create({
-      data: {
-        ...data,
-        id: data.id ?? randomUUID(),
-        updatedAt: data.updatedAt ?? new Date(),
-      },
-      include: ASSIGNEE_INCLUDE,
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const task=await tx.task.create({
+        data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()},
+        include:ASSIGNEE_INCLUDE,
+      })
+      await auditTask(tx,actorId,'create',null,task)
+      return task
     })
   }
 
@@ -132,7 +134,7 @@ export class TaskRepository {
       throw new ConflictError('У задачи уже есть преемник. Используйте новую задачу.')
   }
 
-  async update(id:string,data:Partial<TaskCreateInput>,authorize?:TaskAuthorization):Promise<Task>{
+  async update(id:string,data:Partial<TaskCreateInput>,authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
@@ -146,11 +148,18 @@ export class TaskRepository {
         (data.status==='done'&&(!manualDealSteps.has(step)||!['todo','in_progress'].includes(old.status)))||
         (old.status==='done'&&data.status!=='done')
       ))throw new ConflictError('Статус этой задачи определяется этапом сделки. Откройте карточку сделки, чтобы продолжить.')
-      return tx.task.update({where:{id},data:{...data,completedAt:data.status==='done'?new Date():data.status?null:undefined,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+      // Same values must not change completion timestamps or create audit noise.
+      const changed=Object.entries(data).some(([key,value])=>value!==undefined&&(
+        value instanceof Date?value.getTime()!==(old[key as keyof Task] instanceof Date?(old[key as keyof Task] as Date).getTime():NaN):value!==old[key as keyof Task]
+      ))
+      if(!changed)return tx.task.findUniqueOrThrow({where:{id},include:ASSIGNEE_INCLUDE})
+      const task=await tx.task.update({where:{id},data:{...data,completedAt:data.status===old.status?undefined:data.status==='done'?new Date():data.status?null:undefined,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+      await auditTask(tx,actorId,'edit',old,task)
+      return task
     },{isolationLevel:'ReadCommitted'})
   }
 
-  async reschedule(id:string,newDueDate:Date,opts:{failedReason?:string;cancel?:boolean;assigneeId?:string}={},authorize?:TaskAuthorization):Promise<Task>{
+  async reschedule(id:string,newDueDate:Date,opts:{failedReason?:string;cancel?:boolean;assigneeId?:string}={},authorize?:TaskAuthorization,actorId?:string,action:'reschedule'|'recreate'='reschedule'):Promise<Task>{
     if(!Number.isFinite(newDueDate.getTime()))throw new ValidationError('Invalid dueDate')
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
@@ -159,22 +168,26 @@ export class TaskRepository {
       if(old.status==='done')throw new ConflictError('Завершённую задачу нельзя перенести.')
       if(dealTaskStep(id)){
         if(opts.cancel)throw new ConflictError('Автоматическую задачу можно перенести без отмены.')
-        return tx.task.update({where:{id},data:{dueDate:newDueDate,assigneeId:opts.assigneeId,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+        const task=await tx.task.update({where:{id},data:{dueDate:newDueDate,assigneeId:opts.assigneeId,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+        await auditTask(tx,actorId,action,old,task,undefined,opts.failedReason)
+        return task
       }
       // Failed/cancelled leaves can still be recreated, but never a second successor.
-      await tx.task.update({where:{id},data:{status:opts.cancel?'cancelled':'failed',failedReason:opts.failedReason??null,completedAt:null,updatedAt:new Date()}})
-      return tx.task.create({data:{
+      const predecessor=await tx.task.update({where:{id},data:{status:opts.cancel?'cancelled':'failed',failedReason:opts.failedReason??null,completedAt:null,updatedAt:new Date()}})
+      const successor=await tx.task.create({data:{
         id:randomUUID(),title:old.title,description:old.description,type:old.type,status:'todo',priority:old.priority,
         dueDate:newDueDate,contactId:old.contactId,projectId:old.projectId,dealId:old.dealId,
         orgFunctionId:old.orgFunctionId,assigneeId:opts.assigneeId??old.assigneeId,createdBy:old.createdBy,
         originalTaskId:old.originalTaskId??old.id,parentTaskId:old.id,updatedAt:new Date(),
       },include:ASSIGNEE_INCLUDE})
+      await auditTask(tx,actorId,action,old,predecessor,successor,opts.failedReason)
+      return successor
     },{isolationLevel:'ReadCommitted'})
   }
 
-  async recreate(id:string,newDueDate:Date,failedReason:string,assigneeId?:string,authorize?:TaskAuthorization):Promise<Task>{
+  async recreate(id:string,newDueDate:Date,failedReason:string,assigneeId?:string,authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
     if(typeof failedReason!=='string'||!failedReason.trim())throw new ValidationError('failedReason is required to recreate')
-    return this.reschedule(id,newDueDate,{failedReason,cancel:false,assigneeId},authorize)
+    return this.reschedule(id,newDueDate,{failedReason,cancel:false,assigneeId},authorize,actorId,'recreate')
   }
 
   /**
@@ -217,13 +230,15 @@ export class TaskRepository {
   }
 
   /** Мягкое удаление. */
-  async softDelete(id: string): Promise<Task> {
-    const existing = await prisma.task.findUnique({ where: { id } })
-    if (!existing) throw new Error(`Task ${id} not found`)
-    return prisma.task.update({
-      where: { id },
-      data: { deletedAt: new Date(), updatedAt: new Date() },
-    })
+  async softDelete(id:string,authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const old=await this.lockedTask(tx,id,authorize)
+      if(dealTaskStep(id))throw new ConflictError('Автоматическая задача закрывается вместе с этапом сделки.')
+      const task=await tx.task.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}})
+      await auditTask(tx,actorId,'soft_delete',old,task)
+      return task
+    },{isolationLevel:'ReadCommitted'})
   }
 }
 

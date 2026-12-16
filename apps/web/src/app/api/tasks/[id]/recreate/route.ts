@@ -39,7 +39,7 @@ export async function POST(
       )
     }
 
-    const newTask = await tasks.recreate(id, new Date(body.dueDate), body.failedReason, body.assigneeId,taskAuthorization(session,body.assigneeId))
+    const newTask = await tasks.recreate(id, new Date(body.dueDate), body.failedReason, body.assigneeId,taskAuthorization(session,body.assigneeId),session.id)
 
     return NextResponse.json({ data: newTask }, { status: 201 })
   } catch (error) {
