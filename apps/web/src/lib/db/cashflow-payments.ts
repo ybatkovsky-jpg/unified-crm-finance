@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 import { prisma } from './prisma';
 import type { CashFlowPayment, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -88,6 +89,7 @@ export class CashFlowPaymentRepository {
     if (data.status !== undefined && !['planned','scheduled'].includes(data.status)) throw new ConflictError('Создавать можно только плановые платежи.');
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       if (data.invoiceId) {
         const invoice = await lockInvoice(tx,data.invoiceId);
         if (data.type !== 'expense' || (data.projectId != null && data.projectId !== invoice.projectId) ||
@@ -105,6 +107,7 @@ export class CashFlowPaymentRepository {
   async update(id: string, data: CashFlowPaymentUpdateInput, actorId?: string): Promise<CashFlowPayment> {
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       const old = await lockedPayment(tx,id);
       assertPlanTransition(old.status,data.status);
       for (const key of ['projectId','invoiceId','counterpartyId','type'] as const) {
@@ -124,6 +127,7 @@ export class CashFlowPaymentRepository {
   async delete(id: string, actorId?: string): Promise<CashFlowPayment> {
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       const old = await lockedPayment(tx,id);
       if (old.invoiceId || old.status !== 'planned') throw new ConflictError('Удалять можно только несвязанный черновик. Используйте отмену платежа.');
       const deleted = await tx.cashFlowPayment.delete({where:{id}});

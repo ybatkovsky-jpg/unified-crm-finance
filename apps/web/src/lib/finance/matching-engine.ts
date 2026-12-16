@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from '@/lib/db/financial-lock-order'
 /**
  * Matching engine — авто-сверка банк-транзакций со счетами/контрагентами (FIN-02).
  *
@@ -100,6 +101,7 @@ export async function confirmMatch(
   actor: SessionUser,
 ): Promise<{ transactionId: string; replayed: boolean; projectId: string; stageOverpayment: number | null }> {
   return prisma.$transaction(async (tx) => {
+    await lockFinancialWriter(tx)
     let bt = await tx.bankTransaction.findUnique({
       where: { id: bankTransactionId },
       include: { BankStatement: { select: { accountNumber: true } } },

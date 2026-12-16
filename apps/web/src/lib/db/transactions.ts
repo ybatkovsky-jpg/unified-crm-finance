@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 /**
  * TransactionRepository — CRUD with soft-delete and rich filtering
  *
@@ -155,6 +156,7 @@ export class TransactionRepository {
   async update(id:string,data:TransactionUpdateInput,correction:TransactionCorrection):Promise<Transaction>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       const old=await lockManual(tx,id,correction);
       if(data.categoryId!==undefined||data.type!==undefined){
         const cat=await tx.category.findFirst({where:{id:String(data.categoryId??old.categoryId),type:String(data.type??old.type),isActive:true},select:{id:true}});
@@ -168,6 +170,7 @@ export class TransactionRepository {
   async softDelete(id:string,correction:TransactionCorrection):Promise<Transaction>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       await lockManual(tx,id,correction);
       return tx.transaction.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}});
     });

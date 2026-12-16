@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import type { Prisma } from '@prisma/client'
@@ -105,6 +106,7 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
   if (!date) throw new ValidationError('Укажите согласованную дату.')
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as Prisma.TransactionClient
+    await lockFinancialWriter(tx)
     await lockProductionRow(tx, id)
     // Stabilize project ownership while the mail policy is checked again.
     const current = await tx.production.findFirst({ where: { id, deletedAt: null }, select: { projectId: true } })

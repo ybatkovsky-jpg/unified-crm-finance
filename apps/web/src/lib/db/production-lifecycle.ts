@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 import type {Prisma,Production,ProductionStage} from '@prisma/client'
 import {randomUUID} from 'node:crypto'
 import {prisma} from './prisma'
@@ -63,6 +64,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','notes','type','attributes'])
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+    await lockFinancialWriter(tx)
  const p=await lockedProduction(tx,id,actor)
  const data:Prisma.ProductionUncheckedUpdateInput={}
  if(b.status!==undefined&&(typeof b.status!=='string'||!Object.prototype.hasOwnProperty.call(transitions,b.status)))throw new ValidationError('Некорректный статус наряда.')
@@ -93,6 +95,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
 export async function deleteProduction(id:string,actor:SessionUser){
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+    await lockFinancialWriter(tx)
  await lockedProduction(tx,id,actor)
  return tx.production.update({where:{id},data:{deletedAt:new Date()}})
  })
@@ -117,6 +120,7 @@ function stageFields(value:unknown,old?:ProductionStage){
 export async function createProductionStage(id:string,actor:SessionUser,value:unknown){
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+    await lockFinancialWriter(tx)
  const p=await lockedProduction(tx,id,actor)
  if(p.status==='completed')throw new ConflictError('Наряд завершён.')
  const data=stageFields(value) as unknown as Prisma.ProductionStageUncheckedCreateInput
@@ -133,6 +137,7 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  if(!isAdmin(actor))throw new AccessError(403)
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+    await lockFinancialWriter(tx)
  const first=await tx.productionStage.findUnique({where:{id}})
  if(!first)throw new NotFoundError('Этап не найден.')
  const p=await lockedProduction(tx,first.productionId,actor)

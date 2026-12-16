@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from '@/lib/db/financial-lock-order'
 /**
  * POST /api/invoices/[id]/pay
  *
@@ -76,6 +77,7 @@ export async function POST(
     const projectId = invoice.projectId
 
     const result = await prisma.$transaction(async (tx) => {
+    await lockFinancialWriter(tx)
       const [lock] = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE
       `

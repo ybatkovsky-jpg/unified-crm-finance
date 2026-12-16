@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 import { prisma } from './prisma'
 import type { Prisma } from '@prisma/client'
 import type { SessionUser } from '@/lib/auth/session'
@@ -38,6 +39,7 @@ export async function convertOrder(dealId:string,input:unknown,actor:SessionUser
   const body=input as Record<string,unknown>
   return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
+    await lockFinancialWriter(tx)
     const locked=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Deal" WHERE id=${dealId} FOR UPDATE`
     if(!locked.length)throw new NotFoundError('Сделка не найдена.')
     const deal=await tx.deal.findFirst({where:{id:dealId,deletedAt:null}})

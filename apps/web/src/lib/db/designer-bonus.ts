@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 /**
  * DesignerBonusRepository — бонус дизайнеру по проекту (минимальный след для PROJ-13).
  *
@@ -61,6 +62,7 @@ export class DesignerBonusRepository {
     const data=parseBonus(input);
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       const project=await lockProject(tx,projectId);
       const old=await tx.designerBonus.findUnique({where:{projectId}});
       if(old?.status==='paid')throw new ConflictError('Выплаченный бонус нельзя изменить.');
@@ -81,6 +83,7 @@ export class DesignerBonusRepository {
     if(overrideUnmet&&!reason?.trim())throw new ValidationError('Укажите причину досрочной выплаты.');
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
+    await lockFinancialWriter(tx)
       const initial=await tx.designerBonus.findUnique({where:{id},select:{projectId:true}});
       if(!initial)throw new NotFoundError('Бонус не найден.');
       const project=await lockProject(tx,initial.projectId);

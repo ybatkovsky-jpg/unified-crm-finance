@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 /**
  * ProjectPaymentRepository — этапы оплаты клиента по проекту (FIN-01).
  *
@@ -161,6 +162,7 @@ export class ProjectPaymentRepository {
     if(!Number.isFinite(date.getTime()))throw new ValidationError('Некорректная дата.');
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
+    await lockFinancialWriter(tx)
       const stage=await lockProjectPayment(tx,id);
       const planned=Math.round(Number(stage.plannedAmount)*100),paid=Math.round(Number(stage.receivedAmount)*100),amount=Math.round(input.amount*100);
       const externalId=input.idempotencyKey===undefined?undefined:`client-payment:${id}:${input.idempotencyKey}`;
@@ -204,6 +206,7 @@ export class ProjectPaymentRepository {
     validateProjectPaymentPlan(data,true);
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
+    await lockFinancialWriter(tx)
     const stage=await lockProjectPayment(tx,id);
     if((Number(stage.receivedAmount)>0||stage.transactionId!==null) &&
         (data.paymentType!==undefined||data.plannedPercent!==undefined||data.plannedAmount!==undefined))throw new ConflictError('Нельзя менять финансовые условия этапа после поступления оплаты.');

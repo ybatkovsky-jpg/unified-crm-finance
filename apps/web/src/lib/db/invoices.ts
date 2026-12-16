@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 /**
  * InvoiceRepository — CRUD + manual reconciliation + status machine (S04 MVP)
  *
@@ -106,6 +107,7 @@ async function assertEditable(tx: InvoiceTx, invoice: Invoice) {
 async function editInvoice<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, invoice: Invoice) => Promise<T>): Promise<T> {
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as InvoiceTx;
+    await lockFinancialWriter(tx)
     const invoice = await lockInvoice(tx, id, scope);
     await assertEditable(tx, invoice);
     return fn(tx, invoice);
@@ -129,6 +131,7 @@ export class InvoiceRepository {
     const { items, ...invoiceData } = data;
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
+    await lockFinancialWriter(tx)
       const project = await tx.$queryRaw<Array<{managerId:string|null}>>`SELECT "managerId" FROM "Project" WHERE "id"=${data.projectId} AND "deletedAt" IS NULL FOR SHARE`;
       if (!project.length || (scope?.managerId !== undefined && project[0].managerId !== scope.managerId)) throw new NotFoundError('Проект не найден.');
       const supplier = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Counterparty" WHERE "id"=${data.supplierId} AND "deletedAt" IS NULL FOR SHARE`;
@@ -260,6 +263,7 @@ export class InvoiceRepository {
     if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) throw new ValidationError('Укажите причину отзыва (до 1000 символов).');
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
+    await lockFinancialWriter(tx)
       const invoice = await lockInvoice(tx, id);
       if (invoice.status !== 'approved') throw new ConflictError('Счёт не одобрен.');
       await assertUnpaid(tx, invoice);
