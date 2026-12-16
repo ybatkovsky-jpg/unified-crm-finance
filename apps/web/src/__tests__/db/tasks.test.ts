@@ -11,6 +11,7 @@ vi.mock('../../lib/db/prisma', () => {
   // Создаём единый mock-объект prisma, который $transaction вернёт как tx.
   const mockTask = {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('../../lib/db/prisma', () => {
 
   const mockPrisma = {
     task: mockTask,
+    auditLog:{create:vi.fn()},
     $queryRaw: vi.fn(),
     user: mockUser,
     project: mockProject,
@@ -333,6 +335,39 @@ describe('TaskRepository', () => {
       vi.mocked(prisma.task.update).mockResolvedValueOnce(makeTask({id}) as any)
       expect((await tasks.reschedule(id,new Date())).id).toBe(id)
       expect(prisma.task.create).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('E06-04 task audit',()=>{
+    it('records creation with explicit actor and whitelisted snapshot',async()=>{
+      const task=makeTask()
+      vi.mocked(prisma.task.create).mockResolvedValueOnce(task as any)
+      await tasks.create({title:task.title,createdBy:task.createdBy},'session-actor')
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({data:expect.objectContaining({userId:'session-actor',entityType:'task',entityId:task.id,action:'create',changes:expect.objectContaining({before:null,after:expect.objectContaining({title:task.title,dueDate:task.dueDate.toISOString()})})})})
+      expect(vi.mocked(prisma.task.create).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(prisma.auditLog.create).mock.invocationCallOrder[0])
+    })
+    it('does not write or audit unchanged PATCH',async()=>{
+      const task=makeTask()
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(task as any)
+      vi.mocked(prisma.task.findUniqueOrThrow).mockResolvedValueOnce(task as any)
+      await tasks.update(task.id,{title:task.title,dueDate:new Date(task.dueDate)},undefined,'actor')
+      expect(prisma.task.update).not.toHaveBeenCalled()
+      expect(prisma.auditLog.create).not.toHaveBeenCalled()
+    })
+    it('records one recreate event with predecessor and successor',async()=>{
+      const old=makeTask(),after=makeTask({status:'failed',failedReason:'retry'}),child=makeTask({id:'child',parentTaskId:old.id,originalTaskId:old.id})
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(old as any)
+      vi.mocked(prisma.task.update).mockResolvedValueOnce(after as any)
+      vi.mocked(prisma.task.create).mockResolvedValueOnce(child as any)
+      await tasks.recreate(old.id,new Date('2027-01-01'),'retry',undefined,undefined,'actor')
+      expect(prisma.auditLog.create).toHaveBeenCalledTimes(1)
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({data:expect.objectContaining({action:'recreate',userId:'actor',entityId:old.id,metadata:{successorId:'child',reason:'retry'},changes:expect.objectContaining({before:expect.objectContaining({status:'todo'}),after:expect.objectContaining({status:'failed'}),successor:expect.objectContaining({id:'child',parentTaskId:old.id,originalTaskId:old.id})})})})
+    })
+    it('propagates audit failure rather than claiming success',async()=>{
+      const task=makeTask()
+      vi.mocked(prisma.task.create).mockResolvedValueOnce(task as any)
+      vi.mocked(prisma.auditLog.create).mockRejectedValueOnce(new Error('audit unavailable'))
+      await expect(tasks.create({title:task.title,createdBy:task.createdBy},'actor')).rejects.toThrow('audit unavailable')
     })
   })
 

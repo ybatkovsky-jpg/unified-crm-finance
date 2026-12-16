@@ -2510,6 +2510,76 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal((await children(race.id)).length,raceRow.status==='done'?0:1)
  console.log('E06-03: concurrent lineage, replay, assignment, uniqueness, rollback and PATCH race verified.')
  }
+ // E06-04: user audit is atomic, session attributed and append-only.
+ {
+ const create=()=>call('/api/tasks',{title:'E06 audit '+stamp,description:'before',type:'general',priority:'medium',dueDate:'2027-01-01',assigneeId:manager.id,userId:otherManager.id,createdBy:otherManager.id},201,'POST',managerAuth)
+ const path=id=>'/api/tasks/'+id
+ const logs=id=>debtDb.auditLog.findMany({where:{entityType:'task',entityId:id},orderBy:[{createdAt:'asc'},{id:'asc'}]})
+ const task=await create()
+ let rows=await logs(task.id)
+ assert.equal(rows.length,1);assert.equal(rows[0].action,'create');assert.equal(rows[0].userId,manager.id)
+ assert.equal(rows[0].changes.before,null);assert.equal(rows[0].changes.after.id,task.id)
+ const edits={title:'edited',description:'after',priority:'urgent',status:'in_progress',dueDate:'2027-02-01',assigneeId:otherManager.id,userId:manager.id}
+ await call(path(task.id),edits,200,'PATCH',auth)
+ rows=await logs(task.id)
+ assert.equal(rows.length,2)
+ const edit=rows.find(x=>x.action==='edit')
+ assert.equal(edit.changes.before.assigneeId,manager.id);assert.equal(edit.changes.after.assigneeId,otherManager.id)
+ assert.equal(edit.changes.before.description,'before');assert.equal(edit.changes.after.description,'after')
+ assert.equal(edit.changes.after.priority,'urgent');assert.equal(edit.changes.after.status,'in_progress')
+ assert.equal(edit.changes.after.dueDate,'2027-02-01T00:00:00.000Z')
+ assert.notEqual(edit.userId,manager.id)
+ const before=await debtDb.task.findUniqueOrThrow({where:{id:task.id}})
+ await call(path(task.id),edits,200,'PATCH',auth)
+ assert.deepEqual(await logs(task.id),rows)
+ assert.deepEqual(await debtDb.task.findUniqueOrThrow({where:{id:task.id}}),before)
+ await call(path(task.id),{status:'invalid'},400,'PATCH',auth)
+ await call(path(task.id),{title:'forbidden'},403,'PATCH',supplyAuth)
+ assert.deepEqual(await logs(task.id),rows)
+ await call(path(task.id),undefined,200,'DELETE',otherManagerAuth)
+ rows=await logs(task.id);assert.equal(rows.length,3)
+ const del=rows.find(x=>x.action==='soft_delete')
+ assert.equal(del.userId,otherManager.id);assert.equal(del.changes.before.deletedAt,null);assert.ok(del.changes.after.deletedAt)
+ for(const suffix of ['reschedule','recreate']){
+  const old=await create()
+  const request=()=>fetch(new URL(path(old.id)+'/'+suffix,base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify({dueDate:'2027-03-01',failedReason:'audit reason',userId:otherManager.id})})
+  const responses=await Promise.all([request(),request()])
+  assert.deepEqual(responses.map(r=>r.status).sort(),[201,409])
+  const child=(await responses.find(r=>r.status===201).json()).data
+  const history=await logs(old.id)
+  assert.equal(history.length,2)
+  const event=history.find(x=>x.action===suffix)
+  assert.equal(event.userId,manager.id);assert.equal(event.changes.before.status,'todo')
+  assert.equal(event.changes.after.status,'failed');assert.equal(event.changes.after.failedReason,'audit reason')
+  assert.equal(event.changes.successor.id,child.id);assert.equal(event.changes.successor.parentTaskId,old.id)
+  assert.equal(event.changes.successor.originalTaskId,old.id);assert.equal(event.metadata.reason,'audit reason')
+  assert.equal(event.metadata.successorId,child.id);assert.equal((await logs(child.id)).length,0)
+ }
+ const fault=await create()
+ const snapshot=await debtDb.task.findUniqueOrThrow({where:{id:fault.id}})
+ const history=await logs(fault.id)
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e06_fail_task_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."entityType" = 'task' AND NEW."entityId" = '${fault.id}' THEN RAISE EXCEPTION 'E06_TEST_AUDIT_FAILURE'; END IF; RETURN NEW; END $$`)
+ try{
+  await debtDb.$executeRawUnsafe('CREATE TRIGGER e06_fail_task_audit BEFORE INSERT ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION e06_fail_task_audit()')
+  await call(path(fault.id),{title:'rollback'},500,'PATCH',managerAuth)
+  await call(path(fault.id)+'/reschedule',{dueDate:'2027-03-01'},500,'POST',managerAuth)
+  await call(path(fault.id),undefined,500,'DELETE',managerAuth)
+  assert.deepEqual(await debtDb.task.findUniqueOrThrow({where:{id:fault.id}}),snapshot)
+  assert.equal(await debtDb.task.count({where:{parentTaskId:fault.id}}),0)
+  assert.deepEqual(await logs(fault.id),history)
+ }finally{
+  await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e06_fail_task_audit ON "AuditLog"')
+  await debtDb.$executeRawUnsafe('DROP FUNCTION IF EXISTS e06_fail_task_audit()')
+ }
+ await assert.rejects(debtDb.auditLog.update({where:{id:history[0].id},data:{action:'tamper'}}))
+ await assert.rejects(debtDb.auditLog.delete({where:{id:history[0].id}}))
+ assert.deepEqual(await logs(fault.id),history)
+ const template=await call('/api/org/templates',{title:'E06 audit system '+stamp,rrule:'FREQ=DAILY;COUNT=1',dtStart:'2026-01-01T12:00:00Z',assigneeStrategy:'fixed',fixedAssigneeId:manager.id},201)
+ await call('/api/tasks?type=org',undefined,200,'GET',managerAuth)
+ const generated=await debtDb.task.findFirstOrThrow({where:{templateId:template.id}})
+ assert.equal((await logs(generated.id)).length,0)
+ console.log('E06-04: session audit, no-op, concurrent lineage, audit rollback, immutable log and system materialization verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
