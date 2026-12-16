@@ -11,7 +11,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + UAT-02a/b/c.1 + gated UAT-02c.2a manual BOM and supplier request',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'169-case regression + designer bonus nested financial access remediation',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -1049,6 +1049,114 @@ try{
        }
       }
       report.uat02c2a.state=report.results.length===169&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+      report.securityBonus={state:'blocked',reason:'all 169 prior cases must pass',checks:[],projectId}
+      if(report.results.length===169&&report.uat02c2a.state==='passed'&&report.results.every(x=>x.status==='pass')){
+       report.securityBonus.state='started'
+       const canonical=await readAs(director,projectRoute+'/designer-bonus')
+       assert.ok(canonical?.id)
+       assert.equal(kopecks(canonical.amount),4462000)
+       const forbiddenRelations=new Set(['DesignerBonus','designerBonus','Designer','Budget','budgets','Category','category','ProjectPayment','payments','CashFlowPayment','Invoice','Transaction','WarehouseTransaction'])
+       const nestedPaths=(value,prefix='')=>{
+        if(!value||typeof value!=='object')return []
+        return Object.entries(value).flatMap(([key,child])=>{
+         const at=prefix?prefix+'.'+key:key
+         return [...(forbiddenRelations.has(key)?[at]:[]),...nestedPaths(child,at)]
+        })
+       }
+       const categories=await readAs(director,'/api/categories')
+       assert.ok(categories.length>0,'seed must contain at least one finance category')
+       for(const role of [...Object.keys(roles),'foreign_manager']){
+        const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+        await check('security-bonus-project-detail-'+role,actor?.page,async()=>{
+         assert.ok(actor)
+         const projectStatus=['admin','director','manager_designer','technologist','supply'].includes(role)?200:403
+         const bonusStatus=['admin','director','manager_designer','accountant'].includes(role)?200:['supply','foreign_manager'].includes(role)?404:403
+         const financeStatus=['admin','director','manager_designer','supply','accountant'].includes(role)?200:403
+         const budgetStatus=role==='foreign_manager'?404:financeStatus
+         const categoryStatus=role==='foreign_manager'?200:financeStatus
+         const row={role,api:[],ui:null}
+         report.securityBonus.checks.push(row)
+         const get=async(route,expected)=>{
+          const response=await actor.context.request.get(origin+route)
+          const body=await response.json()
+          row.api.push({route,expected,actual:response.status(),hasData:Object.hasOwn(body,'data')})
+          assert.equal(response.status(),expected,role+' '+route)
+          if(expected!==200)assert.equal(Object.hasOwn(body,'data'),false,route)
+          return body.data
+         }
+         const detail=await get(projectRoute,projectStatus)
+         const bonus=await get(projectRoute+'/designer-bonus',bonusStatus)
+         if(bonusStatus===200)assert.deepEqual(bonus,canonical)
+         if(projectStatus===200){
+          assert.equal(detail.id,projectId)
+          assert.equal(detail.managerId,manager.user.id)
+          assert.equal(Object.hasOwn(detail,'DesignerBonus'),bonusStatus===200)
+          if(bonusStatus===200)assert.deepEqual(detail.DesignerBonus,canonical)
+          const relations=nestedPaths(detail)
+          row.nestedRelations=relations
+          assert.deepEqual(relations.sort(),bonusStatus===200?['DesignerBonus','DesignerBonus.Designer'].sort():[])
+          // Also check the real linked bonus ID cannot be leaked under another key.
+          if(bonusStatus!==200)assert.equal(JSON.stringify(detail).includes(canonical.id),false)
+         }
+         const listStatus=role==='storekeeper'?403:200
+         const list=await get('/api/projects?search='+encodeURIComponent(title),listStatus)
+         if(listStatus===200){
+          const matching=list.filter(item=>item.id===projectId)
+          assert.equal(matching.length,['admin','director','manager_designer','technologist','supply','accountant'].includes(role)?1:0)
+          for(const item of matching){
+           assert.deepEqual(nestedPaths(item),[])
+           assert.equal(JSON.stringify(item).includes(canonical.id),false)
+          }
+         }
+         await get('/api/budgets?projectId='+projectId,budgetStatus)
+         await get('/api/categories',categoryStatus)
+         await get('/api/categories/'+categories[0].id,categoryStatus)
+         await get(projectRoute+'/payments',financeStatus)
+         await get(projectRoute+'/payments/coverage',financeStatus)
+         const finance=await get(projectRoute+'/finances',financeStatus)
+         if(financeStatus===200){
+          // This independently authorized finance summary has a separate
+          // cost breakdown policy; record it, do not claim it is redacted.
+          row.financeSummaryHasBonusBreakdown=Object.hasOwn(finance.result?.expenseBreakdown??{},'designerBonus')
+         }
+         if(projectStatus===200){
+          const page=actor.page,requests=[]
+          const observe=req=>{
+           const u=new URL(req.url())
+           if(u.origin===origin&&req.method()==='GET'&&[projectRoute+'/designer-bonus','/api/budgets','/api/categories'].includes(u.pathname))requests.push(u.pathname)
+          }
+          page.on('request',observe)
+          try{
+           await visit(page,'/projects/'+projectId,true,role)
+           await page.getByRole('heading',{name:title,exact:true}).waitFor({state:'visible'})
+           // Wait for the session-aware UI and network completion before
+           // checking forbidden requests, not merely initial loading DOM.
+           await page.waitForLoadState('networkidle',{timeout:12000})
+           const card=page.getByTestId('project-designer-bonus')
+           const canShow=bonusStatus===200
+           if(canShow){
+            await card.waitFor({state:'visible'})
+            await card.getByText('10% от договора',{exact:true}).waitFor({state:'visible'})
+            const amount=await card.getByText(/44[\s\u00a0\u202f]*620/).count()
+            assert.equal(amount,1,'expected actual designer bonus amount')
+            assert.ok(requests.includes(projectRoute+'/designer-bonus'))
+           }else{
+            assert.equal(await card.count(),0)
+            assert.equal(requests.includes(projectRoute+'/designer-bonus'),false)
+           }
+           assert.equal(await page.getByText('Не удалось загрузить бонус дизайнеру',{exact:true}).count(),0)
+           if(financeStatus!==200)assert.deepEqual(requests.filter(r=>r==='/api/budgets'||r==='/api/categories'),[])
+           row.ui={cardVisible:await card.count()===1,expectedVisible:canShow,requests:[...requests]}
+           if(canShow)await card.scrollIntoViewIfNeeded()
+           await pic(page,'security-bonus-'+role)
+          }finally{page.off('request',observe)}
+         }
+        })
+       }
+       report.securityBonus.state=report.results.length===178&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+      }
+
      }
 
     }

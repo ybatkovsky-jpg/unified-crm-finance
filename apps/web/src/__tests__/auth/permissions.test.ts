@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import { requireSectionWrite, isAdmin, isAdminOrDirector, canModify } from '../../lib/auth/permissions'
 import type { SessionUser } from '../../lib/auth/session'
+import { canReadDesignerBonus, type RoleCode } from '../../lib/auth/roles'
 
 function makeSession(roleCodes: string[], id = 'user-1'): SessionUser {
   return {
@@ -96,5 +97,23 @@ describe('canModify', () => {
   it('не-админ меняет только своё (isOwner=true)', () => {
     expect(canModify(makeSession(['manager_designer']), true)).toBe(true)
     expect(canModify(makeSession(['manager_designer']), false)).toBe(false)
+  })
+})
+
+describe('designer bonus read policy', () => {
+  const cases: [RoleCode, boolean, boolean][] = [
+    ['admin', true, true], ['director', true, true], ['accountant', true, true],
+    ['manager_designer', true, false], ['supply', true, false],
+    ['technologist', false, false], ['installer', false, false], ['storekeeper', false, false],
+  ]
+  it.each(cases)('%s preserves owner/nonowner permissions', (role, own, foreign) => {
+    expect(canReadDesignerBonus([role], true)).toBe(own)
+    expect(canReadDesignerBonus([role], false)).toBe(foreign)
+  })
+  it('uses union of roles and denies empty roles', () => {
+    expect(canReadDesignerBonus(['technologist','accountant'], false)).toBe(true)
+    expect(canReadDesignerBonus(['technologist','manager_designer'], true)).toBe(true)
+    expect(canReadDesignerBonus(['technologist','manager_designer'], false)).toBe(false)
+    expect(canReadDesignerBonus([], true)).toBe(false)
   })
 })

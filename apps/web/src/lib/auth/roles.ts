@@ -109,6 +109,14 @@ export function hasSection(roleCodes: RoleCode[], section: Section): boolean {
   return roleCodes.some((c) => ROLE_MATRIX[c]?.sections.includes(section));
 }
 
+/** Exact designer bonus read policy, shared between API and UI.
+ * Finance section is mandatory; non-finance officers may read their own order only.
+ */
+export function canReadDesignerBonus(roleCodes: RoleCode[], isProjectManager: boolean): boolean {
+  return hasSection(roleCodes, 'finance') &&
+    (isProjectManager || roleCodes.some(role => role === 'admin' || role === 'director' || role === 'accountant'));
+}
+
 /** Маппинг пути → раздел (для middleware RBAC). */
 export function pathToSection(pathname: string): Section | null {
   if (

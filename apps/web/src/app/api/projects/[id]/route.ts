@@ -16,7 +16,7 @@ import { projects } from '@/lib/db/projects'
 import { requireSession } from '@/lib/auth/session'
 import { canModify, isAdmin, isAdminOrDirector } from '@/lib/auth/permissions'
 import {canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
-import { canViewAllProjects, hasSection } from '@/lib/auth/roles'
+import { canViewAllProjects, hasSection, canReadDesignerBonus } from '@/lib/auth/roles'
 import { getOrderKickoff, requireOrderKickoff } from '@/lib/db/order-kickoff'
 import { ConflictError } from '@/lib/db/errors'
 import { prisma } from '@/lib/db/prisma'
@@ -119,7 +119,7 @@ export async function GET(
     }
 
     // Маппинг Prisma-связи User (managerId) → поле `manager` клиентского контракта.
-    const { User: managerUser, ...projectRest } = project as typeof project & {
+    const { User: managerUser, DesignerBonus: designerBonus, ...projectRest } = project as typeof project & {
       User?: { id: string; name: string; email: string } | null
     }
 
@@ -127,6 +127,7 @@ export async function GET(
     return NextResponse.json({
       data: {
         ...projectRest,
+        ...(canReadDesignerBonus(session.roleCodes, project.managerId === session.id) ? { DesignerBonus: designerBonus } : {}),
         kickoff,
         manager: managerUser ?? null,
         deal,

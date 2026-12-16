@@ -24,7 +24,7 @@ import { BOMSection } from "@/components/procurement/bom-section"
 import { BudgetWidget } from "@/components/finance/budget-widget"
 import { StatusHistoryCard } from "@/components/projects/status-history-card"
 import { useMe } from "@/components/layout/use-me"
-import { canManageProduction, canWriteBom, hasSection, isRoleCode } from "@/lib/auth/roles"
+import { canManageProduction, canWriteBom, hasSection, isRoleCode, canReadDesignerBonus } from "@/lib/auth/roles"
 import { OrderFinanceSummary } from "@/components/projects/order-finance-summary"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -408,7 +408,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   if (!project) return null
   const canEditProduction = canManageProduction(me?.roleCodes ?? [], project.managerId === me?.id)
-  const canSeeFinances = hasSection(me?.roleCodes?.filter(isRoleCode) ?? [], "finance")
+  const roleCodes = me?.roleCodes?.filter(isRoleCode) ?? []
+  const canSeeFinances = hasSection(roleCodes, "finance")
+  const canSeeDesignerBonus = !!me && canReadDesignerBonus(roleCodes, project.managerId === me.id)
   const startOrder = async () => {
     setSaving(true)
     setError(null)
@@ -923,7 +925,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* Designer Bonus (минимальный след, PROJ-13) */}
-          <Card>
+          {canSeeDesignerBonus && <Card data-testid="project-designer-bonus">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Gift className="size-4" />
@@ -936,13 +938,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 onUpdate={() => fetchProject(project.id)}
               />
             </CardContent>
-          </Card>
+          </Card>}
 
           {/* BOM Specification */}
           <BOMSection projectId={project.id} canEdit={canWriteBom(me?.roleCodes?.filter(isRoleCode) ?? [], project.managerId === me?.id)} onWarehouseIssue={() => setFinanceRefresh(value => value + 1)} />
 
           {/* Budget */}
-          <BudgetWidget projectId={project.id} canEdit={isAdmin || isDirector || !!me?.roleCodes?.includes("accountant")} canDelete={isAdmin || isDirector} />
+          {canSeeFinances && <BudgetWidget projectId={project.id} canEdit={isAdmin || isDirector || !!me?.roleCodes?.includes("accountant")} canDelete={isAdmin || isDirector} />}
 
           {/* File Attachments */}
           <Card>
