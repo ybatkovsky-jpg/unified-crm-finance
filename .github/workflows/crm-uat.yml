@@ -33,6 +33,7 @@ jobs:
         run: |
           node --check apps/web/scripts/crm-uat.mjs
           node --check apps/web/scripts/crm-uat-multi.mjs
+          node --check apps/web/scripts/crm-uat-load.mjs
       - name: Build production image
         run: docker build -f apps/web/Dockerfile -t crm-uat .
       - name: Install isolated browser tools
@@ -64,6 +65,7 @@ jobs:
           cd "$RUNNER_TEMP/uat-tools"
           cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat.mjs" ./crm-uat.mjs
           cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-multi.mjs" ./crm-uat-multi.mjs
+          cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-load.mjs" ./crm-uat-load.mjs
           node crm-uat.mjs
       - name: Upload UAT evidence
         if: always()

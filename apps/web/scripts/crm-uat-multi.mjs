@@ -5,15 +5,17 @@ import {execFileSync} from 'node:child_process'
 
 // All positive writes originate in browser controls. Context requests are GET
 // or explicitly rejected negative probes; no creation fixtures or SQL writes.
-export async function runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname,exception=false}){
- const prefix=exception?'uat02g':'uat02f',planned=exception?37:33
+export async function runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname,exception=false,loadFixture=0}){
+ assert.ok(!loadFixture||(!exception&&[5,10,20,50].includes(loadFixture)))
+ const prefix=loadFixture?'uat06-setup-'+loadFixture:exception?'uat02g':'uat02f',planned=loadFixture?4:exception?37:33
  const scope=report[prefix]={state:'started',entities:{},transitions:[],access:[],gates:[
   'Partial physical receipt against one invoice/request requires allocation policy; current linked receipt is full only.',
   'WarehouseItem has optional location text, no independent warehouse dimension or transfer ledger; two distinct material cards are not two physical warehouses.',
   'Recorded contract/act signature status is synthetic, not a physical or qualified e-signature.',
   'Supplier response is entered by UI; purchase send records internal outbound evidence, not proof of actual external mail delivery.'
  ]}
- const title=(exception?'УАТ Переделка ':'УАТ Комплекс ')+stamp, clientSurname=surname+(exception?'-Третий':'-Второй')
+ const title=(loadFixture?'УАТ Нагрузка ':exception?'УАТ Переделка ':'УАТ Комплекс ')+stamp, clientSurname=surname+(loadFixture?'-Нагрузка-'+({5:'А',10:'Б',20:'В',50:'Г'}[loadFixture]):exception?'-Третий':'-Второй')
+ scope.title=title
  const contractAmount=exception?500000:600000,preAmount=exception?350000:420000,finalAmount=exception?150000:180000
  const reworkCost=5000
  if(exception)scope.gates.push('Internal rework is an additional installation visit at company expense, not a customer change order. Material return, reversing an issued BOM movement and post-acceptance warranty accounting require separate policy and linked reversal ledger; generic stock in is not a return.')
@@ -77,7 +79,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   let modal=p.getByRole('dialog')
   await modal.getByPlaceholder('Иван',{exact:true}).fill('УАТ')
   await modal.getByPlaceholder('Иванов',{exact:true}).fill(clientSurname)
-  await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill(exception?'+79990006789':'+79990005678')
+  await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill(loadFixture?'+79990008'+String(loadFixture).padStart(3,'0'):exception?'+79990006789':'+79990005678')
   await modal.getByPlaceholder('ivan@example.com',{exact:true}).fill('multi-'+stamp+'@example.invalid')
   contact=await act(p,'/api/contacts','POST',()=>modal.locator('button[type=submit]').click(),201)
   await modal.waitFor({state:'hidden'})
@@ -222,6 +224,12 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   const b=await read('/api/bom?projectId='+order.project.id)
   ev('supplier-assignment',{status:'locked',ids:lines.map(x=>x.supplierId)},{status:b.status,ids:lines.map(x=>b.items.find(i=>i.id===x.bomItemId).supplierId)})
  })
+ if(loadFixture){
+  const cases=report.results.filter(x=>x.id.startsWith(prefix+'-'))
+  scope.executed=cases.length;scope.planned=planned
+  scope.state=cases.length===planned&&cases.every(x=>x.status==='pass')?'prepared':'failed'
+  return scope
+ }
  const createRequests=async()=>{
   for(const l of lines)assert.deepEqual((await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article),[])
   await visit(sp,'/procurement/purchase-requests',true,'supply')
