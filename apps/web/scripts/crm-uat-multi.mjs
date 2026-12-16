@@ -91,10 +91,11 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   // toggle it closed and clear the query (2854f4e screenshot). Query a unique
   // phone, await the actual search response and select the persisted identity.
   const contactSearch=modal.getByPlaceholder('Поиск контакта...', {exact:true})
-  await contactSearch.click()
+  await contactSearch.focus()
+  await contactSearch.press('ArrowDown')
   const popup=p.locator('[data-slot="entity-search-content"]')
   await popup.waitFor({state:'visible'})
-  await contactSearch.fill('')
+  assert.equal(await contactSearch.inputValue(),'')
   const phone=String(contact.phone)
   const lookup=p.waitForResponse(r=>{
    const u=new URL(r.url())
@@ -105,7 +106,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   assert.equal(found.status(),200)
   const matches=(await found.json()).data.filter(x=>x.id===contact.id)
   assert.deepEqual(matches.map(x=>x.label),['УАТ '+clientSurname])
-  await popup.getByRole('option').filter({has:popup.getByText('УАТ '+clientSurname,{exact:true})}).click()
+  await popup.getByText('УАТ '+clientSurname,{exact:true}).click()
   deal=await act(p,'/api/deals','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
   await modal.waitFor({state:'hidden'})
   await visit(p,'/deals/'+deal.id,true,'manager_designer')
