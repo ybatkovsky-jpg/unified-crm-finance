@@ -14,6 +14,8 @@ export async function receivePurchaseItem(id:string, actor:SessionUser) {
   return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
+    // Both receiving paths acquire the same lock BEFORE document/stock rows.
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
     await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${id} FOR UPDATE`
     const item=await tx.purchaseRequestItem.findUnique({where:{id},include:{
       BOMItem:{include:{BOM:true}},
@@ -29,8 +31,20 @@ export async function receivePurchaseItem(id:string, actor:SessionUser) {
     // Use existing financial guard before stock locks; the trigger rechecks the
     // same date at insert. A closed period must never leave a received status.
     const now=new Date()
-    // Global receipt identity lock avoids a name/article lock-order mismatch.
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
+    if(['cancelled','closed'].includes(item.PurchaseRequest.status))throw new ConflictError('Заявка закрыта или отменена.')
+    // An invoice explicitly linked to this request owns physical receipt.
+    // Unlinked invoices overlapping the same material are ambiguous: fail closed.
+    const invoice=await tx.invoice.findFirst({where:{OR:[
+      {purchaseRequestId:item.requestId},
+      {purchaseRequestId:null,projectId,supplierId:item.PurchaseRequest.supplierId,InvoiceItem:{some:{bomItemId:item.bomItemId}}},
+    ]},select:{id:true}})
+    if(invoice)throw new ConflictError('Приёмка выполняется по поставке счёта. Уточните связь счёта и заявки.')
+    // Also guard legacy/manual rows that lost their original relation.
+    const prior=await tx.warehouseTransaction.findFirst({where:{OR:[
+      {purchaseRequestItemId:id},
+      {type:'in',projectId,bomItemId:item.bomItemId,deliveryId:{not:null},purchaseRequestItemId:null},
+    ]},select:{id:true}})
+    if(prior)throw new ConflictError('Приход уже проведён или требуется сверка исторических движений.')
     const matches=await tx.warehouseItem.findMany({where:{OR:[
       {name:part.name},...(part.article?[{article:part.article}]:[])
     ]},orderBy:{id:'asc'},take:2})

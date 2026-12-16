@@ -1763,6 +1763,58 @@ console.log('Last admin/director protection and concurrent deactivation verified
  console.log('E04-01: same-line race, distinct-line stock identity, RBAC, trace, ambiguity and actual closed-period rollback/retry verified.')
  }
 
+ // UAT-02c.2b SEC-RECEIPT: isolated integration fixtures, not browser business writes.
+ {
+ const d=await call('/api/deals',{title:'Cross receipt '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
+ let seq=0
+ const fixture=async(linked=true,qty=4)=>{
+   const n=++seq,name='Cross receipt '+stamp+'-'+n,article='Cross-'+stamp+'-'+n
+   const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:n,name,article,quantity:4,price:25,updatedAt:new Date()}})
+   const stock=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name,article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
+   const pr=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'Cross-PR-'+stamp+'-'+n,projectId:p.id,supplierId:supplier.id,status:'responded',updatedAt:new Date()}})
+   const line=await debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:pr.id,bomItemId:part.id,quantity:4,price:25}})
+   // Preserve a real addressed reservation on the stock card.
+   const reservation=await debtDb.warehouseReservation.create({data:{id:crypto.randomUUID(),warehouseItemId:stock.id,purchaseRequestItemId:line.id,projectId:p.id,bomItemId:part.id,quantity:3,remaining:3}})
+   const createBill=async(link=linked)=> {
+     const bill=await debtDb.invoice.create({data:{id:crypto.randomUUID(),number:'Cross-INV-'+stamp+'-'+n,projectId:p.id,supplierId:supplier.id,purchaseRequestId:link?pr.id:null,status:'approved',totalAmount:qty*25,updatedAt:new Date(),InvoiceItem:{create:{id:crypto.randomUUID(),name,quantity:qty,price:25,bomItemId:part.id,isMatch:true}}},include:{InvoiceItem:true}})
+     const delivery=await call('/api/deliveries',{projectId:p.id,supplierId:supplier.id,invoiceId:bill.id},201,'POST',managerAuth)
+     return {bill,delivery}
+   }
+   return {part,stock,pr,line,reservation,createBill}
+ }
+ const direct=x=>'/api/purchase-requests/items/'+x.line.id+'/receive'
+ const delivered=x=>'/api/deliveries/'+x.delivery.id+'/status'
+ const snapshot=async x=>({stock:await debtDb.warehouseItem.findUnique({where:{id:x.stock.id}}),reserve:await debtDb.warehouseReservation.findUnique({where:{id:x.reservation.id}}),line:await debtDb.purchaseRequestItem.findUnique({where:{id:x.line.id}}),pr:await debtDb.purchaseRequest.findUnique({where:{id:x.pr.id}}),moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:x.stock.id},orderBy:{id:'asc'}})})
+ const patch=async(url,body)=>{const r=await fetch(new URL(url,base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}}
+ const x=await fixture(),ship=await x.createBill(),before=await snapshot(x)
+ await call(direct(x),{},409,'PATCH',managerAuth)
+ assert.deepEqual(await snapshot(x),before)
+ const race=await Promise.all([patch(direct(x),{}),patch(delivered(ship),{status:'delivered'}),patch(delivered(ship),{status:'delivered'}),patch(direct(x),{})])
+ assert.equal(race[0].status,409,JSON.stringify(race));assert.equal(race[3].status,409,JSON.stringify(race))
+ assert.deepEqual([race[1].status,race[2].status].sort(),[200,409],JSON.stringify(race))
+ const after=await snapshot(x)
+ assert.equal(after.stock.quantity,14);assert.equal(after.stock.availableQty,11);assert.equal(after.stock.reservedQty,3)
+ assert.deepEqual(after.reserve,before.reserve);assert.equal(after.line.itemStatus,'received');assert.equal(after.pr.status,'closed')
+ assert.equal(after.moves.length,1);assert.equal(after.moves[0].purchaseRequestItemId,x.line.id);assert.equal(after.moves[0].deliveryId,ship.delivery.id);assert.equal(after.moves[0].deliveryInvoiceItemId,ship.bill.InvoiceItem[0].id);assert.equal(after.moves[0].quantity,4)
+ await call(direct(x),{},409,'PATCH',managerAuth);await call(delivered(ship),{status:'delivered'},409,'PATCH',managerAuth)
+ assert.deepEqual(await snapshot(x),after)
+ // Reverse ordering: legacy direct receipt first, linked invoice later.
+ const y=await fixture()
+ await call(direct(y),{},200,'PATCH',managerAuth)
+ const later=await y.createBill(),yBefore=await snapshot(y)
+ await call(delivered(later),{status:'delivered'},409,'PATCH',managerAuth)
+ assert.deepEqual(await snapshot(y),yBefore);assert.equal((await debtDb.delivery.findUnique({where:{id:later.delivery.id}})).status,'pending')
+ // Ambiguous unlinked invoice and mismatched linked quantities fail closed.
+ for(const [linked,qty] of [[false,4],[true,3]]){
+   const z=await fixture(linked,qty),doc=await z.createBill(),saved=await snapshot(z)
+   await call(direct(z),{},409,'PATCH',managerAuth);await call(delivered(doc),{status:'delivered'},409,'PATCH',managerAuth)
+   assert.deepEqual(await snapshot(z),saved);assert.equal((await debtDb.delivery.findUnique({where:{id:doc.delivery.id}})).status,'pending')
+ }
+ console.log('SEC-RECEIPT: linked delivery sole writer, 4-way cross-path race, both replays, reverse order, unlinked ambiguity and quantity mismatch; exact stock/reservations/dual traces verified.')
+ }
+
  // E04-02: addressed reservation lifecycle on real HTTP and PostgreSQL.
  {
  const d=await call('/api/deals',{title:'E04 reserve '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)

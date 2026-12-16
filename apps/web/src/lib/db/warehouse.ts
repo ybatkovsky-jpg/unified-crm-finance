@@ -158,7 +158,7 @@ export class WarehouseRepository {
     existingTx?: Prisma.TransactionClient,
     effectiveDate?: Date,
     receipt?: { projectId: string; unitCost: number | null; purchaseRequestItemId: string },
-    deliveryReceipt?: {projectId:string;deliveryId:string;invoiceItemId:string}
+    deliveryReceipt?: {projectId:string;deliveryId:string;invoiceItemId:string;purchaseRequestItemId?:string}
   ): Promise<{ item: WarehouseItem; transaction: WarehouseTransaction }> {
     if (!VALID_TYPES.includes(input.type)) {
       throw new ValidationError(`Invalid transaction type: ${input.type}`);
@@ -261,7 +261,7 @@ export class WarehouseRepository {
           projectId: deliveryReceipt?.projectId ?? receipt?.projectId ?? reservation?.projectId ?? specification?.BOM.projectId,
           reservationId: reservation?.id,
           unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
-          purchaseRequestItemId: receipt?.purchaseRequestItemId,
+          purchaseRequestItemId: receipt?.purchaseRequestItemId ?? deliveryReceipt?.purchaseRequestItemId,
           deliveryId:deliveryReceipt?.deliveryId,
           deliveryInvoiceItemId:deliveryReceipt?.invoiceItemId,
           type: input.type,

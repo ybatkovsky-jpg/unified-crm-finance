@@ -127,6 +127,7 @@ export class DeliveryRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      if(newStatus==='delivered')await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
       await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
       const current=await tx.delivery.findUnique({where:{id}});
       if(!current)throw new NotFoundError('Delivery not found');
@@ -140,6 +141,7 @@ export class DeliveryRepository {
   }
 
   private async updateWarehouseFromInvoice(tx:Prisma.TransactionClient,delivery:Delivery,now:Date):Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id=${delivery.invoiceId!} FOR UPDATE`;
     const invoice = await tx.invoice.findUnique({
       where: { id: delivery.invoiceId! },
       include: { InvoiceItem: { include: { BOMItem: {include:{BOM:{select:{projectId:true}}}} } } },
@@ -147,19 +149,42 @@ export class DeliveryRepository {
     if (!invoice) throw new NotFoundError('Invoice not found');
     if(invoice.projectId!==delivery.projectId||invoice.supplierId!==delivery.supplierId)throw new ConflictError('Счёт не соответствует доставке.');
 
+    // A linked request has one authoritative full receipt via its invoice.
+    // Partial/many-to-one mapping requires an explicit allocation model.
+    let purchaseLines: {id:string;bomItemId:string;quantity:number;itemStatus:string}[]=[];
+    if(invoice.purchaseRequestId){
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${invoice.purchaseRequestId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${invoice.purchaseRequestId} ORDER BY id FOR UPDATE`;
+      const request=await tx.purchaseRequest.findUnique({where:{id:invoice.purchaseRequestId},include:{PurchaseRequestItem:true}});
+      if(!request||request.projectId!==delivery.projectId||request.supplierId!==delivery.supplierId)throw new ConflictError('Счёт не соответствует заявке.');
+      if(!['sent','responded','partial'].includes(request.status))throw new ConflictError('Заявка не готова к приёмке.');
+      if(invoice.status!=='approved')throw new ConflictError('Сначала одобрите связанный счёт.');
+      purchaseLines=request.PurchaseRequestItem;
+      const unique=new Set(purchaseLines.map(line=>line.bomItemId));
+      if(!purchaseLines.length||unique.size!==purchaseLines.length||invoice.InvoiceItem.length!==purchaseLines.length||
+        new Set(invoice.InvoiceItem.map(line=>line.bomItemId)).size!==purchaseLines.length||
+        invoice.InvoiceItem.some(line=>!line.isMatch||!line.bomItemId||!purchaseLines.some(p=>p.bomItemId===line.bomItemId&&p.quantity===line.quantity&&p.itemStatus==='ordered')))
+        throw new ConflictError('Счёт должен однозначно покрывать все неполученные позиции заявки по количеству.');
+      const already=await tx.warehouseTransaction.findFirst({where:{purchaseRequestItemId:{in:purchaseLines.map(p=>p.id)}},select:{id:true}});
+      if(already)throw new ConflictError('Приход по заявке уже проведён.');
+    }else{
+      const ids=invoice.InvoiceItem.flatMap(line=>line.bomItemId?[line.bomItemId]:[]);
+      if(ids.length&&await tx.purchaseRequestItem.findFirst({where:{bomItemId:{in:ids},PurchaseRequest:{projectId:delivery.projectId,supplierId:delivery.supplierId,status:{not:'cancelled'}}},select:{id:true}}))
+        throw new ConflictError('Свяжите счёт с заявкой перед приёмкой материала.');
+    }
+    const invoiceLineIds=invoice.InvoiceItem.map(line=>line.id);
+    if(await tx.warehouseTransaction.findFirst({where:{deliveryInvoiceItemId:{in:invoiceLineIds}},select:{id:true}}))
+      throw new ConflictError('Приход по счёту уже проведён.');
     for (const item of invoice.InvoiceItem) {
       if (!item.BOMItem) continue;
       const bomItem = item.BOMItem;
       if(bomItem.BOM.projectId!==delivery.projectId)throw new ConflictError('Спецификация относится к другому заказу.');
 
-      // find-or-create a matching WarehouseItem (by article, then name)
-      let whItem = null;
-      if (bomItem.article) {
-        whItem = await tx.warehouseItem.findFirst({ where: { article: bomItem.article } });
-      }
-      if (!whItem) {
-        whItem = await tx.warehouseItem.findFirst({ where: { name: bomItem.name } });
-      }
+      // Same material-identity resolution as direct purchase receipt.
+      const matches=await tx.warehouseItem.findMany({where:{OR:[{name:bomItem.name},...(bomItem.article?[{article:bomItem.article}]:[])]},orderBy:{id:'asc'},take:2});
+      if(matches.length>1)throw new ConflictError('Неоднозначная складская карточка.');
+      let whItem=matches[0];
+      if(whItem&&(whItem.unit!==bomItem.unit||(whItem.article&&bomItem.article&&whItem.article!==bomItem.article)))throw new ConflictError('Складская карточка не соответствует материалу.');
       if (!whItem) {
         whItem = await warehouse.create({
           name: bomItem.name,
@@ -174,7 +199,12 @@ export class DeliveryRepository {
         quantity: item.quantity,
         bomItemId: bomItem.id,
         notes: `Delivery ${delivery.id} from invoice ${invoice.number ?? invoice.id}`,
-      },tx,now,undefined,{projectId:delivery.projectId,deliveryId:delivery.id,invoiceItemId:item.id});
+      },tx,now,undefined,{projectId:delivery.projectId,deliveryId:delivery.id,invoiceItemId:item.id,purchaseRequestItemId:purchaseLines.find(line=>line.bomItemId===item.bomItemId)?.id});
+    }
+    if(invoice.purchaseRequestId){
+      const changed=await tx.purchaseRequestItem.updateMany({where:{id:{in:purchaseLines.map(line=>line.id)},itemStatus:'ordered'},data:{itemStatus:'received'}});
+      if(changed.count!==purchaseLines.length)throw new ConflictError('Статус позиции изменился во время приёмки.');
+      await tx.purchaseRequest.update({where:{id:invoice.purchaseRequestId},data:{status:'closed',updatedAt:now}});
     }
   }
 }
