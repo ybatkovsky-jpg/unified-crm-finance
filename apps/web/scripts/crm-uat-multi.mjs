@@ -18,6 +18,15 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
  const reworkCost=5000
  if(exception)scope.gates.push('Internal rework is an additional installation visit at company expense, not a customer change order. Material return, reversing an issued BOM movement and post-acceptance warranty accounting require separate policy and linked reversal ledger; generic stock in is not a return.')
  let cancelled=[],rejectedApprovalId=null,reworkJob=null
+ const negative=exception?(report.uat04={state:'started',planned:6,transitions:[],gates:[
+  {id:'duplicate-purchase-identity',status:'open',detail:'No approved active request identity across independent group submissions. Do not equate transport replay rejection with semantic uniqueness.'},
+  {id:'change-order-scope-atomicity',status:'open',detail:'Collection/detail read/create scope and atomic metadata/status transition need hardening; no positive write probe to vulnerable endpoint.'},
+  {id:'partial-delivery',status:'gated',detail:'One invoice per delivery; allocation model not approved. Refuse quantity/allocations payloads; do not simulate receipt.'},
+  {id:'warehouses',status:'open',detail:'Material identity is global; location is text, not distinct warehouse balance/transfer.'},
+  {id:'return-storno',status:'open',detail:'No approved linked reversal/valuation workflow; generic stock in is not a return.'},
+  {id:'post-acceptance-warranty',status:'open',detail:'No approved warranty cost/reopen accounting flow; UAT-02g correction was before acceptance.'},
+  {id:'FIN-POLICY',status:'open',detail:'Overpayment, partial approval, tax, bonus, timezone and historic data remain owner policy gates.'}
+ ]}):null
  const d=actors.get('director'),s=actors.get('supply'),t=actors.get('technologist'),installer=actors.get('installer')
  const p=manager.page,dp=d.page,sp=s.page,tp=t.page,ap=admin.page
  const lines=exception?[
@@ -35,6 +44,20 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
  const act=async(page,route,method,click,status)=>{const [res]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===route&&r.request().method()===method),click()]);assert.equal(res.status(),status,method+' '+route+' '+await res.text());return (await res.json()).data}
  const shot=async(page,name,locator)=>{if(locator)await locator.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,prefix+'-'+name+'.png'),animations:'disabled'})}
  const step=(name,page,fn)=>report.results.every(x=>x.status==='pass')?check(prefix+'-'+name,page,fn):Promise.resolve()
+ const negEvidence=(name,expected,actual)=>{
+  negative.transitions.push({step:name,at:new Date().toISOString(),expected,actual})
+  assert.deepEqual(actual,expected,name)
+ }
+ const neg=async(name,page,fn)=>{
+  if(!exception)return
+  await check('uat04-'+name,page,fn)
+  assert.equal(report.results.at(-1).status,'pass','UAT-04 '+name+' failed')
+ }
+ const reject=async(actor,method,route,data,status)=>{
+  const result=await deny(actor,method,route,data,status)
+  negative.transitions.push({step:'reject',method,route,expected:status,actual:result.actual,message:result.message})
+  return result
+ }
  const chooseEntity=async(page,field,value,label=value)=>{await field.fill(value);await page.locator('[data-slot="entity-search-content"]').getByText(label,{exact:true}).click()}
  // Read-only evidence of actual outbound email log identity. No credentials,
  // no bodies, no data-changing SQL, and only the disposable UAT database.
@@ -64,7 +87,25 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await modal.locator('#title').fill(title)
   await modal.locator('#amount').fill(String(contractAmount))
   await modal.getByRole('button',{name:'Добавить контакт',exact:true}).click()
-  await chooseEntity(p,modal.getByPlaceholder('Поиск контакта...', {exact:true}),clientSurname,'УАТ '+clientSurname)
+   // Open the combobox before typing; a fill on the nested trigger could
+  // toggle it closed and clear the query (2854f4e screenshot). Query a unique
+  // phone, await the actual search response and select the persisted identity.
+  const contactSearch=modal.getByPlaceholder('Поиск контакта...', {exact:true})
+  await contactSearch.click()
+  const popup=p.locator('[data-slot="entity-search-content"]')
+  await popup.waitFor({state:'visible'})
+  await contactSearch.fill('')
+  const phone=String(contact.phone)
+  const lookup=p.waitForResponse(r=>{
+   const u=new URL(r.url())
+   return u.pathname==='/api/search/entities'&&u.searchParams.get('type')==='contact'&&u.searchParams.get('q')===phone
+  })
+  await contactSearch.pressSequentially(phone,{delay:30})
+  const found=await lookup
+  assert.equal(found.status(),200)
+  const matches=(await found.json()).data.filter(x=>x.id===contact.id)
+  assert.deepEqual(matches.map(x=>x.label),['УАТ '+clientSurname])
+  await popup.getByRole('option').filter({has:popup.getByText('УАТ '+clientSurname,{exact:true})}).click()
   deal=await act(p,'/api/deals','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
   await modal.waitFor({state:'hidden'})
   await visit(p,'/deals/'+deal.id,true,'manager_designer')
@@ -235,6 +276,18 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   const list=await read('/api/purchase-requests?projectId='+order.project.id)
   ev('request-retry',{cancelled:2,draft:2,unique:4},{cancelled:list.filter(x=>x.status==='cancelled').length,draft:list.filter(x=>x.status==='draft').length,unique:new Set(list.map(x=>x.id)).size})
  })
+ if(exception&&report.results.every(x=>x.status==='pass'))await neg('purchase-invalid-scope',p,async()=>{
+  const root='/api/purchase-requests',l=lines[0],id=l.requestId
+  const snapshot=async()=>({requests:await read(root+'?projectId='+order.project.id),items:await read(root+'/'+id+'/items'),mail:requestMail(id)})
+  const before=await snapshot(),payload={projectId:order.project.id,supplierId:l.supplierId,items:[{bomItemId:l.bomItemId,quantity:l.quantity,price:l.price}]}
+  for(const qty of [0,-1])await reject(manager,'POST',root,{...payload,items:[{...payload.items[0],quantity:qty}]},400)
+  await reject(manager,'POST',root,{...payload,items:[{...payload.items[0],bomItemId:randomUUID()}]},404)
+  await reject(foreign,'POST',root,payload,403)
+  await reject(foreign,'GET',root+'/'+id+'/items',undefined,403)
+  await reject(foreign,'GET',root+'/'+randomUUID()+'/items',undefined,404)
+  await reject(foreign,'PATCH',root+'/'+id,{notes:'forbidden'},403)
+  negEvidence('purchase-invalid-and-scope-rollback',before,await snapshot())
+ })
  for(const [i,l] of lines.entries()){
   await step('supplier-response-'+i,p,async()=>{
    const root='/api/purchase-requests/'+l.requestId
@@ -346,6 +399,81 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
     assert.equal((await stock(l)).length,status==='delivered'?1:0)
     await sp.getByRole('heading',{name:/Поставка/}).getByText(label,{exact:true}).waitFor()
     if(status==='in_transit'){
+     if(exception&&i===0){
+      await neg('closed-period-ui-rollback',dp,async()=>{
+       const month=date.slice(0,7),quarter=date.slice(0,4)+'-Q'+Math.ceil(Number(date.slice(5,7))/3)
+       const periods='/api/accounting/periods',periodUrl='/accounting/periods'
+       const snapshot=async()=>({delivery:await read(route),invoice:await read('/api/invoices/'+l.invoiceId),request:await read('/api/purchase-requests/'+l.requestId),stock:await stock(l),payments:await read(pr+'/payments'),finance:await read(pr+'/finances'),tx:(await read('/api/transactions?projectId='+order.project.id)).sort((a,b)=>a.id.localeCompare(b.id))})
+       const before=await snapshot(),final=before.payments.find(x=>x.paymentType==='final')
+       assert.equal(before.delivery.status,'in_transit')
+       assert.equal(final.status,'planned')
+       assert.equal(cents(final.plannedAmount),finalAmount*100)
+       assert.equal(before.stock.length,0)
+       const initial=await read(periods)
+       assert.ok(!initial.some(x=>[month,quarter,date.slice(0,4)].includes(x.period)&&x.isClosed),'expected disposable open period')
+       const close=async(period)=>{
+        await visit(dp,periodUrl,true,'director')
+        await dp.getByRole('textbox',{name:'Период',exact:true}).fill(period)
+        await dp.getByRole('textbox',{name:'Примечание',exact:true}).fill('УАТ-04 изолированная блокировка')
+        const row=await act(dp,periods+'/close','POST',()=>dp.getByRole('button',{name:'Закрыть период',exact:true}).click(),201)
+        assert.equal(row.period,period);assert.equal(row.isClosed,true)
+        const card=dp.getByTestId('period-'+period)
+        await card.getByText('Закрыт',{exact:true}).waitFor()
+        await shot(dp,'uat04-period-closed-'+period,card)
+        return row
+       }
+       const reopen=async(row)=>{
+        await visit(dp,periodUrl,true,'director')
+        const card=dp.getByTestId('period-'+row.period)
+        await card.getByRole('button',{name:'Переоткрыть',exact:true}).click()
+        await card.getByRole('textbox',{name:'Причина переоткрытия',exact:true}).fill('УАТ-04 завершена проверка блокировки')
+        const opened=await act(dp,periods+'/'+row.id+'/reopen','POST',()=>card.getByRole('button',{name:'Подтвердить переоткрытие',exact:true}).click(),200)
+        assert.equal(opened.isClosed,false);assert.equal(opened.isReopened,true);assert.equal(opened.reopenedBy,d.user.id)
+        await card.getByText('Переоткрыт',{exact:true}).waitFor()
+        await shot(dp,'uat04-period-reopened-'+row.period,card)
+       }
+       const payRoute='/api/project-payments/'+final.id+'/record'
+       const payPayload={amount:finalAmount,paymentMethod:'bank',transactionDate:date+'T12:00:00Z'}
+       const closed=await close(month)
+       const rejected=await reject(d,'POST',payRoute,payPayload,409)
+       assert.match(rejected.message,/закрыт/i)
+       // Real browser action, expected error: legal in_transit -> delivered
+       // would write stock; the financial period trigger must roll it back.
+       await sp.getByText('Выберите статус',{exact:true}).click()
+       await sp.getByRole('option',{name:'Доставлена',exact:true}).click()
+       const [receipt]=await Promise.all([sp.waitForResponse(r=>new URL(r.url()).pathname===route+'/status'&&r.request().method()==='PATCH'),sp.getByRole('button',{name:'Применить',exact:true}).click()])
+       const error=await receipt.json()
+       assert.equal(receipt.status(),409,JSON.stringify(error))
+       assert.equal(Object.hasOwn(error,'data'),false)
+       assert.match(error.message,/закрыт/i)
+       await sp.getByText(error.message,{exact:true}).waitFor()
+       await shot(sp,'uat04-closed-period-receipt',sp.getByText(error.message,{exact:true}))
+       negEvidence('closed-month-receipt-status',409,receipt.status())
+       negEvidence('closed-month-atomic-rollback',before,await snapshot())
+       const parent=await close(quarter)
+       await reopen(closed)
+       const child=await reject(d,'POST',payRoute,payPayload,409)
+       assert.match(child.message,/закрыт/i)
+       assert.ok(child.message.includes(quarter),child.message)
+       const secondReceipt=await reject(s,'PATCH',route+'/status',{status:'delivered'},409)
+       assert.match(secondReceipt.message,/закрыт/i)
+       negEvidence('closed-parent-atomic-rollback',before,await snapshot())
+       await reopen(parent)
+       const restored=await read(periods)
+       assert.ok(restored.filter(x=>[month,quarter].includes(x.period)).every(x=>!x.isClosed&&x.isReopened))
+       negEvidence('period-reopen-no-fabricated-fact',before,await snapshot())
+       await visit(sp,'/procurement/deliveries/'+l.deliveryId,true,'supply')
+      })
+      await neg('partial-allocation-boundary',sp,async()=>{
+       const prior={delivery:await read(route),invoice:await read('/api/invoices/'+l.invoiceId),request:await read('/api/purchase-requests/'+l.requestId),stock:await stock(l)}
+       for(const payload of [{status:'delivered',quantity:l.quantity/2},{status:'delivered',allocations:[{invoiceItemId:l.invoiceItemId,quantity:l.quantity/2}]}]){
+        await reject(s,'PATCH',route+'/status',payload,400)
+       }
+       await reject(s,'POST','/api/deliveries',{projectId:order.project.id,supplierId:l.supplierId,invoiceId:l.invoiceId},409)
+       await reject(manager,'PATCH','/api/purchase-requests/items/'+l.purchaseItemId+'/receive',{},409)
+       negEvidence('partial-allocation-no-receipt',prior,{delivery:await read(route),invoice:await read('/api/invoices/'+l.invoiceId),request:await read('/api/purchase-requests/'+l.requestId),stock:await stock(l)})
+      })
+     }
      // Use an otherwise legal delivered transition; adding a partial quantity
      // must fail without changing the shipment, invoice, request or stock.
      const previous={delivery:v,invoice:await read('/api/invoices/'+l.invoiceId),request:await read('/api/purchase-requests/'+l.requestId),stock:await stock(l)}
@@ -418,6 +546,17 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    assert.equal(await modal.getByRole('combobox',{name:'Складская позиция'}).inputValue(),l.stockId)
    await modal.getByRole('combobox',{name:'Производственный наряд',exact:true}).selectOption({label:l.productionTitle})
    const qty=modal.getByRole('spinbutton',{name:'Количество к списанию (свой резерв используется первым)'})
+   if(exception&&i===0)await neg('warehouse-invalid-scope',sp,async()=>{
+    const root='/api/warehouse/'+l.stockId+'/transactions',other=lines[1]
+    const before=await Promise.all(lines.map(x=>read('/api/warehouse/'+x.stockId)))
+    const data={type:'out',quantity:1,bomItemId:l.bomItemId,productionId:l.productionId}
+    await reject(s,'POST',root,{...data,quantity:-1},400)
+    await reject(s,'POST',root,{...data,quantity:l.quantity+1},409)
+    await reject(s,'POST',root,{...data,productionId:randomUUID()},404)
+    await reject(s,'POST','/api/warehouse/'+other.stockId+'/transactions',data,409)
+    await reject(foreign,'POST',root,data,404)
+    negEvidence('warehouse-invalid-no-movements',before,await Promise.all(lines.map(x=>read('/api/warehouse/'+x.stockId))))
+   })
    if(exception){
     const route='/api/warehouse/'+l.stockId+'/transactions',before=await read('/api/warehouse/'+l.stockId)
     await qty.fill(String(l.quantity+1))
@@ -532,6 +671,18 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
  for(const [i,l] of lines.entries()){
   await step('pay-invoice-'+i,dp,async()=>{
    const root='/api/invoices/'+l.invoiceId
+   if(exception&&i===0)await neg('approval-invalid-amount-scope',dp,async()=>{
+    const snapshot=async()=>({invoice:await read(root),approvals:(await read('/api/approvals?type=payment')).filter(x=>x.entityId===l.invoiceId),finances:await read(pr+'/finances'),transactions:await read('/api/transactions?projectId='+order.project.id)})
+    const before=await snapshot(),body={type:'payment',entityId:l.invoiceId}
+    assert.equal(before.invoice.status,'approved')
+    assert.deepEqual(before.approvals,[])
+    for(const amount of [0,-1,1.001])await reject(s,'POST','/api/approvals',{...body,amount},400)
+    for(const amount of [l.quantity*l.price/2,l.quantity*l.price+1])await reject(s,'POST','/api/approvals',{...body,amount},409)
+    await reject(foreign,'POST','/api/approvals',{...body,amount:l.quantity*l.price},404)
+    await reject(s,'POST','/api/approvals',{...body,entityId:randomUUID()},404)
+    await reject(d,'POST',root+'/pay',{},409)
+    negEvidence('approval-invalid-no-ledger-or-requests',before,await snapshot())
+   })
    await visit(sp,'/procurement/invoices/'+l.invoiceId,true,'supply')
    await sp.getByRole('button',{name:'Запросить согласование оплаты',exact:true}).click()
    const modal=sp.getByRole('dialog',{name:'Заявка на оплату',exact:true})
@@ -741,6 +892,28 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    }
    assert.deepEqual(await snapshot(),finalState)
   })
+ }
+ if(exception&&report.results.every(x=>x.status==='pass'))await neg('terminal-replay-invariants',dp,async()=>{
+  const before=await snapshot()
+  assert.equal(before.project.status,'completed')
+  for(const l of lines){
+   await reject(manager,'POST','/api/purchase-requests/'+l.requestId+'/send',{},409)
+   await reject(manager,'PATCH','/api/purchase-requests/items/'+l.purchaseItemId+'/receive',{},409)
+   await reject(s,'PATCH','/api/deliveries/'+l.deliveryId+'/status',{status:'delivered'},409)
+   await reject(d,'POST','/api/invoices/'+l.invoiceId+'/pay',{},409)
+   await reject(d,'POST','/api/approvals/'+l.approvalId+'/decide',{decision:'approved'},409)
+   await reject(foreign,'GET','/api/invoices/'+l.invoiceId+'/items',undefined,404)
+   await reject(foreign,'GET','/api/invoices/'+randomUUID()+'/items',undefined,404)
+  }
+  for(const payment of await read(pr+'/payments'))await reject(d,'POST','/api/project-payments/'+payment.id+'/record',{amount:1,paymentMethod:'bank'},409)
+  await reject(manager,'POST',pr+'/complete',{},409)
+  negEvidence('terminal-replays-no-state-change',before,await snapshot())
+  await oracle()
+ })
+ if(exception){
+  const cases=report.results.filter(x=>x.id.startsWith('uat04-'))
+  negative.executed=cases.length
+  negative.state=cases.length===negative.planned&&cases.every(x=>x.status==='pass')?'passed':'failed'
  }
  const own=report.results.filter(x=>x.id.startsWith(prefix+'-'))
  scope.state=own.length===planned&&own.every(x=>x.status==='pass')?'passed':'failed'

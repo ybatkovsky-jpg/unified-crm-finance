@@ -12,7 +12,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'284-case accepted normal/multisupplier regression + UAT-02g exception/rework',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'321 accepted order checks + six UAT-04 negative evidence cases',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -2514,6 +2514,8 @@ try{
 const failed=report.results.filter(x=>x.status==='fail')
 console.log(JSON.stringify({total:report.results.length,passed:report.results.length-failed.length,failed:failed.length,observations:report.observations.length}))
 assert.equal(failed.length,0,'UAT failures; see results.json')
-assert.equal(report.results.length,321,'All 284 baseline and 37 third-order checks must run')
+assert.equal(report.results.length,327,'All 321 baseline and six UAT-04 checks must run')
+assert.equal(report.uat04?.state,'passed')
+assert.equal(report.results.filter(x=>!x.id.startsWith('uat04-')).length,321)
 assert.equal(report.uat02f?.state,'passed')
 assert.equal(report.uat02g?.state,'passed')
