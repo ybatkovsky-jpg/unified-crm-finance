@@ -64,6 +64,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         avgAmount,
         conversionRate,
         stageToStageConversion,
+        nextStageName:next?.name??null,
       }
     })
 

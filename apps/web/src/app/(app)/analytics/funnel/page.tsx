@@ -15,7 +15,7 @@ import {
 interface FunnelStage {
   stageId: string; stageName: string; order: number
   dealCount: number; totalAmount: number; avgAmount: number
-  conversionRate: number; stageToStageConversion: number | null
+  conversionRate: number; stageToStageConversion: number | null; nextStageName: string | null
 }
 
 interface FunnelData {
@@ -95,7 +95,7 @@ export default function SalesFunnelPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{funnel.summary.totalDeals}</div><div className="text-sm text-muted-foreground">Всего сделок</div></CardContent></Card>
             <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{formatCurrency(funnel.summary.totalAmount)}</div><div className="text-sm text-muted-foreground">Общая сумма</div></CardContent></Card>
-            <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{funnel.summary.overallConversion}%</div><div className="text-sm text-muted-foreground">Общая конверсия</div><div className="text-xs text-muted-foreground">{funnel.summary.firstStage} → {funnel.summary.lastStage}</div></CardContent></Card>
+            <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{funnel.summary.overallConversion}%</div><div className="text-sm text-muted-foreground">Общая конверсия</div><div className="text-xs text-muted-foreground">Выигранные / все сделки</div></CardContent></Card>
             <Card><CardContent className="pt-6 text-center"><div className="signature-number break-words text-2xl font-semibold">{funnel.stages.length}</div><div className="text-sm text-muted-foreground">Стадии</div></CardContent></Card>
           </div>
 
@@ -104,7 +104,7 @@ export default function SalesFunnelPage() {
             <CardHeader><CardTitle className="flex items-center gap-2"><TrendingDownIcon className="size-5" />Стадии воронки</CardTitle></CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {funnel.stages.map((stage, idx) => {
+                {funnel.stages.map(stage => {
                   const widthPct = (stage.dealCount / maxDealCount) * 100
                   return (
                     <div key={stage.stageId}>
@@ -116,11 +116,11 @@ export default function SalesFunnelPage() {
                           {formatCurrency(stage.totalAmount)}
                         </div>
                       </div>
-                      {idx < funnel.stages.length - 1 && (
+                      {stage.stageToStageConversion !== null && stage.nextStageName && (
                         <div className="flex items-center gap-3  text-xs text-muted-foreground mb-2">
                           <span>
-                            Конверсия в {funnel.stages[idx + 1].stageName}:{" "}
-                            <Badge variant="outline" className="ml-1">{stage.stageToStageConversion ?? 0}%</Badge>
+                            Конверсия в {stage.nextStageName}:{" "}
+                            <Badge variant="outline" className="ml-1">{stage.stageToStageConversion}%</Badge>
                           </span>
                         </div>
                       )}
