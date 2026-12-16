@@ -8,6 +8,10 @@ vi.mock('@/lib/db/prisma', () => ({
   },
 }))
 
+// Finance aggregation is tested against an injected DB, not JWT/session parsing.
+// warehouseIssueSelect now imports the BOM authorization guard transitively.
+vi.mock('@/lib/auth/session', () => ({ getSession: vi.fn() }))
+
 import { getOrderFinances } from '@/lib/db/order-finances'
 
 it('показывает фактические оплаты и остаток частично оплаченного счёта', async () => {
