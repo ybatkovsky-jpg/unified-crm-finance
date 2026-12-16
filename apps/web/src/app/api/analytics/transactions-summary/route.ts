@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
+import {toKopecks,fromKopecks,sumKopecks} from '@/lib/finance/money'
 import { getSession } from '@/lib/auth/session'
 import { hasSection } from '@/lib/auth/roles'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Aggregate by group
     const groups: Record<
       string,
-      { income: number; expense: number; count: number; transactions: unknown[] }
+      { income: bigint; expense: bigint; count: number; transactions: unknown[] }
     > = Object.create(null)
 
     for (const tx of transactions) {
@@ -78,9 +79,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           break
       }
 
-      if (!groups[key]) groups[key] = { income: 0, expense: 0, count: 0, transactions: [] }
-      if (tx.type === 'income') groups[key].income += Number(tx.amount)
-      else groups[key].expense += Number(tx.amount)
+      if (!groups[key]) groups[key] = { income: 0n, expense: 0n, count: 0, transactions: [] }
+      if (tx.type === 'income') groups[key].income += toKopecks(tx.amount)
+      else groups[key].expense += toKopecks(tx.amount)
       groups[key].count += 1
       groups[key].transactions.push({
         id: tx.id,
@@ -95,23 +96,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const data = Object.entries(groups)
       .map(([name, val]) => ({
         name,
-        income: val.income,
-        expense: val.expense,
-        netAmount: val.income - val.expense,
+        income: fromKopecks(val.income),
+        expense: fromKopecks(val.expense),
+        netAmount: fromKopecks(val.income-val.expense),
         transactionCount: val.count,
       }))
       .sort((a, b) => Math.abs(b.netAmount) - Math.abs(a.netAmount))
 
     // Totals
-    const totalIncome = data.reduce((s, g) => s + g.income, 0)
-    const totalExpense = data.reduce((s, g) => s + g.expense, 0)
+    const totalIncome = sumKopecks(Object.values(groups),g=>g.income)
+    const totalExpense = sumKopecks(Object.values(groups),g=>g.expense)
 
     return NextResponse.json({
       data,
       summary: {
-        totalIncome,
-        totalExpense,
-        netAmount: totalIncome - totalExpense,
+        totalIncome:fromKopecks(totalIncome),
+        totalExpense:fromKopecks(totalExpense),
+        netAmount:fromKopecks(totalIncome-totalExpense),
         groupCount: data.length,
         transactionCount: transactions.length,
       },

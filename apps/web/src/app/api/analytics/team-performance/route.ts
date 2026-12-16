@@ -11,7 +11,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { percent,isWon } from '@/lib/analytics/conversion'
-import { parsePeriodToDateRange } from '@/lib/periods'
+import {toKopecks,fromKopecks,sumKopecks} from '@/lib/finance/money'
+import { parsePeriodToDateRange,validReportPeriod } from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
 
@@ -47,6 +48,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const period = searchParams.get('period') ?? 'all'
     const pipelineId = searchParams.get('pipelineId')
 
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed'},{status:400})
     const range = parsePeriodToDateRange(period)
 
     const users = await prisma.user.findMany({
@@ -150,14 +152,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         return null
       }
 
-      const totalAmount = deals.reduce((s, d) => s + Number(d.amount ?? 0), 0)
+      const totalAmount = fromKopecks(sumKopecks(deals,d=>toKopecks(d.amount??0)))
       const avgAmount = deals.length > 0 ? totalAmount / deals.length : 0
 
       const wonDeals = deals.filter((d) => wonStageIds.includes(d.stageId))
       const lostDeals = deals.filter((d) => lostStageIds.includes(d.stageId))
       const wonCount = wonDeals.length
       const lostCount = lostDeals.length
-      const wonAmount = wonDeals.reduce((s, d) => s + Number(d.amount ?? 0), 0)
+      const wonAmount = fromKopecks(sumKopecks(wonDeals,d=>toKopecks(d.amount??0)))
       const decided = wonCount + lostCount
       const winRate = percent(wonCount,decided)
 
@@ -187,11 +189,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .sort((a, b) => b.totalAmount - a.totalAmount)
 
     const totalDeals = filtered.reduce((s, p) => s + p.dealCount, 0)
-    const totalAmount = filtered.reduce((s, p) => s + p.totalAmount, 0)
+    const totalAmount = fromKopecks(sumKopecks(filtered,p=>toKopecks(p.totalAmount)))
     const avgConversion = filtered.length > 0
       ? Math.round(filtered.reduce((s, p) => s + p.conversion, 0) / filtered.length)
       : 0
-    const totalWon = filtered.reduce((s, p) => s + p.wonAmount, 0)
+    const totalWon = fromKopecks(sumKopecks(filtered,p=>toKopecks(p.wonAmount)))
     const totalOverdue = filtered.reduce((s, p) => s + p.overdueTaskCount, 0)
 
     return NextResponse.json({

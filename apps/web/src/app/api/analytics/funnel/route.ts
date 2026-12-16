@@ -7,7 +7,8 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
-import { parsePeriodToDateRange } from '@/lib/periods'
+import {toKopecks,fromKopecks,sumKopecks} from '@/lib/finance/money'
+import { parsePeriodToDateRange,validReportPeriod } from '@/lib/periods'
 import { percent,isWon,nextSuccessStage,firstStage } from '@/lib/analytics/conversion'
 import { LOSS_REASONS } from '@/lib/loss-reasons'
 import { getSession } from '@/lib/auth/session'
@@ -25,6 +26,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const period = searchParams.get('period') ?? 'all'
 
     // Parse period to date filter (через общий util).
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed'},{status:400})
     const range = parsePeriodToDateRange(period)
 
     // RBAC-fix: не-viewAllProjects видят только свои сделки.
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // per pipeline; never interpret terminal loss as a next successful stage.
     const funnelData = stages.map(stage => {
       const dealCount=stage.Deal.length
-      const totalAmount=stage.Deal.reduce((sum,d)=>sum+Number(d.amount??0),0)
+      const totalAmount=fromKopecks(sumKopecks(stage.Deal,d=>toKopecks(d.amount??0)))
       const avgAmount=dealCount>0?totalAmount/dealCount:0
       const conversionRate=percent(dealCount,firstStage(stage,stages)?.Deal.length??0)
       const next=nextSuccessStage(stage,stages)
@@ -70,7 +72,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // Totals
     const totalDeals = funnelData.reduce((s, f) => s + f.dealCount, 0)
-    const totalAmount = funnelData.reduce((s, f) => s + f.totalAmount, 0)
+    const totalAmount = fromKopecks(sumKopecks(funnelData,f=>toKopecks(f.totalAmount)))
     // Same definition as team performance: won / all visible deals.
     const wonCount=stages.filter(isWon).reduce((sum,s)=>sum+s.Deal.length,0)
     const overallConversion=percent(wonCount,totalDeals)
@@ -90,25 +92,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         select: { amount: true, lossReason: true },
       })
       totalLost = lostDeals.length
-      const byReason = new Map<string, { count: number; amount: number }>()
+      const byReason = new Map<string, { count: number; amount: bigint }>()
       for (const d of lostDeals) {
         const key = d.lossReason ?? 'unknown'
-        const e = byReason.get(key) ?? { count: 0, amount: 0 }
+        const e = byReason.get(key) ?? { count: 0, amount: 0n }
         e.count += 1
-        e.amount += Number(d.amount ?? 0)
+        e.amount += toKopecks(d.amount??0)
         byReason.set(key, e)
       }
       lossReasonBreakdown = LOSS_REASONS
         .map((r) => {
           const e = byReason.get(r.code)
-          return e ? { reason: r.code, label: r.label, count: e.count, amount: e.amount } : null
+          return e ? { reason: r.code, label: r.label, count: e.count, amount: fromKopecks(e.amount) } : null
         })
         .filter((x): x is { reason: string; label: string; count: number; amount: number } => x !== null)
         .sort((a, b) => b.count - a.count)
       // Неизвестные причины (если есть).
       const unknown = byReason.get('unknown')
       if (unknown) {
-        lossReasonBreakdown.push({ reason: 'unknown', label: 'Не указана', count: unknown.count, amount: unknown.amount })
+        lossReasonBreakdown.push({ reason: 'unknown', label: 'Не указана', count: unknown.count, amount: fromKopecks(unknown.amount) })
       }
     }
 

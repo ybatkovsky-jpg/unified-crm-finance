@@ -7,6 +7,8 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '../../../../lib/db/prisma'
+import {toKopecks,fromKopecks,sumKopecks} from '@/lib/finance/money'
+import {parsePeriodToDateRange,validReportPeriod} from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
 
@@ -22,51 +24,37 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const searchParams = request.nextUrl.searchParams
     const period = searchParams.get('period') ?? 'all'
 
-    let dateFrom: Date | undefined
-    const now = new Date()
-    switch (period) {
-      case '3m': dateFrom = new Date(now.getFullYear(), now.getMonth() - 3, 1); break
-      case '6m': dateFrom = new Date(now.getFullYear(), now.getMonth() - 6, 1); break
-      case '12m': dateFrom = new Date(now.getFullYear() - 1, now.getMonth(), 1); break
-    }
-
-    // Count stats
-    const purchaseRequestCount = await prisma.purchaseRequest.count({
-      ...(dateFrom ? { where: { createdAt: { gte: dateFrom } } } : {}),
-    })
-    const invoiceCount = await prisma.invoice.count({
-      ...(dateFrom ? { where: { createdAt: { gte: dateFrom } } } : {}),
-    })
-    const deliveryCount = await prisma.delivery.count({
-      ...(dateFrom ? { where: { createdAt: { gte: dateFrom } } } : {}),
-    })
+    if(!validReportPeriod(period,true))return NextResponse.json({error:'Validation failed'},{status:400})
+    const range=parsePeriodToDateRange(period)
+    const where={Project:{deletedAt:null},...(range?{createdAt:{gte:range.start,lte:range.end}}:{})}
+    const purchaseRequestCount=await prisma.purchaseRequest.count({where})
+    const invoiceCount=await prisma.invoice.count({where})
+    const deliveryCount=await prisma.delivery.count({where})
 
     // Top suppliers by invoice amount
     const invoices = await prisma.invoice.findMany({
-      where: {
-        ...(dateFrom ? { createdAt: { gte: dateFrom } } : {}),
-      },
+      where,
       include: {
         Counterparty: { select: { id: true, name: true } },
       },
     })
 
-    const supplierMap = new Map<string, { name: string; invoiceCount: number; totalAmount: number }>()
+    const supplierMap = new Map<string, { name: string; invoiceCount: number; totalAmount: bigint }>()
     for (const inv of invoices) {
       const supplierId = inv.Counterparty?.id ?? 'unknown'
-      const existing = supplierMap.get(supplierId) ?? { name: inv.Counterparty?.name ?? 'Unknown', invoiceCount: 0, totalAmount: 0 }
+      const existing = supplierMap.get(supplierId) ?? { name: inv.Counterparty?.name ?? 'Unknown', invoiceCount: 0, totalAmount: 0n }
       existing.invoiceCount++
-      existing.totalAmount += Number(inv.totalAmount ?? 0)
+      existing.totalAmount += toKopecks(inv.totalAmount)
       supplierMap.set(supplierId, existing)
     }
 
     const topSuppliers = Array.from(supplierMap.entries())
-      .map(([id, data]) => ({ supplierId: id, supplierName: data.name, invoiceCount: data.invoiceCount, totalAmount: data.totalAmount }))
+      .map(([id, data]) => ({ supplierId: id, supplierName: data.name, invoiceCount: data.invoiceCount, totalAmount: fromKopecks(data.totalAmount) }))
       .sort((a, b) => b.totalAmount - a.totalAmount)
       .slice(0, 10)
 
     // Total procurement spend
-    const totalProcurementSpend = invoices.reduce((s, inv) => s + Number(inv.totalAmount ?? 0), 0)
+    const totalProcurementSpend = fromKopecks(sumKopecks(invoices,inv=>toKopecks(inv.totalAmount)))
 
     // Warehouse stats
     const warehouseItemCount = await prisma.warehouseItem.count()
@@ -78,13 +66,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Monthly procurement trend
     const monthlyInvoices = invoices.reduce((acc, inv) => {
       const key = `${inv.createdAt.getFullYear()}-${String(inv.createdAt.getMonth() + 1).padStart(2, '0')}`
-      acc.set(key, (acc.get(key) ?? 0) + Number(inv.totalAmount ?? 0))
+      acc.set(key, (acc.get(key) ?? 0n) + toKopecks(inv.totalAmount))
       return acc
-    }, new Map<string, number>())
+    }, new Map<string, bigint>())
 
     const monthlyTrend = Array.from(monthlyInvoices.entries())
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, amount]) => ({ month, amount }))
+      .map(([month, amount]) => ({ month, amount:fromKopecks(amount) }))
 
     return NextResponse.json({
       data: {

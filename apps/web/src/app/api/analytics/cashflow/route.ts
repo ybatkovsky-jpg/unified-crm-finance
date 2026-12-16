@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
+import {toKopecks,fromKopecks} from '@/lib/finance/money'
 import { getSession } from '@/lib/auth/session'
 import { hasSection } from '@/lib/auth/roles'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
@@ -61,34 +62,34 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     })
 
     // Group by month
-    const monthly: Record<string, { income: number; expense: number; payments: typeof payments }> = {}
+    const monthly: Record<string, { income: bigint; expense: bigint; payments: typeof payments }> = {}
 
     for (const p of payments) {
       const key = `${p.date.getFullYear()}-${String(p.date.getMonth() + 1).padStart(2, '0')}`
-      if (!monthly[key]) monthly[key] = { income: 0, expense: 0, payments: [] }
-      if (p.type === 'income') monthly[key].income += Number(p.amount)
-      else monthly[key].expense += Number(p.amount)
+      if (!monthly[key]) monthly[key] = { income: 0n, expense: 0n, payments: [] }
+      if (p.type === 'income') monthly[key].income += toKopecks(p.amount)
+      else monthly[key].expense += toKopecks(p.amount)
       monthly[key].payments.push(p)
     }
 
     const data = Object.entries(monthly).map(([month, val]) => ({
       month,
-      income: val.income,
-      expense: val.expense,
-      netCashFlow: val.income - val.expense,
+      income: fromKopecks(val.income),
+      expense: fromKopecks(val.expense),
+      netCashFlow: fromKopecks(val.income - val.expense),
       paymentCount: val.payments.length,
     }))
 
     // Totals
-    const totalIncome = payments.filter(p => p.type === 'income').reduce((s, p) => s + Number(p.amount), 0)
-    const totalExpense = payments.filter(p => p.type !== 'income').reduce((s, p) => s + Number(p.amount), 0)
+    const totalIncome = payments.filter(p => p.type === 'income').reduce((s, p) => s + toKopecks(p.amount), 0n)
+    const totalExpense = payments.filter(p => p.type !== 'income').reduce((s, p) => s + toKopecks(p.amount), 0n)
 
     return NextResponse.json({
       data,
       summary: {
-        totalIncome,
-        totalExpense,
-        netCashFlow: totalIncome - totalExpense,
+        totalIncome:fromKopecks(totalIncome),
+        totalExpense:fromKopecks(totalExpense),
+        netCashFlow:fromKopecks(totalIncome-totalExpense),
         monthCount: data.length,
       },
     })
