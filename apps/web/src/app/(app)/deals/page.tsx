@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { RefreshCwIcon, Plus, Search, Star, Trash2 } from "lucide-react"
 import { dealsApi, ApiClientError } from "@/lib/api/deals"
 import { pipelinesApi } from "@/lib/api/pipelines"
@@ -98,55 +98,53 @@ export default function DealsPage() {
     ? deals.filter((d) => `${d.title} ${d.number ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()))
     : deals
 
-  const fetchPipeline = useCallback(async () => {
+  // One load per mount/filter/explicit refresh. Pipeline state is output,
+  // not a dependency that can restart the same load.
+  const currentLoad = useRef<AbortController | null>(null)
+  const fetchDeals = useCallback(async (status: StatusFilter) => {
+    currentLoad.current?.abort()
+    const controller = new AbortController()
+    currentLoad.current = controller
+    const { signal } = controller
+    setLoading(true)
+    setError(null)
     try {
-      const pipelinesResponse = await pipelinesApi.getPipelines()
-      if (pipelinesResponse.data.length === 0) {
-        console.warn("No active pipelines found")
-        return null
-      }
+      const pipelinesResponse = await pipelinesApi.getPipelines(signal)
+      if (signal.aborted) return
       const pipeline = pipelinesResponse.data[0]
-      setPipelineId(pipeline.id)
-      const pipelineWithStages = await pipelinesApi.getPipeline(pipeline.id)
-      setStages(pipelineWithStages.data.DealStage)
-      return pipeline.id
+      const detail = pipeline ? await pipelinesApi.getPipeline(pipeline.id, signal) : null
+      if (signal.aborted) return
+      const params: Record<string, string> = {}
+      if (status !== "all") params.status = status
+      const response = await dealsApi.getDeals(
+        Object.keys(params).length > 0 ? params : undefined, signal
+      )
+      if (signal.aborted) return
+      // Publish one consistent snapshot; an old response must not overwrite it.
+      setPipelineId(pipeline?.id ?? "")
+      setStages(detail?.data.DealStage ?? [])
+      setDeals(response.data)
     } catch (err) {
-      console.warn("Failed to fetch pipeline, falling back to default:", err)
-      setPipelineId("default-pipeline-id")
-      return null
+      if (signal.aborted) return
+      if (err instanceof ApiClientError) {
+        setError(err.message)
+      } else {
+        setError("Не удалось загрузить сделки. Пожалуйста, попробуйте снова.")
+      }
+    } finally {
+      if (currentLoad.current === controller && !signal.aborted) {
+        currentLoad.current = null
+        setLoading(false)
+      }
     }
   }, [])
 
-  const fetchDeals = useCallback(
-    async (status: StatusFilter) => {
-      setLoading(true)
-      setError(null)
-      try {
-        const fetchedPipelineId = await fetchPipeline()
-        if (!fetchedPipelineId && !pipelineId) {
-          console.warn("Pipeline not loaded, loading deals anyway")
-        }
-        const params: Record<string, string> = {}
-        if (status !== "all") params.status = status
-        const response = await dealsApi.getDeals(
-          Object.keys(params).length > 0 ? params : undefined
-        )
-        setDeals(response.data)
-      } catch (err) {
-        if (err instanceof ApiClientError) {
-          setError(err.message)
-        } else {
-          setError("Не удалось загрузить сделки. Пожалуйста, попробуйте снова.")
-        }
-      } finally {
-        setLoading(false)
-      }
-    },
-    [fetchPipeline, pipelineId]
-  )
-
   useEffect(() => {
-    fetchDeals(statusFilter)
+    void fetchDeals(statusFilter)
+    return () => {
+      currentLoad.current?.abort()
+      currentLoad.current = null
+    }
   }, [statusFilter, fetchDeals])
 
   const doMoveDeal = async (dealId: string, toStageId: string, lossReason?: string) => {

@@ -71,7 +71,7 @@ export class DealApiClient {
    *
    * List all deals with optional filtering.
    */
-  async getDeals(params?: DealListParams): Promise<ApiListResponse<DealData>> {
+  async getDeals(params?: DealListParams, signal?: AbortSignal): Promise<ApiListResponse<DealData>> {
     const response = await this.fetchFn(
       this.url('/deals', {
         pipelineId: params?.pipelineId,
@@ -82,6 +82,7 @@ export class DealApiClient {
       }),
       {
         headers: this.defaultHeaders,
+        ...(signal ? { signal } : {}),
       }
     );
 

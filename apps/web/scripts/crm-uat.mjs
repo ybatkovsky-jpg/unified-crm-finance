@@ -74,6 +74,31 @@ function navigationDiagnostic(page,url,role,startedAt,phase,error,problems){
   pending:diagnostic.pending.map(({path,type,status,ageMs})=>({path,type,status,ageMs})),
   events:diagnostic.events.length}))
 }
+// A successful deals load is a rendered kanban plus exactly one completed
+// pipeline list, pipeline detail and deals GET. Keep the existing networkidle
+// gate as well; neither a rendered page nor cancellation excuses a hung fetch.
+const dealsLoadPath=p=>p==='/api/deals'||p==='/api/pipelines'||p.startsWith('/api/pipelines/')
+async function assertDealsReady(page,role,startedAt,source){
+ await page.locator('main').getByRole('heading',{name:'Сделки',exact:true}).waitFor({state:'visible',timeout:12000})
+ await page.getByTestId('kanban-scroll').waitFor({state:'visible',timeout:12000})
+ assert.ok(await page.getByTestId('kanban-scroll').locator(':scope > *').count(),'empty sales pipeline')
+ await page.getByRole('button',{name:'Создать сделку',exact:true}).waitFor({state:'visible',timeout:12000})
+ await page.waitForLoadState('networkidle',{timeout:12000})
+ const trace=navigationTraces.get(page)
+ assert.ok(trace)
+ const events=trace.events.filter(e=>e.startedAt>=startedAt&&e.method==='GET'&&dealsLoadPath(e.path))
+ const requests=events.filter(e=>e.kind==='request')
+ const groups=[
+  ['/api/pipelines',e=>e.path==='/api/pipelines'],
+  ['pipeline-detail',e=>e.path.startsWith('/api/pipelines/')],
+  ['/api/deals',e=>e.path==='/api/deals']
+ ]
+ const counts=groups.map(([name,match])=>({name,started:requests.filter(match).length,completed:events.filter(e=>e.kind==='finished'&&e.status===200&&match(e)).length}))
+ const pending=[...trace.pending.values()].filter(e=>e.method==='GET'&&dealsLoadPath(e.path)).map(e=>({path:e.path,ageMs:Date.now()-e.startedAt}))
+ ;(report.dealsReadiness??=[]).push({role,source,counts,pending})
+ for(const count of counts){assert.equal(count.started,1,source+' duplicate/missing '+count.name);assert.equal(count.completed,1,source+' incomplete '+count.name)}
+ assert.deepEqual(pending,[],source+' stale deals load still pending')
+}
 async function check(id,p,fn){
  const started=Date.now()
  try{
@@ -95,6 +120,7 @@ async function contextFor(role,credential,landing){
  await page.goto(origin+'/login?next='+encodeURIComponent(landing))
  await page.getByLabel('Электронная почта',{exact:true}).fill(credential.email)
  await page.getByLabel('Пароль',{exact:true}).fill(credential.password)
+ const loginStartedAt=Date.now()
  const [login]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/login'&&r.request().method()==='POST'),page.getByRole('button',{name:'Войти',exact:true}).click()])
  assert.equal(login.status(),200)
  await page.waitForURL(u=>u.pathname===landing)
@@ -102,6 +128,7 @@ async function contextFor(role,credential,landing){
  assert.equal(me.status(),200)
  const j=await me.json()
  assert.ok((j.data??j).user.roleCodes.includes(role))
+ if(landing==='/deals')await assertDealsReady(page,role,loginStartedAt,'login')
  return {context,page,user:(j.data??j).user}
 }
 async function visit(page,url,allowed,role){
@@ -139,6 +166,10 @@ async function visit(page,url,allowed,role){
   await page.locator('main').waitFor({state:'visible'})
   phase='networkidle'
   await page.waitForLoadState('networkidle',{timeout:12000})
+  if(pathname(page)==='/deals'){
+   phase='deals-readiness-and-request-count'
+   await assertDealsReady(page,role,startedAt,'visit '+url)
+  }
   phase='error-and-layout-assertions'
   assert.deepEqual(problems,[])
   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}))

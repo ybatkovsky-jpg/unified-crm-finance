@@ -63,9 +63,10 @@ export class PipelineApiClient {
    *
    * List all active pipelines.
    */
-  async getPipelines(): Promise<ApiListResponse<PipelineData>> {
+  async getPipelines(signal?: AbortSignal): Promise<ApiListResponse<PipelineData>> {
     const response = await this.fetchFn(this.url('/pipelines'), {
       headers: this.defaultHeaders,
+      ...(signal ? { signal } : {}),
     });
 
     if (!response.ok) {
@@ -83,13 +84,14 @@ export class PipelineApiClient {
    * @throws ApiClientError with 400 if id is empty
    * @throws ApiClientError with 404 if not found
    */
-  async getPipeline(id: string): Promise<ApiResponse<PipelineWithStages>> {
+  async getPipeline(id: string, signal?: AbortSignal): Promise<ApiResponse<PipelineWithStages>> {
     if (!id) {
       throw new ApiClientError(400, 'Validation failed', 'id is required');
     }
 
     const response = await this.fetchFn(this.url(`/pipelines/${id}`), {
       headers: this.defaultHeaders,
+      ...(signal ? { signal } : {}),
     });
 
     if (!response.ok) {
