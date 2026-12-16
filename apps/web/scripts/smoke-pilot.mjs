@@ -2001,6 +2001,29 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const logs=()=>debtDb.emailLog.findMany({where:{purchaseRequestId:pr.id},orderBy:{sentAt:'asc'}})
  const stored=()=>debtDb.purchaseRequest.findUnique({where:{id:pr.id}})
  const initial=await stored()
+ // Security fixtures only: real unrelated project/BOM, separate from UAT business order.
+ const otherDeal=await call('/api/deals',{title:'E04 cross-BOM '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:otherProject}=await call('/api/deals/'+otherDeal.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const otherBom=await call('/api/bom',{projectId:otherProject.id,items:[{name:'Foreign material '+stamp,quantity:1,price:50}]},201,'POST',managerAuth)
+ const beforeCross=await debtDb.purchaseRequestItem.findMany({where:{requestId:pr.id},orderBy:{id:'asc'}})
+ const beforeCount=await debtDb.purchaseRequest.count({where:{projectId:p.id}})
+ const missing=crypto.randomUUID()
+ for(const headers of [managerAuth,auth]){
+   const reject=async(url,body)=>{
+     const res=await fetch(new URL(url,base),{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)})
+     const json=await res.json();assert.equal(res.status,404,JSON.stringify(json));assert.equal(Object.hasOwn(json,'data'),false);return json
+   }
+   for(const route of ['/api/purchase-requests',root+'/items']){
+     const payload=id=>route===root+'/items'?{bomItemId:id,quantity:1}:{projectId:p.id,supplierId:supplier.id,items:[{bomItemId:b.items[0].id,quantity:1},{bomItemId:id,quantity:1}]}
+     assert.deepEqual(await reject(route,payload(otherBom.items[0].id)),await reject(route,payload(missing)))
+     assert.equal(await debtDb.purchaseRequest.count({where:{projectId:p.id}}),beforeCount)
+     assert.deepEqual(await debtDb.purchaseRequestItem.findMany({where:{requestId:pr.id},orderBy:{id:'asc'}}),beforeCross)
+   }
+ }
+ await call('/api/projects/'+p.id+'/history',undefined,200,'GET',managerAuth)
+ await call('/api/projects/'+p.id+'/history',undefined,404,'GET',otherManagerAuth)
+ await call('/api/projects/'+missing+'/history',undefined,404,'GET',otherManagerAuth)
+ console.log('SEC-PR-BOM: 8 denied cross/absent create/add calls, identical bodies, no side effects; scoped history.')
  for(const [url,method,body] of [
    ['/api/purchase-requests/group?bomId='+b.id,'GET',undefined],
    [root,'GET',undefined],[root+'/items','GET',undefined],

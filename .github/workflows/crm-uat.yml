@@ -42,6 +42,7 @@ jobs:
         shell: bash
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_uat
+          CRM_UAT_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           CRM_BOOTSTRAP_ADMIN_EMAIL: uat-admin@pilot.test
           SESSION_COOKIE_SECURE: 'false'
           PORT: '3038'

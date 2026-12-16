@@ -11,7 +11,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'169-case regression + designer bonus nested financial access remediation',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'178-case regression + scoped history + kitchen supplier response',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -1156,6 +1156,105 @@ try{
        }
        report.securityBonus.state=report.results.length===178&&report.results.every(x=>x.status==='pass')?'passed':'failed'
       }
+
+      report.uat02c2b1={state:'blocked',reason:'all 178 prior cases must pass',transitions:[],access:[],entities:{}}
+      if(report.results.length===178&&report.securityBonus.state==='passed'&&report.results.every(x=>x.status==='pass')){
+       report.uat02c2b1.state='started'
+       const prRoot='/api/purchase-requests/'+request.id
+       const persistedBOM=await readBom()
+       const initialItems=await readAs(director,prRoot+'/items')
+       const expectedLines=fixture.map(f=>{
+        const item=persistedBOM.items.find(i=>i.article===f.article)
+        const line=initialItems.find(i=>i.bomItemId===item.id)
+        assert.ok(item?.id&&line?.id)
+        return {...f,bomItemId:item.id,purchaseItemId:line.id}
+       })
+       const evidence2=(step,expected,actual)=>{
+        report.uat02c2b1.transitions.push({step,at:new Date().toISOString(),entityIds:{...report.uat02a.entities,...report.uat02c1.entities,...report.uat02c2a.entities,...report.uat02c2b1.entities},expected,actual})
+        assert.deepEqual(actual,expected,step)
+       }
+       const snapPR=async()=>{
+        const d=await readAs(director,prRoot)
+        return {id:d.id,projectId:d.projectId,supplierId:d.supplierId,status:d.status,sentAt:d.sentAt??null,responseAt:d.responseAt??null}
+       }
+       // Independent PostgreSQL read-only oracle. This is the explicitly
+       // scoped disposable service, not a production connection.
+       const dbState=()=>{
+        assert.match(projectId,/^[a-f0-9-]{36}$/i)
+        const container=process.env.CRM_UAT_POSTGRES_CONTAINER
+        assert.match(container??'',/^[a-f0-9]{64}$/i,'isolated postgres service ID')
+        const where=" WHERE \"projectId\" = '"+projectId+"'"
+        const query="BEGIN READ ONLY; SELECT json_build_object('reservations',(SELECT coalesce(json_agg(r),'[]'::json) FROM (SELECT * FROM \"WarehouseReservation\""+where+" ORDER BY id) r),'movements',(SELECT coalesce(json_agg(m),'[]'::json) FROM (SELECT * FROM \"WarehouseTransaction\""+where+" ORDER BY id) m),'mail',(SELECT coalesce(json_agg(e),'[]'::json) FROM (SELECT id,\"purchaseRequestId\",\"projectId\",\"supplierId\",direction,\"sentAt\" FROM \"EmailLog\""+where+" ORDER BY id) e)); COMMIT;"
+        return JSON.parse(execFileSync('docker',['exec',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','crm_uat','-c',query],{encoding:'utf8'}).trim())
+       }
+       for(const role of [...Object.keys(roles),'foreign_manager']){
+        const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+        await check('security-project-history-'+role,actor?.page,async()=>{
+         const expected=['admin','director','manager_designer','technologist','supply'].includes(role)?200:['installer','foreign_manager'].includes(role)?404:403
+         const missingExpected=['accountant','storekeeper'].includes(role)?403:404
+         const res=await actor.context.request.get(origin+projectRoute+'/history')
+         const absent=await actor.context.request.get(origin+'/api/projects/'+randomUUID()+'/history')
+         const a=await res.json(),b=await absent.json()
+         report.uat02c2b1.access.push({role,route:projectRoute+'/history',expected,actual:res.status(),missingExpected,missingActual:absent.status(),hasData:Object.hasOwn(a,'data')})
+         assert.equal(res.status(),expected)
+         assert.equal(absent.status(),missingExpected)
+         if(expected===200){assert.ok(a.data.length>0);assert.ok(a.data.every(x=>x.projectId===projectId))}
+         else{assert.equal(Object.hasOwn(a,'data'),false);assert.deepEqual(a,b)}
+        })
+       }
+       await guarded('uat02c2b1-send-purchase-ui',p,async()=>{
+        const before=dbState()
+        assert.deepEqual(before.reservations,[])
+        assert.deepEqual(before.movements,[])
+        assert.deepEqual(before.mail.filter(m=>m.purchaseRequestId===request.id),[])
+        await visit(p,'/procurement/purchase-requests/'+request.id,true,'manager_designer')
+        await action(p,prRoot+'/send','POST',()=>p.getByRole('button',{name:'Отправить',exact:true}).click(),200)
+        const stored=await snapPR(),after=dbState(),logs=after.mail.filter(m=>m.purchaseRequestId===request.id)
+        assert.ok(stored.sentAt)
+        assert.equal(logs.length,1)
+        const logTime=new Date(/Z$|[+-]\d\d:\d\d$/.test(logs[0].sentAt)?logs[0].sentAt:logs[0].sentAt+'Z').toISOString()
+        evidence2('supplier-request-sent',{id:request.id,projectId,supplierId:supplier.id,status:'sent',sentAt:stored.sentAt,responseAt:null,mail:{purchaseRequestId:request.id,projectId,supplierId:supplier.id,direction:'outbound',sentAt:stored.sentAt},reservations:[],movements:[]},{...stored,mail:{purchaseRequestId:logs[0].purchaseRequestId,projectId:logs[0].projectId,supplierId:logs[0].supplierId,direction:logs[0].direction,sentAt:logTime},reservations:after.reservations,movements:after.movements})
+        report.uat02c2b1.entities.emailLogId=logs[0].id
+        await p.getByRole('heading',{name:new RegExp(request.number)}).getByText('Отправлен',{exact:true}).waitFor({state:'visible'})
+        await pic(p,'supplier-sent')
+       })
+       await guarded('uat02c2b1-supplier-response-matching-ui',p,async()=>{
+        await visit(p,'/procurement/purchase-requests/'+request.id,true,'manager_designer')
+        const table=p.getByRole('table',{name:'Сверка ответа поставщика',exact:true})
+        await table.waitFor({state:'visible'})
+        for(const f of expectedLines){
+         const row=table.locator('tbody tr[data-purchase-item-id="'+f.purchaseItemId+'"]')
+         assert.equal(await row.count(),1)
+         const fields=row.getByRole('spinbutton')
+         assert.equal(await fields.count(),2)
+         await fields.nth(0).fill(String(f.quantity))
+         await fields.nth(1).fill('3')
+        }
+        const waits=expectedLines.map(f=>p.waitForResponse(r=>new URL(r.url()).pathname==='/api/purchase-requests/items/'+f.purchaseItemId&&r.request().method()==='PATCH'))
+        const responses=await Promise.all([...waits,p.getByRole('button',{name:'Сохранить сверку',exact:true}).click()])
+        for(const response of responses.slice(0,expectedLines.length))assert.equal(response.status(),200,await response.text())
+        await p.waitForLoadState('networkidle',{timeout:12000})
+        const lines=await readAs(director,prRoot+'/items')
+        const expected=expectedLines.map(f=>({id:f.purchaseItemId,bomItemId:f.bomItemId,quantity:f.quantity,price:f.price,available:true,availableQty:f.quantity,deliveryDays:3})).sort((a,b)=>a.id.localeCompare(b.id))
+        const actual=lines.map(i=>({id:i.id,bomItemId:i.bomItemId,quantity:Number(i.quantity),price:kopecks(i.price),available:i.available,availableQty:Number(i.availableQty),deliveryDays:i.deliveryDays})).sort((a,b)=>a.id.localeCompare(b.id))
+        evidence2('supplier-quantities',expected,actual)
+        for(const f of expectedLines)await table.locator('tbody tr[data-purchase-item-id="'+f.purchaseItemId+'"]').getByText('Подтверждено',{exact:true}).waitFor({state:'visible'})
+        await table.scrollIntoViewIfNeeded()
+        await pic(p,'supplier-matching')
+        await p.getByRole('combobox',{name:'Статус заявки',exact:true}).click()
+        await action(p,prRoot+'/status','PATCH',()=>p.getByRole('option',{name:'Ответ получен',exact:true}).click(),200)
+        const stored=await snapPR()
+        assert.ok(stored.responseAt)
+        assert.ok(new Date(stored.responseAt)>=new Date(stored.sentAt))
+        evidence2('supplier-response',{id:request.id,projectId,supplierId:supplier.id,status:'responded',sentAt:stored.sentAt,responseAt:stored.responseAt},stored)
+        await p.getByRole('heading',{name:new RegExp(request.number)}).getByText('Ответ получен',{exact:true}).waitFor({state:'visible'})
+        await pic(p,'supplier-responded')
+        const db=dbState()
+        evidence2('confirmed-no-physical-receipt',{reservations:[],movements:[],totalKopecks:7900000},{reservations:db.reservations,movements:db.movements,totalKopecks:actual.reduce((n,i)=>n+i.quantity*i.price,0)})
+       })
+       report.uat02c2b1.state=report.results.length===189&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+      }
+
 
      }
 

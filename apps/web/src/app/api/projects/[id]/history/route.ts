@@ -5,7 +5,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { projects } from '@/lib/db/projects'
+import { prisma } from '@/lib/db/prisma'
+import { getSession } from '@/lib/auth/session'
+import { requireSectionAccess } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -16,9 +19,20 @@ export async function GET(
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
+    const actor = await getSession()
+    const denied = requireSectionAccess(actor, 'projects')
+    if (denied) return denied
+    if (!actor) return NextResponse.json({error:'Unauthorized'},{status:401})
     const { id } = await params
-    const history = await projects.getHistory(id)
-    return NextResponse.json({ data: history })
+    const project = await prisma.project.findFirst({
+      where: { id, deletedAt:null, ...(canViewAllProjects(actor.roleCodes)?{}:{managerId:actor.id}) },
+      select: { ProjectStatusHistory: {
+        orderBy: { changedAt:'desc' },
+        include: { User: { select:{id:true,name:true,email:true} } },
+      } },
+    })
+    if (!project) return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
+    return NextResponse.json({data:project.ProjectStatusHistory})
   } catch (error) {
     console.error('Failed to fetch project history:', error)
     return NextResponse.json(

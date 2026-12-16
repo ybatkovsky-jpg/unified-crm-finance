@@ -89,6 +89,26 @@ export type PurchaseRequestWithRelations = PurchaseRequest & {
   PurchaseRequestItem?: (PurchaseRequestItem & { BOMItem?: BOMItem })[];
 };
 
+// Validate the relation inside the write transaction, including requests
+// without stock reservations. Foreign and absent BOM lines look identical.
+async function assertPurchaseBomItems(tx: Prisma.TransactionClient, projectId: string, items: PurchaseRequestItemCreateInput[]) {
+  if (!Array.isArray(items) || items.some(item => !item || typeof item.bomItemId !== 'string' || !item.bomItemId || typeof item.quantity !== 'number' || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+    throw new ValidationError('Некорректная позиция закупки.');
+  }
+  const ids = [...new Set(items.map(item => item.bomItemId))];
+  if (!ids.length) return;
+  const found = await tx.bOMItem.findMany({
+    where: { id: { in: ids }, BOM: { projectId, Project: { deletedAt: null } } },
+    select: { id: true },
+  });
+  if (found.length !== ids.length) throw new NotFoundError('Позиция спецификации этого проекта не найдена.');
+}
+
+function purchaseLineData(item: PurchaseRequestItemCreateInput) {
+  return { bomItemId:item.bomItemId, quantity:item.quantity, price:item.price,
+    available:item.available, availableQty:item.availableQty, deliveryDays:item.deliveryDays, notes:item.notes };
+}
+
 export class PurchaseRequestRepository {
   // ─── CRUD ───────────────────────────────────────────────
 
@@ -103,7 +123,8 @@ export class PurchaseRequestRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
-      const lines=(items??[]).map(({warehouseReservation,...item})=>({item:{...item,id:randomUUID()},warehouseReservation}));
+      await assertPurchaseBomItems(tx, data.projectId, items ?? []);
+      const lines=(items??[]).map(item=>({item:{...purchaseLineData(item),id:randomUUID()},warehouseReservation:item.warehouseReservation}));
       const created=await tx.purchaseRequest.create({data:{...requestData,id:randomUUID(),number:requestData.number??generateRequestNumber(),status:'draft',updatedAt:new Date(),PurchaseRequestItem:{create:lines.map(({item})=>item)}},include:{PurchaseRequestItem:true}});
       for(const {item,warehouseReservation:r} of lines.sort((a,b)=>(a.warehouseReservation?.warehouseItemId??'').localeCompare(b.warehouseReservation?.warehouseItemId??''))){
         if(r)await reserveLine(tx,item,created.projectId,r.warehouseItemId,r.quantity);
@@ -278,7 +299,7 @@ export class PurchaseRequestRepository {
       const items=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${requestId} ORDER BY id FOR UPDATE`;
       await releaseRequestReservations(tx,items.map(i=>i.id));
     }
-    return tx.purchaseRequest.update({where:{id:requestId},data:{status:newStatus,updatedAt:new Date(),...extra}});
+    return tx.purchaseRequest.update({where:{id:requestId},data:{status:newStatus,updatedAt:new Date(),...(newStatus==='responded'&&!request.responseAt?{responseAt:new Date()}:{}),...extra}});
     });
   }
 
@@ -288,8 +309,15 @@ export class PurchaseRequestRepository {
     requestId: string,
     item: PurchaseRequestItemCreateInput
   ): Promise<PurchaseRequestItem> {
-    const {warehouseReservation:_,...data}=item;
-    return prisma.purchaseRequestItem.create({data:{...data,id:randomUUID(),requestId}});
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
+      const request=await tx.purchaseRequest.findUnique({where:{id:requestId},select:{projectId:true}});
+      if(!request)throw new NotFoundError('Закупка не найдена.');
+      await assertPurchaseBomItems(tx,request.projectId,[item]);
+      return tx.purchaseRequestItem.create({data:{...purchaseLineData(item),id:randomUUID(),requestId}});
+    });
   }
 
   async findItems(requestId: string): Promise<PurchaseRequestItem[]> {

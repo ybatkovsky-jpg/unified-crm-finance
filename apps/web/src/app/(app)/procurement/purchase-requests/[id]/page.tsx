@@ -177,13 +177,17 @@ export default function PurchaseRequestDetailPage() {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
-        }).then((r) => r.json())
+        }).then(async r => {
+          const result = await r.json()
+          if (!r.ok) throw new Error(result.message || result.error || "Не удалось сохранить позицию")
+          return result
+        })
       )
       await Promise.all(updates)
-      const itemsRes = await purchaseRequestsApi.getItems(id)
-      setItems(itemsRes.data)
+      // Detail endpoint provides the normalized BOM relation used by both tables.
+      await fetchRequest()
     } catch (err) {
-      setError("Не удалось сохранить сверку.")
+      setError(err instanceof Error ? err.message : "Не удалось сохранить сверку.")
     } finally {
       setSavingMatch(false)
     }
@@ -265,7 +269,7 @@ export default function PurchaseRequestDetailPage() {
               onValueChange={(v) => v && handleStatusChange(v as PurchaseRequestStatus)}
               items={STATUS_LABELS}
             >
-              <SelectTrigger className="w-44">
+              <SelectTrigger aria-label="Статус заявки" className="w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
