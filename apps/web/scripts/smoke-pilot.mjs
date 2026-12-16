@@ -251,6 +251,66 @@ for(const url of [plateUrl,topUrl]){
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
+// E04-06: exercise the existing real incoming mail while its project is still open.
+{
+ const {PrismaClient}=await import('@prisma/client')
+ const mailDb=new PrismaClient()
+ try{
+ const mailUrl=topUrl+'/mail'
+ const confirm=(date,status=200,headers=supplyAuth)=>call(mailUrl,{action:'confirm-date',date},status,'POST',headers)
+ const snapshot=id=>mailDb.production.findUnique({where:{id}})
+ const noReply=await snapshot(plate.id)
+ await supplyCall(plateUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
+ assert.deepEqual(await snapshot(plate.id),noReply)
+ await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ const before=await snapshot(top.id)
+ await confirm('2099-06-20',401,{})
+ await confirm('2099-06-20',404,otherManagerAuth)
+ for(const date of ['2099-02-29','2099-05-31','2099-06-20T00:00:00Z',null])await confirm(date,400)
+ assert.deepEqual(await snapshot(top.id),before)
+ await confirm('2099-06-20',200,managerAuth)
+ const confirmed=await snapshot(top.id)
+ assert.equal(confirmed.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
+ assert.ok(confirmed.partnerConfirmedAt)
+ assert.ok(confirmed.partnerConfirmedAt>=before.partnerConfirmedAt)
+ // Both operations are valid against the initial row, but mutually incompatible.
+ // Exercise both serial orders explicitly, then race two actual HTTP writers.
+ for(const first of ['patch','mail','race']){
+   await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
+   const mail=()=>fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
+   let responses
+   if(first==='patch')responses=[await patch(),await mail()]
+   else if(first==='mail')responses=[await mail(),await patch()]
+   else responses=await Promise.all([patch(),mail()])
+   assert.deepEqual(responses.map(r=>r.status).sort(),[200,400])
+   const stored=await snapshot(top.id)
+   assert.ok(stored.plannedEndDate>=stored.plannedStartDate)
+   if(stored.plannedStartDate.toISOString().slice(0,10)==='2099-06-25')assert.equal(stored.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
+   else assert.equal(stored.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
+ }
+ // Deterministically hold the same row lock while changing the start date.
+ // The request may read the old row before waiting; it must re-read after lock.
+ await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ let pending
+ await mailDb.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${top.id} FOR UPDATE`
+   pending=fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
+   await new Promise(resolve=>setTimeout(resolve,150))
+   await tx.production.update({where:{id:top.id},data:{plannedStartDate:new Date('2099-06-25'),updatedAt:new Date()}})
+ })
+ const rejected=await pending
+ assert.equal(rejected.status,400,await rejected.text())
+ const after=await snapshot(top.id)
+ assert.equal(after.plannedStartDate.toISOString().slice(0,10),'2099-06-25')
+ assert.equal(after.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
+ // Restore the original fixture dates through the same validated API.
+ await supplyCall(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
+ await confirm(agreedDate)
+ console.log('E04-06: real incoming mail, no-reply and RBAC denial, calendar/range validation, both serial orders and concurrent date changes verified.')
+ }finally{await mailDb.$disconnect()}
+}
+
 for(const link of [{projectId:project.id},{dealId:deal.id},{contactId:client.id}]){
   await call('/api/tasks',{title:'Чужая задача',...link},404,'POST',otherManagerAuth)
 }
@@ -557,7 +617,9 @@ assert.equal(bonusPaidResults[0].paidAt,bonusPaidResults[1].paidAt)
 await financeCall(bonusUrl,{amount:1},409,'PUT')
 assert.equal(Number((await call(bonusUrl)).amount),10000)
 const details=await call(prefix)
-for(const stage of details.stages ?? details.ProjectStage ?? []) await call(prefix+'/stages/'+stage.id,{status:'completed'},200,'PATCH')
+assert.deepEqual(details.stages,details.ProjectStage)
+assert.equal(details.stages.length,7)
+for(const stage of details.stages) await call(prefix+'/stages/'+stage.id,{status:'completed'},200,'PATCH')
 // E05-03: verify the actual ready-to-close project against concurrent stage writers.
 const stageProbe=(details.stages ?? details.ProjectStage)[0]
 const stagePath=prefix+'/stages/'+stageProbe.id
@@ -2288,7 +2350,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  // E04-05: production/stage authorization, validation and serialized lifecycle.
  {
  const d=await call('/api/deals',{title:'E04 production '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
- const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const {project:p,contract:c}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
  const order=await call('/api/projects/'+p.id+'/productions',{title:'E04 lifecycle',materialMode:'our_materials'},201,'POST',managerAuth)
  const root='/api/productions/'+order.id,stagesUrl=root+'/stages'
  const stage=order.ProductionStage[0],stageUrl='/api/stages/'+stage.id
@@ -2313,8 +2375,16 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call(root,{status:'active',materialsReceived:true},409,'PATCH',managerAuth)
  assert.equal((await debtDb.production.findUnique({where:{id:order.id}})).materialsReceivedAt,null)
  await call(root,{progress:25},200,'PATCH',managerAuth)
- // Use the already signed/prepaid project from the cumulative pilot for valid transitions.
- const live=await supplyCall(prefix+'/productions',{title:'E04 race',materialMode:'partner_materials'},201)
+ // Keep the terminal guard on the original order; use this isolated zero-value order for valid transitions.
+ const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials'}
+ await supplyCall(prefix+'/productions',closedProductionPayload,409)
+ await supplyCall(topUrl,{plannedEndDate:'2099-06-20'},409,'PATCH')
+ await supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
+ await call('/api/contracts/'+c.id,{status:'signed'},200,'PATCH')
+ const livePrefix='/api/projects/'+p.id
+ assert.equal((await call(livePrefix)).kickoff.ready,true)
+ await call(livePrefix,{status:'active'},200,'PATCH',managerAuth)
+ const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials'},201)
  const liveUrl='/api/productions/'+live.id
  await supplyCall(liveUrl,{status:'active'},200,'PATCH')
  const racers=await Promise.all([{status:'paused'},{status:'completed'}].map(async body=>{
@@ -2340,63 +2410,6 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const last=await debtDb.productionStage.findUnique({where:{id:race.id}})
  if(last){assert.equal(last.status,'completed');assert.ok(last.completedAt)}
  console.log('E04-05: scoped stage access, validation, kickoff rollback, production terminal state and stage races verified.')
- }
-
- // E04-06: use existing real incoming mail and original production fixtures;
- // do not add another production to the backup/restore baseline.
- {
- const mailUrl=topUrl+'/mail'
- const confirm=(date,status=200,headers=supplyAuth)=>call(mailUrl,{action:'confirm-date',date},status,'POST',headers)
- const snapshot=id=>debtDb.production.findUnique({where:{id}})
- const noReply=await snapshot(plate.id)
- await supplyCall(plateUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
- assert.deepEqual(await snapshot(plate.id),noReply)
- await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
- const before=await snapshot(top.id)
- await confirm('2099-06-20',401,{})
- await confirm('2099-06-20',404,otherManagerAuth)
- for(const date of ['2099-02-29','2099-05-31','2099-06-20T00:00:00Z',null])await confirm(date,400)
- assert.deepEqual(await snapshot(top.id),before)
- await confirm('2099-06-20',200,managerAuth)
- const confirmed=await snapshot(top.id)
- assert.equal(confirmed.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
- assert.ok(confirmed.partnerConfirmedAt)
- assert.ok(confirmed.partnerConfirmedAt>=before.partnerConfirmedAt)
- // Both operations are valid against the initial row, but mutually incompatible.
- // Exercise both serial orders explicitly, then race two actual HTTP writers.
- for(const first of ['patch','mail','race']){
-   await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
-   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
-   const mail=()=>fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
-   let responses
-   if(first==='patch')responses=[await patch(),await mail()]
-   else if(first==='mail')responses=[await mail(),await patch()]
-   else responses=await Promise.all([patch(),mail()])
-   assert.deepEqual(responses.map(r=>r.status).sort(),[200,400])
-   const stored=await snapshot(top.id)
-   assert.ok(stored.plannedEndDate>=stored.plannedStartDate)
-   if(stored.plannedStartDate.toISOString().slice(0,10)==='2099-06-25')assert.equal(stored.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
-   else assert.equal(stored.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
- }
- // Deterministically hold the same row lock while changing the start date.
- // The request may read the old row before waiting; it must re-read after lock.
- await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
- let pending
- await debtDb.$transaction(async tx=>{
-   await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${top.id} FOR UPDATE`
-   pending=fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
-   await new Promise(resolve=>setTimeout(resolve,150))
-   await tx.production.update({where:{id:top.id},data:{plannedStartDate:new Date('2099-06-25'),updatedAt:new Date()}})
- })
- const rejected=await pending
- assert.equal(rejected.status,400,await rejected.text())
- const after=await snapshot(top.id)
- assert.equal(after.plannedStartDate.toISOString().slice(0,10),'2099-06-25')
- assert.equal(after.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
- // Restore the original fixture dates through the same validated API.
- await supplyCall(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
- await confirm(agreedDate)
- console.log('E04-06: real incoming mail, no-reply and RBAC denial, calendar/range validation, both serial orders and concurrent date changes verified.')
  }
 
  // E05-01 isolated logistics access, transition races and lifecycle.

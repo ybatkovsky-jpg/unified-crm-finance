@@ -2279,6 +2279,9 @@ try{
              assert.deepEqual(stages.map(x=>x.status),stageCodes.map(()=> 'pending'))
              report.uat02e.entities.projectStageIds=stages.map(x=>x.id)
              await visit(owner,'/projects/'+projectId,true,'manager_designer')
+             const stageRows=owner.locator('[data-project-stage-id]')
+             await stageRows.first().waitFor({state:'visible'})
+             assert.deepEqual(await stageRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-project-stage-id'))),stages.map(stage=>stage.id),'scoped detail must render all seven stages in order')
              for(const stage of stages){
               const row=owner.locator('[data-project-stage-id="'+stage.id+'"]')
               assert.equal(await row.count(),1)

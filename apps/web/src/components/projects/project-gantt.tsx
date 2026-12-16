@@ -9,6 +9,7 @@ import { projectsApi } from "@/lib/api/projects"
 interface ProjectGanttProps {
   projectId: string
   stages: ProjectStageData[]
+  canEdit?: boolean
 }
 
 function getStageStatusColor(status: string): string {
@@ -26,7 +27,7 @@ function getStageStatusColor(status: string): string {
   }
 }
 
-export function ProjectGantt({ projectId, stages }: ProjectGanttProps) {
+export function ProjectGantt({ projectId, stages, canEdit = true }: ProjectGanttProps) {
   const timelineRef = useRef<HTMLDivElement>(null)
   const timelineInstance = useRef<any>(null)
   const itemsDataSet = useRef<DataSet<any> | null>(null)
@@ -60,11 +61,11 @@ export function ProjectGantt({ projectId, stages }: ProjectGanttProps) {
       zoomable: true,
       start: new Date(Math.min(...stages.map((s) => s.startDate ? new Date(s.startDate).getTime() : Date.now()))),
       end: new Date(Math.max(...stages.map((s) => s.endDate ? new Date(s.endDate).getTime() : Date.now()))),
-      editable: {
+      editable: canEdit ? {
         time: true,
         updateTime: true,
         move: true,
-      },
+      } : false,
       onMoving: (item: any, callback: (item: any) => void) => {
         callback(item)
       },
@@ -121,7 +122,7 @@ export function ProjectGantt({ projectId, stages }: ProjectGanttProps) {
         itemsDataSet.current = null
       }
     }
-  }, [projectId, stages])
+  }, [projectId, stages, canEdit])
 
   // Inject CSS for stage status colors
   useEffect(() => {

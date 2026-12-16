@@ -118,6 +118,8 @@ export async function GET(
     return NextResponse.json({
       data: {
         ...projectRest,
+        // Keep the existing Prisma relation for API consumers and expose the typed UI contract.
+        stages: project.ProjectStage,
         ...(canReadDesignerBonus(session.roleCodes, project.managerId === session.id) ? { DesignerBonus: designerBonus } : {}),
         kickoff,
         manager: managerUser ?? null,

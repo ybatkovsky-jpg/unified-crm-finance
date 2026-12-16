@@ -201,7 +201,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         ? specFiles[0].id
         : null
 
-      const response = await projectsApi.updateProject(project.id, {
+      await projectsApi.updateProject(project.id, {
         name: editForm.name,
         externalNumber: editForm.externalNumber || undefined,
         description: editForm.description || undefined,
@@ -215,7 +215,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         specFileId: specFileId || undefined,
       })
 
-      setProject(response.data)
+      // PATCH returns the updated base row, not the scoped detail relations.
+      await fetchProject(project.id)
       setIsEditing(false)
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -801,7 +802,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <ProjectGantt projectId={project.id} stages={project.stages || []} />
+              <ProjectGantt projectId={project.id} stages={project.stages || []} canEdit={canCompleteProject} />
             </CardContent>
           </Card>
 
