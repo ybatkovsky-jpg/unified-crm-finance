@@ -10,7 +10,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'UAT-01 navigation + UAT-03 role matrix + first UI writes',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + gated UAT-02a sales UI',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -218,6 +218,116 @@ try{
   await actor.page.locator('main a[href="/procurement/warehouse"]').first().waitFor({state:'visible'})
   assert.equal(await actor.page.getByText('Не удалось загрузить панель закупок.',{exact:true}).count(),0)
  })
+ // UAT-02a: no order writes unless every earlier case passed. All sales writes
+ // originate from the real UI. Authenticated API requests are readback only.
+ report.uat02a={state:'blocked',reason:'initial UAT-01/03 batch must pass all 120 cases'}
+ if(report.results.length===120&&report.results.every(x=>x.status==='pass')){
+  report.uat02a={state:'started',fixture:'kitchen',amountKopecks:44620000}
+  const p=manager.page
+  const title='УАТ Заказ Кухня '+stamp
+  const offerTitle='КП Стандарт '+stamp
+  let linkedDeal,offer,order
+  const read=async(route)=>{
+   const response=await manager.context.request.get(origin+route)
+   assert.equal(response.status(),200,route)
+   return (await response.json()).data
+  }
+  const receive=async(route,method,action,status)=>{
+   const [response]=await Promise.all([
+    p.waitForResponse(r=>new URL(r.url()).pathname===route&&r.request().method()===method),
+    action()
+   ])
+   assert.equal(response.status(),status,route+' '+method+' '+await response.text())
+   return (await response.json()).data
+  }
+  await check('uat02a-kitchen-linked-deal-ui',p,async()=>{
+   assert.ok(contact?.id)
+   await visit(p,'/deals',true,'manager_designer')
+   await p.getByRole('button',{name:'Создать сделку',exact:true}).click()
+   const modal=p.getByRole('dialog',{name:'Новая сделка'})
+   await modal.locator('#title').fill(title)
+   await modal.locator('#amount').fill('446200')
+   await modal.getByRole('button',{name:'Добавить контакт',exact:true}).click()
+   await modal.getByPlaceholder('Поиск контакта...', {exact:true}).fill(surname)
+   await p.locator('[data-slot="entity-search-content"]').getByText('УАТ '+surname,{exact:true}).click()
+   linkedDeal=await receive('/api/deals','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+   assert.ok(linkedDeal.id)
+   await modal.waitFor({state:'hidden'})
+   const stored=await read('/api/deals/'+linkedDeal.id)
+   assert.equal(stored.contactId,contact.id)
+   assert.equal(stored.managerId,manager.user.id)
+   assert.equal(stored.title,title)
+   assert.equal(Number(stored.amount),446200)
+   await visit(p,'/deals/'+linkedDeal.id,true,'manager_designer')
+   await p.getByRole('heading',{name:title,exact:true}).waitFor({state:'visible'})
+   await p.screenshot({path:path.join(out,'uat02a-linked-deal.png'),animations:'disabled'})
+  })
+  await check('uat02a-kitchen-offer-create-ui',p,async()=>{
+   assert.ok(linkedDeal?.id,'linked deal prerequisite missing')
+   await visit(p,'/deals/'+linkedDeal.id,true,'manager_designer')
+   await p.getByRole('button',{name:'Создать КП',exact:true}).click()
+   await p.locator('#offer-title').fill(offerTitle)
+   await p.locator('#offer-amount').fill('446200')
+   const form=p.locator('#offer-title').locator('..').locator('..')
+   offer=await receive('/api/deals/'+linkedDeal.id+'/offers','POST',()=>form.getByRole('button',{name:'Создать',exact:true}).click(),201)
+   assert.ok(offer.id)
+   assert.match(offer.number,/^КП\d{4}-\d{4,}$/)
+   assert.equal(offer.version,1)
+   assert.equal(offer.status,'draft')
+   assert.equal(Number(offer.amount),446200)
+   await p.getByRole('link',{name:offer.number,exact:true}).waitFor({state:'visible'})
+   const persisted=await read('/api/offers/'+offer.id)
+   assert.equal(persisted.title,offerTitle)
+   assert.equal(persisted.dealId,linkedDeal.id)
+   await p.screenshot({path:path.join(out,'uat02a-offer-draft.png'),animations:'disabled'})
+  })
+  await check('uat02a-kitchen-offer-status-ui',p,async()=>{
+   assert.ok(offer?.id&&linkedDeal?.id,'offer prerequisite missing')
+   await visit(p,'/deals/'+linkedDeal.id,true,'manager_designer')
+   const row=p.locator('li').filter({has:p.getByRole('link',{name:offer.number,exact:true})})
+   for(const status of ['sent','won']){
+    const saved=await receive('/api/offers/'+offer.id,'PATCH',()=>row.locator('select').selectOption(status),200)
+    assert.equal(saved.status,status)
+    await p.waitForLoadState('networkidle',{timeout:12000})
+    const persisted=await read('/api/offers/'+offer.id)
+    assert.equal(persisted.status,status)
+    assert.equal(Number(persisted.amount),446200)
+    assert.equal(persisted.version,1)
+    assert.equal(persisted.number,offer.number)
+   }
+   await p.screenshot({path:path.join(out,'uat02a-offer-accepted.png'),animations:'disabled'})
+  })
+  await check('uat02a-kitchen-order-contract-ui',p,async()=>{
+   assert.ok(linkedDeal?.id&&offer?.id,'sale prerequisite missing')
+   const chosen=await read('/api/offers/'+offer.id)
+   assert.equal(chosen.status,'won')
+   await visit(p,'/deals/'+linkedDeal.id,true,'manager_designer')
+   order=await receive('/api/deals/'+linkedDeal.id+'/convert-to-project','POST',()=>p.getByRole('button',{name:'Создать проект и договор',exact:true}).click(),201)
+   assert.ok(order.project?.id&&order.contract?.id)
+   assert.equal(order.project.externalNumber,order.contract.number)
+   assert.equal(order.sharedNumber,order.contract.number)
+   assert.equal(Number(order.contract.amount),446200)
+   await p.waitForURL(u=>u.pathname==='/projects/'+order.project.id)
+   await p.getByRole('heading',{name:title,exact:true}).waitFor({state:'visible'})
+   const stored=await read('/api/deals/'+linkedDeal.id)
+   const contract=await read('/api/contracts/'+order.contract.id)
+   const project=await read('/api/projects/'+order.project.id)
+   assert.equal(stored.projectId,project.id)
+   assert.equal(stored.contractId,contract.id)
+   assert.equal(stored.stage.code,'contract')
+   assert.equal(project.contractId,contract.id)
+   assert.equal(project.contactId,contact.id)
+   assert.equal(project.dealId,linkedDeal.id)
+   assert.equal(project.externalNumber,contract.number)
+   assert.equal(Number(project.contractAmount),446200)
+   assert.equal(Number(contract.amount),446200)
+   assert.equal(contract.status,'draft')
+   await p.screenshot({path:path.join(out,'uat02a-order-created.png'),animations:'disabled'})
+   report.uat02a.entities={contactId:contact.id,dealId:linkedDeal.id,offerId:offer.id,projectId:project.id,contractId:contract.id}
+  })
+  report.uat02a.state=report.results.filter(x=>x.id.startsWith('uat02a-')).every(x=>x.status==='pass')?'passed':'failed'
+ }
+ await save()
 }finally{
  for(const c of contexts)await c.close()
  await browser.close()
