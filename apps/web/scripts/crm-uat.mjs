@@ -812,17 +812,44 @@ try{
       })
       await guarded('uat02c2a-manual-edit-ui',tp,async()=>{
        assert.ok(manualId)
-       const edit=async(name,field,value)=>{
-        const row=rowByName(tp,name)
-        await row.locator('[data-bom-field="'+field+'"]').click()
-        const input=row.locator('[data-bom-edit-field="'+field+'"]')
+       // The name button becomes an input while editing: a text-filtered
+       // row locator ceases to match. Use the persisted item's stable ID.
+       const row=tp.locator('tr[data-bom-item-id="'+manualId+'"]')
+       await row.waitFor({state:'visible'})
+       assert.equal(await row.count(),1)
+       assert.equal(await row.getAttribute('data-bom-item-id'),manualId)
+       assert.equal(await row.locator('[data-bom-field="name"]').innerText(),rowName)
+       const edit=async(field,value,expectedValue,expectedTotal)=>{
+        const cell=row.locator('[data-bom-field="'+field+'"]')
+        await cell.click()
+        const input=row.locator('input[data-bom-edit-field="'+field+'"]')
+        await input.waitFor({state:'visible'})
+        assert.equal(await row.count(),1)
         await input.fill(value)
-        await action(tp,'/api/bom/items/'+manualId,'PATCH',()=>input.press('Enter'),200)
-        await tp.locator('[data-bom-edit-field="'+field+'"]').waitFor({state:'hidden'})
+        assert.equal(await input.inputValue(),value)
+        const patches=[]
+        const observe=req=>{
+         if(req.method()==='PATCH'&&new URL(req.url()).pathname==='/api/bom/items/'+manualId)patches.push(req.postDataJSON())
+        }
+        tp.on('request',observe)
+        try{
+         await action(tp,'/api/bom/items/'+manualId,'PATCH',()=>input.press('Enter'),200)
+         await input.waitFor({state:'hidden'})
+         await cell.waitFor({state:'visible'})
+         await tp.waitForLoadState('networkidle',{timeout:12000})
+         assert.deepEqual(patches,[{[field]:expectedValue}],field+' must submit exactly once')
+         const persisted=await readAs(director,'/api/bom/items/'+manualId)
+         assert.equal(persisted.id,manualId)
+         assert.equal(persisted.bomId,bom.id)
+         const actualValue=field==='name'?persisted[field]:Number(persisted[field])
+         const current=await snap()
+         const display=(await tp.locator('[data-bom-total]').innerText()).replace(/[\s\u00a0\u202f]/g,'').replace(',','.')
+         record('manual-edit-'+field,{id:manualId,value:expectedValue,totalKopecks:expectedTotal,uiValue:String(expectedValue),uiTotalKopecks:expectedTotal,patchCount:1},{id:persisted.id,value:actualValue,totalKopecks:current.totalKopecks,uiValue:(await cell.innerText()).trim(),uiTotalKopecks:kopecks(display),patchCount:patches.length})
+        }finally{tp.off('request',observe)}
        }
-       await edit(rowName,'name',changedName)
-       await edit(changedName,'quantity','3')
-       await edit(changedName,'price','1200')
+       await edit('name',changedName,changedName,7900000)
+       await edit('quantity','3',3,7900000)
+       await edit('price','1200',1200,8260000)
        const stored=await readBom(),item=stored.items.find(i=>i.id===manualId)
        const expected={rowNumber:3,name:changedName,article:null,quantity:3,unit:'шт',price:120000}
        record('manual-edit',{count:3,manual:{id:manualId,bomId:bom.id,...expected},totalKopecks:8260000},{count:stored.items.length,manual:{id:item.id,bomId:item.bomId,...snapshot({items:[item]})[0]},totalKopecks:total(snapshot(stored))})
@@ -832,7 +859,10 @@ try{
       await guarded('uat02c2a-manual-delete-ui',tp,async()=>{
        assert.ok(manualId)
        await action(tp,'/api/bom/items/'+manualId,'DELETE',()=>tp.getByRole('button',{name:'Удалить позицию '+changedName,exact:true}).click(),200)
+       await tp.locator('tr[data-bom-item-id="'+manualId+'"]').waitFor({state:'detached'})
        await rowByName(tp,changedName).waitFor({state:'hidden'})
+       const display=(await tp.locator('[data-bom-total]').innerText()).replace(/[\s\u00a0\u202f]/g,'').replace(',','.')
+       assert.equal(kopecks(display),7900000,'UI total after deletion')
        record('manual-delete',{id:bom.id,projectId,status:'draft',version:1,rows:fixture,totalKopecks:7900000},await snap())
        const absent=await director.context.request.get(origin+'/api/bom/items/'+manualId)
        assert.equal(absent.status(),404)

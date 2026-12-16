@@ -539,6 +539,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
     if (isEditing) {
       return (
         <Input
+          aria-label={`Редактирование позиции: ${field}`}
           data-bom-edit-field={field}
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
@@ -845,7 +846,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
                 </TableHeader>
                 <TableBody>
                   {state.items.map((item) => (
-                    <TableRow key={item.id}>
+                    <TableRow key={item.id} data-bom-item-id={item.id}>
                       <TableCell className="text-muted-foreground">{item.rowNumber}</TableCell>
                       <TableCell>
                         {renderEditableCell(item, "name", item.name)}
@@ -923,7 +924,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
                 <span className="font-medium">{state.items.length}</span>
                 <span className="mx-2 text-muted-foreground">|</span>
                 <span className="text-muted-foreground">Итого: </span>
-                <span className="font-medium">
+                <span className="font-medium" data-bom-total>
                   {total.toLocaleString("ru-RU", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
