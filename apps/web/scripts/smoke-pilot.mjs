@@ -2027,6 +2027,52 @@ console.log('Last admin/director protection and concurrent deactivation verified
  console.log('E04-02: positive addressed reservation, atomic PR rollback, concurrent over-reserve rejection, foreign stock protection, closed-period issue rollback, own consumption and replay-safe cancellation verified.')
  }
 
+
+ // UAT-02d.2a: isolated integration fixtures for cross-card issue race and
+ // shortage. Successful business issues in the kitchen UAT remain UI-only.
+ {
+ const name='Issue race '+stamp,article='ISSUE-RACE-'+stamp
+ const deal=await call('/api/deals',{title:name,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+deal.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
+ const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1,name,article,quantity:5,price:25,updatedAt:new Date()}})
+ const shortagePart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:2,name,article,quantity:10,price:25,updatedAt:new Date()}})
+ const cards=await Promise.all([0,1].map(()=>debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name,article,quantity:4,reservedQty:0,availableQty:4,updatedAt:new Date()}})))
+ const ids=cards.map(c=>c.id)
+ const snapshot=async()=>({
+  cards:await debtDb.warehouseItem.findMany({where:{id:{in:ids}},orderBy:{id:'asc'}}),
+  moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:{in:ids}},orderBy:{id:'asc'}}),
+  reservations:await debtDb.warehouseReservation.findMany({where:{warehouseItemId:{in:ids}},orderBy:{id:'asc'}})
+ })
+ const issue=async(card,bomItemId,quantity)=>{
+  const response=await fetch(new URL('/api/warehouse/'+card.id+'/transactions',base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify({type:'out',quantity,bomItemId})})
+  return {status:response.status,body:await response.json()}
+ }
+ const before=await snapshot()
+ const shortage=await issue(cards[0],shortagePart.id,5)
+ assert.equal(shortage.status,400,JSON.stringify(shortage))
+ assert.match(shortage.body.message,/Insufficient available stock/)
+ assert.deepEqual(await snapshot(),before)
+ const race=await Promise.all(cards.map(card=>issue(card,part.id,4)))
+ assert.deepEqual(race.map(r=>r.status).sort(),[201,409],JSON.stringify(race))
+ const after=await snapshot()
+ assert.equal(after.moves.length,1);assert.equal(after.moves[0].quantity,4);assert.equal(after.moves[0].bomItemId,part.id);assert.equal(Number(after.moves[0].unitCost),25)
+ assert.equal(after.cards.reduce((n,c)=>n+c.quantity,0),4)
+ assert.equal(after.cards.reduce((n,c)=>n+c.availableQty,0),4)
+ assert.deepEqual(after.reservations,before.reservations)
+ assert.ok(after.cards.every(c=>c.reservedQty===0))
+ const remaining=after.cards.find(c=>c.quantity===4)
+ const cap=await issue(remaining,part.id,2)
+ assert.equal(cap.status,409,JSON.stringify(cap));assert.deepEqual(await snapshot(),after)
+ const partial=await issue(remaining,part.id,1)
+ assert.equal(partial.status,201,JSON.stringify(partial))
+ const final=await snapshot()
+ assert.equal(final.moves.reduce((n,m)=>n+m.quantity,0),5);assert.equal(final.cards.reduce((n,c)=>n+c.quantity,0),3)
+ const replay=await issue(remaining,part.id,1)
+ assert.equal(replay.status,409);assert.deepEqual(await snapshot(),final)
+ console.log('UAT-02d.2a: shortage unchanged, cross-card 4+4 race one success, partial remaining 1, total 5, replay 409 with 3 units still stocked.')
+ }
+
  // E04-03: transactional BOM lifecycle and real PostgreSQL obligation checks.
  {
  const make=async(label)=>{
