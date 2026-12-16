@@ -1,4 +1,5 @@
 import {lockFinancialWriter} from './financial-lock-order'
+import {lockOpenOrder} from './project-open'
 import type {Prisma,Production,ProductionStage} from '@prisma/client'
 import {randomUUID} from 'node:crypto'
 import {prisma} from './prisma'
@@ -42,7 +43,10 @@ export async function lockProductionRow(tx:Prisma.TransactionClient,id:string){
 }
 async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:SessionUser){
  await lockProductionRow(tx,id)
- return productionAccess(id,actor,true,tx)
+ const p=await productionAccess(id,actor,true,tx)
+ await lockOpenOrder(tx,p.projectId)
+ await projectAccess(tx,p.projectId,actor,true)
+ return p
 }
 export function objectBody(value:unknown,keys:string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw new ValidationError('Укажите параметры операции.')

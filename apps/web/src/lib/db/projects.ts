@@ -19,6 +19,7 @@ import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
 import {lockFinancialWriter} from './financial-lock-order';
 import { lockStageProject } from './project-stage-lifecycle';
+import { summarizeOrderWork } from './closure-work';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
 import {hasSection} from '@/lib/auth/roles';
@@ -185,17 +186,17 @@ export class ProjectRepository {
   async update(
     id: string,
     data: ProjectUpdateInput,
-    changedById?: string
+    changedById?: string,
+    managerScope?: string
   ): Promise<Project> {
-    const existing = await this.findUnique(id);
-    if (!existing) {
-      throw new Error(`Project with id ${id} not found`);
-    }
-
-    const newStatus = (data as Record<string,unknown>).status as string | undefined;
-    const shouldRecordHistory = newStatus && newStatus !== existing.status && changedById;
-
     const result = await prisma.$transaction(async (tx) => {
+      await lockFinancialWriter(tx);
+      await lockStageProject(tx as unknown as Prisma.TransactionClient,id);
+      const existing=await tx.project.findFirst({where:{id,deletedAt:null,...(managerScope===undefined?{}:{managerId:managerScope})}});
+      if(!existing)throw new NotFoundError('Заказ не найден.');
+      if(existing.status==='completed')throw new ConflictError('Заказ уже закрыт.');
+      const newStatus=(data as Record<string,unknown>).status as string|undefined;
+      const shouldRecordHistory=newStatus&&newStatus!==existing.status&&changedById;
       const updated = await tx.project.update({
         where: { id },
         data: { ...data, updatedAt: new Date() },
@@ -428,8 +429,9 @@ export class ProjectRepository {
         contractAmount: true,
         AcceptanceAct: { select: { status: true, signedAt: true } },
         DesignerBonus: { select: { status: true } },
-        Production: { where: { deletedAt: null, status: { not: 'completed' } }, select: { id: true } },
-        Installation: { where: { status: { notIn: ['completed', 'cancelled'] } }, select: { id: true } },
+        Production: { where: { deletedAt: null }, select: { status: true } },
+        Delivery: { select: { status: true } },
+        Installation: { select: { status: true } },
         ProjectStage: { where: { status: { not: 'completed' } }, orderBy: { order: 'asc' }, select: { name: true } },
       },
     });
@@ -457,7 +459,8 @@ export class ProjectRepository {
     const formatRub = (n: number) =>
       new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(n);
 
-    const workCompleted = project.Production.length === 0 && project.Installation.length === 0;
+    const work=summarizeOrderWork(project);
+    const workCompleted=work.ready;
     const conditions: ClosureCondition[] = [
       {
         key: 'contract_signed',
@@ -473,9 +476,9 @@ export class ProjectRepository {
       },
       {
         key: 'work_completed',
-        label: 'Производство и монтаж завершены',
+        label: 'Производство, поставки и монтаж завершены',
         met: workCompleted,
-        detail: workCompleted ? 'Открытых нарядов и монтажей нет' : `Открытые наряды: ${project.Production.length}. Монтажи: ${project.Installation.length}.`,
+        detail: workCompleted ? 'Открытых нарядов, поставок и монтажей нет' : `Открытые наряды: ${work.production}. Поставки: ${work.delivery}. Монтажи: ${work.installation}.`,
       },
       {
         key: 'act_signed',

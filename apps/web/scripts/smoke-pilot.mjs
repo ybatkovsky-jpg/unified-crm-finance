@@ -568,7 +568,7 @@ await call(stagePath,{endDate:'2099-05-31'},400,'PATCH',managerAuth)
 await call(stagePath,{startDate:'2099-02-29'},400,'PATCH',managerAuth)
 await call(stagePath,{completedAt:'2099-02-29'},400,'PATCH',managerAuth)
 await call(stagePath,{status:'blocked',completedAt:'2099-06-15'},400,'PATCH',managerAuth)
-await call(stagePath,{status:'blocked'},403,'PATCH',otherManagerAuth)
+await call(stagePath,{status:'blocked'},404,'PATCH',otherManagerAuth)
 await call(stagePath,{status:'blocked'},401,'PATCH',{})
 const resetStage=await call(stagePath,{status:'blocked'},200,'PATCH',managerAuth)
 assert.equal(resetStage.completedAt,null)
@@ -617,6 +617,8 @@ await call(stagePath,{startDate:null,endDate:null},200,'PATCH',managerAuth)
   await check('supplier_invoices_paid',()=>checkDb.invoice.create({data:{id:tempInvoiceId,number:'E05-close-'+stamp,projectId:project.id,supplierId:supplier.id,totalAmount:1,status:'received',updatedAt:new Date()}}),()=>checkDb.invoice.delete({where:{id:tempInvoiceId}}))
   const tempJobId=crypto.randomUUID()
   await check('work_completed',()=>checkDb.installation.create({data:{id:tempJobId,projectId:project.id,number:999,status:'planned',updatedAt:new Date()}}),()=>checkDb.installation.delete({where:{id:tempJobId}}))
+  const tempDeliveryId=crypto.randomUUID()
+  await check('work_completed',()=>checkDb.delivery.create({data:{id:tempDeliveryId,projectId:project.id,supplierId:supplier.id,status:'pending',updatedAt:new Date()}}),()=>checkDb.delivery.delete({where:{id:tempDeliveryId}}))
   // Hold a real writer transaction before invoking closure, then commit the invalidating fact.
   // No timing-based winner selection: the writer owns the common lock before HTTP starts.
   const heldWriter=async(mutate,restore,key,financial=true)=>{

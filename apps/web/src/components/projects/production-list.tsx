@@ -253,6 +253,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
           {production.ProductionStage && production.ProductionStage.length > 0 && (
             <details className="rounded-md border p-3">
               <summary className="cursor-pointer text-sm font-medium">Этапы наряда</summary>
+              {production.status==="completed"&&<p data-production-external-stages className="mt-2 text-xs text-muted-foreground">Готовность изготовления не означает закрытие заказа. Доставка и монтаж проверяются по фактическим записям заказа; одноимённые строки шаблона не подтверждают выполнение работ автоматически.</p>}
               <div className="mt-3 space-y-3">
                 {production.ProductionStage.map(stage=>(
                   <ProductionStageRow key={stage.id} stage={stage}

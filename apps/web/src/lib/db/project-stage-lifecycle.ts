@@ -43,14 +43,14 @@ export async function updateProjectStage(projectId:string,stageId:string,value:u
  return prisma.$transaction(async extended=>{
   const tx=extended as unknown as Prisma.TransactionClient
   // Shared order with project completion: Project before ProjectStage.
+  if(!hasSection(actor.roleCodes,'projects'))throw new LogisticsForbidden(403)
   await lockStageProject(tx,projectId)
-  const project=await tx.project.findFirst({where:{id:projectId,deletedAt:null},select:{managerId:true,status:true}})
+  const project=await tx.project.findFirst({where:{id:projectId,deletedAt:null,...(isAdminOrDirector(actor)?{}:{managerId:actor.id})},select:{status:true}})
   if(!project)throw new NotFoundError('Заказ не найден.')
-  if(!hasSection(actor.roleCodes,'projects')||(!isAdminOrDirector(actor)&&project.managerId!==actor.id))throw new LogisticsForbidden(403)
-  if(project.status==='completed')throw new ConflictError('Заказ уже закрыт.')
   await tx.$queryRaw`SELECT id FROM "ProjectStage" WHERE id=${stageId} AND "projectId"=${projectId} FOR UPDATE`
   const current=await tx.projectStage.findFirst({where:{id:stageId,projectId}})
   if(!current)throw new NotFoundError('Этап заказа не найден.')
+  if(project.status==='completed')throw new ConflictError('Заказ уже закрыт.')
   const data=stagePatch(current,value)
   if(data.status==='active'||data.status==='completed')await requireOrderKickoff(projectId,tx)
   return tx.projectStage.update({where:{id:stageId},data})

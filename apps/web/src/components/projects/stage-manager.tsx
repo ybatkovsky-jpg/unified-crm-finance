@@ -12,6 +12,7 @@ interface Props {
   projectId: string
   stages: ProjectStageData[]
   onUpdate: () => void
+  canEdit?: boolean
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -30,7 +31,7 @@ function getStatusVariant(status: string): "default" | "secondary" | "outline" |
   }
 }
 
-export function StageManager({ projectId, stages, onUpdate }: Props) {
+export function StageManager({ projectId, stages, onUpdate, canEdit=true }: Props) {
   const [updatingStageId, setUpdatingStageId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -73,12 +74,14 @@ export function StageManager({ projectId, stages, onUpdate }: Props) {
             const isPending = stage.status === "pending"
             const isActive = stage.status === "active"
             const isCompleted = stage.status === "completed"
-            const canActivate = isPending && (index === 0 || sortedStages[index - 1]?.status === "completed")
-            const canComplete = isActive
+            const canActivate = canEdit && isPending && (index === 0 || sortedStages[index - 1]?.status === "completed")
+            const canComplete = canEdit && isActive
 
             return (
               <div
                 key={stage.id}
+                data-project-stage-id={stage.id}
+                data-stage-status={stage.status}
                 className={`flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 transition-colors motion-reduce:transition-none ${
                   isCompleted ? "border-success/30 bg-success/5" :
                   isActive ? "border-primary/40 bg-primary/5" :

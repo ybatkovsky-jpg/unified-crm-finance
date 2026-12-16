@@ -12,6 +12,8 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import {lockFinancialWriter} from './financial-lock-order';
+import {lockOpenOrder} from './project-open';
 
 const STANDARD_PRODUCTION_STAGES = [
   { code: 'ZAKAZ_MATERIALOV', name: 'Заказ материалов' },
@@ -123,7 +125,11 @@ export class ProductionRepository {
   async create(data: ProductionCreateInput) {
     const now = new Date();
 
-    return prisma.production.create({
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
+      await lockOpenOrder(tx,data.projectId);
+      return tx.production.create({
       data: {
         ...data,
         id: data.id ?? randomUUID(),
@@ -139,6 +145,7 @@ export class ProductionRepository {
         },
       },
       include: { Counterparty: true, ProductionStage: { orderBy: { order: 'asc' } } },
+    });
     });
   }
 

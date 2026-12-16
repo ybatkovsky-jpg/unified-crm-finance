@@ -407,7 +407,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   }
 
   if (!project) return null
-  const canEditProduction = canManageProduction(me?.roleCodes ?? [], project.managerId === me?.id)
+  const orderOpen=project.status!=="completed"
+  const canEditProduction = orderOpen && canManageProduction(me?.roleCodes ?? [], project.managerId === me?.id)
   const roleCodes = me?.roleCodes?.filter(isRoleCode) ?? []
   const canSeeFinances = hasSection(roleCodes, "finance")
   const canSeeDesignerBonus = !!me && canReadDesignerBonus(roleCodes, project.managerId === me.id)
@@ -447,16 +448,16 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <div className="flex flex-wrap gap-2">
           {!isEditing ? (
             <>
-              <CreateMeasurementTask
+              {canCompleteProject&&<CreateMeasurementTask
                 projectId={project.id}
                 projectName={project.name}
                 contactId={project.contact?.id}
                 measurementType="measurement_2"
-              />
-              <Button onClick={() => setIsEditing(true)}>
+              />}
+              {canCompleteProject&&<Button onClick={() => setIsEditing(true)}>
                 <Edit2 className="size-4" />
                 <span className="ml-1.5">Изменить</span>
-              </Button>
+              </Button>}
 
               {isAdmin && (
                 <Button variant="destructive" onClick={handleDeleteProject} disabled={deleting}>
@@ -808,6 +809,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <StageManager
             projectId={project.id}
             stages={project.stages || []}
+            canEdit={canCompleteProject}
             onUpdate={() => {
               setStageRefresh((prev) => prev + 1)
               fetchProject(project.id)
@@ -833,7 +835,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 key={productionRefresh}
                 projectId={project.id}
                 canEdit={canEditProduction}
-                canEditStages={isAdmin}
+                canEditStages={isAdmin&&orderOpen}
                 onUpdate={() => setProductionRefresh((prev) => prev + 1)}
               />
             </CardContent>
@@ -847,7 +849,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <Wrench className="size-4" />
                   Монтаж
                 </div>
-                {(isAdmin || isDirector || project.managerId === me?.id || roleCodes.includes("supply")) && <CreateInstallationModal
+                {orderOpen&&(isAdmin || isDirector || project.managerId === me?.id || roleCodes.includes("supply")) && <CreateInstallationModal
                   projectId={project.id}
                   onCreate={() => setInstallationRefresh((prev) => prev + 1)}
                 />}
@@ -857,7 +859,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               <InstallationList
                 key={installationRefresh}
                 projectId={project.id}
-                canEdit={isAdmin || isDirector || project.managerId === me?.id}
+                canEdit={orderOpen&&(isAdmin || isDirector || project.managerId === me?.id)}
                 canApprovePaymentException={isAdmin || isDirector}
                 onUpdate={() => setInstallationRefresh((prev) => prev + 1)}
               />
@@ -920,7 +922,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               <AcceptanceActCard
                 projectId={project.id}
                 contactType={project.contact?.type ?? null}
-                canManage={isAdmin||isDirector||project.managerId===me?.id}
+                canManage={orderOpen&&(isAdmin||isDirector||project.managerId===me?.id)}
                 onUpdate={() => fetchProject(project.id)}
               />
             </CardContent>
@@ -1145,7 +1147,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
           {/* Warranty (PROJ-14) */}
           {project.warrantyEndDate && (
-            <Card>
+            <Card data-order-warranty>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <ShieldCheck className="size-4" />

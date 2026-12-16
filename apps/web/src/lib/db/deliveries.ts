@@ -17,6 +17,8 @@ import type { Delivery, Counterparty, Project, Invoice, Prisma } from '@prisma/c
 import { randomUUID } from 'node:crypto';
 import type {SessionUser} from '@/lib/auth/session';
 import {lockLogisticsProject} from './logistics-access';
+import {lockFinancialWriter} from './financial-lock-order';
+import {lockOpenOrder} from './project-open';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { warehouse } from './warehouse';
 
@@ -65,7 +67,11 @@ export type DeliveryWithRelations = Delivery & {
 
 export class DeliveryRepository {
   async create(data: DeliveryCreateInput): Promise<Delivery> {
-    return prisma.delivery.create({
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
+      await lockOpenOrder(tx,data.projectId);
+      return tx.delivery.create({
       data: {
         id: randomUUID(),
         projectId: data.projectId,
@@ -82,6 +88,7 @@ export class DeliveryRepository {
         notes: data.notes,
         updatedAt: new Date(),
       },
+    });
     });
   }
 

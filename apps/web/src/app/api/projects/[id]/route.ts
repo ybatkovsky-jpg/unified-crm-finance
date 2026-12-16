@@ -45,11 +45,10 @@ export async function GET(
 
     // Authorize before the legacy read-repair creates missing project stages.
     if(!hasSection(session.roleCodes,'projects'))return NextResponse.json({error:'Forbidden'},{status:403})
-    const accessible=await prisma.project.findFirst({where:{id,deletedAt:null},select:{managerId:true}})
-    if(!accessible)return NextResponse.json({error:'Project not found',message:`Project with id ${id} not found`},{status:404})
-    if(!canViewAllProjects(session.roleCodes)&&accessible.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
-    // Самовосстановление: если у проекта нет этапов — создать дефолтные 7.
-    await projects.ensureDefaultStages(id)
+    const accessible=await prisma.project.findFirst({where:{id,deletedAt:null,...(canViewAllProjects(session.roleCodes)?{}:{managerId:session.id})},select:{status:true}})
+    if(!accessible)return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
+    // Do not repair completed historical orders on a read.
+    if(accessible.status!=='completed')await projects.ensureDefaultStages(id)
 
     const project = await projects.findUnique(
       id,
@@ -86,16 +85,8 @@ export async function GET(
       } as const,
     )
 
-    if (!project) {
-      return NextResponse.json(
-        { error: 'Project not found', message: `Project with id ${id} not found` },
-        { status: 404 }
-      )
-    }
-
-    if (!hasSection(session.roleCodes, 'projects') ||
-        (!canViewAllProjects(session.roleCodes) && project.managerId !== session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (!project || (!canViewAllProjects(session.roleCodes)&&project.managerId!==session.id)) {
+      return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
     }
 
     // Manually fetch Deal if dealId exists (no @relation back to Project in schema)
@@ -156,23 +147,13 @@ export async function PATCH(
     const { id } = await params
     const body = await request.json()
 
-    // Verify project exists
-    const existing = await projects.findUnique(id)
-    if (!existing) {
-      return NextResponse.json(
-        { error: 'Project not found', message: `Project with id ${id} not found` },
-        { status: 404 }
-      )
-    }
-
     const session = await requireSession()
-
-    // Админ — всё; остальные — только свои проекты.
-    if (!isAdminOrDirector(session) && !canModify(session, existing.managerId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-
+    if(!session)return NextResponse.json({error:'Unauthorized'},{status:401})
     if(!hasSection(session.roleCodes,'projects'))return NextResponse.json({error:'Forbidden'},{status:403})
+    const managerScope=isAdminOrDirector(session)?undefined:session.id
+    const existing=await prisma.project.findFirst({where:{id,deletedAt:null,...(managerScope===undefined?{}:{managerId:managerScope})}})
+    if(!existing)return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
+    if(existing.status==='completed')return NextResponse.json({error:'Conflict',message:'Заказ уже закрыт.'},{status:409})
     if(!isAdminOrDirector(session)&&body.managerId!==undefined&&body.managerId!==existing.managerId)return NextResponse.json({error:'Forbidden'},{status:403})
     if(body.dealId!==undefined&&body.dealId!==existing.dealId)return NextResponse.json({error:'Conflict',message:'Связь проекта со сделкой изменяется только через оформление заказа.'},{status:409})
     if(body.contactId&&body.contactId!==existing.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
@@ -202,7 +183,7 @@ export async function PATCH(
     if (body.attributes !== undefined) updateData.attributes = body.attributes
     if (body.specFileId !== undefined) updateData.specFileId = body.specFileId
 
-    const updatedProject = await projects.update(id, updateData, session.id)
+    const updatedProject = await projects.update(id, updateData, session.id, managerScope)
 
     // Ответственный менеджер — резолвим связь для клиента (поле `manager`).
     const manager = updatedProject.managerId
@@ -214,6 +195,7 @@ export async function PATCH(
 
     return NextResponse.json({ data: { ...updatedProject, manager } })
   } catch (error) {
+    if((error as {statusCode?:number})?.statusCode===404)return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
     console.error('Failed to update project:', error)
     if (error instanceof ConflictError) {
       return NextResponse.json({ error: 'Conflict', message: error.message }, { status: 409 })

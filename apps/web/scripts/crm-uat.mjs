@@ -487,7 +487,7 @@ try{
      assert.ok(actor,'role session missing')
      const isLeadership=role==='admin'||role==='director'
      const crmStatus=isLeadership||role==='manager_designer'?200:role==='foreign_manager'?404:403
-     const projectStatus=isLeadership||['manager_designer','technologist','supply'].includes(role)?200:403
+     const projectStatus=isLeadership||['manager_designer','technologist','supply'].includes(role)?200:['installer','foreign_manager'].includes(role)?404:403
      const paymentStatus=isLeadership||['manager_designer','supply','accountant'].includes(role)?200:403
      const matrix=[
       ['/api/contacts/'+contact.id,crmStatus,contact.id],
@@ -1070,7 +1070,7 @@ try{
         const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
         await check('security-bonus-project-detail-'+role,actor?.page,async()=>{
          assert.ok(actor)
-         const projectStatus=['admin','director','manager_designer','technologist','supply'].includes(role)?200:403
+         const projectStatus=['admin','director','manager_designer','technologist','supply'].includes(role)?200:['installer','foreign_manager'].includes(role)?404:403
          const bonusStatus=['admin','director','manager_designer','accountant'].includes(role)?200:['supply','foreign_manager'].includes(role)?404:403
          const financeStatus=['admin','director','manager_designer','supply','accountant'].includes(role)?200:403
          const budgetStatus=role==='foreign_manager'?404:financeStatus
@@ -2199,6 +2199,258 @@ try{
            }
 
            report.uat02d2b1.state=report.results.length===238&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+           report.uat02e={state:'blocked',reason:'all 238 prior cases must pass',transitions:[],access:[],entities:{...report.uat02a.entities,...report.uat02d2b1.entities,productionId:prod.id,deliveryId:delivery.id}}
+           if(report.results.length===238&&report.uat02d2b1.state==='passed'&&report.results.every(x=>x.status==='pass')){
+            report.uat02e.state='started'
+            const ev=(step,expected,actual)=>{
+             report.uat02e.transitions.push({step,at:new Date().toISOString(),entityIds:report.uat02e.entities,expected,actual})
+             assert.deepEqual(actual,expected,step)
+            }
+            const snap=async()=>({project:await readProject(),finances:await readFin(),transactions:await readTx(),stock:dbState(),production:await readProduction(),installation:await savedInstall(),delivery:await readAs(director,'/api/deliveries/'+delivery.id),act:await readAs(director,actRoute),contract:await readAs(director,contractRoute),approvals:approvalSnapshot(),history:await readAs(director,projectRoute+'/history')})
+            const prior=await snap(),dealRoute='/api/deals/'+report.uat02a.entities.dealId
+            const prodStages=prior.production.ProductionStage
+            const stageCodes=['measurement_2','specification','procurement','production','installation','acceptance','closure']
+            const stageSnapshot=async()=>(await readProject()).ProjectStage.slice().sort((a,b)=>a.order-b.order)
+            const capture=(page,name)=>page.screenshot({path:path.join(out,'uat02e-'+name+'.png'),animations:'disabled'})
+            const stageRoot=id=>projectRoute+'/stages/'+id
+            const paidFin=prior.finances
+            const beforeDeal=await readAs(director,dealRoute)
+            let finalState
+            await guarded('uat02e-work-evidence-invariant',owner,async()=>{
+             const readiness=await readClose()
+             assert.equal(readiness.ready,false)
+             assert.deepEqual(readiness.conditions.filter(c=>!c.met).map(c=>c.key),['stages_completed'])
+             const downstream=prodStages.filter(x=>['DOSTAVKA','MONTAZH'].includes(x.code))
+             ev('manufacture-versus-work',{production:'completed',progress:100,internal:['completed','completed','completed','completed','completed','completed'],external:['pending','pending'],externalTimestamps:[null,null],delivery:'delivered',installation:'completed',workCompleted:true,orderClosed:false},{production:prior.production.status,progress:prior.production.progress,internal:prodStages.filter(x=>!['DOSTAVKA','MONTAZH'].includes(x.code)).map(x=>x.status),external:downstream.map(x=>x.status),externalTimestamps:downstream.map(x=>x.completedAt),delivery:prior.delivery.status,installation:prior.installation.status,workCompleted:flags(readiness).work_completed,orderClosed:prior.project.status==='completed'})
+             assert.ok(prior.delivery.actualDate&&prior.installation.actualEndDate&&prior.production.actualEndDate)
+             report.uat02e.productionPolicy={manufacturingId:prod.id,deliveryId:delivery.id,installationId:inst.id,legacyStages:downstream,scope:'Recorded supplier receipt and completed installation at order level; no separate proof of finished-goods shipment per production. Advisory template rows remain unchanged; open actual delivery/installation blocks closure.'}
+             await visit(owner,'/projects/'+projectId,true,'manager_designer')
+             const card=owner.locator('[data-production-id="'+prod.id+'"]')
+             await card.getByText('Этапы наряда',{exact:true}).click()
+             await card.locator('[data-production-external-stages]').waitFor({state:'visible'})
+             for(const stage of downstream){
+              const row=card.locator('[data-production-stage-id="'+stage.id+'"]')
+              await row.getByText('Ожидает',{exact:true}).waitFor({state:'visible'})
+              assert.equal(await row.getByRole('button',{name:'Завершить этап',exact:true}).count(),0)
+              const response=await admin.context.request.patch(origin+'/api/production-stages/'+stage.id,{data:{status:'completed'}})
+              assert.equal(response.status(),409,await response.text())
+             }
+             assert.deepEqual(await readProduction(),prior.production)
+             await capture(owner,'manufacturing-evidence')
+            })
+            await guarded('uat02e-project-stage-evidence-ui',owner,async()=>{
+             // These are attestations to previously recorded synthetic work,
+             // not new physical events or backdated stage completion.
+             const measurement=(await readAs(director,'/api/tasks?projectId='+projectId)).find(t=>t.id===report.uat02c1.entities.taskId)
+             assert.ok(measurement?.completedAt&&measurement.status==='done'&&measurement.type==='measurement_2'&&measurement.projectId===projectId)
+             const spec=await readBom(),pr=await readAs(director,prRoot),purchaseItems=await readAs(director,prRoot+'/items')
+             assert.equal(spec.status,'locked')
+             assert.equal(pr.status,'closed')
+             assert.deepEqual(purchaseItems.map(x=>x.itemStatus),['received','received'])
+             assert.equal(prior.stock.movements.filter(x=>x.type==='out').reduce((n,x)=>n+kopecks(x.unitCost)*Number(x.quantity),0),7900000)
+             assert.equal(prior.production.status,'completed')
+             assert.equal(prior.installation.status,'completed')
+             assert.equal(prior.act.status,'signed')
+             assert.equal(prior.contract.status,'signed')
+             assert.equal(kopecks(paidFin.received),44620000)
+             assert.equal(kopecks(paidFin.receivable),0)
+             assert.equal(kopecks(paidFin.payable),0)
+             assert.ok(prior.approvals.invoice.paidAt)
+             const bonus=await readAs(director,projectRoute+'/designer-bonus')
+             assert.equal(bonus.status,'paid')
+             const basis={measurement_2:{id:measurement.id,status:measurement.status,completedAt:measurement.completedAt},specification:{id:spec.id,status:spec.status,version:spec.version},procurement:{id:pr.id,status:pr.status,deliveryId:delivery.id,invoiceId:invoice.id},production:{id:prod.id,status:prior.production.status,actualEndDate:prior.production.actualEndDate,warehouseIssueIds:prior.stock.movements.filter(x=>x.type==='out').map(x=>x.id)},installation:{id:inst.id,status:prior.installation.status,actualEndDate:prior.installation.actualEndDate},acceptance:{id:act.id,status:prior.act.status,signedAt:prior.act.signedAt},closure:{invoiceId:invoice.id,bonusId:bonus.id,finalPaymentId:finalId,receivable:0,payable:0}}
+             report.uat02e.stageBasis=basis
+             const stages=await stageSnapshot()
+             assert.deepEqual(stages.map(x=>x.code),stageCodes)
+             assert.deepEqual(stages.map(x=>x.status),stageCodes.map(()=> 'pending'))
+             report.uat02e.entities.projectStageIds=stages.map(x=>x.id)
+             await visit(owner,'/projects/'+projectId,true,'manager_designer')
+             for(const stage of stages){
+              const row=owner.locator('[data-project-stage-id="'+stage.id+'"]')
+              assert.equal(await row.count(),1)
+              const start=row.getByRole('button',{name:'Начать',exact:true})
+              await start.waitFor({state:'visible'})
+              await action(owner,stageRoot(stage.id),'PATCH',()=>start.click(),200)
+              const active=(await stageSnapshot()).find(x=>x.id===stage.id)
+              ev('project-stage-active-'+stage.code,{id:stage.id,code:stage.code,status:'active',completedAt:null},{id:active.id,code:active.code,status:active.status,completedAt:active.completedAt})
+              const finish=row.getByRole('button',{name:'Завершить',exact:true})
+              await finish.waitFor({state:'visible'})
+              await action(owner,stageRoot(stage.id),'PATCH',()=>finish.click(),200)
+              const done=(await stageSnapshot()).find(x=>x.id===stage.id)
+              assert.ok(done.completedAt)
+              ev('project-stage-completed-'+stage.code,{id:stage.id,code:stage.code,status:'completed',completedAt:done.completedAt,basis:basis[stage.code]},{id:done.id,code:done.code,status:done.status,completedAt:done.completedAt,basis:basis[stage.code]})
+              await owner.locator('[data-project-stage-id="'+stage.id+'"][data-stage-status="completed"]').waitFor({state:'visible'})
+              await capture(owner,'stage-'+stage.code)
+              const readiness=await readClose()
+              assert.equal(readiness.ready,stage.code==='closure')
+              assert.equal((await readProject()).status,'active')
+             }
+             assert.deepEqual(await readFin(),paidFin)
+             assert.deepEqual(await readProduction(),prior.production)
+            })
+            await guarded('uat02e-close-order-ui',owner,async()=>{
+             const ready=await readClose(),before=await snap()
+             assert.equal(ready.ready,true)
+             assert.equal(ready.conditions.length,7)
+             assert.ok(ready.conditions.every(c=>c.met))
+             assert.equal(before.project.status,'active')
+             assert.equal(before.project.warrantyStartDate,null)
+             assert.equal(before.project.warrantyEndDate,null)
+             const existingClosure=before.history.filter(x=>x.toStatus==='completed')
+             assert.equal(existingClosure.length,0)
+             await visit(owner,'/projects/'+projectId,true,'manager_designer')
+             const readinessResponse=owner.waitForResponse(r=>new URL(r.url()).pathname===closeRoute&&r.request().method()==='GET')
+             await owner.getByRole('button',{name:'Закрыть заказ',exact:true}).click()
+             const response=await readinessResponse
+             assert.equal(response.status(),200)
+             assert.deepEqual((await response.json()).data,ready)
+             const modal=owner.getByRole('dialog',{name:'Закрыть заказ?',exact:true})
+             await modal.waitFor({state:'visible'})
+             await modal.locator('[data-closure-condition="contract_signed"]').waitFor({state:'visible'})
+             assert.equal(await modal.locator('[data-closure-condition]').count(),7)
+             for(const c of ready.conditions){
+              const row=modal.locator('[data-closure-condition="'+c.key+'"]')
+              assert.equal(await row.count(),1)
+              assert.equal(await row.getAttribute('data-met'),'true')
+              assert.equal((await row.locator('[data-closure-label]').innerText()).trim(),c.label)
+              assert.equal((await row.locator('[data-closure-detail]').innerText()).trim(),c.detail)
+             }
+             const confirm=modal.getByRole('button',{name:'Закрыть заказ',exact:true})
+             assert.equal(await confirm.isEnabled(),true)
+             await capture(owner,'ready-to-close')
+             const completed=await action(owner,projectRoute+'/complete','POST',()=>confirm.click(),200)
+             await modal.waitFor({state:'hidden'})
+             await owner.locator('[data-order-warranty]').waitFor({state:'visible'})
+             const after=await snap(),actualDeal=await readAs(director,dealRoute)
+             const wonStage=actualDeal.DealStage??actualDeal.stage
+             assert.ok(wonStage?.isWonStage===true,'deal must remain on won stage')
+             assert.ok(actualDeal.closedAt&&actualDeal.actualCloseDate)
+             assert.equal(actualDeal.projectId,projectId)
+             assert.equal(actualDeal.lossReason,null)
+             assert.equal(completed.deal.id,actualDeal.id)
+             assert.equal(completed.deal.stageId,actualDeal.stageId)
+             assert.ok(after.project.completedAt)
+             const warrantyEnd=new Date(after.project.completedAt)
+             warrantyEnd.setUTCFullYear(warrantyEnd.getUTCFullYear()+2)
+             const closeHistory=after.history.filter(x=>x.toStatus==='completed')
+             assert.equal(closeHistory.length,1)
+             assert.ok(closeHistory[0].id&&closeHistory[0].changedAt)
+             ev('order-closed',{id:projectId,status:'completed',completedAt:after.project.completedAt,warrantyStart:after.project.completedAt,warrantyEnd:warrantyEnd.toISOString(),warrantyNotes:'2 года; фурнитура — по гарантии производителя',historyActor:manager.user.id,historyFrom:'active',historyTo:'completed',historyTime:after.project.completedAt,dealId:beforeDeal.id,dealStageId:actualDeal.stageId,dealWon:true,actId:act.id,actStatus:'signed',contractId,contractStatus:'signed'},{id:after.project.id,status:after.project.status,completedAt:completed.project.completedAt,warrantyStart:after.project.warrantyStartDate,warrantyEnd:after.project.warrantyEndDate,warrantyNotes:after.project.warrantyNotes,historyActor:closeHistory[0].changedById,historyFrom:closeHistory[0].fromStatus,historyTo:closeHistory[0].toStatus,historyTime:closeHistory[0].changedAt,dealId:actualDeal.id,dealStageId:completed.deal.stageId,dealWon:wonStage.isWonStage,actId:after.act.id,actStatus:after.act.status,contractId:after.contract.id,contractStatus:after.contract.status})
+             if(beforeDeal.stageId===actualDeal.stageId){
+              assert.equal(actualDeal.closedAt,beforeDeal.closedAt)
+              assert.equal(actualDeal.actualCloseDate,beforeDeal.actualCloseDate)
+             }
+             report.uat02e.dealClosure={before:{stageId:beforeDeal.stageId,closedAt:beforeDeal.closedAt,actualCloseDate:beforeDeal.actualCloseDate},after:{stageId:actualDeal.stageId,closedAt:actualDeal.closedAt,actualCloseDate:actualDeal.actualCloseDate},alreadyWon:beforeDeal.stageId===actualDeal.stageId}
+             assert.deepEqual(after.finances,paidFin)
+             for(const key of ['transactions','stock','production','installation','delivery','act','contract','approvals'])assert.deepEqual(after[key],before[key],key+' changed during closure')
+             assert.deepEqual(after.project.ProjectStage,before.project.ProjectStage)
+             assert.equal(await owner.getByRole('button',{name:'Закрыть заказ',exact:true}).count(),0)
+             assert.equal(await owner.locator('[data-project-stage-id]').getByRole('button',{name:'Начать',exact:true}).count(),0)
+             await owner.locator('[data-order-warranty]').getByText('На гарантии',{exact:true}).waitFor({state:'visible'})
+             await capture(owner,'closed-warranty')
+             report.uat02e.documents={contractId,contractStatus:after.contract.status,signedFileId:after.contract.signedFileId??null,acceptanceActId:act.id,actStatus:after.act.status,actFileId:after.act.actFileId??null,signMethod:after.act.signMethod,scope:'Status evidence; no physical or qualified e-signature file was created.'}
+             finalState={...after,deal:actualDeal}
+            })
+            await guarded('uat02e-post-close-immutability',dp,async()=>{
+             assert.ok(finalState)
+             const probes=[
+              [director,'POST',projectRoute+'/complete',{}],
+              [manager,'PATCH',projectRoute,{status:'active'}],
+              [director,'PATCH',projectRoute,{contractAmount:1}],
+              [manager,'PATCH',stageRoot(finalState.project.ProjectStage[0].id),{status:'blocked'}],
+              [supply,'POST',projectRoute+'/productions',{title:'Запрещённый новый наряд'}],
+              [supply,'PATCH','/api/productions/'+prod.id,{notes:'Запрещённое изменение'}],
+              [manager,'POST',installRoute,{cost:0}],
+              [manager,'PATCH',installRoot(),{cost:1}],
+              [supply,'POST','/api/deliveries',{projectId,supplierId:supplier.id,cost:0}],
+              [manager,'PATCH','/api/acceptance-acts/'+act.id,{notes:'Запрещённое изменение'}],
+              [manager,'PATCH','/api/acceptance-acts/'+act.id+'/sign',{signMethod:'paper'}],
+              [director,'POST','/api/project-payments/'+finalId+'/record',{amount:1,paymentMethod:'bank'}],
+              [director,'POST','/api/invoices/'+invoice.id+'/pay',{}]
+             ]
+             const rejected=[]
+             for(const [actor,method,route,data] of probes){
+              const response=await actor.context.request.fetch(origin+route,{method,data})
+              const body=await response.json()
+              assert.equal(response.status(),409,method+' '+route+' '+JSON.stringify(body))
+              assert.equal(Object.hasOwn(body,'data'),false)
+              rejected.push({method,route,expected:409,actual:response.status(),message:body.message})
+             }
+             assert.deepEqual({...await snap(),deal:await readAs(director,dealRoute)},finalState)
+             report.uat02e.postClose=rejected
+             ev('closed-financial-oracle',{received:44620000,expense:14362000,profit:30258000,margin:68,receivable:0,payable:0,ledgerCashResult:36720000},{received:kopecks(finalState.finances.received),expense:kopecks(finalState.finances.result.expense),profit:kopecks(finalState.finances.result.profit),margin:finalState.finances.result.margin,receivable:kopecks(finalState.finances.receivable),payable:kopecks(finalState.finances.payable),ledgerCashResult:kopecks(finalState.finances.cashResult)})
+             await visit(dp,'/projects/'+projectId,true,'director')
+             await capture(dp,'closed-finance')
+            })
+            if(report.results.every(x=>x.status==='pass')){
+             for(const role of [...Object.keys(roles),'foreign_manager']){
+              const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+              await check('uat03-closed-order-'+role,actor?.page,async()=>{
+               const readScope=['admin','director','manager_designer','technologist','supply'].includes(role)
+               const section=!['accountant','storekeeper'].includes(role)
+               const edit=['admin','director','manager_designer'].includes(role)
+               const crm=edit
+               const actRead=readScope||role==='installer'
+               const absentProject='/api/projects/'+randomUUID(),absentContract='/api/contracts/'+randomUUID()
+               const stageId=finalState.project.ProjectStage[0].id,absentStage=randomUUID()
+               const row={role,checks:[]}
+               report.uat02e.access.push(row)
+               const probe=async(method,route,expected,data)=>{
+                const response=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})})
+                const body=await response.json()
+                row.checks.push({method,route,expected,actual:response.status(),hasData:Object.hasOwn(body,'data')})
+                assert.equal(response.status(),expected,role+' '+method+' '+route+' '+JSON.stringify(body))
+                if(expected!==200)assert.equal(Object.hasOwn(body,'data'),false)
+                return body
+               }
+               const missing=section?404:403
+               for(const [real,absent,allowed] of [[projectRoute,absentProject,readScope],[projectRoute+'/history',absentProject+'/history',readScope],[actRoute,absentProject+'/acceptance-act',actRead]]){
+                const result=await probe('GET',real,allowed?200:missing)
+                const nonexistent=await probe('GET',absent,missing)
+                if(!allowed)assert.deepEqual(result,nonexistent)
+                if(real===projectRoute&&allowed){
+                 const p=result.data
+                 assert.equal(p.status,'completed')
+                 assert.equal(p.warrantyStartDate,finalState.project.warrantyStartDate)
+                 assert.equal(p.warrantyEndDate,finalState.project.warrantyEndDate)
+                 assert.equal(p.ProjectStage.length,7)
+                 assert.ok(p.ProjectStage.every(s=>s.status==='completed'&&s.completedAt))
+                 assert.equal(kopecks(p.contractAmount),44620000)
+                 if(!crm)assert.deepEqual(Object.keys(p.contract).sort(),['id','status','title'])
+                }
+               }
+               for(const [real,absent] of [[contractRoute,absentContract],[contractRoute+'/versions',absentContract+'/versions']]){
+                const deny=role==='foreign_manager'?404:403
+                const result=await probe('GET',real,crm?200:deny)
+                const nonexistent=await probe('GET',absent,crm||role==='foreign_manager'?404:403)
+                if(!crm)assert.deepEqual(result,nonexistent)
+               }
+               for(const [real,absent,data] of [[projectRoute,absentProject,{status:'active'}],[stageRoot(stageId),absentProject+'/stages/'+stageId,{status:'blocked'}]]){
+                const result=await probe('PATCH',real,edit?409:missing,data)
+                const nonexistent=await probe('PATCH',absent,missing,data)
+                if(!edit)assert.deepEqual(result,nonexistent)
+               }
+               await probe('PATCH',stageRoot(absentStage),missing,{status:'blocked'})
+               const closeMissing=['admin','director'].includes(role)?404:403
+               const result=await probe('POST',projectRoute+'/complete',edit?409:403,{})
+               const nonexistent=await probe('POST',absentProject+'/complete',closeMissing,{})
+               if(!edit)assert.deepEqual(result,nonexistent)
+               if(readScope){
+                await visit(actor.page,'/projects/'+projectId,true,role)
+                await actor.page.locator('[data-order-warranty]').waitFor({state:'visible'})
+                assert.equal(await actor.page.getByRole('button',{name:'Закрыть заказ',exact:true}).count(),0)
+                assert.equal(await actor.page.locator('[data-project-stage-id]').getByRole('button',{name:'Начать',exact:true}).count(),0)
+                assert.equal(await actor.page.locator('[data-project-stage-id]').getByRole('button',{name:'Завершить',exact:true}).count(),0)
+                await capture(actor.page,'role-'+role)
+               }
+               assert.deepEqual({...await snap(),deal:await readAs(director,dealRoute)},finalState)
+              })
+             }
+            }
+            report.uat02e.state=report.results.length===251&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+           }
+
           }
 
          }
