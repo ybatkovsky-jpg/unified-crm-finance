@@ -8,6 +8,7 @@ import { ArrowLeftIcon, RefreshCwIcon, CheckCircle2Icon, UnlinkIcon, BanknoteIco
 
 import { invoicesApi, ApiClientError } from "@/lib/api/invoices"
 import { bomApi } from "@/lib/api/bom"
+import { ApprovalCreateDialog } from "@/components/procurement/approval-create-dialog"
 import { useMe } from "@/components/layout/use-me"
 import type {
   InvoiceData,
@@ -48,6 +49,7 @@ export default function InvoiceReconcilePage() {
   const [busy, setBusy] = useState(false)
   const [reopenReason, setReopenReason] = useState("")
   const [reopening, setReopening] = useState(false)
+  const [approvalOpen,setApprovalOpen]=useState(false)
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
@@ -143,6 +145,10 @@ export default function InvoiceReconcilePage() {
       setError("Счёт уже оплачен.")
       return
     }
+    if(invoice.paymentReadiness?.state!=="ready"){
+      setError(invoice.paymentReadiness?.message||"Сначала проверьте согласование оплаты.")
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -152,6 +158,8 @@ export default function InvoiceReconcilePage() {
       await refreshInvoice()
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось оплатить.")
+      // Re-read readiness after a concurrent change; backend remains authoritative.
+      await refreshInvoice().catch(()=>undefined)
     } finally {
       setBusy(false)
     }
@@ -213,7 +221,7 @@ export default function InvoiceReconcilePage() {
             size="sm"
             variant="default"
             onClick={handlePay}
-            disabled={busy || !canRecord || status !== "approved" || !!invoice.paidAt}
+            disabled={busy || !canRecord || status !== "approved" || !!invoice.paidAt || invoice.paymentReadiness?.state!=="ready"}
           >
             <BanknoteIcon className="size-4" /> Оплатить
           </Button>
@@ -223,6 +231,15 @@ export default function InvoiceReconcilePage() {
         </div>
       </div>
 
+      {status==="approved"&&<div data-payment-readiness={invoice.paymentReadiness?.state??"unknown"} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+        <p role="status">{invoice.paymentReadiness?.message??"Не удалось подтвердить готовность к оплате."}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {invoice.paymentReadiness?.state==="missing"&&<Button size="sm" variant="outline" onClick={()=>setApprovalOpen(true)} disabled={busy}>Запросить согласование оплаты</Button>}
+          {!invoice.paidAt&&<Link href="/procurement/approvals" className="text-primary underline underline-offset-4">Согласования оплат</Link>}
+          {!invoice.paidAt&&<Button variant="ghost" size="sm" onClick={fetchAll} disabled={busy}>Проверить согласование</Button>}
+        </div>
+      </div>}
+      <ApprovalCreateDialog open={approvalOpen} onOpenChange={setApprovalOpen} fixedInvoice={invoice} onSuccess={()=>{void refreshInvoice().catch(()=>setError("Обновите состояние согласования."))}}/>
       {reopening && (
         <div className="flex flex-wrap gap-2 items-center">
           <Input className="max-w-md" aria-label="Причина отзыва" placeholder="Причина отзыва согласования" value={reopenReason} maxLength={1000} onChange={e => setReopenReason(e.target.value)} />

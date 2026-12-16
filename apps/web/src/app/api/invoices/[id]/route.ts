@@ -35,7 +35,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     // Preserve raw Prisma keys for existing API consumers, and expose
     // the normalized detail contract consumed by the reconciliation UI.
     const items=(result.InvoiceItem??[]).map(item=>({...item,bomItem:item.BOMItem??null}));
-    return NextResponse.json({ data: {...result,items,supplier:result.Counterparty??null,project:result.Project??null} })
+    const paymentReadiness=await invoices.getPaymentReadiness(id,scope)
+    return NextResponse.json({ data: {...result,items,supplier:result.Counterparty??null,project:result.Project??null,paymentReadiness} })
   } catch (error) {
     return mapErrorToResponse(error, 'fetch invoice')
   }

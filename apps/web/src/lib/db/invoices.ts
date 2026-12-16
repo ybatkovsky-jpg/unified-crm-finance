@@ -24,6 +24,7 @@ import type {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
+import { invoicePaymentReadiness } from './payment-fingerprint';
 
 export { NotFoundError, ValidationError, ConflictError } from './errors';
 
@@ -280,7 +281,15 @@ export class InvoiceRepository {
     });
   }
 
-  async approve(id: string): Promise<Invoice> {
+  async getPaymentReadiness(id:string,scope?:InvoiceScope) {
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as InvoiceTx;
+      const invoice=await lockInvoice(tx,id,scope);
+      return invoicePaymentReadiness(tx,invoice);
+    });
+  }
+
+  async approve(id: string, actorId?:string): Promise<Invoice> {
     return editInvoice(id, undefined, async (tx, invoice) => {
       if (!['verified', 'discrepancy'].includes(invoice.status)) throw new ValidationError('Can only approve verified/discrepancy invoices');
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
@@ -288,7 +297,10 @@ export class InvoiceRepository {
       if(lines&&!coversPurchase(items,lines))throw new ConflictError('Счёт не покрывает все позиции заявки по количеству.');
       const total = items.length ? Math.round(items.reduce((sum, it) => sum + it.quantity * Number(it.price), 0) * 100) / 100 : Number(invoice.totalAmount);
       if (!Number.isFinite(total) || total <= 0) throw new ValidationError('Сумма счёта должна быть положительной.');
-      return tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'approved', updatedAt: new Date() } });
+      const now=new Date();
+      const approved=await tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'approved', updatedAt: now } });
+      if(actorId)await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'invoice',entityId:id,action:'approve_reconciliation',changes:{from:invoice.status,to:'approved',beforeAmount:Number(invoice.totalAmount),amount:total},createdAt:now}});
+      return approved;
     });
   }
 

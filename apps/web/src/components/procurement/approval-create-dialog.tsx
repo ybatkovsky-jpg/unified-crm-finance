@@ -27,10 +27,11 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess?: () => void
+  fixedInvoice?: InvoiceData
 }
 
 /** Create a payment ApprovalRequest from an approved invoice (PROC-28). */
-export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
+export function ApprovalCreateDialog({ open, onOpenChange, onSuccess, fixedInvoice }: Props) {
   const [approved, setApproved] = useState<InvoiceData[]>([])
   const [invoiceId, setInvoiceId] = useState("")
   const [comment, setComment] = useState("")
@@ -38,12 +39,12 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || fixedInvoice) return
     invoicesApi
       .getInvoices({ status: "approved" })
       .then((r) => setApproved(r.data))
       .catch(() => setApproved([]))
-  }, [open])
+  }, [open, fixedInvoice])
 
   const reset = () => {
     setInvoiceId("")
@@ -52,11 +53,12 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
     setSaving(false)
   }
 
-  const selected = approved.find((i) => i.id === invoiceId)
+  const selected = fixedInvoice ?? approved.find((i) => i.id === invoiceId)
+  const selectedId=selected?.id ?? invoiceId
 
   const handleCreate = async () => {
     setError(null)
-    if (!invoiceId) {
+    if (!selectedId) {
       setError("Выберите счёт.")
       return
     }
@@ -64,7 +66,7 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
     try {
       await approvalsApi.createApproval({
         type: "payment",
-        entityId: invoiceId,
+        entityId: selectedId,
         amount: selected?.totalAmount != null ? Number(selected.totalAmount) : undefined,
         comment: comment.trim() || undefined,
       })
@@ -95,7 +97,10 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          <div className="space-y-1.5">
+          {fixedInvoice?<div data-payment-approval-invoice={fixedInvoice.id}>
+            <p className="text-sm font-medium">Счёт (одобренный)</p>
+            <p>{fixedInvoice.invoiceNumber||fixedInvoice.number} — {Number(fixedInvoice.totalAmount).toLocaleString("ru-RU")} ₽</p>
+          </div>:<div className="space-y-1.5">
             <Label>Счёт (одобренный)</Label>
             <Select
               value={invoiceId}
@@ -123,7 +128,7 @@ export function ApprovalCreateDialog({ open, onOpenChange, onSuccess }: Props) {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </div>}
 
           <div className="space-y-1.5">
             <Label htmlFor="comment">Комментарий</Label>

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import type { Invoice } from '@prisma/client';
-import { assertPaymentFingerprint, fingerprintPayment } from '@/lib/db/payment-fingerprint';
+import { describe, expect, it, vi } from 'vitest';
+import type { Invoice, Prisma } from '@prisma/client';
+import { assertPaymentFingerprint, fingerprintPayment, assertInvoicePaymentApproval, invoicePaymentReadiness } from '@/lib/db/payment-fingerprint';
 const invoice = { id: 'i', projectId: 'p', supplierId: 's', number: '1', totalAmount: 123.45 } as unknown as Invoice;
 const supplier = { id: 's', name: 'Supplier', inn: '1', kpp: null, bankName: 'Bank', bankAccount: '123', korAccount: null, bik: '123', paymentRevision: 0, deletedAt: null };
 const line = { id: 'a', name: 'Part', quantity: 1, price: 123.45, bomItemId: null, isMatch: false, mismatchReason: null };
@@ -30,4 +30,44 @@ describe('payment approval fingerprint', () => {
     expect(() => assertPaymentFingerprint('different', original)).toThrow();
     expect(() => assertPaymentFingerprint(original, original)).not.toThrow();
   });
+});
+
+describe('payment readiness and posting share approval predicate',()=>{
+ const bill={...invoice,status:'approved',paidAt:null} as Invoice;
+ const make=(active:unknown[],approved:unknown[],currentSupplier=supplier)=>{
+  const raw={approvalRequest:{findMany:vi.fn().mockImplementation(({where})=>Promise.resolve(typeof where.status==='string'?approved:active))},
+    transaction:{aggregate:vi.fn().mockResolvedValue({_sum:{amount:null}})},$queryRaw:vi.fn().mockResolvedValue([currentSupplier]),
+    invoiceItem:{findMany:vi.fn().mockResolvedValue([line])}};
+  return raw as unknown as Prisma.TransactionClient;
+ };
+ const valid={amount:123.45,paymentFingerprint:original};
+ it('keeps reconciliation approval distinct from missing payment approval',async()=>{
+  const tx=make([],[]);
+  await expect(invoicePaymentReadiness(tx,bill)).resolves.toMatchObject({state:'missing'});
+  await expect(assertInvoicePaymentApproval(tx,bill)).rejects.toMatchObject({statusCode:409});
+ });
+ it('shows pending and denies payment',async()=>{
+  const tx=make([{status:'pending'}],[]);
+  await expect(invoicePaymentReadiness(tx,bill)).resolves.toMatchObject({state:'pending'});
+  await expect(assertInvoicePaymentApproval(tx,bill)).rejects.toMatchObject({statusCode:409});
+ });
+ it('allows exactly one valid full amount and matching fingerprint',async()=>{
+  const tx=make([{status:'approved'}],[valid]);
+  await expect(invoicePaymentReadiness(tx,bill)).resolves.toMatchObject({state:'ready'});
+  await expect(assertInvoicePaymentApproval(tx,bill)).resolves.toBeUndefined();
+ });
+ it.each([[{...valid,amount:123.44}],[{...valid,paymentFingerprint:null}],[valid,valid]])('fails closed for stale amount, absent fingerprint or duplicate approval',async(...rows)=>{
+  const approved=rows[0] instanceof Array?rows[0]:rows;
+  const tx=make([{status:'approved'}],approved);
+  await expect(invoicePaymentReadiness(tx,bill)).resolves.toMatchObject({state:'invalid'});
+  await expect(assertInvoicePaymentApproval(tx,bill)).rejects.toMatchObject({statusCode:409});
+ });
+ it('fails closed when supplier revision changed',async()=>{
+  const tx=make([{status:'approved'}],[valid],{...supplier,paymentRevision:1});
+  await expect(invoicePaymentReadiness(tx,bill)).resolves.toMatchObject({state:'invalid'});
+  await expect(assertInvoicePaymentApproval(tx,bill)).rejects.toMatchObject({statusCode:409});
+ });
+ it('shows paid without opening payment again',async()=>{
+  await expect(invoicePaymentReadiness(make([],[]),{...bill,paidAt:new Date()})).resolves.toMatchObject({state:'paid'});
+ });
 });

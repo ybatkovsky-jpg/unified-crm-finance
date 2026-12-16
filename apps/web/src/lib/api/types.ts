@@ -1136,6 +1136,7 @@ export interface InvoiceData extends Omit<Invoice, 'InvoiceItem' | 'totalAmount'
   supplier?: CounterpartyData | null;
   project?: ProjectData | null;
   items?: InvoiceItemData[];
+  paymentReadiness?: {state:'not_approved'|'missing'|'pending'|'invalid'|'ready'|'paid';message:string};
 }
 
 /** Invoice line data (mirrors Prisma InvoiceItem without heavy relations) */

@@ -1263,6 +1263,15 @@ try{
          report.uat02c2b2.transitions.push({step,at:new Date().toISOString(),entityIds:{projectId,purchaseRequestId:request.id,...report.uat02c2b2.entities},expected,actual})
          assert.deepEqual(actual,expected,step)
         }
+        // Persist full approval history in the evidence from the isolated DB.
+        const approvalSnapshot=()=>{
+         assert.match(invoice.id,/^[a-f0-9-]{36}$/i)
+         const container=process.env.CRM_UAT_POSTGRES_CONTAINER
+         assert.match(container??'',/^[a-f0-9]{64}$/i,'isolated postgres service ID')
+         const id="'"+invoice.id+"'"
+         const query='BEGIN READ ONLY; SELECT json_build_object(\'invoice\',(SELECT row_to_json(i) FROM (SELECT id,status,"totalAmount","paidAt","updatedAt" FROM "Invoice" WHERE id='+id+') i),\'approvals\',(SELECT coalesce(json_agg(a),\'[]\'::json) FROM (SELECT * FROM "ApprovalRequest" WHERE type=\'payment\' AND "entityId"='+id+' ORDER BY "requestedAt",id) a),\'audit\',(SELECT coalesce(json_agg(a),\'[]\'::json) FROM (SELECT * FROM "AuditLog" WHERE "entityType"=\'invoice\' AND "entityId"='+id+' ORDER BY "createdAt",id) a)); COMMIT;'
+         return JSON.parse(execFileSync('docker',['exec',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','crm_uat','-c',query],{encoding:'utf8'}).trim())
+        }
         const snapInvoice=async()=>{
          const d=await readAs(director,'/api/invoices/'+invoice.id)
          const lines=await readAs(director,'/api/invoices/'+invoice.id+'/items')
@@ -1383,6 +1392,22 @@ try{
          await action(dp,'/api/invoices/'+invoice.id+'/approve','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
          const after=await snapInvoice()
          evidence3('invoice-approved',{...before,status:'approved'},after)
+         const history=approvalSnapshot()
+         assert.equal(history.invoice.status,'approved')
+         assert.equal(kopecks(history.invoice.totalAmount),7900000)
+         assert.equal(history.invoice.paidAt,null)
+         assert.deepEqual(history.approvals,[])
+         assert.equal(history.audit.length,1)
+         const audit=history.audit[0]
+         assert.equal(audit.action,'approve_reconciliation')
+         assert.equal(audit.userId,director.user.id)
+         assert.deepEqual(audit.changes,{from:'verified',to:'approved',beforeAmount:79000,amount:79000})
+         assert.ok(audit.createdAt)
+         report.uat02c2b2.approvalHistory={afterReconciliation:history}
+         const readiness=await readAs(director,'/api/invoices/'+invoice.id)
+         assert.equal(readiness.paymentReadiness.state,'missing')
+         await dp.locator('[data-payment-readiness="missing"]').waitFor({state:'visible'})
+         assert.equal(await dp.getByRole('button',{name:'Оплатить',exact:true}).isDisabled(),true)
          await dp.getByRole('heading',{name:new RegExp(invoiceNumber)}).getByText('Одобрен',{exact:true}).waitFor({state:'visible'})
          await assertInvoiceUI(dp,after)
          await pic(dp,'invoice-approved')
@@ -1426,6 +1451,9 @@ try{
           await pic(sp,'delivery-'+status)
          }
          await sp.getByText('Поставка доставлена — склад обновлён автоматически.',{exact:true}).waitFor({state:'visible'})
+         const history=approvalSnapshot()
+         assert.deepEqual(history,report.uat02c2b2.approvalHistory.afterReconciliation)
+         report.uat02c2b2.approvalHistory.afterReceipt=history
         })
         let stockIds=[]
         const reconcileStock=async()=>{
@@ -1937,14 +1965,95 @@ try{
             await visit(dp,'/procurement/invoices/'+invoice.id,true,'director')
             const before=await readFin()
             assert.equal(kopecks(before.payable),7900000)
-            await action(dp,'/api/invoices/'+invoice.id+'/pay','POST',()=>dp.getByRole('button',{name:'Оплатить',exact:true}).click(),200)
+            const history=report.uat02c2b2.approvalHistory
+            history.beforePayment=approvalSnapshot()
+            assert.deepEqual(history.beforePayment,history.afterReceipt)
+            const invoiceApi='/api/invoices/'+invoice.id
+            const payRoute=invoiceApi+'/pay'
+            const payButton=dp.getByRole('button',{name:'Оплатить',exact:true})
+            const expectBlocked=async(state)=>{
+             await dp.locator('[data-payment-readiness="'+state+'"]').waitFor({state:'visible'})
+             assert.equal(await payButton.count(),1)
+             assert.equal(await payButton.isDisabled(),true)
+             const prior=approvalSnapshot(),txs=await readTx()
+             const rejected=await director.context.request.post(origin+payRoute,{data:{}})
+             assert.equal(rejected.status(),409)
+             const body=await rejected.json()
+             assert.equal(body.message,'Требуется действующее согласование полной суммы счёта.')
+             assert.equal(Object.hasOwn(body,'data'),false)
+             assert.deepEqual(approvalSnapshot(),prior)
+             assert.deepEqual(await readTx(),txs)
+             assert.deepEqual(await readFin(),before)
+             evidence6('payment-blocked-'+state,{state,disabled:true,status:409},{state:(await readAs(director,invoiceApi)).paymentReadiness.state,disabled:await payButton.isDisabled(),status:rejected.status()})
+            }
+            await expectBlocked('missing')
+            await picture(dp,'payment-approval-missing')
+            // Create the separate payment approval as supply from the invoice UI.
+            await visit(sp,'/procurement/invoices/'+invoice.id,true,'supply')
+            await sp.getByRole('button',{name:'Запросить согласование оплаты',exact:true}).click()
+            const requestDialog=sp.getByRole('dialog',{name:'Заявка на оплату',exact:true})
+            const selected=requestDialog.locator('[data-payment-approval-invoice="'+invoice.id+'"]')
+            await selected.waitFor({state:'visible'})
+            assert.equal(await selected.count(),1)
+            assert.ok((await selected.innerText()).includes(invoiceNumber))
+            await requestDialog.locator('#comment').fill('УАТ: согласование полной суммы счёта')
+            const paymentApproval=await action(sp,'/api/approvals','POST',()=>requestDialog.getByRole('button',{name:'Отправить на согласование',exact:true}).click(),201)
+            assert.ok(paymentApproval.id)
+            report.uat02d2b1.entities.paymentApprovalId=paymentApproval.id
+            await requestDialog.waitFor({state:'hidden'})
+            await sp.locator('[data-payment-readiness="pending"]').waitFor({state:'visible'})
+            const pending=approvalSnapshot()
+            history.pending=pending
+            assert.deepEqual(pending.invoice,history.beforePayment.invoice)
+            assert.deepEqual(pending.audit,history.beforePayment.audit)
+            assert.equal(pending.approvals.length,1)
+            const requestRow=pending.approvals[0]
+            assert.match(requestRow.paymentFingerprint,/^[a-f0-9]{64}$/)
+            assert.ok(requestRow.requestedAt)
+            evidence6('payment-approval-request',{id:paymentApproval.id,entityId:invoice.id,type:'payment',status:'pending',amount:7900000,requestedBy:supply.user.id,decidedBy:null,decidedAt:null},{id:requestRow.id,entityId:requestRow.entityId,type:requestRow.type,status:requestRow.status,amount:kopecks(requestRow.amount),requestedBy:requestRow.requestedBy,decidedBy:requestRow.decidedBy,decidedAt:requestRow.decidedAt})
+            await picture(sp,'payment-approval-requested')
+            await visit(dp,'/procurement/invoices/'+invoice.id,true,'director')
+            await expectBlocked('pending')
+            await picture(dp,'payment-approval-pending')
+            // Explicit decision on the existing request, not another invoice approve.
+            await dp.getByRole('link',{name:'Согласования оплат',exact:true}).click()
+            await dp.waitForURL(u=>u.pathname==='/procurement/approvals')
+            const approvalLink=dp.locator('a[href="/procurement/approvals/'+paymentApproval.id+'"]')
+            await approvalLink.waitFor({state:'visible'})
+            assert.equal(await approvalLink.count(),1)
+            await approvalLink.click()
+            await dp.waitForURL(u=>u.pathname==='/procurement/approvals/'+paymentApproval.id)
+            await dp.locator('#comment').fill('УАТ: подтверждаю полную сумму')
+            await action(dp,'/api/approvals/'+paymentApproval.id+'/decide','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
+            const approved=approvalSnapshot()
+            history.approved=approved
+            assert.deepEqual(approved.invoice,pending.invoice)
+            assert.deepEqual(approved.audit,pending.audit)
+            assert.equal(approved.approvals.length,1)
+            const decided=approved.approvals[0]
+            assert.ok(decided.decidedAt&&new Date(decided.decidedAt)>=new Date(decided.requestedAt))
+            evidence6('payment-approval-decision',{id:requestRow.id,entityId:invoice.id,status:'approved',amount:7900000,requestedBy:supply.user.id,requestedAt:requestRow.requestedAt,decidedBy:director.user.id,fingerprint:requestRow.paymentFingerprint},{id:decided.id,entityId:decided.entityId,status:decided.status,amount:kopecks(decided.amount),requestedBy:decided.requestedBy,requestedAt:decided.requestedAt,decidedBy:decided.decidedBy,fingerprint:decided.paymentFingerprint})
+            await dp.getByRole('heading',{name:/Заявка/}).getByText('Одобрено',{exact:true}).waitFor({state:'visible'})
+            await picture(dp,'payment-approval-approved')
+            await visit(dp,'/procurement/invoices/'+invoice.id,true,'director')
+            assert.equal((await readAs(director,invoiceApi)).paymentReadiness.state,'ready')
+            await dp.locator('[data-payment-readiness="ready"]').waitFor({state:'visible'})
+            assert.equal(await payButton.isEnabled(),true)
+            await picture(dp,'payment-approval-ready')
+            await action(dp,payRoute,'POST',()=>payButton.click(),200)
+            history.afterPayment=approvalSnapshot()
+            assert.deepEqual(history.afterPayment.approvals,approved.approvals)
+            assert.deepEqual(history.afterPayment.audit,approved.audit)
+            assert.ok(history.afterPayment.invoice.paidAt)
             const paid=await readAs(director,'/api/invoices/'+invoice.id)
             assert.ok(paid.paidAt)
             const txs=await readTx(),expenses=txs.filter(x=>x.type==='expense'&&x.invoiceId===invoice.id)
             assert.equal(expenses.length,1)
             evidence6('supplier-payment',{invoiceId:invoice.id,amount:7900000,projectId,status:'confirmed',payable:0},{invoiceId:expenses[0].invoiceId,amount:kopecks(expenses[0].amount),projectId:expenses[0].projectId,status:expenses[0].status,payable:kopecks((await readFin()).payable)})
             report.uat02d2b1.entities.invoicePaymentTransactionId=expenses[0].id
-            await dp.getByRole('button',{name:'Оплатить',exact:true}).waitFor({state:'visible'})
+            await dp.locator('[data-payment-readiness="paid"]').waitFor({state:'visible'})
+            assert.equal(await payButton.isDisabled(),true)
+            assert.equal(paid.paymentReadiness.state,'paid')
             await picture(dp,'supplier-paid')
             await visit(dp,'/projects/'+projectId,true,'director')
             const bonus=await readAs(director,projectRoute+'/designer-bonus')

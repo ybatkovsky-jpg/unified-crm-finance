@@ -21,7 +21,7 @@ import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 import type { Prisma } from '@prisma/client'
 import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization'
-import { currentPaymentFingerprint, assertPaymentFingerprint } from '@/lib/db/payment-fingerprint'
+import { assertInvoicePaymentApproval } from '@/lib/db/payment-fingerprint'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -92,16 +92,7 @@ export async function POST(
       }
       if (locked.status !== 'approved') throw new ConflictError('Счёт не одобрен.')
       if (locked.paidAt) throw new ConflictError('Счёт уже оплачен.')
-      const approved = await tx.approvalRequest.findMany({
-        where: { type: 'payment', entityId: id, status: 'approved', decidedBy: { not: null }, decidedAt: { not: null } },
-        select: { amount: true, paymentFingerprint: true },
-        take: 2,
-      })
-      if (approved.length !== 1 || approved[0].amount == null ||
-          Math.round(Number(approved[0].amount) * 100) !== Math.round(Number(locked.totalAmount) * 100)) {
-        throw new ConflictError('Требуется действующее согласование полной суммы счёта.')
-      }
-      assertPaymentFingerprint(approved[0].paymentFingerprint, await currentPaymentFingerprint(tx as unknown as Prisma.TransactionClient, locked))
+      await assertInvoicePaymentApproval(tx as unknown as Prisma.TransactionClient,locked)
       const externalId = key === undefined ? undefined : `invoice-payment:${id}:${key}`
       if (externalId && await tx.transaction.findFirst({ where: { source: 'invoice_payment', externalId }, select: { id: true } })) {
         throw new ConflictError('Этот запрос оплаты уже проведён.')
