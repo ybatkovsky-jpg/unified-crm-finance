@@ -30,7 +30,9 @@ jobs:
         with:
           node-version: '22'
       - name: Validate UAT script syntax
-        run: node --check apps/web/scripts/crm-uat.mjs
+        run: |
+          node --check apps/web/scripts/crm-uat.mjs
+          node --check apps/web/scripts/crm-uat-multi.mjs
       - name: Build production image
         run: docker build -f apps/web/Dockerfile -t crm-uat .
       - name: Install isolated browser tools
@@ -61,6 +63,7 @@ jobs:
           curl -fsS --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:3038/api/health | jq -e '.status == "UP" and .services.db == "OK"'
           cd "$RUNNER_TEMP/uat-tools"
           cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat.mjs" ./crm-uat.mjs
+          cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-multi.mjs" ./crm-uat-multi.mjs
           node crm-uat.mjs
       - name: Upload UAT evidence
         if: always()

@@ -1,0 +1,503 @@
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import {randomUUID} from 'node:crypto'
+
+// All positive writes originate in browser controls. Context requests are GET
+// or explicitly rejected negative probes; no creation fixtures or SQL writes.
+export async function runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname}){
+ const scope=report.uat02f={state:'started',entities:{},transitions:[],access:[],gates:[
+  'Partial physical receipt against one invoice/request requires allocation policy; current linked receipt is full only.',
+  'WarehouseItem has optional location text, no independent warehouse dimension or transfer ledger; two distinct material cards are not two physical warehouses.',
+  'Recorded contract/act signature status is synthetic, not a physical or qualified e-signature.',
+  'Supplier response is entered by UI; purchase send records internal outbound evidence, not proof of actual external mail delivery.'
+ ]}
+ const title='УАТ Комплекс '+stamp, clientSurname=surname+'-Второй'
+ const d=actors.get('director'),s=actors.get('supply'),t=actors.get('technologist'),installer=actors.get('installer')
+ const p=manager.page,dp=d.page,sp=s.page,tp=t.page,ap=admin.page
+ const lines=[
+  {name:'Панели Комплекс '+stamp,article:'UAT-MULTI-PANEL-'+stamp,quantity:12,unit:'лист',price:5000,supplierName:'УАТ Панели '+stamp,deliveryCost:2500,installCost:15000},
+  {name:'Фурнитура Комплекс '+stamp,article:'UAT-MULTI-FIT-'+stamp,quantity:30,unit:'шт',price:800,supplierName:'УАТ Фурнитура '+stamp,deliveryCost:1500,installCost:10000}
+ ]
+ const cents=v=>{assert.ok(Number.isFinite(Number(v)));return Math.round(Number(v)*100)}
+ const ev=(step,expected,actual)=>{scope.transitions.push({step,at:new Date().toISOString(),expected,actual});assert.deepEqual(actual,expected,step)}
+ const read=async(route,actor=d)=>{const res=await actor.context.request.get(origin+route);assert.equal(res.status(),200,route+' '+await res.text());return (await res.json()).data}
+ const deny=async(actor,method,route,data,status)=>{const res=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})});const body=await res.json();assert.equal(res.status(),status,method+' '+route+' '+JSON.stringify(body));assert.equal(Object.hasOwn(body,'data'),false);return {method,route,expected:status,actual:res.status(),message:body.message??body.error}}
+ const act=async(page,route,method,click,status)=>{const [res]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===route&&r.request().method()===method),click()]);assert.equal(res.status(),status,method+' '+route+' '+await res.text());return (await res.json()).data}
+ const shot=async(page,name,locator)=>{if(locator)await locator.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'uat02f-'+name+'.png'),animations:'disabled'})}
+ const step=(name,page,fn)=>report.results.every(x=>x.status==='pass')?check('uat02f-'+name,page,fn):Promise.resolve()
+ const chooseEntity=async(page,field,value,label=value)=>{await field.fill(value);await page.locator('[data-slot="entity-search-content"]').getByText(label,{exact:true}).click()}
+ const date=new Date().toISOString().slice(0,10)
+ const stageDate=new Date(Date.now()+86400000).toISOString().slice(0,10)
+ let contact,deal,offer,order,bom,task,pr,cr,url,payments,finalState
+ await step('sales-ui',p,async()=>{
+  await visit(p,'/crm/contacts',true,'manager_designer')
+  await p.getByRole('button',{name:'Создать контакт',exact:true}).click()
+  let modal=p.getByRole('dialog')
+  await modal.getByPlaceholder('Иван',{exact:true}).fill('УАТ')
+  await modal.getByPlaceholder('Иванов',{exact:true}).fill(clientSurname)
+  await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill('+79990005678')
+  await modal.getByPlaceholder('ivan@example.com',{exact:true}).fill('multi-'+stamp+'@example.invalid')
+  contact=await act(p,'/api/contacts','POST',()=>modal.locator('button[type=submit]').click(),201)
+  await modal.waitFor({state:'hidden'})
+  await visit(p,'/deals',true,'manager_designer')
+  await p.getByRole('button',{name:'Создать сделку',exact:true}).click()
+  modal=p.getByRole('dialog',{name:'Новая сделка'})
+  await modal.locator('#title').fill(title)
+  await modal.locator('#amount').fill('600000')
+  await modal.getByRole('button',{name:'Добавить контакт',exact:true}).click()
+  await chooseEntity(p,modal.getByPlaceholder('Поиск контакта...', {exact:true}),clientSurname,'УАТ '+clientSurname)
+  deal=await act(p,'/api/deals','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+  await modal.waitFor({state:'hidden'})
+  await visit(p,'/deals/'+deal.id,true,'manager_designer')
+  await p.getByRole('button',{name:'Создать КП',exact:true}).click()
+  await p.locator('#offer-title').fill('КП '+title)
+  await p.locator('#offer-amount').fill('600000')
+  offer=await act(p,'/api/deals/'+deal.id+'/offers','POST',()=>p.locator('#offer-title').locator('..').locator('..').getByRole('button',{name:'Создать',exact:true}).click(),201)
+  const row=p.locator('li').filter({has:p.getByRole('link',{name:offer.number,exact:true})})
+  for(const status of ['sent','won']){
+   await act(p,'/api/offers/'+offer.id,'PATCH',()=>row.locator('select').selectOption(status),200)
+   await p.waitForLoadState('networkidle',{timeout:12000})
+   assert.equal((await read('/api/offers/'+offer.id)).status,status)
+  }
+  order=await act(p,'/api/deals/'+deal.id+'/convert-to-project','POST',()=>p.getByRole('button',{name:'Создать проект и договор',exact:true}).click(),201)
+  pr='/api/projects/'+order.project.id;cr='/api/contracts/'+order.contract.id;url='/projects/'+order.project.id
+  scope.entities={contactId:contact.id,dealId:deal.id,offerId:offer.id,projectId:order.project.id,contractId:order.contract.id,lines}
+  await p.waitForURL(u=>u.pathname===url)
+  const saved=await read(pr),c=await read(cr),dl=await read('/api/deals/'+deal.id)
+  ev('sale',{contact:contact.id,manager:manager.user.id,deal:deal.id,contract:c.id,amount:60000000,number:c.number,dealProject:saved.id,contractStatus:'draft'},{contact:saved.contactId,manager:saved.managerId,deal:saved.dealId,contract:saved.contractId,amount:cents(saved.contractAmount),number:saved.externalNumber,dealProject:dl.projectId,contractStatus:c.status})
+  await shot(p,'sale',p.getByRole('heading',{name:title,exact:true}))
+ })
+ const payment=async(type,amount)=>{
+  const stage=(await read(pr+'/payments')).find(x=>x.paymentType===type)
+  assert.equal(cents(stage.plannedAmount),amount*100)
+  await visit(dp,url,true,'director')
+  const row=dp.locator('[data-project-payment-id="'+stage.id+'"]')
+  await row.getByRole('button',{name:'Платёж',exact:true}).click()
+  const modal=dp.getByRole('dialog',{name:'Зафиксировать платёж',exact:true})
+  assert.equal(cents(await modal.locator('#pay-amount').inputValue()),amount*100)
+  await modal.locator('#pay-amount').fill(String(amount))
+  await act(dp,'/api/project-payments/'+stage.id+'/record','POST',()=>modal.getByRole('button',{name:'Зафиксировать',exact:true}).click(),201)
+  await modal.waitFor({state:'hidden'})
+  const saved=(await read(pr+'/payments')).find(x=>x.id===stage.id)
+  const tx=(await read('/api/transactions?projectId='+order.project.id)).find(x=>x.id===saved.transactionId)
+  assert.ok(saved.receivedAt&&tx?.id)
+  ev('payment-'+type,{status:'paid',amount:amount*100,tx:amount*100,actor:d.user.id,project:order.project.id},{status:saved.status,amount:cents(saved.receivedAmount),tx:cents(tx.amount),actor:tx.createdBy,project:tx.projectId})
+  await row.getByText('Оплачено',{exact:true}).waitFor()
+  await shot(dp,'payment-'+type,row)
+ }
+ await step('kickoff-ui',p,async()=>{
+  payments=await read(pr+'/payments')
+  ev('payment-plan',[42000000,18000000],['prepayment','final'].map(k=>cents(payments.find(x=>x.paymentType===k).plannedAmount)))
+  await visit(p,'/contracts/'+order.contract.id,true,'manager_designer')
+  await p.getByRole('button',{name:'Изменить',exact:true}).click()
+  await p.locator('#status').click()
+  await p.getByRole('option',{name:'Подписан',exact:true}).click()
+  await act(p,cr,'PATCH',()=>p.getByRole('button',{name:'Сохранить',exact:true}).click(),200)
+  assert.equal((await read(cr)).status,'signed')
+  await payment('prepayment',420000)
+  await visit(p,url,true,'manager_designer')
+  await act(p,pr,'PATCH',()=>p.getByRole('button',{name:'Начать выполнение',exact:true}).click(),200)
+  assert.equal((await read(pr)).status,'active')
+ })
+ await step('measurement-bom-ui',tp,async()=>{
+  await visit(dp,url,true,'director')
+  await dp.getByRole('button',{name:'Замер #2',exact:true}).click()
+  const modal=dp.getByRole('dialog',{name:'Замер #2 (полный)'})
+  await modal.locator('#meas-desc').fill('Контрольный замер комплексного заказа')
+  await chooseEntity(dp,modal.locator('#meas-assignee'),'UAT technologist')
+  task=await act(dp,'/api/tasks','POST',()=>modal.getByRole('button',{name:'Создать задачу',exact:true}).click(),201)
+  await modal.getByRole('button',{name:'Готово',exact:true}).click()
+  await visit(tp,'/tasks',true,'technologist')
+  const row=tp.getByRole('row').filter({hasText:'Замер #2 (полный) — '+title})
+  await row.getByRole('link',{name:'проект',exact:true}).click()
+  await tp.waitForURL(u=>u.pathname===url)
+  const file=path.join(out,'uat02f-bom.xlsx')
+  makeBomWorkbook(file,[['Наименование','Артикул','Количество','Единица','Цена'],...lines.map(x=>[x.name,x.article,x.quantity,x.unit,x.price])])
+  const [chooser]=await Promise.all([tp.waitForEvent('filechooser'),tp.getByRole('button',{name:'Загрузить Excel',exact:true}).click()])
+  await chooser.setFiles(file)
+  await tp.getByText('Спецификация — Предпросмотр',{exact:true}).waitFor()
+  await shot(tp,'bom-preview',tp.getByRole('button',{name:'Подтвердить и создать спецификацию',exact:true}))
+  bom=await act(tp,'/api/bom','POST',()=>tp.getByRole('button',{name:'Подтвердить и создать спецификацию',exact:true}).click(),201)
+  scope.entities.bomId=bom.id;scope.entities.measurementId=task.id
+  const b=await read('/api/bom?projectId='+order.project.id)
+  ev('bom',lines.map(x=>({article:x.article,q:x.quantity,price:x.price*100})),lines.map(x=>{const i=b.items.find(y=>y.article===x.article);assert.ok(i);x.bomItemId=i.id;return {article:i.article,q:Number(i.quantity),price:cents(i.price)}}))
+  await visit(tp,'/tasks',true,'technologist')
+  await act(tp,'/api/tasks/'+task.id,'PATCH',()=>tp.getByRole('row').filter({hasText:'Замер #2 (полный) — '+title}).getByRole('button',{name:'Готово',exact:true}).click(),200)
+  assert.equal((await read('/api/tasks?projectId='+order.project.id)).find(x=>x.id===task.id).status,'done')
+ })
+ await step('two-suppliers-ui',sp,async()=>{
+  for(const l of lines){
+   await visit(sp,'/procurement/counterparties',true,'supply')
+   await sp.getByRole('button',{name:'Создать',exact:true}).click()
+   const modal=sp.getByRole('dialog',{name:'Новый контрагент'})
+   await modal.locator('#name').fill(l.supplierName)
+   await modal.getByText('Выберите тип',{exact:true}).click()
+   await sp.getByRole('option',{name:'Поставщик',exact:true}).click()
+   await modal.locator('#email').fill(l.article.toLowerCase()+'@example.invalid')
+   const supplier=await act(sp,'/api/counterparties','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+   l.supplierId=supplier.id
+   await modal.waitFor({state:'hidden'})
+  }
+  await visit(sp,url,true,'supply')
+  for(const l of lines){
+   const row=sp.locator('[data-bom-item-id="'+l.bomItemId+'"]')
+   await row.getByPlaceholder('Выберите поставщика',{exact:true}).fill(l.supplierName)
+   await act(sp,'/api/bom/items/'+l.bomItemId,'PATCH',()=>sp.locator('[data-slot="entity-search-content"]').getByText(l.supplierName,{exact:true}).click(),200)
+   await sp.locator('[data-slot="entity-search-content"]').waitFor({state:'hidden'})
+  }
+  await visit(dp,url,true,'director')
+  await act(dp,'/api/bom/'+bom.id+'/lock','POST',()=>dp.getByRole('button',{name:'Заблокировать',exact:true}).click(),200)
+  const b=await read('/api/bom?projectId='+order.project.id)
+  ev('supplier-assignment',{status:'locked',ids:lines.map(x=>x.supplierId)},{status:b.status,ids:lines.map(x=>b.items.find(i=>i.id===x.bomItemId).supplierId)})
+ })
+ await step('grouped-requests-ui',sp,async()=>{
+  for(const l of lines)assert.deepEqual((await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article),[])
+  await visit(sp,'/procurement/purchase-requests',true,'supply')
+  await sp.getByRole('button',{name:'Создать из спецификации',exact:true}).click()
+  const modal=sp.getByRole('dialog',{name:'Создать запросы из спецификации'})
+  await chooseEntity(sp,modal.locator('#projectId'),title)
+  await modal.getByRole('button',{name:'Предпросмотр групп',exact:true}).click()
+  await modal.getByText('Найдено поставщиков: 2',{exact:true}).waitFor()
+  await shot(sp,'group-preview',modal)
+  const responses=[]
+  const onResponse=r=>{if(new URL(r.url()).pathname==='/api/purchase-requests'&&r.request().method()==='POST')responses.push(r)}
+  sp.on('response',onResponse)
+  try{
+   await modal.getByRole('button',{name:'Создать 2 запрос(ов)',exact:true}).click()
+   await modal.getByText('Создано запросов: 2. Запрошенные складские резервы сохранены.',{exact:true}).waitFor()
+   assert.deepEqual(responses.map(r=>r.status()),[201,201])
+  }finally{sp.off('response',onResponse)}
+  const list=await read('/api/purchase-requests?projectId='+order.project.id)
+  assert.equal(list.length,2)
+  for(const l of lines){
+   const req=list.find(x=>x.supplierId===l.supplierId)
+   assert.ok(req);l.requestId=req.id;l.requestNumber=req.number
+   const items=await read('/api/purchase-requests/'+req.id+'/items')
+   assert.equal(items.length,1);l.purchaseItemId=items[0].id
+   ev('request-'+l.article,{project:order.project.id,supplier:l.supplierId,bom:l.bomItemId,q:l.quantity,price:l.price*100,status:'draft'},{project:req.projectId,supplier:req.supplierId,bom:items[0].bomItemId,q:Number(items[0].quantity),price:cents(items[0].price),status:req.status})
+  }
+  await shot(sp,'group-created',modal)
+  await modal.getByRole('button',{name:'Готово',exact:true}).click()
+ })
+ for(const [i,l] of lines.entries()){
+  await step('supplier-response-'+i,p,async()=>{
+   const root='/api/purchase-requests/'+l.requestId
+   await visit(p,'/procurement/purchase-requests/'+l.requestId,true,'manager_designer')
+   await act(p,root+'/send','POST',()=>p.getByRole('button',{name:'Отправить',exact:true}).click(),200)
+   const row=p.getByRole('table',{name:'Сверка ответа поставщика',exact:true}).locator('tbody tr[data-purchase-item-id="'+l.purchaseItemId+'"]')
+   const fields=row.getByRole('spinbutton')
+   await fields.nth(0).fill(String(l.quantity))
+   await fields.nth(1).fill(String(3+i))
+   await act(p,'/api/purchase-requests/items/'+l.purchaseItemId,'PATCH',()=>p.getByRole('button',{name:'Сохранить сверку',exact:true}).click(),200)
+   await p.waitForLoadState('networkidle',{timeout:12000})
+   await p.getByRole('combobox',{name:'Статус заявки',exact:true}).click()
+   await act(p,root+'/status','PATCH',()=>p.getByRole('option',{name:'Ответ получен',exact:true}).click(),200)
+   const req=await read(root),item=(await read(root+'/items'))[0]
+   assert.ok(req.sentAt&&req.responseAt)
+   ev('response-'+i,{status:'responded',q:l.quantity,days:3+i,available:true},{status:req.status,q:Number(item.availableQty),days:item.deliveryDays,available:item.available})
+   assert.deepEqual((await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article),[])
+   await shot(p,'response-'+i,row)
+  })
+  await step('invoice-'+i,sp,async()=>{
+   l.invoiceNumber='UAT-MULTI-INV-'+stamp+'-'+i
+   await visit(sp,'/procurement/invoices',true,'supply')
+   await sp.getByRole('button',{name:'Загрузить счёт',exact:true}).click()
+   const modal=sp.getByRole('dialog',{name:'Загрузить счёт (вручную)'})
+   await chooseEntity(sp,modal.locator('#projectId'),title)
+   await chooseEntity(sp,modal.getByPlaceholder('Выберите поставщика',{exact:true}),l.supplierName)
+   await modal.getByRole('combobox',{name:'Заявка на закупку',exact:true}).click()
+   await sp.getByRole('option',{name:l.requestNumber,exact:true}).click()
+   await modal.locator('#invoiceNumber').fill(l.invoiceNumber)
+   await modal.getByPlaceholder('Наименование',{exact:true}).fill(l.name)
+   await modal.getByPlaceholder('Кол-во',{exact:true}).fill(String(l.quantity))
+   await modal.getByPlaceholder('Цена',{exact:true}).fill(String(l.price))
+   const invoice=await act(sp,'/api/invoices','POST',()=>modal.getByRole('button',{name:'Создать счёт',exact:true}).click(),201)
+   l.invoiceId=invoice.id
+   await modal.waitFor({state:'hidden'})
+   await visit(sp,'/procurement/invoices/'+invoice.id,true,'supply')
+   const items=await read('/api/invoices/'+invoice.id+'/items')
+   assert.equal(items.length,1);l.invoiceItemId=items[0].id
+   const select=sp.getByRole('combobox',{name:'Сопоставление позиции '+l.name,exact:true})
+   await act(sp,'/api/invoices/items/'+l.invoiceItemId+'/match','POST',()=>select.selectOption(l.bomItemId),200)
+   await act(sp,'/api/invoices/'+invoice.id+'/recompute','POST',()=>sp.getByRole('button',{name:'Пересчитать статус',exact:true}).click(),200)
+   assert.equal((await read('/api/invoices/'+invoice.id)).status,'verified')
+   await visit(dp,'/procurement/invoices/'+invoice.id,true,'director')
+   await act(dp,'/api/invoices/'+invoice.id+'/approve','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
+   const stored=await read('/api/invoices/'+invoice.id),item=(await read('/api/invoices/'+invoice.id+'/items'))[0]
+   ev('invoice-'+i,{project:order.project.id,supplier:l.supplierId,request:l.requestId,status:'approved',amount:l.quantity*l.price*100,bom:l.bomItemId,matched:true},{project:stored.projectId,supplier:stored.supplierId,request:stored.purchaseRequestId,status:stored.status,amount:cents(stored.totalAmount),bom:item.bomItemId,matched:item.isMatch})
+   await shot(dp,'invoice-'+i,dp.getByRole('table',{name:'Позиции счёта',exact:true}))
+  })
+  await step('delivery-create-'+i,sp,async()=>{
+   l.tracking='UAT-MULTI-DEL-'+stamp+'-'+i
+   await visit(sp,'/procurement/deliveries',true,'supply')
+   await sp.getByRole('button',{name:'Новая поставка',exact:true}).click()
+   const modal=sp.getByRole('dialog',{name:'Новая поставка'})
+   await modal.getByText('Выберите счёт',{exact:true}).click()
+   await sp.getByRole('option',{name:l.invoiceNumber,exact:true}).click()
+   await modal.locator('#from').fill('Склад поставщика '+(i+1))
+   await modal.locator('#to').fill('Зона производства '+(i+1))
+   await modal.locator('#carrier').fill('Перевозчик УАТ '+(i+1))
+   await modal.locator('#tracking').fill(l.tracking)
+   await modal.locator('#cost').fill(String(l.deliveryCost))
+   const delivery=await act(sp,'/api/deliveries','POST',()=>modal.getByRole('button',{name:'Создать поставку',exact:true}).click(),201)
+   l.deliveryId=delivery.id
+   await modal.waitFor({state:'hidden'})
+   const stored=await read('/api/deliveries/'+delivery.id)
+   ev('delivery-'+i,{project:order.project.id,supplier:l.supplierId,invoice:l.invoiceId,status:'pending',cost:l.deliveryCost*100},{project:stored.projectId,supplier:stored.supplierId,invoice:stored.invoiceId,status:stored.status,cost:cents(stored.cost)})
+  })
+ }
+ const stock=async l=>(await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article)
+ for(const [i,l] of lines.entries()){
+  await step('separate-receipt-'+i,sp,async()=>{
+   const route='/api/deliveries/'+l.deliveryId
+   const before=await read(route)
+   const rejected=await deny(s,'PATCH',route+'/status',{status:'delivered',quantity:l.quantity/2},400)
+   const duplicate=await deny(s,'POST','/api/deliveries',{projectId:order.project.id,supplierId:l.supplierId,invoiceId:l.invoiceId},409)
+   ev('partial-boundary-'+i,before,await read(route))
+   scope.transitions.push({step:'partial-and-duplicate-rejected-'+i,expected:[400,409],actual:[rejected.actual,duplicate.actual]})
+   await visit(sp,'/procurement/deliveries/'+l.deliveryId,true,'supply')
+   for(const [status,label] of [['shipped','Отгружена'],['in_transit','В пути'],['delivered','Доставлена']]){
+    await sp.getByText('Выберите статус',{exact:true}).click()
+    await sp.getByRole('option',{name:label,exact:true}).click()
+    await act(sp,route+'/status','PATCH',()=>sp.getByRole('button',{name:'Применить',exact:true}).click(),200)
+    const v=await read(route)
+    assert.equal(v.status,status)
+    assert.equal(!!v.actualDate,status==='delivered')
+    assert.equal((await stock(l)).length,status==='delivered'?1:0)
+    await sp.getByRole('heading',{name:/Поставка/}).getByText(label,{exact:true}).waitFor()
+   }
+   const cards=await stock(l);assert.equal(cards.length,1)
+   l.stockId=cards[0].id
+   const card=await read('/api/warehouse/'+l.stockId)
+   const moves=card.transactions.filter(x=>x.projectId===order.project.id)
+   assert.equal(moves.length,1)
+   ev('receipt-'+i,{q:l.quantity,reserved:0,available:l.quantity,type:'in',delivery:l.deliveryId,invoiceLine:l.invoiceItemId,purchaseLine:l.purchaseItemId,bom:l.bomItemId},{q:Number(card.quantity),reserved:Number(card.reservedQty),available:Number(card.availableQty),type:moves[0].type,delivery:moves[0].deliveryId,invoiceLine:moves[0].deliveryInvoiceItemId,purchaseLine:moves[0].purchaseRequestItemId,bom:moves[0].bomItemId})
+   assert.equal((await read('/api/purchase-requests/'+l.requestId)).status,'closed')
+   assert.equal((await read('/api/purchase-requests/'+l.requestId+'/items'))[0].itemStatus,'received')
+   await deny(s,'PATCH',route+'/status',{status:'delivered'},409)
+   assert.deepEqual(await read('/api/warehouse/'+l.stockId),card)
+   if(i===0){
+    assert.deepEqual(await stock(lines[1]),[])
+    assert.equal((await read('/api/purchase-requests/'+lines[1].requestId)).status,'responded')
+    assert.equal((await read('/api/deliveries/'+lines[1].deliveryId)).status,'pending')
+    ev('first-receipt-isolated',{secondStock:0,secondDelivery:'pending',ready:false},{secondStock:(await stock(lines[1])).length,secondDelivery:(await read('/api/deliveries/'+lines[1].deliveryId)).status,ready:(await read(pr+'/closure-readiness')).ready})
+   }
+   await visit(sp,'/procurement/warehouse/'+l.stockId,true,'supply')
+   await shot(sp,'receipt-'+i,sp.getByText('История операций',{exact:true}))
+  })
+ }
+ for(const [i,l] of lines.entries()){
+  await step('production-'+i,sp,async()=>{
+   l.productionTitle='Комплекс наряд '+(i+1)+' '+stamp
+   await visit(sp,url,true,'supply')
+   await sp.locator('#order-production').getByRole('button',{name:'Добавить наряд',exact:true}).click()
+   const modal=sp.getByRole('dialog',{name:'Производственный наряд'})
+   await modal.locator('#production-title').fill(l.productionTitle)
+   await chooseEntity(sp,modal.locator('#partner'),l.supplierName)
+   await modal.locator('#plannedStartDate').fill(date)
+   await modal.locator('#plannedEndDate').fill(stageDate)
+   const prod=await act(sp,pr+'/productions','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+   l.productionId=prod.id
+   await modal.waitFor({state:'hidden'})
+   const root='/api/productions/'+prod.id
+   const card=page=>page.locator('[data-production-id="'+prod.id+'"]')
+   await act(sp,root,'PATCH',()=>card(sp).getByRole('button',{name:'Материалы доставлены',exact:true}).click(),200)
+   await act(sp,root,'PATCH',()=>card(sp).getByRole('button',{name:'Запустить производство',exact:true}).click(),200)
+   await visit(ap,url,true,'admin')
+   await card(ap).getByText('Этапы наряда',{exact:true}).click()
+   const stages=(await read(root+'/stages')).sort((a,b)=>a.order-b.order)
+   assert.equal(stages.length,8)
+   for(const stage of stages.slice(0,6)){
+    const row=card(ap).locator('[data-production-stage-id="'+stage.id+'"]')
+    await act(ap,'/api/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Начать этап',exact:true}).click(),200)
+    await act(ap,'/api/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Завершить этап',exact:true}).click(),200)
+    assert.equal((await read('/api/stages/'+stage.id)).status,'completed')
+   }
+   await visit(sp,url,true,'supply')
+   await act(sp,root,'PATCH',()=>card(sp).getByRole('button',{name:'Отметить готовность',exact:true}).click(),200)
+   const saved=await read(root)
+   assert.ok(saved.actualStartDate&&saved.actualEndDate&&saved.materialsReceivedAt)
+   ev('production-'+i,{status:'completed',progress:100,partner:l.supplierId,stages:[...Array(6).fill('completed'),'pending','pending']},{status:saved.status,progress:saved.progress,partner:saved.partnerId,stages:saved.ProductionStage.map(x=>x.status)})
+   await shot(sp,'production-'+i,card(sp))
+  })
+  await step('warehouse-issue-'+i,sp,async()=>{
+   await visit(sp,url,true,'supply')
+   const row=sp.locator('[data-bom-item-id="'+l.bomItemId+'"]')
+   await row.getByRole('button',{name:'Списать со склада',exact:true}).click()
+   const modal=sp.getByRole('dialog',{name:'Списать материал на заказ'})
+   await sp.waitForFunction(id=>Array.from(document.querySelectorAll('select')).some(el=>el.value===id),l.stockId)
+   assert.equal(await modal.getByRole('combobox',{name:'Складская позиция'}).inputValue(),l.stockId)
+   await modal.getByRole('combobox',{name:'Производственный наряд',exact:true}).selectOption({label:l.productionTitle})
+   await modal.getByRole('spinbutton',{name:'Количество к списанию (свой резерв используется первым)'}).fill(String(l.quantity))
+   await shot(sp,'issue-'+i,modal)
+   const tx=await act(sp,'/api/warehouse/'+l.stockId+'/transactions','POST',()=>modal.getByRole('button',{name:'Подтвердить списание',exact:true}).click(),201)
+   l.issueId=tx.id
+   const card=await read('/api/warehouse/'+l.stockId),m=card.transactions.find(x=>x.id===tx.id)
+   assert.ok(m)
+   ev('issue-'+i,{remaining:0,available:0,reserved:0,quantity:l.quantity,type:'out',unitCost:l.price*100,production:l.productionId,bom:l.bomItemId,project:order.project.id},{remaining:Number(card.quantity),available:Number(card.availableQty),reserved:Number(card.reservedQty),quantity:Number(m.quantity),type:m.type,unitCost:cents(m.unitCost),production:m.productionId,bom:m.bomItemId,project:m.projectId})
+  })
+ }
+ await step('final-payment-ui',dp,()=>payment('final',180000))
+ await step('two-installations-ui',p,async()=>{
+  for(const [i,l] of lines.entries()){
+   await visit(p,url,true,'manager_designer')
+   await p.locator('#order-installation').getByRole('button',{name:'Добавить заход',exact:true}).click()
+   const modal=p.getByRole('dialog',{name:'Новый заход на монтаж',exact:true})
+   await chooseEntity(p,modal.locator('#installation-worker'),'UAT installer')
+   await modal.locator('#plannedDate').fill(date)
+   await modal.locator('#advancePercent').fill('30')
+   await modal.locator('#advanceAmount').fill(String(l.installCost*.3))
+   await modal.locator('#cost').fill(String(l.installCost))
+   await modal.locator('#notes').fill('Монтаж комплексного заказа '+(i+1))
+   const job=await act(p,pr+'/installations','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+   l.installationId=job.id
+   await modal.waitFor({state:'hidden'})
+   const card=p.locator('[data-installation-id="'+job.id+'"]'),root='/api/installations/'+job.id
+   await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Начать',exact:true}).click(),200)
+   await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Завершить',exact:true}).click(),200)
+   const saved=await read(root)
+   assert.ok(saved.actualStartDate&&saved.actualEndDate)
+   ev('install-'+i,{status:'completed',cost:l.installCost*100,worker:installer.user.id},{status:saved.status,cost:cents(saved.cost),worker:saved.InstallationWorker[0].userId})
+   await shot(p,'installation-'+i,card)
+  }
+  const list=await read(pr+'/installations')
+  assert.equal(list.length,2)
+ })
+ await step('acceptance-ui',p,async()=>{
+  await visit(p,url,true,'manager_designer')
+  const a=await act(p,pr+'/acceptance-act','POST',()=>p.getByRole('button',{name:'Создать акт приёмки',exact:true}).click(),201)
+  scope.entities.actId=a.id
+  await p.getByRole('button',{name:'Подписать акт',exact:true}).click()
+  const modal=p.getByRole('dialog',{name:'Подписать акт приёмки',exact:true})
+  await act(p,'/api/acceptance-acts/'+a.id+'/sign','PATCH',()=>modal.getByRole('button',{name:'Подписать',exact:true}).click(),200)
+  const saved=await read(pr+'/acceptance-act')
+  assert.ok(saved.signedAt)
+  ev('act',{id:a.id,status:'signed',actor:manager.user.id},{id:saved.id,status:saved.status,actor:saved.signedById})
+  await modal.waitFor({state:'hidden'})
+  await shot(p,'act',p.getByText('Акт приёмки',{exact:true}).first())
+ })
+ for(const [i,l] of lines.entries()){
+  await step('pay-invoice-'+i,dp,async()=>{
+   const root='/api/invoices/'+l.invoiceId
+   await visit(sp,'/procurement/invoices/'+l.invoiceId,true,'supply')
+   await sp.getByRole('button',{name:'Запросить согласование оплаты',exact:true}).click()
+   const modal=sp.getByRole('dialog',{name:'Заявка на оплату',exact:true})
+   await modal.locator('[data-payment-approval-invoice="'+l.invoiceId+'"]').waitFor()
+   await modal.locator('#comment').fill('УАТ комплекс: полная сумма')
+   const approval=await act(sp,'/api/approvals','POST',()=>modal.getByRole('button',{name:'Отправить на согласование',exact:true}).click(),201)
+   l.approvalId=approval.id
+   await modal.waitFor({state:'hidden'})
+   await visit(dp,'/procurement/approvals/'+approval.id,true,'director')
+   await dp.locator('#comment').fill('УАТ комплекс: одобрено')
+   await act(dp,'/api/approvals/'+approval.id+'/decide','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
+   await visit(dp,'/procurement/invoices/'+l.invoiceId,true,'director')
+   await dp.locator('[data-payment-readiness="ready"]').waitFor()
+   await act(dp,root+'/pay','POST',()=>dp.getByRole('button',{name:'Оплатить',exact:true}).click(),200)
+   const invoice=await read(root),txs=(await read('/api/transactions?projectId='+order.project.id)).filter(x=>x.invoiceId===l.invoiceId&&x.type==='expense'&&x.status==='confirmed')
+   assert.ok(invoice.paidAt)
+   ev('invoice-payment-'+i,{count:1,amount:l.quantity*l.price*100,state:'paid'},{count:txs.length,amount:txs.reduce((n,x)=>n+cents(x.amount),0),state:invoice.paymentReadiness.state})
+   await dp.locator('[data-payment-readiness="paid"]').waitFor()
+   await shot(dp,'paid-'+i,dp.locator('[data-payment-readiness="paid"]'))
+  })
+ }
+ const oracle=async()=>{
+  const f=await read(pr+'/finances'),r=f.result,b=r.expenseBreakdown,tx=await read('/api/transactions?projectId='+order.project.id)
+  const expected={received:60000000,income:60000000,ledger:8400000,delivery:400000,installation:2500000,bonus:6000000,warehouse:0,fallback:0,expense:17300000,profit:42700000,margin:71,receivable:0,payable:0,cash:51600000,invoiceExpenses:2,incomeTransactions:2}
+  const actual={received:cents(f.received),income:cents(r.income),ledger:cents(b.ledger),delivery:cents(b.delivery),installation:cents(b.installation),bonus:cents(b.designerBonus),warehouse:cents(b.warehouseMaterials),fallback:cents(b.invoiceFallback),expense:cents(r.expense),profit:cents(r.profit),margin:r.margin,receivable:cents(f.receivable),payable:cents(f.payable),cash:cents(f.cashResult),invoiceExpenses:tx.filter(x=>x.type==='expense'&&lines.some(l=>l.invoiceId===x.invoiceId)&&x.status==='confirmed').length,incomeTransactions:tx.filter(x=>x.type==='income'&&x.status==='confirmed').length}
+  assert.deepEqual(f.invoicePaymentMismatches,[])
+  ev('finance-oracle',expected,actual)
+  scope.financialOracle={expected,actual}
+  return f
+ }
+ await step('bonus-oracle-ui',dp,async()=>{
+  await visit(dp,url,true,'director')
+  const b=await read(pr+'/designer-bonus')
+  scope.entities.bonusId=b.id
+  assert.equal(cents(b.amount),6000000)
+  const card=dp.getByTestId('project-designer-bonus')
+  await act(dp,'/api/designer-bonuses/'+b.id+'/mark-paid','PATCH',()=>card.getByRole('button',{name:'Отметить выплаченным',exact:true}).click(),200)
+  const paid=await read(pr+'/designer-bonus')
+  assert.equal(paid.status,'paid');assert.ok(paid.paidAt)
+  await oracle()
+  await shot(dp,'bonus',card)
+ })
+ const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:await read('/api/transactions?projectId='+order.project.id),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations')})
+ await step('close-ui',p,async()=>{
+  const ready=await read(pr+'/closure-readiness')
+  ev('preclose-blocked',['stages_completed'],ready.conditions.filter(x=>!x.met).map(x=>x.key))
+  await visit(p,url,true,'manager_designer')
+  const stages=(await read(pr)).ProjectStage.sort((a,b)=>a.order-b.order)
+  assert.equal(stages.length,7)
+  const all=p.locator('[data-project-stage-id]')
+  await all.first().waitFor()
+  assert.deepEqual(await all.evaluateAll(rows=>rows.map(x=>x.getAttribute('data-project-stage-id'))),stages.map(x=>x.id))
+  for(const stage of stages){
+   const row=p.locator('[data-project-stage-id="'+stage.id+'"]')
+   await act(p,pr+'/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Начать',exact:true}).click(),200)
+   await act(p,pr+'/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Завершить',exact:true}).click(),200)
+   const current=(await read(pr)).ProjectStage.find(x=>x.id===stage.id)
+   assert.equal(current.status,'completed');assert.ok(current.completedAt)
+   await row.getByText('Завершён',{exact:true}).waitFor()
+   await shot(p,'stage-'+stage.code,row)
+  }
+  const before=await snapshot(),conditions=await read(pr+'/closure-readiness')
+  assert.equal(conditions.ready,true);assert.equal(conditions.conditions.length,7)
+  await p.getByRole('button',{name:'Закрыть заказ',exact:true}).click()
+  const modal=p.getByRole('dialog',{name:'Закрыть заказ?',exact:true})
+  await modal.locator('[data-closure-condition="contract_signed"]').waitFor()
+  assert.equal(await modal.locator('[data-closure-condition][data-met="true"]').count(),7)
+  await shot(p,'closure-ready',modal)
+  await act(p,pr+'/complete','POST',()=>modal.getByRole('button',{name:'Закрыть заказ',exact:true}).click(),200)
+  await modal.waitFor({state:'hidden'})
+  await p.locator('[data-order-warranty]').waitFor()
+  finalState=await snapshot()
+  const after=finalState.project,end=new Date(after.completedAt);end.setUTCFullYear(end.getUTCFullYear()+2)
+  ev('closed',{status:'completed',start:after.completedAt,end:end.toISOString(),won:true},{status:after.status,start:after.warrantyStartDate,end:after.warrantyEndDate,won:(finalState.deal.DealStage??finalState.deal.stage).isWonStage})
+  for(const k of ['finances','transactions','act','stages','stocks','productions','installations'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
+  await oracle()
+  await shot(p,'warranty',p.locator('[data-order-warranty]'))
+ })
+ for(const role of [...Object.keys(roles),'foreign_manager']){
+  const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+  await step('role-'+role,actor.page,async()=>{
+   const list=[]
+   const projectReadable=['admin','director','manager_designer','technologist','supply'].includes(role)
+   const procurementReadable=['admin','director','manager_designer','technologist','supply','accountant'].includes(role)
+   const financeReadable=['admin','director','manager_designer','supply','accountant'].includes(role)
+   const checkRead=async(route,expected)=>{
+    const res=await actor.context.request.get(origin+route),body=await res.json()
+    list.push({method:'GET',route,expected,actual:res.status()})
+    assert.equal(res.status(),expected,role+' '+route+' '+JSON.stringify(body))
+    if(expected!==200)assert.equal(Object.hasOwn(body,'data'),false)
+    return body.data
+   }
+   const missingProject=['accountant','storekeeper'].includes(role)?403:404
+   const procurementMissing=role==='installer'?403:404
+   const deliveryMissing=role==='installer'?403:404
+   const financeMissing=['technologist','installer','storekeeper'].includes(role)?403:404
+   await checkRead(pr,projectReadable?200:missingProject)
+   await checkRead('/api/projects/'+randomUUID(),missingProject)
+   await checkRead(pr+'/finances',financeReadable?200:financeMissing)
+   for(const l of lines){
+    await checkRead('/api/purchase-requests/'+l.requestId+'/items',procurementReadable?200:403)
+    await checkRead('/api/invoices/'+l.invoiceId+'/items',procurementReadable?200:procurementMissing)
+    await checkRead('/api/invoices/'+randomUUID()+'/items',procurementMissing)
+    await checkRead('/api/deliveries/'+l.deliveryId,procurementReadable?200:403)
+    await checkRead('/api/deliveries/'+randomUUID(),deliveryMissing)
+    if(['admin','director','accountant'].includes(role))list.push(await deny(actor,'POST','/api/invoices/'+l.invoiceId+'/pay',{},409))
+   }
+   if(projectReadable){
+    await visit(actor.page,url,true,role)
+    await actor.page.locator('[data-order-warranty]').waitFor()
+    assert.equal(await actor.page.locator('[data-project-stage-id][data-stage-status="completed"]').count(),7)
+    assert.equal(await actor.page.getByRole('button',{name:'Закрыть заказ',exact:true}).count(),0)
+    await shot(actor.page,'role-'+role,actor.page.locator('[data-order-warranty]'))
+   }
+   scope.access.push({role,checks:list})
+   assert.deepEqual(await snapshot(),finalState)
+  })
+ }
+ const own=report.results.filter(x=>x.id.startsWith('uat02f-'))
+ scope.state=own.length===33&&own.every(x=>x.status==='pass')?'passed':'failed'
+ assert.equal(scope.state,'passed','UAT-02f incomplete: '+own.length+'/33')
+}

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
+import {runMultiSupplier} from './crm-uat-multi.mjs'
 
 const origin='http://127.0.0.1:3038'
 assert.equal(process.env.GITHUB_ACTIONS,'true','isolated CI only')
@@ -11,7 +12,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'196-case regression + kitchen production UAT-02d.1',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'251-case accepted kitchen regression + UAT-02f multisupplier',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -2489,6 +2490,9 @@ try{
    }
   }
  }
+ if(report.results.length===251&&report.uat02e?.state==='passed'&&report.results.every(x=>x.status==='pass')){
+  await runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname})
+ }
  await save()
 }finally{
  for(const c of contexts)await c.close()
@@ -2498,3 +2502,4 @@ try{
 const failed=report.results.filter(x=>x.status==='fail')
 console.log(JSON.stringify({total:report.results.length,passed:report.results.length-failed.length,failed:failed.length,observations:report.observations.length}))
 assert.equal(failed.length,0,'UAT failures; see results.json')
+assert.equal(report.results.length,284,'All 251 baseline and 33 second-order checks must run')
