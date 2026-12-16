@@ -736,10 +736,16 @@ const readiness=await call(prefix+'/closure-readiness')
 assert.equal(readiness.ready,true,JSON.stringify(readiness))
 // Race reopening an already completed stage with the actual closure endpoint.
 // If reopen wins, close must reject; if close wins, stage edit must reject.
-const closeRace=await Promise.all([
- fetch(new URL(prefix+'/complete',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:'{}'}),
- stageWrite({status:'blocked'})
+// Also overlap a legitimate date confirmation with the actual closure.
+// A successful confirmation must precede closure; a losing confirmation must not write.
+const [closeRace,mailRace]=await Promise.all([
+ Promise.all([
+  fetch(new URL(prefix+'/complete',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:'{}'}),
+  stageWrite({status:'blocked'})
+ ]),
+ fetch(new URL(topUrl+'/mail',base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:agreedDate})})
 ])
+assert.ok([200,409].includes(mailRace.status),'mail/closure overlap: '+mailRace.status+' '+await mailRace.text())
 assert.deepEqual(closeRace.map(x=>x.status).sort(),[200,409])
 const closeRaceBodies=await Promise.all(closeRace.map(x=>x.json()))
 let closed
@@ -750,6 +756,14 @@ if(closeRace[0].status===200){
  await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
  closed=await call(prefix+'/complete',{})
 }
+const closedMailRecord=(await supplyCall(prefix+'/productions')).find(row=>row.id===top.id)
+assert.equal(closedMailRecord.plannedEndDate.slice(0,10),agreedDate)
+assert.ok(Date.parse(closedMailRecord.partnerConfirmedAt)<=Date.parse(closed.project.completedAt),'date confirmation must precede closure')
+if(closeRace[0].status===409)assert.equal(mailRace.status,200,'failed closure leaves project open')
+const repeatedMail=await Promise.all(Array.from({length:4},()=>supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)))
+assert.equal(repeatedMail.length,4)
+assert.deepEqual((await supplyCall(prefix+'/productions')).find(row=>row.id===top.id),closedMailRecord)
+console.log('E04-06: actual mail/closure overlap and four post-close denials verified.')
 assert.equal(closed.project.warrantyStartDate,'2026-01-15T00:00:00.000Z')
 assert.equal(closed.project.warrantyEndDate,'2028-01-15T00:00:00.000Z')
 assert.equal(closed.project.warrantyNotes,'E05 existing warranty')
@@ -2396,6 +2410,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  if(current.status==='paused'){await supplyCall(liveUrl,{status:'active'},200,'PATCH');await supplyCall(liveUrl,{status:'completed'},200,'PATCH')}
  current=await debtDb.production.findUnique({where:{id:live.id}})
  assert.equal(current.status,'completed');assert.equal(current.progress,100);assert.ok(current.actualEndDate)
+ console.log('E04_RESTORE '+p.id+' '+live.id)
  await supplyCall(liveUrl,{status:'active'},409,'PATCH')
  await supplyCall(liveUrl,{progress:99},409,'PATCH')
  // Parent lock serializes stage completion against deletion.
