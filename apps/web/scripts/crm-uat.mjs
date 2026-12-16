@@ -386,8 +386,49 @@ try{
    await modal.locator('#title').fill(title)
    await modal.locator('#amount').fill('446200')
    await modal.getByRole('button',{name:'Добавить контакт',exact:true}).click()
-   await modal.getByPlaceholder('Поиск контакта...', {exact:true}).fill(surname)
-   await p.locator('[data-slot="entity-search-content"]').getByText('УАТ '+surname,{exact:true}).click()
+   // Same real keyboard opening and exact phone lookup as the accepted multi-order flow.
+   // fill() on the nested trigger can toggle the popup closed and reset the query.
+   const search=modal.getByPlaceholder('Поиск контакта...', {exact:true})
+   const popup=p.locator('[data-slot="entity-search-content"]')
+   const phone=String(contact.phone),label='УАТ '+surname
+   const picker=report.uat02a.contactPicker={expected:{id:contact.id,phone,label},steps:[]}
+   const pickerEvidence=async(step)=>{
+    const actual=await p.evaluate(()=>{
+     const input=document.querySelector('[data-slot="dialog-content"] [data-slot="entity-search-input"]')
+     const popup=document.querySelector('[data-slot="entity-search-content"]')
+     return {inputValue:input?.value,activeSlot:document.activeElement?.getAttribute('data-slot'),expanded:input?.getAttribute('aria-expanded'),popup:popup?{text:popup.textContent,inert:!!popup.closest('[inert]'),ariaHidden:!!popup.closest('[aria-hidden="true"]'),pointerEvents:getComputedStyle(popup).pointerEvents}:null}
+    })
+    const html='uat02a-contact-'+step+'.html',screenshot='uat02a-contact-'+step+'.png'
+    await fs.writeFile(path.join(out,html),await p.content())
+    await p.screenshot({path:path.join(out,screenshot),animations:'disabled'})
+    picker.steps.push({step,actual,html,screenshot})
+   }
+   try{
+    await search.focus()
+    await search.press('ArrowDown')
+    await popup.waitFor({state:'visible'})
+    assert.equal(await search.inputValue(),'')
+    await pickerEvidence('opened')
+    const [found]=await Promise.all([
+     p.waitForResponse(r=>{const u=new URL(r.url());return r.request().method()==='GET'&&u.pathname==='/api/search/entities'&&u.searchParams.get('type')==='contact'&&u.searchParams.get('q')===phone}),
+     search.pressSequentially(phone,{delay:30})
+    ])
+    assert.equal(found.status(),200)
+    const matches=(await found.json()).data.filter(x=>x.id===contact.id)
+    assert.deepEqual(matches.map(x=>x.label),[label])
+    picker.lookup={status:found.status(),matches}
+    // The option locator's inner selector must be relative to the option.
+    const exactOption=popup.getByRole('option').filter({has:p.getByText(label,{exact:true})})
+    await exactOption.waitFor({state:'visible'})
+    assert.equal(await exactOption.count(),1)
+    assert.equal(await exactOption.evaluate(el=>!!el.closest('[inert],[aria-hidden="true"]')),false,'contact option inaccessible')
+    await pickerEvidence('matched')
+    await exactOption.click()
+    await popup.waitFor({state:'hidden'})
+    await modal.getByText(label,{exact:true}).waitFor({state:'visible'})
+    await pickerEvidence('selected')
+   }catch(error){picker.failure=String(error);await pickerEvidence('failure').catch(()=>{});throw error}
+   finally{await save()}
    linkedDeal=await receive('/api/deals','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
    assert.ok(linkedDeal.id)
    await modal.waitFor({state:'hidden'})
