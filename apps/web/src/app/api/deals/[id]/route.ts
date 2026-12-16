@@ -58,18 +58,13 @@ export async function GET(
           ChangedBy: { select: { id: true, name: true, email: true } },
         },
       },
-    })
+    }, dealScope(session))
 
     if (!deal) {
       return NextResponse.json(
-        { error: 'Deal not found', message: `Deal with id ${id} not found` },
+        { error: 'Deal not found' },
         { status: 404 }
       )
-    }
-
-    // Проверка владельца: менеджер сделки или админ
-    if (!(isAdminOrDirector(session)||deal.managerId===session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     // Map Prisma PascalCase relations to API lowercase shape.

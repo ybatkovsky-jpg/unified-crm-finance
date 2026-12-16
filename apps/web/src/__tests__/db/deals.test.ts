@@ -117,6 +117,12 @@ describe('DealRepository.findUnique', () => {
     )
   })
 
+  it('applies manager scope before reading a deal', async () => {
+    ;(prisma.deal.findFirst as any).mockResolvedValue(null)
+    expect(await deals.findUnique('foreign-deal', undefined, {managerId:'m1'})).toBeNull()
+    expect(prisma.deal.findFirst).toHaveBeenCalledWith(expect.objectContaining({where:{id:'foreign-deal',deletedAt:null,managerId:'m1'}}))
+  })
+
   it('возвращает null если сделка не найдена', async () => {
     ;(prisma.deal.findFirst as any).mockResolvedValue(null)
 

@@ -63,12 +63,13 @@ export class ContactRepository {
    */
   async findUnique(
     id: string,
-    include?: Prisma.ContactInclude
+    include?: Prisma.ContactInclude,
+    scope?: Prisma.ContactWhereInput
   ): Promise<Contact | null> {
     // Явная аннотация типа нужна, чтобы разорвать рекурсивный вывод типов
     // (query-extension $extends + спред локального типа → TS2321 excessive stack depth).
     const args: Prisma.ContactFindFirstArgs = {
-      where: { id, deletedAt: null },
+      where: { ...scope, id, deletedAt: null },
       include,
     };
     return prisma.contact.findFirst(args);

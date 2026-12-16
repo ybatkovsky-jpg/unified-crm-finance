@@ -79,10 +79,11 @@ export class DealRepository {
    */
   async findUnique<I extends Prisma.DealInclude>(
     id: string,
-    include?: I
+    include?: I,
+    scope?: Prisma.DealWhereInput
   ): Promise<Prisma.DealGetPayload<{ include: I }> | null> {
     const args: Prisma.DealFindFirstArgs = {
-      where: { id, deletedAt: null },
+      where: { ...scope, id, deletedAt: null },
       include,
     };
     return prisma.deal.findFirst(args) as Promise<Prisma.DealGetPayload<{ include: I }> | null>;

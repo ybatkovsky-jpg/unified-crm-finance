@@ -20,3 +20,7 @@ New CRM automated UAT workflow runs on feature/crm-engineering only, with dispos
 
 ## Gate rules
 No production access or main changes. Existing mandatory SSH credential rotation and history remediation remain release blockers. No deployment, actual live UAT, real customer data, staff training, production load or field metrics are claimed. Automated simulated UAT is evidence, not owner/staff sign-off. Do not equate passed initial tests with 100% UAT. Stop for confirmed security/data-loss defects; preserve tests and exact evidence.
+
+## UAT-01/03 initial batch triage (2026-12-16)
+- Baseline 88077008: 98/113 passed, 15 failed, 23 observations. The first run's contact test used an invalid surname, making its dependent object-scope check inconclusive.
+- c2c3911: CI 49723009103 = 112/114 passed; 37 admin routes, 63 section cases, 9 logins, UI contact and deal creation passed. CRM container 49723009066 and E02 browser 49723009055 passed. Remaining two object-scope assertions were 403 vs expected 404 (artifact 16964083476); no returned foreign record established. Both GET routes previously loaded an unscoped object and denied it afterwards, disclosing existence. The patch scopes each query by actor and preserves 404 tests, additionally comparing foreign and absent response bodies; writes are unchanged in this patch and need separate negative tests. 23 observations are 403 on analytics or finance subresources; authorization policy and UX classification still pending. UAT-01/03 not accepted yet; next SHA requires cumulative CI.

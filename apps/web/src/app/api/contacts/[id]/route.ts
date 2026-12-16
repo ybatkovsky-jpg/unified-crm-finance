@@ -28,14 +28,9 @@ export async function GET(request: NextRequest, { params }: RouteParams): Promis
     const contact = await contacts.findUnique(id, {
       Company: { select: { id: true, companyName: true } },
       Employees: { where:contactScope(session),select: { id: true, firstName: true, lastName: true, position: true, phone: true, email: true } },
-    })
+    }, contactScope(session))
 
     if (!contact) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-
-    // Проверка владельца: админ — всё; остальные — только свои контакты
-    if (!(isAdminOrDirector(session)||contact.ownerId===session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
 
     return NextResponse.json({ data: contact })
   } catch (error) {

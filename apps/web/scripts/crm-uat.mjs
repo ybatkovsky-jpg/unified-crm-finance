@@ -110,7 +110,7 @@ try{
   await p.getByRole('button',{name:'Создать контакт',exact:true}).click()
   const modal=p.getByRole('dialog')
   await modal.getByPlaceholder('Иван',{exact:true}).fill('УАТ')
-  await modal.getByPlaceholder('Иванов',{exact:true}).fill('Клиент-'+stamp)
+  await modal.getByPlaceholder('Иванов',{exact:true}).fill('Клиент-123')
   await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill('+79990001234')
   await modal.getByPlaceholder('ivan@example.com',{exact:true}).fill('client-'+stamp+'@example.invalid')
   // Invalid surname must be rejected; then use a valid letters-only fixture.
@@ -146,7 +146,13 @@ try{
  await check('foreign-manager-contact-scope',foreign?.page,async()=>{
   assert.ok(foreign&&contact,'contact fixture prerequisite missing')
   assert.equal((await manager.context.request.get(origin+'/api/contacts/'+contact.id)).status(),200)
-  assert.equal((await foreign.context.request.get(origin+'/api/contacts/'+contact.id)).status(),404)
+  const denied=await foreign.context.request.get(origin+'/api/contacts/'+contact.id)
+  const missing=await foreign.context.request.get(origin+'/api/contacts/'+randomUUID())
+  assert.equal(denied.status(),404)
+  assert.equal(missing.status(),404)
+  const deniedBody=await denied.json()
+  assert.deepEqual(deniedBody,await missing.json())
+  assert.equal(Object.hasOwn(deniedBody,'data'),false)
   const query='/api/contacts?search='+encodeURIComponent('client-'+stamp+'@example.invalid')
   for(const [actor,expected] of [[manager,true],[foreign,false]]){
    const response=await actor.context.request.get(origin+query)
@@ -157,7 +163,13 @@ try{
  await check('foreign-manager-deal-scope',foreign?.page,async()=>{
   assert.ok(foreign&&deal,'deal fixture prerequisite missing')
   assert.equal((await manager.context.request.get(origin+'/api/deals/'+deal.id)).status(),200)
-  assert.equal((await foreign.context.request.get(origin+'/api/deals/'+deal.id)).status(),404)
+  const denied=await foreign.context.request.get(origin+'/api/deals/'+deal.id)
+  const missing=await foreign.context.request.get(origin+'/api/deals/'+randomUUID())
+  assert.equal(denied.status(),404)
+  assert.equal(missing.status(),404)
+  const deniedBody=await denied.json()
+  assert.deepEqual(deniedBody,await missing.json())
+  assert.equal(Object.hasOwn(deniedBody,'data'),false)
   for(const [actor,expected] of [[manager,true],[foreign,false]]){
    const response=await actor.context.request.get(origin+'/api/deals?pageSize=100')
    assert.equal(response.status(),200)
