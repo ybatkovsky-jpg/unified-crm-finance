@@ -21,11 +21,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // 1. Ленивая материализация инстансов (повторяющиеся шаблоны, срок которых наступил).
     //    Блокирующе — чтобы созданные инстансы попали в ответ.
-    try {
-      await taskTemplates.materializeInstances()
-    } catch (err) {
-      console.error('[org/tasks GET] materialization failed:', err)
-    }
+    await taskTemplates.materializeInstances()
 
     // 2. Фильтры из query.
     const sp = request.nextUrl.searchParams

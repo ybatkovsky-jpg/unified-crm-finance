@@ -172,7 +172,7 @@ export class TaskTemplateRepository {
     assigneeStrategy: string
     fixedAssigneeId: string | null
     functionId: string | null
-  }): Promise<string | null> {
+  }, db: Pick<Prisma.TransactionClient,'functionAssignment'> = prisma as unknown as Prisma.TransactionClient): Promise<string | null> {
     switch (template.assigneeStrategy) {
       case 'fixed':
         return template.fixedAssigneeId
@@ -182,7 +182,7 @@ export class TaskTemplateRepository {
       case 'function_responsible': {
         if (!template.functionId) return null
         const wantRole = template.assigneeStrategy === 'function_head' ? 'head' : 'responsible'
-        const a = await prisma.functionAssignment.findFirst({
+        const a = await db.functionAssignment.findFirst({
           where: { functionId: template.functionId, role: wantRole },
           orderBy: { createdAt: 'asc' },
         })
@@ -208,90 +208,57 @@ export class TaskTemplateRepository {
     })
 
     let created = 0
-    for (const t of templates) {
-      const rule = t.rrule!
-      const dtStart = t.dtStart
-      // Окно материализации: от dtStart до now (включительно).
-      // Если now < dtStart — инстансов ещё нет.
-      if (now.getTime() < dtStart.getTime()) continue
-
-      // upper bound = min(now, dtEnd)
-      const upper = t.dtEnd && t.dtEnd.getTime() < now.getTime() ? t.dtEnd : now
-
-      let occurrences: Date[]
-      try {
-        occurrences = occurrencesBetween(rule, dtStart, dtStart, upper)
-      } catch {
-        continue // невалидное правило — пропустить (не должно быть после валидации)
-      }
-
-      if (occurrences.length === 0) continue
-
-      // Существующие инстансы этого шаблона (по plannedDate) — чтобы не дублировать.
-      const existing = await prisma.task.findMany({
-        where: { templateId: t.id, plannedDate: { in: occurrences } },
-        select: { plannedDate: true },
-      })
-      const existingKeys = new Set(existing.map((e) => e.plannedDate?.getTime()))
-
-      const missing = occurrences.filter((d) => !existingKeys.has(d.getTime()))
-      if (missing.length === 0) continue
-
-      const assigneeId = await this.resolveAssignee(t)
-
-      await prisma.$transaction(
-        missing.map((d) =>
-          prisma.task.create({
-            data: {
-              id: randomUUID(),
-              title: t.title,
-              description: t.description,
-              type: 'org',
-              status: 'todo',
-              priority: t.priority,
-              dueDate: d,
-              templateId: t.id,
-              plannedDate: d,
-              orgFunctionId: t.functionId,
-              assigneeId,
-              createdBy: t.createdBy,
-              updatedAt: new Date(),
-            },
-          })
-        )
-      )
-      created += missing.length
+    // Each template is locked and reread in its own transaction. A stable order
+    // avoids overlapping calls holding multiple template locks.
+    for (const {id} of templates) {
+      created += await this.materializeTemplate(id, now, false)
     }
     return created
   }
 
-  /**
-   * Создать инстанс для разового шаблона (rrule=null) — однократно.
-   * Вызывается сразу после создания разового шаблона.
-   */
-  async createOneTimeInstance(templateId: string): Promise<void> {
-    const t = await prisma.taskTemplate.findUnique({ where: { id: templateId } })
-    if (!t || t.rrule) return // только для разовых
-
-    const assigneeId = await this.resolveAssignee(t)
-    await prisma.task.create({
-      data: {
-        id: randomUUID(),
-        title: t.title,
-        description: t.description,
-        type: 'org',
-        status: 'todo',
-        priority: t.priority,
-        dueDate: t.dtStart,
-        templateId: t.id,
-        plannedDate: t.dtStart,
-        orgFunctionId: t.functionId,
-        assigneeId,
-        createdBy: t.createdBy,
-        updatedAt: new Date(),
-      },
-    })
+  private async materializeTemplate(id: string, now: Date, oneTime: boolean): Promise<number> {
+    return prisma.$transaction(async extended => {
+      const tx=extended as unknown as Prisma.TransactionClient
+      await tx.$queryRaw`SELECT id FROM "TaskTemplate" WHERE id=${id} FOR UPDATE`
+      const t=await tx.taskTemplate.findUnique({where:{id}})
+      if(!t||t.deletedAt||!t.isActive||Boolean(t.rrule)===oneTime)return 0
+      let dates: Date[]
+      if(oneTime){
+        // A one-time template is materialized immediately, even for a future due date.
+        dates=[t.dtStart]
+      }else{
+        const upper=t.dtEnd&&t.dtEnd<now?t.dtEnd:now
+        if(upper<t.dtStart)return 0
+        // Preserve the existing soft-skip policy for invalid historical RRULE,
+        // but explicitly report the affected template without leaking its contents.
+        if(!isValidRrule(t.rrule!)){
+          console.warn('[task materialization] invalid RRULE for template',t.id)
+          return 0
+        }
+        dates=occurrencesBetween(t.rrule!,t.dtStart,t.dtStart,upper)
+      }
+      if(!dates.length)return 0
+      const existing=await tx.task.findMany({where:{templateId:id,plannedDate:{in:dates}},select:{plannedDate:true}})
+      const keys=new Set(existing.map(e=>e.plannedDate?.getTime()))
+      const missing=dates.filter(d=>!keys.has(d.getTime()))
+      if(!missing.length)return 0
+      const assigneeId=await this.resolveAssignee(t,tx)
+      // Unique occurrence index also protects against writers not using this helper.
+      // No existing task is updated, including soft-deleted/finished instances.
+      const result=await tx.task.createMany({skipDuplicates:true,data:missing.map(d=>({
+        id:randomUUID(),title:t.title,description:t.description,type:'org',
+        status:'todo',priority:t.priority,dueDate:d,templateId:t.id,plannedDate:d,
+        orgFunctionId:t.functionId,assigneeId,createdBy:t.createdBy,updatedAt:new Date(),
+      }))})
+      return result.count
+    },{isolationLevel:'ReadCommitted'})
   }
+
+  /** Materialize a one-time template immediately and idempotently. */
+  async createOneTimeInstance(templateId: string): Promise<void> {
+    await this.materializeTemplate(templateId,new Date(),true)
+  }
+
 }
 
 /** Singleton instance */

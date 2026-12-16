@@ -1058,7 +1058,7 @@ model Task {
   @@index([type])
   @@index([originalTaskId])
   @@index([parentTaskId])
-  @@index([templateId, plannedDate])
+  @@unique([templateId, plannedDate], map: "Task_templateId_plannedDate_key")
   @@index([orgFunctionId])
 }
 

@@ -41,12 +41,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // PLAT-06: ленивая материализация инстансов повторяющихся орг-шаблонов
-    // (fire-and-forget — как просрочка, не блокирует ответ).
-    void taskTemplates.materializeInstances().catch((err) =>
-      console.error('[tasks GET] org materialization failed:', err)
-    )
-
     // IDOR-fix: director видит все задачи; прочие — только свои (assigneeId=session.id).
     const isDirector = isAdminOrDirector(session)
     const requestedAssignee = sp.get('assigneeId')
@@ -70,6 +64,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
     }
 
+    // Materialize only after authorization; the response includes committed occurrences.
+    await taskTemplates.materializeInstances()
     const data = await tasks.findWithFilters({
       projectId,
       dealId: sp.get('dealId') ?? undefined,
