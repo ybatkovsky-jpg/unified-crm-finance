@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 
 const origin='http://127.0.0.1:3038'
 assert.equal(process.env.GITHUB_ACTIONS,'true','isolated CI only')
@@ -10,7 +11,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + gated UAT-02a sales UI + UAT-02b payment/kickoff + object-access matrix',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'UAT-01/03 regression + UAT-02a/b + gated UAT-02c.1 technologist/BOM + object-access matrix',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -29,6 +30,30 @@ const pages=['/deals','/crm/contacts','/projects','/contracts','/finance','/fina
 const pathname=p=>new URL(p.url()).pathname
 const save=()=>fs.writeFile(path.join(out,'results.json'),JSON.stringify(report,null,2))
 const safeName=s=>s.replace(/[^a-zA-Z0-9_-]/g,'-')
+
+function makeBomWorkbook(file,rows){
+ // Real OOXML workbook; synthetic input file uploaded through the browser,
+ // never a direct API write. Use runner's Python stdlib only.
+ const py=`
+import sys,json,zipfile,xml.sax.saxutils as x
+rows=json.loads(sys.argv[2])
+def cell(v,col,row):
+    ref=chr(65+col)+str(row)
+    if isinstance(v,(int,float)): return '<c r="'+ref+'"><v>'+str(v)+'</v></c>'
+    return '<c r="'+ref+'" t="inlineStr"><is><t>'+x.escape(str(v))+'</t></is></c>'
+sheet='<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+''.join('<row r="'+str(i)+'">'+''.join(cell(v,j,i) for j,v in enumerate(r))+'</row>' for i,r in enumerate(rows,1))+'</sheetData></worksheet>'
+files={
+'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+'_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+'xl/workbook.xml':'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="BOM" sheetId="1" r:id="rId1"/></sheets></workbook>',
+'xl/_rels/workbook.xml.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+'xl/worksheets/sheet1.xml':sheet}
+with zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED) as z:
+    for name,value in files.items(): z.writestr(name,value)
+`
+ execFileSync('python3',['-c',py,file,JSON.stringify(rows)])
+}
+
 // Read-only diagnostics: attach before login, so requests already in flight
 // when visit() begins are not lost. Never store headers, query values or bodies.
 const navigationTraces=new WeakMap()
@@ -568,6 +593,172 @@ try{
      await p.screenshot({path:path.join(out,'uat02b-active-order.png'),animations:'disabled'})
     })
     report.uat02b.state=report.results.filter(x=>x.id.startsWith('uat02b-')).length===4&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+    report.uat02c1={state:'blocked',reason:'all 138 previous cases must pass',transitions:[],access:[],entities:{}}
+    if(report.results.length===138&&report.uat02b.state==='passed'&&report.results.every(x=>x.status==='pass')){
+     report.uat02c1.state='started'
+     const tech=actors.get('technologist')
+     const tp=tech.page,dp=director.page
+     const bomRoute='/api/bom?projectId='+projectId
+     const taskTitle='Замер #2 (полный) — '+title
+     const fixture=[
+      {rowNumber:1,name:'ЛДСП УАТ '+stamp,article:'UAT-PANEL-'+stamp,quantity:10,unit:'лист',price:650000},
+      {rowNumber:2,name:'Петли УАТ '+stamp,article:'UAT-HINGE-'+stamp,quantity:40,unit:'шт',price:35000}
+     ]
+     const checkEvidence=(step,expected,actual)=>{
+      report.uat02c1.transitions.push({step,at:new Date().toISOString(),entityIds:{...report.uat02a.entities,...report.uat02c1.entities},expected,actual})
+      assert.deepEqual(actual,expected,step)
+     }
+     const snapshot=b=>b.items.map(i=>({rowNumber:i.rowNumber,name:i.name,article:i.article,quantity:Number(i.quantity),unit:i.unit,price:kopecks(i.price)})).sort((a,b)=>a.rowNumber-b.rowNumber)
+     const total=rows=>rows.reduce((n,i)=>n+i.quantity*i.price,0)
+     const readBom=()=>readAs(director,bomRoute)
+     const action=async(page,route,method,click,status)=>{
+      const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===route&&r.request().method()===method),click()])
+      assert.equal(response.status(),status,route+' '+method+' '+await response.text())
+      return (await response.json()).data
+     }
+     let task,bom
+     const guarded=(id,page,fn)=>report.results.every(x=>x.status==='pass')?check(id,page,fn):Promise.resolve()
+     await guarded('uat02c1-empty-bom-state',p,async()=>{
+      const res=await manager.context.request.get(origin+bomRoute)
+      const body=await res.json()
+      checkEvidence('absent-bom',{status:404,hasData:false},{status:res.status(),hasData:Object.hasOwn(body,'data')})
+      await visit(p,'/projects/'+projectId,true,'manager_designer')
+      await p.getByText('Спецификация ещё не создана. Загрузите Excel-файл или создайте пустую спецификацию.',{exact:true}).waitFor({state:'visible'})
+      await p.getByRole('button',{name:'Загрузить Excel',exact:true}).scrollIntoViewIfNeeded()
+      await p.screenshot({path:path.join(out,'uat02c1-no-bom.png'),animations:'disabled'})
+      report.uat02c1.absenceClassification='Expected 404 for authorized project without BOM; UI displays empty state, not an error screen'
+     })
+     await guarded('uat02c1-assign-technologist-ui',dp,async()=>{
+      assert.ok(tech?.user?.id)
+      await visit(dp,'/projects/'+projectId,true,'director')
+      await dp.getByRole('button',{name:'Замер #2',exact:true}).click()
+      const modal=dp.getByRole('dialog',{name:'Замер #2 (полный)'})
+      await modal.locator('#meas-desc').fill('Контрольный замер и подготовка спецификации УАТ')
+      await modal.locator('#meas-assignee').fill('UAT technologist')
+      await dp.locator('[data-slot="entity-search-content"]').getByText('UAT technologist',{exact:true}).click()
+      task=await action(dp,'/api/tasks','POST',()=>modal.getByRole('button',{name:'Создать задачу',exact:true}).click(),201)
+      assert.ok(task.id)
+      report.uat02c1.entities.taskId=task.id
+      const persisted=(await readAs(director,'/api/tasks?projectId='+projectId)).find(t=>t.id===task.id)
+      assert.ok(persisted)
+      checkEvidence('technologist-assigned',{id:task.id,title:taskTitle,type:'measurement_2',status:'todo',projectId,assigneeId:tech.user.id,createdBy:director.user.id},{id:persisted.id,title:persisted.title,type:persisted.type,status:persisted.status,projectId:persisted.projectId,assigneeId:persisted.assigneeId,createdBy:persisted.createdBy})
+      await modal.getByRole('button',{name:'Готово',exact:true}).waitFor({state:'visible'})
+      await dp.screenshot({path:path.join(out,'uat02c1-technologist-assigned.png'),animations:'disabled'})
+      await modal.getByRole('button',{name:'Готово',exact:true}).click()
+     })
+     await guarded('uat02c1-technologist-import-bom-ui',tp,async()=>{
+      assert.ok(task?.id)
+      await visit(tp,'/tasks',true,'technologist')
+      const taskRow=tp.getByRole('row').filter({hasText:taskTitle})
+      await taskRow.waitFor({state:'visible'})
+      const tasks=await readAs(tech,'/api/tasks?assigneeId='+tech.user.id)
+      assert.ok(tasks.some(t=>t.id===task.id&&t.status==='todo'))
+      await taskRow.getByRole('link',{name:'проект',exact:true}).click()
+      await tp.waitForURL(u=>u.pathname==='/projects/'+projectId)
+      await tp.getByRole('heading',{name:title,exact:true}).waitFor({state:'visible'})
+      const workbook=path.join(out,'uat02c1-kitchen-bom.xlsx')
+      makeBomWorkbook(workbook,[['Наименование','Артикул','Количество','Единица','Цена'],...fixture.map(i=>[i.name,i.article,i.quantity,i.unit,i.price/100])])
+      const [chooser]=await Promise.all([tp.waitForEvent('filechooser'),tp.getByRole('button',{name:'Загрузить Excel',exact:true}).click()])
+      await chooser.setFiles(workbook)
+      await tp.getByText('Спецификация — Предпросмотр',{exact:true}).waitFor({state:'visible'})
+      for(const row of fixture)await tp.getByText(row.name,{exact:true}).waitFor({state:'visible'})
+      await tp.screenshot({path:path.join(out,'uat02c1-bom-preview.png'),animations:'disabled'})
+      bom=await action(tp,'/api/bom','POST',()=>tp.getByRole('button',{name:'Подтвердить и создать спецификацию',exact:true}).click(),201)
+      assert.ok(bom.id)
+      const persisted=await readBom()
+      report.uat02c1.entities.bomId=bom.id
+      report.uat02c1.entities.itemIds=persisted.items.map(i=>i.id)
+      assert.ok(persisted.items.every(i=>i.id&&i.bomId===bom.id))
+      checkEvidence('bom-created',{id:bom.id,projectId,status:'draft',version:1,items:fixture,totalKopecks:7900000},{id:persisted.id,projectId:persisted.projectId,status:persisted.status,version:persisted.version,items:snapshot(persisted),totalKopecks:total(snapshot(persisted))})
+      await tp.getByRole('button',{name:'Заблокировать',exact:true}).waitFor({state:'visible'})
+      await tp.getByRole('button',{name:'Заблокировать',exact:true}).scrollIntoViewIfNeeded()
+      await tp.screenshot({path:path.join(out,'uat02c1-bom-draft.png'),animations:'disabled'})
+     })
+     await guarded('uat02c1-director-lock-bom-ui',dp,async()=>{
+      assert.ok(bom?.id)
+      await visit(dp,'/projects/'+projectId,true,'director')
+      await action(dp,'/api/bom/'+bom.id+'/lock','POST',()=>dp.getByRole('button',{name:'Заблокировать',exact:true}).click(),200)
+      const stored=await readBom()
+      checkEvidence('bom-locked',{id:bom.id,projectId,status:'locked',version:1,items:fixture,totalKopecks:7900000},{id:stored.id,projectId:stored.projectId,status:stored.status,version:stored.version,items:snapshot(stored),totalKopecks:total(snapshot(stored))})
+      assert.deepEqual(stored.items.map(i=>i.id).sort(),[...report.uat02c1.entities.itemIds].sort())
+      await dp.getByRole('button',{name:'Разблокировать',exact:true}).waitFor({state:'visible'})
+      assert.equal(await dp.getByRole('button',{name:'Добавить строку',exact:true}).count(),0)
+      await dp.getByRole('button',{name:'Разблокировать',exact:true}).scrollIntoViewIfNeeded()
+      await dp.screenshot({path:path.join(out,'uat02c1-bom-locked.png'),animations:'disabled'})
+     })
+     await guarded('uat02c1-technologist-complete-task-ui',tp,async()=>{
+      assert.ok(task?.id&&bom?.id)
+      await visit(tp,'/tasks',true,'technologist')
+      const row=tp.getByRole('row').filter({hasText:taskTitle})
+      await action(tp,'/api/tasks/'+task.id,'PATCH',()=>row.getByRole('button',{name:'Готово',exact:true}).click(),200)
+      const persisted=(await readAs(director,'/api/tasks?projectId='+projectId)).find(t=>t.id===task.id)
+      assert.ok(persisted?.completedAt)
+      checkEvidence('technologist-task-completed',{id:task.id,projectId,assigneeId:tech.user.id,status:'done'},{id:persisted.id,projectId:persisted.projectId,assigneeId:persisted.assigneeId,status:persisted.status})
+      await row.waitFor({state:'hidden'})
+      await tp.getByText(taskTitle,{exact:true}).waitFor({state:'visible'})
+      await tp.screenshot({path:path.join(out,'uat02c1-technologist-complete.png'),animations:'disabled'})
+     })
+     if(report.results.every(x=>x.status==='pass')){
+      const initial=await readBom(),item=initial.items[0],root='/api/bom/'+bom.id
+      for(const role of [...Object.keys(roles),'foreign_manager']){
+       const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+       await check('uat03-bom-nested-'+role,actor?.page,async()=>{
+        assert.ok(actor)
+        const canRead=['admin','director','manager_designer','technologist','supply','accountant'].includes(role)
+        const canWrite=['admin','director','manager_designer','technologist','supply'].includes(role)
+        const writeDenied=role==='foreign_manager'?404:403
+        const deleteDenied=['admin','manager_designer'].includes(role)?409:['accountant','storekeeper'].includes(role)?403:404
+        const probes=[
+         ['GET',bomRoute,canRead?200:404,undefined,bom.id],
+         ['GET',root,canRead?200:404,undefined,bom.id],
+         ['GET',root+'/items',canRead?200:404,undefined,null],
+         ['GET','/api/bom/items/'+item.id,canRead?200:404,undefined,item.id],
+         ['PATCH','/api/bom/items/'+item.id,canWrite?409:writeDenied,{name:'Недопустимая подмена'},null],
+         ['DELETE','/api/bom/items/'+item.id,canWrite?409:writeDenied,undefined,null],
+         ['DELETE',root,deleteDenied,undefined,null]
+        ]
+        if(!canWrite){
+         probes.push(['POST',root+'/lock',writeDenied,{},null],['POST',root+'/unlock',writeDenied,{},null])
+        }
+        const records=[]
+        for(const [method,route,expected,body,id] of probes){
+         const res=await actor.context.request.fetch(origin+route,{method,...(body===undefined?{}:{data:body})})
+         const json=await res.json()
+         records.push({method,route,expected,actual:res.status(),hasData:Object.hasOwn(json,'data')})
+         if(expected===200&&id)assert.equal(json.data?.id,id)
+         if(expected!==200)assert.equal(Object.hasOwn(json,'data'),false,route)
+        }
+        const absentId=randomUUID()
+        for(const [method,real,missing,body] of [
+         ...(!canRead?[['GET',root,'/api/bom/'+absentId,undefined],['GET','/api/bom/items/'+item.id,'/api/bom/items/'+absentId,undefined]]:[]),
+         ...(!canWrite?[['PATCH','/api/bom/items/'+item.id,'/api/bom/items/'+absentId,{name:'Подмена'}],['DELETE','/api/bom/items/'+item.id,'/api/bom/items/'+absentId,undefined]]:[])
+        ]){
+         const opts={method,...(body===undefined?{}:{data:body})}
+         const [a,b]=await Promise.all([actor.context.request.fetch(origin+real,opts),actor.context.request.fetch(origin+missing,opts)])
+         const [actual,missingBody]=await Promise.all([a.json(),b.json()])
+         records.push({method,route:real,expected:a.status(),actual:b.status(),missingComparison:true,bodyEqual:JSON.stringify(actual)===JSON.stringify(missingBody)})
+         assert.equal(a.status(),b.status(),real)
+         assert.deepEqual(actual,missingBody,real)
+         assert.equal(Object.hasOwn(actual,'data'),false)
+        }
+        const coverage=await readAs(actor,'/api/bom/coverage-map?projectIds='+projectId+','+absentId)
+        assert.deepEqual(Object.keys(coverage).sort(),canRead?[projectId]:[])
+        if(canRead)assert.deepEqual(coverage[projectId],{total:2,covered:2,bomStatus:'locked'})
+        records.push({method:'GET',route:'/api/bom/coverage-map',expected:canRead?'own/authorized only':'empty',actual:Object.keys(coverage)})
+        report.uat02c1.access.push({role,checks:records})
+        for(const row of records.filter(r=>typeof r.expected==='number'))assert.equal(row.actual,row.expected,row.route)
+        const current=await readBom()
+        assert.deepEqual(snapshot(current),fixture)
+        assert.equal(current.status,'locked')
+        assert.deepEqual(current.items.map(i=>i.id).sort(),initial.items.map(i=>i.id).sort())
+        assert.equal(current.updatedAt,initial.updatedAt)
+       })
+      }
+     }
+     report.uat02c1.state=report.results.length===152&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+    }
+
    }
   }
  }

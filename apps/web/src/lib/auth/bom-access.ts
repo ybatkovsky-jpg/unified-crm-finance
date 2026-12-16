@@ -19,12 +19,17 @@ export async function requireBomAccess(resource: BomResource, action: BomAction 
   const target = 'projectId' in resource ? { id: resource.projectId }
     : 'bomId' in resource ? { BOM: { id: resource.bomId } }
     : { BOM: { BOMItem: { some: { id: resource.itemId } } } }
-  const project = await tx.project.findFirst({ where: { ...target, deletedAt: null }, select: { managerId: true } })
-  if (!project) return NextResponse.json({ error: 'Not found', message: 'Заказ или спецификация не найдены.' }, { status: 404 })
+  // A role that cannot write even its own BOM must get the same denial
+  // regardless of whether a requested object exists.
+  if (action === 'write' && !canWriteBom(roleCodes, true)) return forbidden()
+  const ownerOnly = action === 'read' ? !canViewAllProjects(roleCodes)
+    : action === 'write' ? !canWriteBom(roleCodes, false)
+    : !canModify(session, false)
+  const notFound = () => NextResponse.json({ error: 'Not found', message: 'Заказ или спецификация не найдены.' }, { status: 404 })
+  const project = await tx.project.findFirst({ where: { ...target, deletedAt: null, ...(ownerOnly ? { managerId: id } : {}) }, select: { managerId: true } })
+  if (!project) return notFound()
 
   const owner = project.managerId === id
-  if (action === 'delete' && !canModify(session, owner)) return forbidden()
-  if (action === 'write' && !canWriteBom(roleCodes, owner)) return forbidden()
-  if (action === 'read' && !owner && !canViewAllProjects(roleCodes)) return forbidden()
+  if (ownerOnly && !owner) return notFound()
   return null
 }
