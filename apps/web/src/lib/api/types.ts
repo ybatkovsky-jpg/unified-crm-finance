@@ -1276,6 +1276,7 @@ export interface WarehouseTransactionInput {
   type: WarehouseTransactionType;
   quantity: number;
   bomItemId?: string;
+  productionId?: string;
   notes?: string;
 }
 

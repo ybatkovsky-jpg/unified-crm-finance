@@ -101,6 +101,7 @@ export async function deleteProduction(id:string,actor:SessionUser){
  const tx=extended as unknown as Prisma.TransactionClient
     await lockFinancialWriter(tx)
  await lockedProduction(tx,id,actor)
+ if(await tx.warehouseTransaction.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть складские списания.')
  return tx.production.update({where:{id},data:{deletedAt:new Date()}})
  })
 }

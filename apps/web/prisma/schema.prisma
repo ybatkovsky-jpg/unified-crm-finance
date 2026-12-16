@@ -806,6 +806,7 @@ model Production {
   Counterparty     Counterparty?     @relation(fields: [partnerId], references: [id])
   ProductionStage  ProductionStage[]
   ProductionMail   ProductionMail[]
+  WarehouseTransaction WarehouseTransaction[]
 
   @@index([status])
   @@index([deletedAt])
@@ -1297,6 +1298,7 @@ model WarehouseTransaction {
   bomItemId       String?
   projectId       String?
   purchaseRequestItemId String? @unique
+  productionId String?
   reservationId String?
   type            String
   quantity        Float
@@ -1307,6 +1309,9 @@ model WarehouseTransaction {
   Project         Project?      @relation(fields: [projectId], references: [id], onDelete: Restrict)
   WarehouseItem   WarehouseItem @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict)
 
+  Production      Production?   @relation(fields: [productionId], references: [id], onDelete: Restrict)
+
+  @@index([productionId])
   @@unique([deliveryId, deliveryInvoiceItemId])
   @@index([warehouseItemId])
   @@index([projectId])

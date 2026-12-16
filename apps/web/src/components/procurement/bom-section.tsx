@@ -851,7 +851,7 @@ export function BOMSection({ projectId, canEdit, onWarehouseIssue }: { projectId
                       <TableCell>
                         {renderEditableCell(item, "name", item.name)}
                         {canEdit && isLocked && (
-                          <div className="mt-1"><WarehouseIssueDialog item={item} onIssued={onWarehouseIssue} /></div>
+                          <div className="mt-1"><WarehouseIssueDialog item={item} projectId={projectId} onIssued={onWarehouseIssue} /></div>
                         )}
                       </TableCell>
                       <TableCell>

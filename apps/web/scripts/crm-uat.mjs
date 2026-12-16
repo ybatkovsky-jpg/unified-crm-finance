@@ -1654,6 +1654,108 @@ try{
           report.uat02d1.materialsClassification='Material delivery confirmation is not inventory consumption. No warehouse issue or actual material cost is claimed; delivery and installation production stages remain pending under existing readiness policy.'
          })
          report.uat02d1.state=report.results.length===210&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+         report.uat02d2a={state:'blocked',reason:'all 210 prior cases must pass',transitions:[],access:[],entities:{productionId:prod?.id}}
+         if(report.results.length===210&&report.uat02d1.state==='passed'&&report.results.every(x=>x.status==='pass')){
+          report.uat02d2a.state='started'
+          const evidence5=(step,expected,actual)=>{
+           report.uat02d2a.transitions.push({step,at:new Date().toISOString(),entityIds:{projectId,productionId:prod.id,...report.uat02d2a.entities},expected,actual})
+           assert.deepEqual(actual,expected,step)
+          }
+          const stock=report.uat02c2b2.stock
+          const lines=expectedLines.map(f=>({...f,stockId:stock.find(s=>s.article===f.article).id}))
+          const txRoute=f=>'/api/warehouse/'+f.stockId+'/transactions'
+          const stockSnapshot=async()=>{
+           const cards=[]
+           for(const f of lines){
+            const d=await readAs(director,'/api/warehouse/'+f.stockId)
+            cards.push({id:d.id,quantity:Number(d.quantity),reservedQty:Number(d.reservedQty),availableQty:Number(d.availableQty)})
+           }
+           return {cards,db:dbState(),production:await readProduction(),finances:await readAs(director,projectRoute+'/finances')}
+          }
+          const initial=await stockSnapshot()
+          assert.equal(initial.db.movements.length,2)
+          const ids=[]
+          for(const [index,f] of lines.entries()){
+           await guarded('uat02d2a-bom-issue-ui-'+index,sp,async()=>{
+            const before=await stockSnapshot()
+            await visit(sp,'/projects/'+projectId,true,'supply')
+            const row=sp.locator('[data-bom-item-id="'+f.bomItemId+'"]')
+            await row.getByRole('button',{name:'Списать со склада',exact:true}).click()
+            const modal=sp.getByRole('dialog',{name:'Списать материал на заказ'})
+            const stockSelect=modal.getByRole('combobox',{name:'Складская позиция'})
+            await sp.waitForFunction(({id})=>Array.from(document.querySelectorAll('select')).some(el=>el.value===id),{id:f.stockId})
+            assert.equal(await stockSelect.inputValue(),f.stockId)
+            const order=modal.getByRole('combobox',{name:'Производственный наряд',exact:true})
+            await order.selectOption({label:productionTitle})
+            assert.equal(await order.inputValue(),prod.id)
+            await modal.getByRole('spinbutton',{name:'Количество к списанию (свой резерв используется первым)'}).fill(String(f.quantity))
+            await shot(sp,'issue-form-'+index)
+            const tx=await action(sp,txRoute(f),'POST',()=>modal.getByRole('button',{name:'Подтвердить списание',exact:true}).click(),201)
+            assert.ok(tx.id&&tx.createdAt)
+            ids.push(tx.id)
+            report.uat02d2a.entities.issueIds=[...ids]
+            const after=await stockSnapshot(),stored=after.db.movements.find(m=>m.id===tx.id)
+            assert.ok(stored)
+            const actual={warehouseItemId:stored.warehouseItemId,projectId:stored.projectId,bomItemId:stored.bomItemId,productionId:stored.productionId,type:stored.type,quantity:Number(stored.quantity),unitCost:kopecks(stored.unitCost),totalCost:kopecks(stored.unitCost)*Number(stored.quantity)}
+            evidence5('issue-'+f.article,{warehouseItemId:f.stockId,projectId,bomItemId:f.bomItemId,productionId:prod.id,type:'out',quantity:f.quantity,unitCost:f.price,totalCost:f.quantity*f.price},actual)
+            assert.deepEqual(after.cards,before.cards.map(c=>c.id===f.stockId?{...c,quantity:0,availableQty:0}:c))
+            assert.deepEqual(after.db.reservations,before.db.reservations)
+            assert.equal(after.db.movements.length,before.db.movements.length+1)
+            assert.deepEqual(after.production,before.production)
+            await modal.waitFor({state:'hidden'})
+            await visit(sp,'/procurement/warehouse/'+f.stockId,true,'supply')
+            await sp.getByRole('row').filter({has:sp.getByText('Расход',{exact:true})}).getByRole('cell',{name:String(f.quantity),exact:true}).waitFor({state:'visible'})
+            await shot(sp,'issue-stock-'+index)
+           })
+          }
+          await guarded('uat02d2a-issue-oracle-and-replay',p,async()=>{
+           const before=await stockSnapshot()
+           const issued=before.db.movements.filter(m=>m.type==='out')
+           assert.equal(issued.length,2)
+           evidence5('material-cost',{totalKopecks:7900000,quantities:[10,40],balance:[0,0],reserved:[0,0],available:[0,0],unpaidInvoiceKopecks:7900000,expenseDoubleCountKopecks:0},{totalKopecks:issued.reduce((n,m)=>n+kopecks(m.unitCost)*Number(m.quantity),0),quantities:lines.map(f=>issued.find(m=>m.bomItemId===f.bomItemId).quantity),balance:before.cards.map(c=>c.quantity),reserved:before.cards.map(c=>c.reservedQty),available:before.cards.map(c=>c.availableQty),unpaidInvoiceKopecks:kopecks(before.finances.payable),expenseDoubleCountKopecks:kopecks(before.finances.result.expenseBreakdown.warehouseMaterials)})
+           assert.deepEqual(before.finances.result,initial.finances.result)
+           const probes=await Promise.all(lines.flatMap(f=>[
+            manager.context.request.post(origin+txRoute(f),{data:{type:'out',quantity:1,bomItemId:f.bomItemId,productionId:prod.id}}),
+            manager.context.request.post(origin+txRoute(f),{data:{type:'out',quantity:f.quantity,bomItemId:f.bomItemId,productionId:prod.id}})
+           ]))
+           for(const r of probes){assert.equal(r.status(),409);assert.equal(Object.hasOwn(await r.json(),'data'),false)}
+           assert.deepEqual(await stockSnapshot(),before)
+           evidence5('issue-replay',[409,409,409,409],probes.map(r=>r.status()))
+           const wrongCard=await manager.context.request.post(origin+txRoute(lines[0]),{data:{type:'out',quantity:1,bomItemId:lines[1].bomItemId,productionId:prod.id}})
+           assert.equal(wrongCard.status(),409)
+           const badProduction=await manager.context.request.post(origin+txRoute(lines[0]),{data:{type:'out',quantity:1,bomItemId:lines[0].bomItemId,productionId:randomUUID()}})
+           assert.equal(badProduction.status(),404)
+           assert.deepEqual(await stockSnapshot(),before)
+           report.uat02d2a.costPolicy='Warehouse out stores BOM unit cost; supplier invoice covers same quantities in financial result, remains payable until payment. No duplicate expense and no assertion of final profit yet.'
+          })
+          if(report.results.every(x=>x.status==='pass')){
+           for(const role of [...Object.keys(roles),'foreign_manager']){
+            const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+            await check('uat03-production-issue-'+role,actor?.page,async()=>{
+             const before=await stockSnapshot()
+             const allowed=['admin','director','manager_designer','technologist','supply'].includes(role)
+             const status=allowed?409:role==='foreign_manager'?404:403
+             const missingStatus=allowed||role==='foreign_manager'?404:403
+             const f=lines[0],checks=[]
+             report.uat02d2a.access.push({role,checks})
+             const probe=async(bomItemId,expected)=>{
+              const r=await actor.context.request.post(origin+txRoute(f),{data:{type:'out',quantity:1,bomItemId,productionId:prod.id}})
+              const body=await r.json()
+              checks.push({route:txRoute(f),bomItemId,expected,actual:r.status(),hasData:Object.hasOwn(body,'data')})
+              assert.equal(r.status(),expected,role+' '+JSON.stringify(body))
+              assert.equal(Object.hasOwn(body,'data'),false)
+              return body
+             }
+             const real=await probe(f.bomItemId,status),missing=await probe(randomUUID(),missingStatus)
+             if(!allowed)assert.deepEqual(real,missing)
+             assert.deepEqual(await stockSnapshot(),before)
+            })
+           }
+          }
+          report.uat02d2a.state=report.results.length===222&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+         }
+
         }
 
        }

@@ -2,15 +2,19 @@
 
 import { useState } from "react"
 import { warehouseApi, ApiClientError } from "@/lib/api/warehouse"
+import { productionsApi } from "@/lib/api/productions"
+import type { ProductionData } from "@/lib/api/types"
 import type { BOMItemData, WarehouseItemData } from "@/lib/api/types"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 
-export function WarehouseIssueDialog({ item, onIssued }: { item: BOMItemData; onIssued: () => void }) {
+export function WarehouseIssueDialog({ item, projectId, onIssued }: { item: BOMItemData; projectId:string; onIssued: () => void }) {
   const [open, setOpen] = useState(false)
   const [stock, setStock] = useState<WarehouseItemData[]>([])
   const [stockId, setStockId] = useState("")
+  const [productionId,setProductionId]=useState("")
+  const [productions,setProductions]=useState<ProductionData[]>([])
   const [quantity, setQuantity] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -20,9 +24,14 @@ export function WarehouseIssueDialog({ item, onIssued }: { item: BOMItemData; on
     setError("")
     setStock([])
     setStockId("")
+    setProductionId("")
+    setProductions([])
     setQuantity("")
     try {
-      const { data } = await warehouseApi.getItems({ search: item.article || item.name })
+      const [{data},{data:orders}]=await Promise.all([warehouseApi.getItems({search:item.article||item.name}),productionsApi.getProductions(projectId)])
+      const eligible=orders.filter(p=>["active","completed"].includes(p.status)&&p.materialMode!=="partner_materials"&&p.materialsReceivedAt)
+      setProductions(eligible)
+      if(eligible.length===1)setProductionId(eligible[0].id)
       const matches = data.filter(row => row.unit === item.unit &&
         (item.article ? row.article === item.article : row.name === item.name))
       setStock(matches)
@@ -39,7 +48,7 @@ export function WarehouseIssueDialog({ item, onIssued }: { item: BOMItemData; on
     setBusy(true)
     setError("")
     try {
-      await warehouseApi.applyTransaction(stockId, { type: "out", quantity: Number(quantity), bomItemId: item.id })
+      await warehouseApi.applyTransaction(stockId, { type: "out", quantity: Number(quantity), bomItemId: item.id, productionId:productionId||undefined })
       setOpen(false)
       onIssued()
     } catch (err) {
@@ -67,6 +76,13 @@ export function WarehouseIssueDialog({ item, onIssued }: { item: BOMItemData; on
             <select className="block w-full rounded-md border bg-background p-2" value={stockId} onChange={event => setStockId(event.target.value)} required disabled={busy}>
               <option value="">Выберите позицию</option>
               {stock.map(row => <option key={row.id} value={row.id}>{row.name} · {row.location || "Без ячейки"} · свободно {row.availableQty} · общий резерв {row.reservedQty} {row.unit}</option>)}
+            </select>
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span>Производственный наряд</span>
+            <select aria-label="Производственный наряд" className="block w-full rounded-md border bg-background p-2" value={productionId} onChange={event=>setProductionId(event.target.value)} disabled={busy}>
+              <option value="">На заказ без наряда</option>
+              {productions.map(p=><option key={p.id} value={p.id}>{p.title||p.id}</option>)}
             </select>
           </label>
           <label className="block space-y-1 text-sm">

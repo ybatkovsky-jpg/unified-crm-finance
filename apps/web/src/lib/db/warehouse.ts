@@ -15,6 +15,7 @@ import { prisma } from './prisma';
 import type { WarehouseItem, WarehouseTransaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
+import { lockBom } from './bom-guard';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -58,6 +59,7 @@ export type TransactionInput = {
   bomItemId?: string;
   notes?: string;
   reservationId?: string;
+  productionId?: string;
 };
 
 export type WarehouseItemWithTransactions = WarehouseItem & {
@@ -191,11 +193,22 @@ export class WarehouseRepository {
       throw new ValidationError('quantity must be positive');
     }
 
+    if(input.productionId&&(input.type!=='out'||!input.bomItemId))throw new ValidationError('Наряд допустим только при списании по спецификации.');
     if ((receipt || deliveryReceipt) && (input.type !== 'in' || !input.bomItemId || !existingTx || (receipt && deliveryReceipt))) {
       throw new ValidationError('Некорректная трассировка прихода.');
     }
     const apply=async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      // Serialize all BOM-linked issues across stock cards on the same
+      // BOM lock used by obligation triggers; recheck write authorization
+      // inside the transaction. Production lock precedes project lock.
+      let issuePart: {id:string;bomId:string}|null=null;
+      if(input.type==='out'&&input.bomItemId){
+        issuePart=await tx.bOMItem.findUnique({where:{id:input.bomItemId},select:{id:true,bomId:true}});
+        if(!issuePart)throw new NotFoundError('Строка спецификации не найдена.');
+        if(input.productionId)await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${input.productionId} FOR UPDATE`;
+        await lockBom(tx,issuePart.bomId);
+      }
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundError('WarehouseItem not found');
@@ -203,7 +216,7 @@ export class WarehouseRepository {
       let { quantity, reservedQty, availableQty } = item;
       const specification = input.type === 'out' && input.bomItemId
         ? await tx.bOMItem.findUnique({
-          where: { id: input.bomItemId }, select: { price: true, BOM: { select: { projectId: true } } },
+          where: { id: input.bomItemId }, select: { bomId:true, quantity:true, name:true, article:true, unit:true, price: true, BOM: { select: { projectId: true } } },
         })
         : null;
       if (input.type === 'out' && input.bomItemId && !specification) {
@@ -211,6 +224,21 @@ export class WarehouseRepository {
       }
       if (specification && Number(specification.price) <= 0) {
         throw new ValidationError('Укажите цену за единицу в спецификации перед списанием.');
+      }
+
+      if(specification){
+        if(specification.bomId!==issuePart?.bomId)throw new ConflictError('Строка спецификации изменилась.');
+        if(item.unit!==specification.unit||(specification.article?item.article!==specification.article:item.name!==specification.name))
+          throw new ConflictError('Складская позиция не соответствует материалу спецификации.');
+        if(input.productionId){
+          const production=await tx.production.findFirst({where:{id:input.productionId,projectId:specification.BOM.projectId,deletedAt:null},select:{status:true,materialMode:true,materialsReceivedAt:true}});
+          if(!production)throw new NotFoundError('Наряд не найден.');
+          if(!['active','completed'].includes(production.status)||production.materialMode==='partner_materials'||!production.materialsReceivedAt)
+            throw new ConflictError('Наряд не готов к списанию наших материалов.');
+        }
+        const used=await tx.warehouseTransaction.aggregate({where:{type:'out',bomItemId:input.bomItemId},_sum:{quantity:true}});
+        if((used._sum.quantity??0)+input.quantity>specification.quantity+1e-8)
+          throw new ConflictError('Превышено количество по спецификации с учётом предыдущих списаний.');
       }
 
       const reservations=await tx.warehouseReservation.findMany({where:{warehouseItemId:itemId,remaining:{gt:0}},orderBy:{id:'asc'}});
@@ -284,6 +312,7 @@ export class WarehouseRepository {
           bomItemId: input.bomItemId,
           projectId: deliveryReceipt?.projectId ?? receipt?.projectId ?? reservation?.projectId ?? specification?.BOM.projectId,
           reservationId: reservation?.id,
+          productionId: input.productionId,
           unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
           purchaseRequestItemId: receipt?.purchaseRequestItemId ?? deliveryReceipt?.purchaseRequestItemId,
           deliveryId:deliveryReceipt?.deliveryId,

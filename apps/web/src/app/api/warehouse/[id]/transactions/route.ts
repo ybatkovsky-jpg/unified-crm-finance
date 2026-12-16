@@ -11,6 +11,7 @@ import type { TransactionInput } from '../../../../../lib/db/warehouse'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
 import { requireBomAccess } from '@/lib/auth/bom-access'
+import { BomAccessError } from '@/lib/db/bom-guard'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -31,6 +32,8 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
         { status: 400 }
       )
     }
+    if(body.productionId!==undefined&&(typeof body.productionId!=='string'||!body.productionId||body.type!=='out'||typeof body.bomItemId!=='string'))
+      return NextResponse.json({error:'Validation failed',message:'Наряд допустим только при списании по спецификации.'},{status:400})
     if (['out','reserve','release'].includes(body.type) && typeof body.bomItemId === 'string') {
       const forbidden = await requireBomAccess({ itemId: body.bomItemId }, 'write')
       if (forbidden) return forbidden
@@ -40,11 +43,13 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       type: body.type,
       quantity: Number(body.quantity),
       bomItemId: body.bomItemId,
+      productionId: body.productionId,
       notes: body.notes,
     }
     const result = await warehouse.applyTransaction(id, input)
     return NextResponse.json({ data: result.transaction, item: result.item }, { status: 201 })
   } catch (error) {
+    if(error instanceof BomAccessError)return NextResponse.json(await error.response.json(),{status:error.response.status})
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
