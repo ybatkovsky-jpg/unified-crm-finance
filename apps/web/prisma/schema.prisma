@@ -624,6 +624,7 @@ model Notification {
 
   @@index([createdAt])
   @@index([userId, isRead])
+  /// Partial unique unread identity is enforced by SQL migration 20261216170000.
   @@index([userId, dedupeKey, isRead])
 }
 

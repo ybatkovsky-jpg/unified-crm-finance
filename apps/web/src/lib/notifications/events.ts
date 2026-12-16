@@ -12,6 +12,7 @@
  */
 
 import { prisma } from '@/lib/db/prisma'
+import { Prisma } from '@prisma/client'
 import { notifications } from '@/lib/db/notifications'
 
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
@@ -40,7 +41,7 @@ export async function notify(input: NotifyInput): Promise<void> {
         where: {
           userId: input.userId,
           isRead: false,
-          dedupeKey: input.dedupeKey,
+          ...(input.type==='project_deadline'&&input.dedupeKey.startsWith('project_deadline_60d:') ? {OR:[{dedupeKey:input.dedupeKey},{type:'project_deadline',link:input.link,dedupeKey:{startsWith:'project_deadline_',endsWith:':'+input.dedupeKey.slice('project_deadline_60d:'.length)}}]} : {dedupeKey:input.dedupeKey}),
         },
       })
       if (existing) return // уже есть непрочитанное с этим ключом
@@ -57,8 +58,14 @@ export async function notify(input: NotifyInput): Promise<void> {
       metadata: input.dedupeKey ? { dedupeKey: input.dedupeKey } : undefined,
     })
   } catch (err) {
+    // Only the intended unread identity conflict is a successful dedupe.
+    // Other unique violations and database failures remain observable.
+    if(input.dedupeKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code==='P2002'){
+      const target=err.meta?.target
+      if(target==='Notification_unread_dedupe_key'||(Array.isArray(target)&&target.length===2&&target.includes('userId')&&target.includes('dedupeKey')))return
+    }
     // Уведомление — побочный эффект: логируем, но не ломаем бизнес-операцию.
-    console.error('[notify] failed to create notification:', err)
+    console.error('[notify] failed to create notification:', {type:input.type,userId:input.userId,dedupeKey:input.dedupeKey}, err)
   }
 }
 
@@ -187,6 +194,6 @@ export function notifyProjectDeadline(
     message: `«${projectName}» — осталось ${daysLeft} дн. до срока`,
     level: 'warning',
     link: `/projects/${projectId}`,
-    dedupeKey: `project_deadline_${daysLeft}d:${projectId}`,
+    dedupeKey: `project_deadline_60d:${projectId}`,
   })
 }

@@ -78,9 +78,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // PLAT-02: ленивая просрочка — при чтении задач создаём уведомления
     // исполнителям просроченных (с dedupeKey, чтобы не дублировать).
-    // Неблокирующе, не ломает ответ.
+    // Await best-effort effects so failures are logged before returning the list.
     const now = Date.now()
-    void Promise.all(
+    const overdueNotifications = Promise.all(
       data
         .filter((t) => t.assigneeId && t.dueDate && new Date(t.dueDate).getTime() < now
           && !['done', 'cancelled', 'failed'].includes(t.status))
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // PLAT-02: ленивая проверка дедлайнов проектов (60 дней) — создаём уведомления
     // менеджерам проектов, приближающихся к дедлайну.
     const deadline60d = new Date(now + 60 * 24 * 60 * 60 * 1000)
-    void prisma.project.findMany({
+    const deadlineNotifications = prisma.project.findMany({
       where: {
         deletedAt: null,
         status: { notIn: ['completed', 'closed'] },
@@ -108,6 +108,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       )
     ).catch((err) => console.error('[tasks GET] project deadline notifications failed:', err))
 
+    await Promise.all([overdueNotifications, deadlineNotifications])
     return NextResponse.json({ data, count: data.length })
   } catch (error) {
     console.error('Failed to fetch tasks:', error)
