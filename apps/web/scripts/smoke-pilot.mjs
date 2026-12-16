@@ -2630,6 +2630,31 @@ console.log('Last admin/director protection and concurrent deactivation verified
  }
  console.log('E07-01: default/reordered/multi-won/empty/no-won pipelines, period, scope and conversion versus win rate verified.')
  }
+ // E07 final: procurement metrics share bounded reporting period and active-project visibility.
+ {
+ const active=await debtDb.project.create({data:{id:crypto.randomUUID(),name:'E07 active '+stamp,updatedAt:new Date()}})
+ const archived=await debtDb.project.create({data:{id:crypto.randomUUID(),name:'E07 archived '+stamp,deletedAt:new Date(),updatedAt:new Date()}})
+ const p='/api/analytics/procurement-metrics?period=2043-06'
+ const add=async(projectId,date,amount)=>{
+  const pr=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'E07-'+crypto.randomUUID(),projectId,supplierId:supplier.id,createdAt:date,updatedAt:new Date()}})
+  const inv=await debtDb.invoice.create({data:{id:crypto.randomUUID(),number:'E07-'+crypto.randomUUID(),projectId,supplierId:supplier.id,purchaseRequestId:pr.id,totalAmount:amount,createdAt:date,updatedAt:new Date()}})
+  await debtDb.delivery.create({data:{id:crypto.randomUUID(),projectId,supplierId:supplier.id,invoiceId:inv.id,createdAt:date,updatedAt:new Date()}})
+ }
+ const before=new Date('2043-05-15T12:00:00Z'),within=new Date('2043-06-15T12:00:00Z'),after=new Date('2043-07-15T12:00:00Z')
+ await add(active.id,within,0.1);await add(active.id,within,0.2)
+ await add(active.id,before,10);await add(active.id,after,20)
+ await add(archived.id,within,30)
+ const report=await call(p)
+ assert.equal(report.summary.purchaseRequestCount,2)
+ assert.equal(report.summary.invoiceCount,2);assert.equal(report.summary.deliveryCount,2)
+ assert.equal(report.summary.totalProcurementSpend,0.3)
+ assert.equal(report.topSuppliers.length,1);assert.equal(report.topSuppliers[0].totalAmount,0.3)
+ assert.deepEqual(report.monthlyTrend,[{month:'2043-06',amount:0.3}])
+ assert.deepEqual(await supplyCall(p),report)
+ await call(p,undefined,403,'GET',managerAuth)
+ for(const route of ['procurement-metrics','funnel','team-performance'])await call('/api/analytics/'+route+'?period=invalid',undefined,400)
+ console.log('E07 final: procurement period boundaries, archived exclusion, cent-exact supplier totals and existing RBAC verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)

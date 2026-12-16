@@ -97,3 +97,24 @@ it.each(['0','-1','37','1.5','NaN','1abc'])('rejects invalid cashflow months %s'
   expect((await cashflow(request('analytics/cashflow?months='+months))).status).toBe(400)
   expect(db.cashFlowPayment.findMany).not.toHaveBeenCalled()
 })
+
+it('sums confirmed transactions in exact kopecks without float drift',async()=>{
+ session.getSession.mockResolvedValue(user('accountant'))
+ db.transaction.findMany.mockResolvedValue([
+  {id:'a',type:'income',amount:0.1,Category:{name:'A'}},
+  {id:'b',type:'income',amount:0.2,Category:{name:'B'}},
+  {id:'c',type:'expense',amount:0.1,Category:{name:'B'}},
+ ])
+ const result=await (await transactions(request('analytics/transactions-summary'))).json()
+ expect(result.summary).toMatchObject({totalIncome:0.3,totalExpense:0.1,netAmount:0.2,transactionCount:3})
+})
+it('sums planned cashflow in exact kopecks across months',async()=>{
+ session.getSession.mockResolvedValue(user('accountant'))
+ db.cashFlowPayment.findMany.mockResolvedValue([
+  {type:'income',amount:0.1,date:new Date(2026,0,1)},
+  {type:'income',amount:0.2,date:new Date(2026,1,1)},
+  {type:'expense',amount:0.1,date:new Date(2026,1,1)},
+ ])
+ const result=await (await cashflow(request('analytics/cashflow'))).json()
+ expect(result.summary).toMatchObject({totalIncome:0.3,totalExpense:0.1,netCashFlow:0.2})
+})
