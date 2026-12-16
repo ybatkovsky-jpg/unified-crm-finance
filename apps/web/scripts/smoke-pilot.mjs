@@ -1789,6 +1789,26 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const snapshot=async x=>({stock:await debtDb.warehouseItem.findUnique({where:{id:x.stock.id}}),reserve:await debtDb.warehouseReservation.findUnique({where:{id:x.reservation.id}}),line:await debtDb.purchaseRequestItem.findUnique({where:{id:x.line.id}}),pr:await debtDb.purchaseRequest.findUnique({where:{id:x.pr.id}}),moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:x.stock.id},orderBy:{id:'asc'}})})
  const patch=async(url,body)=>{const r=await fetch(new URL(url,base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}}
  const x=await fixture(),ship=await x.createBill(),before=await snapshot(x)
+ // Negative-only API security probes. The successful manual invoice is
+ // created through the browser in crm-uat, not via a fixture.
+ const payload={projectId:p.id,supplierId:supplier.id,purchaseRequestId:x.pr.id,items:[{name:x.part.name,quantity:4,price:25}]}
+ const invoiceCount=await debtDb.invoice.count({where:{projectId:p.id}})
+ const rejectLink=async(data,headers,status)=>{
+   const response=await fetch(new URL('/api/invoices',base),{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(data)})
+   const body=await response.json()
+   assert.equal(response.status,status,JSON.stringify(body));assert.equal(Object.hasOwn(body,'data'),false)
+   return body
+ }
+ for(const headers of [auth,managerAuth]){
+   await rejectLink(payload,headers,409)
+   const missing=await rejectLink({...payload,purchaseRequestId:crypto.randomUUID()},headers,404)
+   assert.deepEqual(await rejectLink({...payload,supplierId:bodySupplier.id},headers,404),missing)
+   assert.deepEqual(await rejectLink({...payload,projectId:project.id},headers,404),missing)
+ }
+ await rejectLink(payload,otherManagerAuth,404)
+ assert.equal(await debtDb.invoice.count({where:{projectId:p.id}}),invoiceCount)
+ assert.deepEqual(await snapshot(x),before)
+ console.log('INVOICE-LINK: duplicate, wrong supplier/project, missing PR and foreign actor rejected; no changes.')
  await call(direct(x),{},409,'PATCH',managerAuth)
  assert.deepEqual(await snapshot(x),before)
  const race=await Promise.all([patch(direct(x),{}),patch(delivered(ship),{status:'delivered'}),patch(delivered(ship),{status:'delivered'}),patch(direct(x),{})])

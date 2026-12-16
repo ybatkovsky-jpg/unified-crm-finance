@@ -1326,6 +1326,17 @@ try{
          await sp.waitForURL(u=>u.pathname==='/procurement/invoices/'+invoice.id)
          const before=await snapInvoice()
          await assertInvoiceUI(sp,before)
+         // The 10-sheet line cannot be matched to the 40-hinge PR line.
+         // Exercise the real UI rejection, then verify no persisted change.
+         const first=expectedLines[0],wrong=expectedLines[1]
+         assert.notEqual(first.quantity,wrong.quantity)
+         const wrongItem=before.items.find(i=>i.name===first.name)
+         const wrongSelect=sp.getByRole('combobox',{name:'Сопоставление позиции '+first.name,exact:true})
+         await wrongSelect.click()
+         await action(sp,'/api/invoices/items/'+wrongItem.id+'/match','POST',()=>sp.getByRole('option',{name:wrong.name,exact:true}).click(),409)
+         await sp.getByText('Количество счёта не совпадает с заявкой.',{exact:true}).waitFor({state:'visible'})
+         evidence3('invoice-wrong-quantity-rejected',before,await snapInvoice())
+         await pic(sp,'invoice-wrong-quantity-rejected')
          for(const f of expectedLines){
           const item=before.items.find(i=>i.name===f.name)
           const select=sp.getByRole('combobox',{name:'Сопоставление позиции '+f.name,exact:true})
