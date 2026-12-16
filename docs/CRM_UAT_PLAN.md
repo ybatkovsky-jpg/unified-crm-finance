@@ -1,0 +1,22 @@
+# CRM Automated UAT — controlled acceptance plan
+
+Baseline engineering acceptance: 459e24be0fe5efc68780204c329c35e95ff7a37f; docs-only 5366b6396da38b945e17b86cca1d5ea26432904c. E01–E08 remain accepted in their bounded engineering scope. UAT is a separate phase, not release authorization.
+
+## Scope and sequence
+| ID | Scope | Acceptance evidence | State |
+|---|---|---|---|
+| UAT-01 | Route inventory, page load, navigation, responsive layout, form validation, filters, details and buttons | Per-case screenshot/results; no unexpected errors | First desktop list-page batch implemented; detail/mobile/other actions pending |
+| UAT-02 | Three end-to-end orders: normal kitchen, complex multi-supplier order, exception/rework | UI actions, entity IDs, timestamps, state transitions and independently expected amounts | Pending |
+| UAT-03 | All eight existing roles; own/foreign records, direct route and object/API denial | Separate browser sessions, expected access matrix, persisted state | First section matrix and manager scope implemented; deeper role writes pending |
+| UAT-04 | Cancel, retry, duplicate submission, shortages, payment exceptions, rejected changes, loss/reopen | Negative cases and invariant preservation | Pending |
+| UAT-05 | Independent financial oracle: exact receipts/costs/margin/debt, budget, bank, close periods | Expected vs actual in kopecks, discrepancy report | Pending |
+| UAT-06 | Isolated concurrent workload at 5/10/20/50 sessions, mixed read/write | p50/p95/p99, throughput, errors, contention and invariant reconciliation; thresholds agreed before release | Pending |
+| UAT-07 | Desktop/mobile, visual and usability review, interaction steps, accessibility | Screenshots, reproducible findings; staff confirms real workflow fit | Pending |
+| UAT-08 | Minimal defect fixes, retest and cumulative CI on exact code SHA | P0/P1 closure or explicit owner disposition, no weakened tests | Pending |
+| UAT-09 | Evidence report and go/no-go recommendation | Owner/staff signoff and separate operational gate evidence | Pending |
+
+## Initial execution
+New CRM automated UAT workflow runs on feature/crm-engineering only, with disposable PostgreSQL, local-only browser origin, synthetic fixtures, no real mail/bank/telephony, no production secrets, no GHCR/Coolify/deploy. Build local image, migrate and seed --pilot. Existing cumulative CI remains unchanged. First batch: real login forms for all eight roles plus separate foreign manager; 37 admin routes (including settings redirect); 7 non-admin roles × 9 section routes; manager contact/deal creation via UI and foreign object access rejection. API used for user fixture provisioning and independent assertions only; no mocks. Evidence results.json, screenshots and exact CI SHA. Findings, including test-script defects, are classified before fixes. 403 observations on restricted subresources are not automatically app defects; inspect against authorization policy. Route success alone is not functional acceptance. Later UI actions must not be credited to HTTP-only fixtures.
+
+## Gate rules
+No production access or main changes. Existing mandatory SSH credential rotation and history remediation remain release blockers. No deployment, actual live UAT, real customer data, staff training, production load or field metrics are claimed. Automated simulated UAT is evidence, not owner/staff sign-off. Do not equate passed initial tests with 100% UAT. Stop for confirmed security/data-loss defects; preserve tests and exact evidence.
