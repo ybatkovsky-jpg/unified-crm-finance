@@ -73,7 +73,7 @@ export default function AnalyticsDashboardPage() {
       })
     } catch (err) { setError("Не удалось загрузить панель аналитики.") }
     finally { setLoading(false) }
-  }, [period, roleKey, meLoading]
+  }, [period, roleKey, meLoading])
 
   useEffect(() => { fetchAll() }, [fetchAll])
 

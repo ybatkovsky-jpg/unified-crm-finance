@@ -50,7 +50,7 @@ export default function ProcurementDashboardPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить панель закупок.")
     } finally { setLoading(false) }
-  }, [roleKey, meLoading]
+  }, [roleKey, meLoading])
 
   useEffect(() => { fetchData() }, [fetchData])
 
