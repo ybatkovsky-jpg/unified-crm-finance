@@ -1816,15 +1816,47 @@ try{
             await action(owner,installRoot()+'/status','PATCH',()=>installCard(owner).getByRole('button',{name:'Начать',exact:true}).click(),409)
             await installCard(owner).getByRole('alert').getByText('Остаток оплаты по заказу ещё не получен.',{exact:true}).waitFor({state:'visible'})
             await picture(owner,'installation-payment-block')
-            await owner.getByRole('button',{name:'Закрыть заказ',exact:true}).click()
-            const modal=owner.getByRole('alertdialog',{name:'Закрыть заказ?',exact:true})
+            // The local AlertDialog wrapper uses Base UI Dialog primitives.
+            // Its popup has the accessible role "dialog", not "alertdialog".
+            const trigger=owner.getByRole('button',{name:'Закрыть заказ',exact:true})
+            assert.equal(await trigger.count(),1)
+            assert.equal(await trigger.isEnabled(),true)
+            const readinessResponse=owner.waitForResponse(r=>new URL(r.url()).pathname===closeRoute&&r.request().method()==='GET')
+            await trigger.click()
+            const response=await readinessResponse
+            assert.equal(response.status(),200)
+            const uiReadiness=(await response.json()).data
+            assert.deepEqual(uiReadiness,readiness)
+            const modal=owner.getByRole('dialog',{name:'Закрыть заказ?',exact:true})
+            await modal.waitFor({state:'visible'})
+            assert.equal(await modal.count(),1)
+            assert.equal(await modal.getAttribute('data-slot'),'alert-dialog-content')
             await modal.getByText('Завершите отмеченные этапы и проверьте оплаты перед закрытием.',{exact:true}).waitFor({state:'visible'})
-            assert.equal(await modal.getByRole('button',{name:'Закрыть заказ',exact:true}).isEnabled(),false)
+            for(const condition of readiness.conditions){
+             await modal.getByText(condition.label,{exact:true}).waitFor({state:'visible'})
+             // Some fulfilled conditions repeat their label as their detail.
+             if(condition.detail!==condition.label)await modal.getByText(condition.detail,{exact:true}).waitFor({state:'visible'})
+            }
+            const confirm=modal.getByRole('button',{name:'Закрыть заказ',exact:true})
+            assert.equal(await confirm.count(),1)
+            const disabled=await confirm.isDisabled()
+            assert.equal(disabled,true)
+            const buttonState=await confirm.evaluate(el=>({disabled:el.hasAttribute('disabled'),ariaDisabled:el.getAttribute('aria-disabled')}))
+            assert.ok(buttonState.disabled||buttonState.ariaDisabled==='true')
             await picture(owner,'closure-block')
             await modal.getByRole('button',{name:'Отмена',exact:true}).click()
+            await modal.waitFor({state:'hidden'})
             const reject=await manager.context.request.post(origin+projectRoute+'/complete',{data:{}})
             assert.equal(reject.status(),409)
-            assert.deepEqual(await snapshot(),before)
+            const refusal=await reject.json()
+            assert.equal(Object.hasOwn(refusal,'data'),false)
+            assert.ok(refusal.message.includes('Невыполненные условия закрытия'))
+            for(const condition of readiness.conditions.filter(c=>!c.met))assert.ok(refusal.message.includes(condition.label),condition.label)
+            const after=await snapshot()
+            assert.deepEqual(after,before)
+            assert.deepEqual(await readClose(),readiness)
+            evidence6('closure-block-ui-api',{ready:false,confirmDisabled:true,status:409,unchanged:true},{ready:uiReadiness.ready,confirmDisabled:disabled,status:reject.status(),unchanged:true})
+            report.uat02d2b1.closureBlock={buttonState,refusal,readiness:uiReadiness}
            })
            await guarded('uat02d2b1-final-payment-ui',dp,async()=>{
             await visit(dp,'/projects/'+projectId,true,'director')
