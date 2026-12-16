@@ -2,7 +2,7 @@ name: E02 budget browser
 on:
   push:
     branches: [feature/crm-engineering]
-    paths: ['apps/web/**', '.github/workflows/e02-budget-browser.yml']
+    paths: ['apps/web/**', '.github/workflows/e02-budget-browser.yml', '.github/workflows/deploy.yml']
   workflow_dispatch:
 permissions:
   contents: read
