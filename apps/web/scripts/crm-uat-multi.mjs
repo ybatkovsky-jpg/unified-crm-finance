@@ -4,27 +4,36 @@ import {randomUUID} from 'node:crypto'
 
 // All positive writes originate in browser controls. Context requests are GET
 // or explicitly rejected negative probes; no creation fixtures or SQL writes.
-export async function runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname}){
- const scope=report.uat02f={state:'started',entities:{},transitions:[],access:[],gates:[
+export async function runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname,exception=false}){
+ const prefix=exception?'uat02g':'uat02f',planned=exception?37:33
+ const scope=report[prefix]={state:'started',entities:{},transitions:[],access:[],gates:[
   'Partial physical receipt against one invoice/request requires allocation policy; current linked receipt is full only.',
   'WarehouseItem has optional location text, no independent warehouse dimension or transfer ledger; two distinct material cards are not two physical warehouses.',
   'Recorded contract/act signature status is synthetic, not a physical or qualified e-signature.',
   'Supplier response is entered by UI; purchase send records internal outbound evidence, not proof of actual external mail delivery.'
  ]}
- const title='УАТ Комплекс '+stamp, clientSurname=surname+'-Второй'
+ const title=(exception?'УАТ Переделка ':'УАТ Комплекс ')+stamp, clientSurname=surname+(exception?'-Третий':'-Второй')
+ const contractAmount=exception?500000:600000,preAmount=exception?350000:420000,finalAmount=exception?150000:180000
+ const reworkCost=5000
+ if(exception)scope.gates.push('Internal rework is an additional installation visit at company expense, not a customer change order. Material return, reversing an issued BOM movement and post-acceptance warranty accounting require separate policy and linked reversal ledger; generic stock in is not a return.')
+ let cancelled=[],rejectedApprovalId=null,reworkJob=null
  const d=actors.get('director'),s=actors.get('supply'),t=actors.get('technologist'),installer=actors.get('installer')
  const p=manager.page,dp=d.page,sp=s.page,tp=t.page,ap=admin.page
- const lines=[
+ const lines=exception?[
+  {name:'Панели Переделка '+stamp,article:'UAT-REWORK-PANEL-'+stamp,quantity:8,unit:'лист',price:4200,supplierName:'УАТ Ремонт Панели '+stamp,deliveryCost:1700,installCost:12000},
+  {name:'Фурнитура Переделка '+stamp,article:'UAT-REWORK-FIT-'+stamp,quantity:20,unit:'шт',price:1250,supplierName:'УАТ Ремонт Фурнитура '+stamp,deliveryCost:1300,installCost:8000}
+ ]:[
   {name:'Панели Комплекс '+stamp,article:'UAT-MULTI-PANEL-'+stamp,quantity:12,unit:'лист',price:5000,supplierName:'УАТ Панели '+stamp,deliveryCost:2500,installCost:15000},
   {name:'Фурнитура Комплекс '+stamp,article:'UAT-MULTI-FIT-'+stamp,quantity:30,unit:'шт',price:800,supplierName:'УАТ Фурнитура '+stamp,deliveryCost:1500,installCost:10000}
  ]
+ const invoiceTotal=exception?5860000:8400000,firstInvoiceTotal=exception?3360000:6000000,secondInvoiceTotal=exception?2500000:2400000
  const cents=v=>{assert.ok(Number.isFinite(Number(v)));return Math.round(Number(v)*100)}
  const ev=(step,expected,actual)=>{scope.transitions.push({step,at:new Date().toISOString(),expected,actual});assert.deepEqual(actual,expected,step)}
  const read=async(route,actor=d)=>{const res=await actor.context.request.get(origin+route);assert.equal(res.status(),200,route+' '+await res.text());return (await res.json()).data}
  const deny=async(actor,method,route,data,status)=>{const res=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})});const body=await res.json();assert.equal(res.status(),status,method+' '+route+' '+JSON.stringify(body));assert.equal(Object.hasOwn(body,'data'),false);return {method,route,expected:status,actual:res.status(),message:body.message??body.error}}
  const act=async(page,route,method,click,status)=>{const [res]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===route&&r.request().method()===method),click()]);assert.equal(res.status(),status,method+' '+route+' '+await res.text());return (await res.json()).data}
- const shot=async(page,name,locator)=>{if(locator)await locator.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'uat02f-'+name+'.png'),animations:'disabled'})}
- const step=(name,page,fn)=>report.results.every(x=>x.status==='pass')?check('uat02f-'+name,page,fn):Promise.resolve()
+ const shot=async(page,name,locator)=>{if(locator)await locator.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,prefix+'-'+name+'.png'),animations:'disabled'})}
+ const step=(name,page,fn)=>report.results.every(x=>x.status==='pass')?check(prefix+'-'+name,page,fn):Promise.resolve()
  const chooseEntity=async(page,field,value,label=value)=>{await field.fill(value);await page.locator('[data-slot="entity-search-content"]').getByText(label,{exact:true}).click()}
  const date=new Date().toISOString().slice(0,10)
  const stageDate=new Date(Date.now()+86400000).toISOString().slice(0,10)
@@ -35,7 +44,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   let modal=p.getByRole('dialog')
   await modal.getByPlaceholder('Иван',{exact:true}).fill('УАТ')
   await modal.getByPlaceholder('Иванов',{exact:true}).fill(clientSurname)
-  await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill('+79990005678')
+  await modal.getByPlaceholder('+7 999 123-45-67',{exact:true}).fill(exception?'+79990006789':'+79990005678')
   await modal.getByPlaceholder('ivan@example.com',{exact:true}).fill('multi-'+stamp+'@example.invalid')
   contact=await act(p,'/api/contacts','POST',()=>modal.locator('button[type=submit]').click(),201)
   await modal.waitFor({state:'hidden'})
@@ -43,7 +52,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await p.getByRole('button',{name:'Создать сделку',exact:true}).click()
   modal=p.getByRole('dialog',{name:'Новая сделка'})
   await modal.locator('#title').fill(title)
-  await modal.locator('#amount').fill('600000')
+  await modal.locator('#amount').fill(String(contractAmount))
   await modal.getByRole('button',{name:'Добавить контакт',exact:true}).click()
   await chooseEntity(p,modal.getByPlaceholder('Поиск контакта...', {exact:true}),clientSurname,'УАТ '+clientSurname)
   deal=await act(p,'/api/deals','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
@@ -51,7 +60,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await visit(p,'/deals/'+deal.id,true,'manager_designer')
   await p.getByRole('button',{name:'Создать КП',exact:true}).click()
   await p.locator('#offer-title').fill('КП '+title)
-  await p.locator('#offer-amount').fill('600000')
+  await p.locator('#offer-amount').fill(String(contractAmount))
   offer=await act(p,'/api/deals/'+deal.id+'/offers','POST',()=>p.locator('#offer-title').locator('..').locator('..').getByRole('button',{name:'Создать',exact:true}).click(),201)
   const row=p.locator('li').filter({has:p.getByRole('link',{name:offer.number,exact:true})})
   for(const status of ['sent','won']){
@@ -64,7 +73,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   scope.entities={contactId:contact.id,dealId:deal.id,offerId:offer.id,projectId:order.project.id,contractId:order.contract.id,lines}
   await p.waitForURL(u=>u.pathname===url)
   const saved=await read(pr),c=await read(cr),dl=await read('/api/deals/'+deal.id)
-  ev('sale',{contact:contact.id,manager:manager.user.id,deal:deal.id,contract:c.id,amount:60000000,number:c.number,dealProject:saved.id,contractStatus:'draft'},{contact:saved.contactId,manager:saved.managerId,deal:saved.dealId,contract:saved.contractId,amount:cents(saved.contractAmount),number:saved.externalNumber,dealProject:dl.projectId,contractStatus:c.status})
+  ev('sale',{contact:contact.id,manager:manager.user.id,deal:deal.id,contract:c.id,amount:contractAmount*100,number:c.number,dealProject:saved.id,contractStatus:'draft'},{contact:saved.contactId,manager:saved.managerId,deal:saved.dealId,contract:saved.contractId,amount:cents(saved.contractAmount),number:saved.externalNumber,dealProject:dl.projectId,contractStatus:c.status})
   await shot(p,'sale',p.getByRole('heading',{name:title,exact:true}))
  })
  const payment=async(type,amount)=>{
@@ -75,6 +84,12 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await row.getByRole('button',{name:'Платёж',exact:true}).click()
   const modal=dp.getByRole('dialog',{name:'Зафиксировать платёж',exact:true})
   assert.equal(cents(await modal.locator('#pay-amount').inputValue()),amount*100)
+  if(exception&&type==='final'){
+   const old={stages:await read(pr+'/payments'),tx:await read('/api/transactions?projectId='+order.project.id),fin:await read(pr+'/finances')}
+   const bad='/api/project-payments/'+stage.id+'/record'
+   for(const [value,status] of [[-1,400],[0,400],[amount+1,409]])await deny(d,'POST',bad,{amount:value,paymentMethod:'bank'},status)
+   ev('invalid-payment-rollback',old,{stages:await read(pr+'/payments'),tx:await read('/api/transactions?projectId='+order.project.id),fin:await read(pr+'/finances')})
+  }
   await modal.locator('#pay-amount').fill(String(amount))
   await act(dp,'/api/project-payments/'+stage.id+'/record','POST',()=>modal.getByRole('button',{name:'Зафиксировать',exact:true}).click(),201)
   await modal.waitFor({state:'hidden'})
@@ -83,18 +98,23 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   assert.ok(saved.receivedAt&&tx?.id)
   ev('payment-'+type,{status:'paid',amount:amount*100,tx:amount*100,actor:d.user.id,project:order.project.id},{status:saved.status,amount:cents(saved.receivedAmount),tx:cents(tx.amount),actor:tx.createdBy,project:tx.projectId})
   await row.getByText('Оплачено',{exact:true}).waitFor()
+  if(exception){
+   const old={stages:await read(pr+'/payments'),tx:await read('/api/transactions?projectId='+order.project.id),fin:await read(pr+'/finances')}
+   await deny(d,'POST','/api/project-payments/'+stage.id+'/record',{amount,paymentMethod:'bank'},409)
+   ev('payment-replay-'+type,old,{stages:await read(pr+'/payments'),tx:await read('/api/transactions?projectId='+order.project.id),fin:await read(pr+'/finances')})
+  }
   await shot(dp,'payment-'+type,row)
  }
  await step('kickoff-ui',p,async()=>{
   payments=await read(pr+'/payments')
-  ev('payment-plan',[42000000,18000000],['prepayment','final'].map(k=>cents(payments.find(x=>x.paymentType===k).plannedAmount)))
+  ev('payment-plan',[preAmount*100,finalAmount*100],['prepayment','final'].map(k=>cents(payments.find(x=>x.paymentType===k).plannedAmount)))
   await visit(p,'/contracts/'+order.contract.id,true,'manager_designer')
   await p.getByRole('button',{name:'Изменить',exact:true}).click()
   await p.locator('#status').click()
   await p.getByRole('option',{name:'Подписан',exact:true}).click()
   await act(p,cr,'PATCH',()=>p.getByRole('button',{name:'Сохранить',exact:true}).click(),200)
   assert.equal((await read(cr)).status,'signed')
-  await payment('prepayment',420000)
+  await payment('prepayment',preAmount)
   await visit(p,url,true,'manager_designer')
   await act(p,pr,'PATCH',()=>p.getByRole('button',{name:'Начать выполнение',exact:true}).click(),200)
   assert.equal((await read(pr)).status,'active')
@@ -111,7 +131,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   const row=tp.getByRole('row').filter({hasText:'Замер #2 (полный) — '+title})
   await row.getByRole('link',{name:'проект',exact:true}).click()
   await tp.waitForURL(u=>u.pathname===url)
-  const file=path.join(out,'uat02f-bom.xlsx')
+  const file=path.join(out,prefix+'-bom.xlsx')
   makeBomWorkbook(file,[['Наименование','Артикул','Количество','Единица','Цена'],...lines.map(x=>[x.name,x.article,x.quantity,x.unit,x.price])])
   const [chooser]=await Promise.all([tp.waitForEvent('filechooser'),tp.getByRole('button',{name:'Загрузить Excel',exact:true}).click()])
   await chooser.setFiles(file)
@@ -150,7 +170,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   const b=await read('/api/bom?projectId='+order.project.id)
   ev('supplier-assignment',{status:'locked',ids:lines.map(x=>x.supplierId)},{status:b.status,ids:lines.map(x=>b.items.find(i=>i.id===x.bomItemId).supplierId)})
  })
- await step('grouped-requests-ui',sp,async()=>{
+ const createRequests=async()=>{
   for(const l of lines)assert.deepEqual((await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article),[])
   await visit(sp,'/procurement/purchase-requests',true,'supply')
   await sp.getByRole('button',{name:'Создать из спецификации',exact:true}).click()
@@ -168,9 +188,11 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    assert.deepEqual(responses.map(r=>r.status()),[201,201])
   }finally{sp.off('response',onResponse)}
   const list=await read('/api/purchase-requests?projectId='+order.project.id)
-  assert.equal(list.length,2)
+  assert.equal(list.length,cancelled.length+2)
+  const active=list.filter(x=>x.status!=='cancelled')
+  assert.equal(active.length,2)
   for(const l of lines){
-   const req=list.find(x=>x.supplierId===l.supplierId)
+   const req=active.find(x=>x.supplierId===l.supplierId)
    assert.ok(req);l.requestId=req.id;l.requestNumber=req.number
    const items=await read('/api/purchase-requests/'+req.id+'/items')
    assert.equal(items.length,1);l.purchaseItemId=items[0].id
@@ -178,12 +200,40 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   }
   await shot(sp,'group-created',modal)
   await modal.getByRole('button',{name:'Готово',exact:true}).click()
+ }
+ await step('grouped-requests-ui',sp,createRequests)
+ if(exception)await step('cancel-and-recreate-requests-ui',p,async()=>{
+  for(const l of lines){
+   const id=l.requestId,root='/api/purchase-requests/'+id
+   await visit(p,'/procurement/purchase-requests/'+id,true,'manager_designer')
+   await p.getByRole('combobox',{name:'Статус заявки',exact:true}).click()
+   await act(p,root+'/status','PATCH',()=>p.getByRole('option',{name:'Отменён',exact:true}).click(),200)
+   const req=await read(root)
+   assert.equal(req.status,'cancelled')
+   const line=(await read(root+'/items'))[0]
+   await deny(manager,'POST',root+'/send',{},409)
+   await deny(manager,'PATCH','/api/purchase-requests/items/'+line.id+'/receive',{},409)
+   ev('cancelled-request-immutable-'+id,req,await read(root))
+   cancelled.push({requestId:id,purchaseItemId:line.id,supplierId:l.supplierId,record:req})
+   await shot(p,'cancelled-'+l.article,p.getByRole('heading',{name:new RegExp(l.requestNumber)}))
+  }
+  scope.entities.cancelledRequests=cancelled.map(({record,...x})=>x)
+  await createRequests()
+  assert.equal(new Set([...cancelled.map(x=>x.requestId),...lines.map(x=>x.requestId)]).size,4)
+  for(const l of lines)assert.deepEqual((await read('/api/warehouse?search='+encodeURIComponent(l.article))).filter(x=>x.article===l.article),[])
+  const list=await read('/api/purchase-requests?projectId='+order.project.id)
+  ev('request-retry',{cancelled:2,draft:2,unique:4},{cancelled:list.filter(x=>x.status==='cancelled').length,draft:list.filter(x=>x.status==='draft').length,unique:new Set(list.map(x=>x.id)).size})
  })
  for(const [i,l] of lines.entries()){
   await step('supplier-response-'+i,p,async()=>{
    const root='/api/purchase-requests/'+l.requestId
    await visit(p,'/procurement/purchase-requests/'+l.requestId,true,'manager_designer')
    await act(p,root+'/send','POST',()=>p.getByRole('button',{name:'Отправить',exact:true}).click(),200)
+   if(exception){
+    const sent=await read(root),items=await read(root+'/items')
+    await deny(manager,'POST',root+'/send',{},409)
+    ev('send-replay-'+i,{request:sent,items},{request:await read(root),items:await read(root+'/items')})
+   }
    const row=p.getByRole('table',{name:'Сверка ответа поставщика',exact:true}).locator('tbody tr[data-purchase-item-id="'+l.purchaseItemId+'"]')
    const fields=row.getByRole('spinbutton')
    if(i===0){
@@ -352,30 +402,63 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await sp.waitForFunction(id=>Array.from(document.querySelectorAll('select')).some(el=>el.value===id),l.stockId)
    assert.equal(await modal.getByRole('combobox',{name:'Складская позиция'}).inputValue(),l.stockId)
    await modal.getByRole('combobox',{name:'Производственный наряд',exact:true}).selectOption({label:l.productionTitle})
-   await modal.getByRole('spinbutton',{name:'Количество к списанию (свой резерв используется первым)'}).fill(String(l.quantity))
+   const qty=modal.getByRole('spinbutton',{name:'Количество к списанию (свой резерв используется первым)'})
+   if(exception){
+    const route='/api/warehouse/'+l.stockId+'/transactions',before=await read('/api/warehouse/'+l.stockId)
+    await qty.fill(String(l.quantity+1))
+    assert.equal(await modal.getByRole('button',{name:'Подтвердить списание',exact:true}).isDisabled(),true)
+    await shot(sp,'shortage-ui-'+i,modal)
+    await deny(s,'POST',route,{type:'out',quantity:l.quantity+1,bomItemId:l.bomItemId,productionId:l.productionId},409)
+    await deny(s,'POST',route,{type:'out',quantity:0,bomItemId:l.bomItemId,productionId:l.productionId},400)
+    ev('shortage-and-overissue-rollback-'+i,before,await read('/api/warehouse/'+l.stockId))
+   }
+   await qty.fill(String(l.quantity))
    await shot(sp,'issue-'+i,modal)
    const tx=await act(sp,'/api/warehouse/'+l.stockId+'/transactions','POST',()=>modal.getByRole('button',{name:'Подтвердить списание',exact:true}).click(),201)
    l.issueId=tx.id
    const card=await read('/api/warehouse/'+l.stockId),m=card.transactions.find(x=>x.id===tx.id)
    assert.ok(m)
+   if(exception){
+    await deny(s,'POST','/api/warehouse/'+l.stockId+'/transactions',{type:'out',quantity:1,bomItemId:l.bomItemId,productionId:l.productionId},409)
+    ev('issue-replay-rollback-'+i,card,await read('/api/warehouse/'+l.stockId))
+   }
    ev('issue-'+i,{remaining:0,available:0,reserved:0,quantity:l.quantity,type:'out',unitCost:l.price*100,production:l.productionId,bom:l.bomItemId,project:order.project.id},{remaining:Number(card.quantity),available:Number(card.availableQty),reserved:Number(card.reservedQty),quantity:Number(m.quantity),type:m.type,unitCost:cents(m.unitCost),production:m.productionId,bom:m.bomItemId,project:m.projectId})
   })
  }
- await step('final-payment-ui',dp,()=>payment('final',180000))
- await step('two-installations-ui',p,async()=>{
-  for(const [i,l] of lines.entries()){
+ const createInstallation=async(cost,notes)=>{
    await visit(p,url,true,'manager_designer')
    await p.locator('#order-installation').getByRole('button',{name:'Добавить заход',exact:true}).click()
    const modal=p.getByRole('dialog',{name:'Новый заход на монтаж',exact:true})
    await chooseEntity(p,modal.locator('#installation-worker'),'UAT installer')
    await modal.locator('#plannedDate').fill(date)
    await modal.locator('#advancePercent').fill('30')
-   await modal.locator('#advanceAmount').fill(String(l.installCost*.3))
-   await modal.locator('#cost').fill(String(l.installCost))
-   await modal.locator('#notes').fill('Монтаж комплексного заказа '+(i+1))
+   await modal.locator('#advanceAmount').fill(String(cost*.3))
+   await modal.locator('#cost').fill(String(cost))
+   await modal.locator('#notes').fill(notes)
    const job=await act(p,pr+'/installations','POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
-   l.installationId=job.id
    await modal.waitFor({state:'hidden'})
+   return job
+ }
+ if(exception)await step('unpaid-installation-ui',p,async()=>{
+  const job=await createInstallation(lines[0].installCost,'Монтаж заказа: ожидает остаток оплаты')
+  lines[0].installationId=job.id
+  const root='/api/installations/'+job.id,card=p.locator('[data-installation-id="'+job.id+'"]')
+  const before={job:await read(root),fin:await read(pr+'/finances'),project:await read(pr)}
+  assert.equal(before.job.status,'planned')
+  await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Начать',exact:true}).click(),409)
+  await card.getByRole('alert').getByText('Остаток оплаты по заказу ещё не получен.',{exact:true}).waitFor()
+  await shot(p,'unpaid-installation',card)
+  ev('unpaid-installation-rollback',before,{job:await read(root),fin:await read(pr+'/finances'),project:await read(pr)})
+ })
+ await step('final-payment-ui',dp,()=>payment('final',finalAmount))
+ await step('two-installations-ui',p,async()=>{
+  for(const [i,l] of lines.entries()){
+   let job
+   if(l.installationId){
+    await visit(p,url,true,'manager_designer')
+    job=await read('/api/installations/'+l.installationId)
+   }else job=await createInstallation(l.installCost,'Монтаж '+title+' '+(i+1))
+   l.installationId=job.id
    const card=p.locator('[data-installation-id="'+job.id+'"]'),root='/api/installations/'+job.id
    await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Начать',exact:true}).click(),200)
    await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Завершить',exact:true}).click(),200)
@@ -386,6 +469,37 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   }
   const list=await read(pr+'/installations')
   assert.equal(list.length,2)
+ })
+ if(exception)await step('rework-planned-closure-block-ui',p,async()=>{
+  reworkJob=await createInstallation(reworkCost,'Внутренняя переделка: регулировка и устранение дефекта монтажа за счёт компании')
+  scope.entities.reworkInstallationId=reworkJob.id
+  const root='/api/installations/'+reworkJob.id,card=p.locator('[data-installation-id="'+reworkJob.id+'"]')
+  const before={job:await read(root),jobs:await read(pr+'/installations'),project:await read(pr),fin:await read(pr+'/finances'),act:await read(pr+'/acceptance-act'),ready:await read(pr+'/closure-readiness')}
+  assert.equal(before.jobs.length,3);assert.equal(before.job.status,'planned');assert.equal(before.act,null)
+  assert.equal(before.ready.conditions.find(c=>c.key==='work_completed').met,false)
+  await shot(p,'rework-planned',card)
+  await p.getByRole('button',{name:'Закрыть заказ',exact:true}).click()
+  const modal=p.getByRole('dialog',{name:'Закрыть заказ?',exact:true})
+  const condition=modal.locator('[data-closure-condition="work_completed"]')
+  await condition.waitFor()
+  assert.equal(await condition.getAttribute('data-met'),'false')
+  assert.equal(await modal.getByRole('button',{name:'Закрыть заказ',exact:true}).isDisabled(),true)
+  await shot(p,'rework-closure-block',modal)
+  await modal.getByRole('button',{name:'Отмена',exact:true}).click()
+  await modal.waitFor({state:'hidden'})
+  await deny(manager,'POST',pr+'/complete',{},409)
+  ev('rework-closure-block-rollback',before,{job:await read(root),jobs:await read(pr+'/installations'),project:await read(pr),fin:await read(pr+'/finances'),act:await read(pr+'/acceptance-act'),ready:await read(pr+'/closure-readiness')})
+ })
+ if(exception)await step('rework-completed-ui',p,async()=>{
+  const root='/api/installations/'+reworkJob.id,card=p.locator('[data-installation-id="'+reworkJob.id+'"]')
+  await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Начать',exact:true}).click(),200)
+  await act(p,root+'/status','PATCH',()=>card.getByRole('button',{name:'Завершить',exact:true}).click(),200)
+  const done=await read(root),jobs=await read(pr+'/installations'),f=await read(pr+'/finances')
+  assert.ok(done.actualStartDate&&done.actualEndDate)
+  ev('rework-cost',{status:'completed',cost:500000,installations:3,allCompleted:true,installationCost:2500000,contract:50000000,workReady:true},{status:done.status,cost:cents(done.cost),installations:jobs.length,allCompleted:jobs.every(j=>j.status==='completed'),installationCost:cents(f.result.expenseBreakdown.installation),contract:cents(f.contractAmount),workReady:(await read(pr+'/closure-readiness')).conditions.find(c=>c.key==='work_completed').met})
+  await deny(manager,'PATCH',root+'/status',{status:'completed'},409)
+  assert.deepEqual(await read(root),done)
+  await shot(p,'rework-completed',card)
  })
  await step('acceptance-ui',p,async()=>{
   await visit(p,url,true,'manager_designer')
@@ -408,22 +522,46 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    const modal=sp.getByRole('dialog',{name:'Заявка на оплату',exact:true})
    await modal.locator('[data-payment-approval-invoice="'+l.invoiceId+'"]').waitFor()
    await modal.locator('#comment').fill('УАТ комплекс: полная сумма')
-   const approval=await act(sp,'/api/approvals','POST',()=>modal.getByRole('button',{name:'Отправить на согласование',exact:true}).click(),201)
-   l.approvalId=approval.id
+   let approval=await act(sp,'/api/approvals','POST',()=>modal.getByRole('button',{name:'Отправить на согласование',exact:true}).click(),201)
    await modal.waitFor({state:'hidden'})
+   if(exception&&i===0){
+    await visit(dp,'/procurement/approvals/'+approval.id,true,'director')
+    await dp.locator('#comment').fill('УАТ: отклонено до дополнительной проверки')
+    await act(dp,'/api/approvals/'+approval.id+'/decide','POST',()=>dp.getByRole('button',{name:'Отклонить',exact:true}).click(),200)
+    rejectedApprovalId=approval.id;scope.entities.rejectedApprovalId=approval.id
+    const rejected=await read('/api/approvals/'+approval.id)
+    assert.equal(rejected.status,'rejected');assert.equal(rejected.decidedBy,d.user.id)
+    const old={invoice:await read(root),tx:await read('/api/transactions?projectId='+order.project.id),fin:await read(pr+'/finances')}
+    await visit(dp,'/procurement/invoices/'+l.invoiceId,true,'director')
+    await dp.locator('[data-payment-readiness="missing"]').waitFor()
+    assert.equal(await dp.getByRole('button',{name:'Оплатить',exact:true}).isDisabled(),true)
+    await deny(d,'POST',root+'/pay',{},409)
+    await deny(d,'POST','/api/approvals/'+approval.id+'/decide',{decision:'approved'},409)
+    ev('rejected-approval-rollback',old,{invoice:await read(root),tx:await read('/api/transactions?projectId='+order.project.id),fin:await read(pr+'/finances')})
+    await shot(dp,'approval-rejected',dp.locator('[data-payment-readiness="missing"]'))
+    await visit(sp,'/procurement/invoices/'+l.invoiceId,true,'supply')
+    await sp.getByRole('button',{name:'Запросить согласование оплаты',exact:true}).click()
+    await modal.locator('[data-payment-approval-invoice="'+l.invoiceId+'"]').waitFor()
+    await modal.locator('#comment').fill('УАТ: повтор после проверки')
+    approval=await act(sp,'/api/approvals','POST',()=>modal.getByRole('button',{name:'Отправить на согласование',exact:true}).click(),201)
+    assert.notEqual(approval.id,rejectedApprovalId)
+    await modal.waitFor({state:'hidden'})
+    assert.deepEqual(await read('/api/approvals/'+rejectedApprovalId),rejected)
+   }
+   l.approvalId=approval.id
    await visit(dp,'/procurement/approvals/'+approval.id,true,'director')
    await dp.locator('#comment').fill('УАТ комплекс: одобрено')
    await act(dp,'/api/approvals/'+approval.id+'/decide','POST',()=>dp.getByRole('button',{name:'Одобрить',exact:true}).click(),200)
    await visit(dp,'/procurement/invoices/'+l.invoiceId,true,'director')
    await dp.locator('[data-payment-readiness="ready"]').waitFor()
    const before=await read(pr+'/finances')
-   assert.equal(cents(before.payable),i===0?8400000:2400000)
+   assert.equal(cents(before.payable),i===0?invoiceTotal:secondInvoiceTotal)
    await act(dp,root+'/pay','POST',()=>dp.getByRole('button',{name:'Оплатить',exact:true}).click(),200)
    const invoice=await read(root),txs=(await read('/api/transactions?projectId='+order.project.id)).filter(x=>x.invoiceId===l.invoiceId&&x.type==='expense'&&x.status==='confirmed')
    assert.ok(invoice.paidAt)
    ev('invoice-payment-'+i,{count:1,amount:l.quantity*l.price*100,state:'paid'},{count:txs.length,amount:txs.reduce((n,x)=>n+cents(x.amount),0),state:invoice.paymentReadiness.state})
    const after=await read(pr+'/finances')
-   ev('independent-payable-'+i,{payable:i===0?2400000:0,ledger:i===0?6000000:8400000},{payable:cents(after.payable),ledger:cents(after.spent)})
+   ev('independent-payable-'+i,{payable:i===0?secondInvoiceTotal:0,ledger:i===0?firstInvoiceTotal:invoiceTotal},{payable:cents(after.payable),ledger:cents(after.spent)})
    if(i===0)assert.equal((await read('/api/invoices/'+lines[1].invoiceId)).status,'approved')
    await dp.locator('[data-payment-readiness="paid"]').waitFor()
    await shot(dp,'paid-'+i,dp.locator('[data-payment-readiness="paid"]'))
@@ -431,7 +569,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
  }
  const oracle=async()=>{
   const f=await read(pr+'/finances'),r=f.result,b=r.expenseBreakdown,tx=await read('/api/transactions?projectId='+order.project.id)
-  const expected={received:60000000,income:60000000,ledger:8400000,delivery:400000,installation:2500000,bonus:6000000,warehouse:0,fallback:0,expense:17300000,profit:42700000,margin:71,receivable:0,payable:0,cash:51600000,invoiceExpenses:2,incomeTransactions:2}
+  const expected=exception?{received:50000000,income:50000000,ledger:5860000,delivery:300000,installation:2500000,bonus:5000000,warehouse:0,fallback:0,expense:13660000,profit:36340000,margin:73,receivable:0,payable:0,cash:44140000,invoiceExpenses:2,incomeTransactions:2}:{received:60000000,income:60000000,ledger:8400000,delivery:400000,installation:2500000,bonus:6000000,warehouse:0,fallback:0,expense:17300000,profit:42700000,margin:71,receivable:0,payable:0,cash:51600000,invoiceExpenses:2,incomeTransactions:2}
   const actual={received:cents(f.received),income:cents(r.income),ledger:cents(b.ledger),delivery:cents(b.delivery),installation:cents(b.installation),bonus:cents(b.designerBonus),warehouse:cents(b.warehouseMaterials),fallback:cents(b.invoiceFallback),expense:cents(r.expense),profit:cents(r.profit),margin:r.margin,receivable:cents(f.receivable),payable:cents(f.payable),cash:cents(f.cashResult),invoiceExpenses:tx.filter(x=>x.type==='expense'&&lines.some(l=>l.invoiceId===x.invoiceId)&&x.status==='confirmed').length,incomeTransactions:tx.filter(x=>x.type==='income'&&x.status==='confirmed').length}
   assert.deepEqual(f.invoicePaymentMismatches,[])
   ev('finance-oracle',expected,actual)
@@ -442,7 +580,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await visit(dp,url,true,'director')
   const b=await read(pr+'/designer-bonus')
   scope.entities.bonusId=b.id
-  assert.equal(cents(b.amount),6000000)
+  assert.equal(cents(b.amount),contractAmount*10)
   const card=dp.getByTestId('project-designer-bonus')
   await act(dp,'/api/designer-bonuses/'+b.id+'/mark-paid','PATCH',()=>card.getByRole('button',{name:'Отметить выплаченным',exact:true}).click(),200)
   const paid=await read(pr+'/designer-bonus')
@@ -458,7 +596,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   assert.equal(record.projectId,order.project.id)
   return record
  }
- const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:(await read('/api/transactions?projectId='+order.project.id)).sort((a,b)=>a.id.localeCompare(b.id)),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations'),bonus:await read(pr+'/designer-bonus'),history:await read(pr+'/history'),purchases:await Promise.all(lines.map(l=>document('/api/purchase-requests/'+l.requestId))),invoices:await Promise.all(lines.map(l=>document('/api/invoices/'+l.invoiceId))),deliveries:await Promise.all(lines.map(l=>document('/api/deliveries/'+l.deliveryId))),approvals:await Promise.all(lines.map(l=>read('/api/approvals/'+l.approvalId)))})
+ const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:(await read('/api/transactions?projectId='+order.project.id)).sort((a,b)=>a.id.localeCompare(b.id)),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations'),bonus:await read(pr+'/designer-bonus'),history:await read(pr+'/history'),purchases:await Promise.all(lines.map(l=>document('/api/purchase-requests/'+l.requestId))),invoices:await Promise.all(lines.map(l=>document('/api/invoices/'+l.invoiceId))),deliveries:await Promise.all(lines.map(l=>document('/api/deliveries/'+l.deliveryId))),approvals:await Promise.all([...lines.map(l=>l.approvalId),...(rejectedApprovalId?[rejectedApprovalId]:[])].map(id=>read('/api/approvals/'+id))),cancelledRequests:await Promise.all(cancelled.map(x=>document('/api/purchase-requests/'+x.requestId)))})
  await step('close-ui',p,async()=>{
   const ready=await read(pr+'/closure-readiness')
   ev('preclose-blocked',['stages_completed'],ready.conditions.filter(x=>!x.met).map(x=>x.key))
@@ -493,7 +631,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   finalState=await snapshot()
   const after=finalState.project,end=new Date(after.completedAt);end.setUTCFullYear(end.getUTCFullYear()+2)
   ev('closed',{status:'completed',start:after.completedAt,end:end.toISOString(),won:true},{status:after.status,start:after.warrantyStartDate,end:after.warrantyEndDate,won:(finalState.deal.DealStage??finalState.deal.stage).isWonStage})
-  for(const k of ['finances','transactions','act','stages','stocks','productions','installations','bonus','purchases','invoices','deliveries','approvals'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
+  for(const k of ['finances','transactions','act','stages','stocks','productions','installations','bonus','purchases','invoices','deliveries','approvals','cancelledRequests'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
   const history=finalState.history.filter(x=>x.toStatus==='completed')
   assert.equal(before.history.filter(x=>x.toStatus==='completed').length,0)
   assert.equal(history.length,1)
@@ -528,7 +666,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    const projectStage=finalState.stages[0].id
    const missing='/api/projects/'+randomUUID()
    if(projectReadable){
-    assert.equal(cents(detail.contractAmount),60000000)
+    assert.equal(cents(detail.contractAmount),contractAmount*100)
     assert.equal(detail.ProjectStage.length,7)
     if(!crm){
      assert.deepEqual(Object.keys(detail.deal).sort(),['id','title'])
@@ -582,7 +720,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    assert.deepEqual(await snapshot(),finalState)
   })
  }
- const own=report.results.filter(x=>x.id.startsWith('uat02f-'))
- scope.state=own.length===33&&own.every(x=>x.status==='pass')?'passed':'failed'
- scope.executed=own.length;scope.planned=33
+ const own=report.results.filter(x=>x.id.startsWith(prefix+'-'))
+ scope.state=own.length===planned&&own.every(x=>x.status==='pass')?'passed':'failed'
+ scope.executed=own.length;scope.planned=planned
 }

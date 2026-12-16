@@ -12,7 +12,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'251-case accepted kitchen regression + UAT-02f multisupplier',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'284-case accepted normal/multisupplier regression + UAT-02g exception/rework',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -2493,6 +2493,10 @@ try{
  if(report.results.length===251&&report.uat02e?.state==='passed'&&report.results.every(x=>x.status==='pass')){
   await runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp,surname})
  }
+ if(report.results.length===284&&report.uat02f?.state==='passed'&&report.results.every(x=>x.status==='pass')){
+  await runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp:stamp+'-R',surname,exception:true})
+ }
+ report.observationClassification=report.observations.map(o=>({ ...o,classification:o.path==='/api/bom'&&o.status===404?'expected-empty-BOM-before-import':'review-required'}))
  await save()
 }finally{
  for(const c of contexts)await c.close()
@@ -2502,4 +2506,6 @@ try{
 const failed=report.results.filter(x=>x.status==='fail')
 console.log(JSON.stringify({total:report.results.length,passed:report.results.length-failed.length,failed:failed.length,observations:report.observations.length}))
 assert.equal(failed.length,0,'UAT failures; see results.json')
-assert.equal(report.results.length,284,'All 251 baseline and 33 second-order checks must run')
+assert.equal(report.results.length,321,'All 284 baseline and 37 third-order checks must run')
+assert.equal(report.uat02f?.state,'passed')
+assert.equal(report.uat02g?.state,'passed')
