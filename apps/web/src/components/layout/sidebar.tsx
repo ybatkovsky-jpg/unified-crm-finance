@@ -16,7 +16,7 @@ import { signatureMotion } from "@/lib/signature-motion"
 import { Sofa, ChevronsLeft, ChevronsRight, X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { NAV_SECTIONS, getActiveSection } from "./nav-config"
+import { canShowNavPath, getActiveSection, visibleNavSections } from "./nav-config"
 import { SECTION_HOME } from "./section-home"
 import { useMe } from "./use-me"
 import { useBrand } from "./use-brand"
@@ -24,13 +24,14 @@ import { useBrand } from "./use-brand"
 export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse }: { mobileOpen: boolean; onMobileClose: () => void; collapsed: boolean; onToggleCollapse: () => void }) {
   const pathname = usePathname()
   const reduceMotion = useReducedMotion()
-  const { isDirector, isAdmin } = useMe()
+  const { me } = useMe()
   const { brand } = useBrand()
 
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
 
-  const sections = NAV_SECTIONS.filter((s) => (s.directorOnly ? isDirector || isAdmin : true))
+  const roleCodes = me?.roleCodes ?? []
+  const sections = visibleNavSections(roleCodes)
   const activeSection = getActiveSection(pathname)
 
   const renderContent = (compact: boolean) => (
@@ -70,7 +71,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
           return (
             <Link
               key={section.id}
-              href={SECTION_HOME[section.id] ?? section.children[0].href}
+              href={canShowNavPath(SECTION_HOME[section.id] ?? "", roleCodes) ? SECTION_HOME[section.id] : section.children[0].href}
               title={compact ? section.label : undefined}
               aria-label={section.label}
               aria-current={isActive ? "page" : undefined}

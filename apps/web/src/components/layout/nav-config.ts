@@ -7,6 +7,7 @@
  */
 
 import type { LucideIcon } from "lucide-react"
+import { hasSection, isRoleCode, pathToSection } from "@/lib/auth/roles"
 import {
   Users,
   ShoppingCart,
@@ -192,6 +193,35 @@ export function getActiveSection(pathname: string): NavSection {
   }
 
   return sections[0]
+}
+
+/**
+ * Navigation visibility mirrors existing section and report API permissions.
+ * This is a presentation filter, not an authorization boundary.
+ */
+export function canShowNavPath(href: string, roleCodes: readonly string[]): boolean {
+  const roles = roleCodes.filter(isRoleCode)
+  const section = pathToSection(href)
+  if (!section || !hasSection(roles, section)) return false
+  switch (href) {
+    case "/analytics/funnel": return hasSection(roles, "crm")
+    case "/analytics/margin": return hasSection(roles, "finance")
+    case "/analytics/team": return roles.includes("admin") || roles.includes("director")
+    case "/analytics/procurement": return roles.includes("admin") || roles.includes("director") || roles.includes("supply")
+    default: return true
+  }
+}
+
+/** Preserve the orders entry for project-only roles inside the CRM nav group. */
+export function visibleNavSection(section: NavSection, roleCodes: readonly string[]): NavSection {
+  const children = section.children.filter(child => canShowNavPath(child.href, roleCodes))
+  const label = section.id === "crm" && !children.some(child => child.href === "/deals") && children.some(child => child.href === "/projects")
+    ? "Заказы" : section.label
+  return { ...section, label, children }
+}
+
+export function visibleNavSections(roleCodes: readonly string[]): NavSection[] {
+  return NAV_SECTIONS.map(section => visibleNavSection(section, roleCodes)).filter(section => section.children.length > 0)
 }
 
 /** Users icon re-exported for the sidebar footer avatar fallback. */

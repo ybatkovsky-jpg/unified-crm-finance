@@ -17,7 +17,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { NotificationBell } from "@/components/notification-bell"
 import { ThemeToggle } from "./theme-toggle"
 import { GlobalSearch } from "./global-search"
-import { getActiveSection } from "./nav-config"
+import { getActiveSection, visibleNavSection } from "./nav-config"
 import { useMe } from "./use-me"
 
 export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
@@ -29,7 +29,7 @@ export function Topbar({ onOpenMobile }: { onOpenMobile: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const activeSection = getActiveSection(pathname)
+  const activeSection = visibleNavSection(getActiveSection(pathname), me?.roleCodes ?? [])
 
   // Close user menu on outside click
   useEffect(() => {

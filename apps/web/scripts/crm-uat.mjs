@@ -209,7 +209,12 @@ try{
    const card=actor.page.locator('.signature-executive-metric').filter({has:actor.page.getByText(name,{exact:true})})
    await card.getByText('Нет доступа',{exact:true}).waitFor({state:'visible'})
   }
-  assert.equal(await actor.page.locator('a[href="/analytics/team"]').count(),0)
+  for(const route of ['/analytics/funnel','/analytics/margin','/analytics/team','/analytics/procurement']){
+   assert.equal(await actor.page.locator('a[href="'+route+'"]').count(),0,route)
+  }
+  await actor.page.locator('aside[data-slot="sidebar"] a[href="/projects"]').waitFor({state:'visible'})
+  assert.equal(await actor.page.locator('aside[data-slot="sidebar"] a[href="/deals"]').count(),0)
+  assert.equal(await actor.page.locator('aside[data-slot="sidebar"] a[href="/finance"]').count(),0)
  })
  await check('storekeeper-procurement-home-accessible',actors.get('storekeeper')?.page,async()=>{
   const actor=actors.get('storekeeper');assert.ok(actor)
