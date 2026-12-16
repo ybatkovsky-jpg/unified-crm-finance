@@ -297,12 +297,12 @@ try {
   try{assert.equal((await anon.request.post(origin+mailRoot+'/send',{data:{}})).status(),401)}finally{await anon.close()}
   console.log('E04-04 browser: send/resend double-click guard and anonymous API denial verified')
   // E07-01: corrected metric caption and terminal-stage display on actual page.
-  const funnel=await show('/analytics/funnel','/api/analytics/funnel','all')
+  const e07Funnel=await show('/analytics/funnel','/api/analytics/funnel','all')
   await page.getByText('Выигранные / все сделки',{exact:true}).waitFor()
   const summary=page.getByText('Общая конверсия',{exact:true}).locator('..')
-  assert.match(await summary.textContent(),new RegExp(funnel.summary.overallConversion+'%'))
+  assert.match(await summary.textContent(),new RegExp(e07Funnel.summary.overallConversion+'%'))
   assert.equal(await page.getByText('Конверсия в '+stages.find(s=>s.isLostStage).name+':',{exact:false}).count(),0)
-  for(const stage of funnel.stages.filter(s=>s.stageToStageConversion===null)){
+  for(const stage of e07Funnel.stages.filter(s=>s.stageToStageConversion===null)){
     const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:stage.stageName,exact:true})})
     assert.equal((await row.locator('td').last().textContent()).trim(),'—')
   }
