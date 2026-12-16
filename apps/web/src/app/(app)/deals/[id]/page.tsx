@@ -673,18 +673,14 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       {/* Header */}
       <div className="signature-detail-header flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Button variant="ghost" size="icon" className="shrink-0 rounded-lg border bg-card" onClick={() => runGuarded(() => router.back())}>
+          <Button aria-label="Назад" variant="ghost" size="icon" className="shrink-0 rounded-lg border bg-card" onClick={() => runGuarded(() => router.back())}>
             <ArrowLeft className="size-4" />
           </Button>
           <div className="min-w-0"><p className="signature-detail-kicker">СДЕЛКА</p>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="signature-heading break-words text-2xl sm:text-3xl">{deal.title}</h1>
-              <Badge
-                style={{
-                  backgroundColor: stageColor,
-                  color: "#fff",
-                }}
-              >
+              <Badge variant="outline">
+                <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: stageColor }} />
                 {deal.stage?.name}
               </Badge>
               {isWon && <Badge variant="default">Выиграна</Badge>}
@@ -1163,7 +1159,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                 disabled={movingStage || stages.length === 0}
                 items={Object.fromEntries(stages.map((s) => [s.id, s.name]))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger aria-label="Этап сделки" className="w-full">
                   <span className="flex items-center gap-2">
                     <span
                       className="size-2.5 shrink-0 rounded-full"
@@ -1276,7 +1272,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
                       <div
                         key={t.id}
                         className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
-                          t.status === "done" ? "opacity-60 bg-muted/30" : ""
+                          t.status === "done" ? "bg-muted/30" : ""
                         } ${overdue ? "border-red-300 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20" : ""}`}
                       >
                         <div className="flex-1 min-w-0">

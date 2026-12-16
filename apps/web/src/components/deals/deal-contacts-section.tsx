@@ -277,6 +277,7 @@ export function DealContactsSection({
                   variant="ghost"
                   size="icon"
                   className="size-6 shrink-0 text-destructive hover:text-destructive"
+                  aria-label="Убрать заказчика"
                   onClick={handleClearCustomer}
                   disabled={adding}
                 >
@@ -386,6 +387,7 @@ export function DealContactsSection({
                 variant="ghost"
                 size="icon"
                 className="size-6 shrink-0"
+                aria-label={`Убрать контакт ${displayName(item.Contact)}`}
                 onClick={() => handleRemoveContact(item.Contact.id, item.role)}
               >
                 <X className="size-3" />

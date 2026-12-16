@@ -168,6 +168,7 @@ export function DealOffersSection({ dealId }: { dealId: string }) {
                   </div>
                   <div className="text-sm font-semibold">{fmtMoney(o.amount)}</div>
                   <select
+                    aria-label={`Статус КП ${o.number}`}
                     value={o.status}
                     onChange={(e) => handleStatus(o.id, e.target.value)}
                     className="rounded-md border bg-transparent px-2 py-1 text-xs"
@@ -178,10 +179,10 @@ export function DealOffersSection({ dealId }: { dealId: string }) {
                       </option>
                     ))}
                   </select>
-                  <Link href={`/offers/${o.id}`} className="text-muted-foreground hover:text-foreground">
+                  <Link href={`/offers/${o.id}`} aria-label={`Открыть КП ${o.number}`} className="text-muted-foreground hover:text-foreground">
                     <ExternalLink className="size-4" />
                   </Link>
-                  <Button size="icon" variant="ghost" onClick={() => handleDelete(o.id)}>
+                  <Button aria-label={`Удалить КП ${o.number}`} size="icon" variant="ghost" onClick={() => handleDelete(o.id)}>
                     <Trash2 className="size-4 text-destructive" />
                   </Button>
                 </li>

@@ -140,7 +140,7 @@ export default function ContactListPage() {
                 }}
                 items={{ all: "Все типы", person: "Физлица", company: "Юрлица" }}
               >
-                <SelectTrigger className="w-40">
+                <SelectTrigger aria-label="Тип контакта" className="w-40">
                   <SelectValue placeholder="Все типы" />
                 </SelectTrigger>
                 <SelectContent>
@@ -162,7 +162,7 @@ export default function ContactListPage() {
                 }}
                 items={{ all: "Все статусы", active: "Активные", inactive: "Неактивные" }}
               >
-                <SelectTrigger className="w-40">
+                <SelectTrigger aria-label="Статус контакта" className="w-40">
                   <SelectValue placeholder="Все статусы" />
                 </SelectTrigger>
                 <SelectContent>

@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh min-w-0" style={{ "--active-sidebar-width": collapsed ? "var(--sidebar-width-collapsed)" : "var(--sidebar-width)" } as React.CSSProperties}>
+      <div data-app-shell className="min-h-dvh min-w-0" style={{ "--active-sidebar-width": collapsed ? "var(--sidebar-width-collapsed)" : "var(--sidebar-width)" } as React.CSSProperties}>
         <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapse} />
         <div inert={mobileOpen || undefined} className="flex min-h-dvh min-w-0 flex-col bg-background lg:pl-[var(--active-sidebar-width)] lg:transition-[padding-left] lg:duration-[var(--signature-panel)] lg:ease-out motion-reduce:transition-none">
           <Topbar mobileOpen={mobileOpen} onOpenMobile={() => setMobileOpen(true)} />

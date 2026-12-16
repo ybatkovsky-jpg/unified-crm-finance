@@ -33,7 +33,7 @@ export function FilterBar({
           onValueChange={(value) => onStatusChange(value ?? "all")}
           items={{ all: "Все", open: "Открытые", closed: "Закрытые" }}
         >
-          <SelectTrigger className="w-32 max-w-full sm:w-40">
+          <SelectTrigger aria-label="Статус сделки" className="w-32 max-w-full sm:w-40">
             <SelectValue placeholder="Все" />
           </SelectTrigger>
           <SelectContent>

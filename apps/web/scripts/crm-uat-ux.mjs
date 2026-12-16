@@ -18,6 +18,18 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
  ]
  const scope=report.uat07={state:'started',planned:36,method:{viewports,engine:'Chromium/Playwright',axeVersion:'4.10.3',tags:['wcag2a','wcag2aa','wcag21a','wcag21aa'],theme:'light all routes; dark representative stock/finance and deal modal',syntheticStates:'Only read-only warehouse GET delayed or intercepted in isolated browser; no persistent writes.'},pages:[],interactions:[],findings:[],limitations:['Automated axe findings do not establish WCAG conformance; unresolved violations and incomplete nodes require triage.','No physical mobile devices, touch gestures, screen reader or real-user usability testing; no production/staff acceptance.','No manual pixel-by-pixel visual inspection or reliable contrast analysis on all gradients, charts, canvas or images. Screenshots retained for visual review.']}
  const save=()=>fs.writeFile(path.join(out,'uat07-ux.json'),JSON.stringify({sha:report.sha,...scope},null,2))
+ const snapshot=async(p,key)=>{
+  const html='uat07-'+key+'.html',screenshot='uat07-'+key+'.png'
+  await fs.writeFile(path.join(out,html),await p.content())
+  await p.screenshot({path:path.join(out,screenshot),animations:'disabled'})
+  return {html,screenshot}
+ }
+ const active=async(p)=>p.evaluate(()=>{const e=document.activeElement;return e?{tag:e.tagName,id:e.id,role:e.getAttribute('role'),name:e.getAttribute('aria-label'),text:e.textContent?.trim().slice(0,100),slot:e.getAttribute('data-slot')}:null})
+ const evidence=async(p,item,key,expected,actual)=>{
+  item.steps??=[]
+  item.steps.push({key,expected,actual,...await snapshot(p,key)})
+  await save()
+ }
  const state=await actors.get('director').context.storageState()
  const managerState=await manager.context.storageState()
  const ctxs=[]
@@ -55,9 +67,8 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
    const root=document.documentElement
    return {width:root.clientWidth,scrollWidth:root.scrollWidth,mainWidth:document.querySelector('main')?.getBoundingClientRect().width,headings:[...document.querySelectorAll('h1')].map(e=>e.textContent?.trim()),tables:[...document.querySelectorAll('[data-slot="table-container"]')].map(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,tabIndex:e.tabIndex,role:e.getAttribute('role'),label:e.getAttribute('aria-label')})),horizontalOverflow:Math.max(0,root.scrollWidth-root.clientWidth)}
   })
-  const file='uat07-'+key+'.png'
-  await p.screenshot({path:path.join(out,file),animations:'disabled'})
-  const item={key,url,theme:themeName,viewport:p.viewportSize(),screenshot:file,geometry,axe:result}
+  const files=await snapshot(p,key)
+  const item={key,url,theme:themeName,viewport:p.viewportSize(),...files,geometry,axe:result}
   scope.pages.push(item)
   for(const kind of ['violations','incomplete'])for(const x of result[kind])scope.findings.push({key,url,theme:themeName,viewport:p.viewportSize(),kind,rule:x.id,impact:x.impact,help:x.help,nodes:x.nodes})
   await save()
@@ -99,8 +110,8 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
     assert.equal(await trigger.getAttribute('aria-expanded'),'true')
     assert.equal(await p.locator('main').evaluate(el=>!!el.closest('[inert]')),true)
     const tabCount=await drawer.locator('a[href],button:not([disabled])').count()
-    for(let i=0;i<tabCount+3;i++){
-     await p.keyboard.press(i%2?'Shift+Tab':'Tab')
+    for(const key of ['Tab','Shift+Tab'])for(let i=0;i<tabCount+3;i++){
+     await p.keyboard.press(key)
      assert.equal(await drawer.evaluate(el=>el.contains(document.activeElement)),true)
     }
     await within(p,drawer)
@@ -108,63 +119,133 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
     await p.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});await focused(p,trigger)
     assert.equal(await trigger.getAttribute('aria-expanded'),'false')
     assert.equal(await p.locator('main').evaluate(el=>!!el.closest('[inert]')),false)
+    const item={case:'mobile-navigation',viewport:v,focusTrap:true,escape:true,restore:true,navigate:false}
+    scope.interactions.push(item)
     await trigger.click();await drawer.waitFor()
-    const link=drawer.locator('nav a[href="/projects"]')
-    await link.click();await p.waitForURL(u=>u.pathname==='/projects');await drawer.waitFor({state:'hidden'})
-    scope.interactions.push({case:'mobile-navigation',viewport:v,focusTrap:true,escape:true,restore:true,navigate:true})
-    await save()
+    try{
+     const section=drawer.getByRole('link',{name:'Клиенты и продажи',exact:true})
+     await section.waitFor()
+     await evidence(p,item,v.width+'-menu-section','Доступна ссылка Клиенты и продажи',{href:await section.getAttribute('href')})
+     await section.click()
+     await p.waitForURL(u=>u.pathname==='/deals')
+     await drawer.waitFor({state:'hidden'})
+     const subnav=p.getByRole('navigation',{name:'Разделы текущего меню'})
+     const link=subnav.getByRole('link',{name:'Заказы',exact:true})
+     await link.waitFor()
+     await evidence(p,item,v.width+'-menu-subnav','Доступна ссылка Заказы /projects',{href:await link.getAttribute('href')})
+     assert.equal(await link.getAttribute('href'),'/projects')
+     await link.click()
+     await p.waitForURL(u=>u.pathname==='/projects')
+     await p.locator('main').waitFor({state:'visible'})
+     await evidence(p,item,v.width+'-menu-orders','/projects, drawer closed',{path:new URL(p.url()).pathname,drawerVisible:await drawer.isVisible()})
+     assert.equal(await drawer.isVisible(),false)
+     item.navigate=true
+    }finally{await save()}
    })
   }
-  for(const v of [viewports[0],viewports[2]])await check('uat07-'+v.width+'-deal-dialog',null,async()=>{
-   const p=await newPage(v,managerState);await go(p,'/deals');await theme(p,v.width===1440?'dark':'light')
-   const trigger=p.getByRole('button',{name:'Создать сделку',exact:true})
-   await trigger.focus();await p.keyboard.press('Enter')
-   const modal=p.getByRole('dialog',{name:'Новая сделка',exact:true})
-   await modal.waitFor();await within(p,modal)
-   const field=modal.getByLabel('Название *',{exact:true})
-   await field.waitFor();assert.equal(await field.getAttribute('required'),'')
-   assert.equal(await modal.evaluate(el=>el.contains(document.activeElement)),true)
-   await field.fill('УАТ07 — проверка формы без сохранения')
-   for(let i=0;i<16;i++){
-    await p.keyboard.press('Tab')
-    assert.equal(await modal.evaluate(el=>el.contains(document.activeElement)),true,'dialog focus escaped')
-   }
-   await audit(p,v.width+'-deal-dialog','/deals',v.width===1440?'dark':'light')
-   await p.keyboard.press('Escape');await modal.waitFor({state:'hidden'})
-   await focused(p,trigger)
-   scope.interactions.push({case:'deal-dialog',viewport:v,focusTrap:true,escape:true,restore:true,requiredLabel:true,noWrite:true});await save()
-  })
-  await check('uat07-360-warehouse-states',null,async()=>{
-   const p=await newPage(viewports[0])
-   const url='/procurement/warehouse',api=origin+'/api/warehouse'
-   let mode='hold',held=false,release
-   const gate=new Promise(resolve=>{release=resolve})
-   await p.route(u=>u.origin===origin&&u.pathname==='/api/warehouse',async route=>{
-    if(route.request().method()!=='GET')return route.continue()
-    if(mode==='hold'){held=true;await gate;return route.continue()}
-    if(mode==='error')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'UAT07 synthetic read failure',message:'UAT07 synthetic read failure'})})
-    return route.continue()
+  for(const v of [viewports[0],viewports[2]]){
+   const p=await newPage(v,managerState)
+   await check('uat07-'+v.width+'-deal-dialog',p,async()=>{
+    const item={case:'deal-dialog',viewport:v,focusTrap:false,escape:false,restore:false,requiredLabel:false,noWrite:true,focusTrace:[]}
+    scope.interactions.push(item)
+    try{
+     await go(p,'/deals');await theme(p,v.width===1440?'dark':'light')
+     const trigger=p.getByRole('button',{name:'Создать сделку',exact:true})
+     const triggerId=await trigger.getAttribute('id')
+     await trigger.focus();await p.keyboard.press('Enter')
+     const modal=p.getByRole('dialog',{name:'Новая сделка',exact:true})
+     await modal.waitFor();await within(p,modal)
+     const field=modal.getByLabel('Название *',{exact:true})
+     await field.waitFor();assert.equal(await field.getAttribute('required'),'')
+     item.requiredLabel=true
+     assert.equal(await modal.evaluate(el=>el.contains(document.activeElement)),true)
+     assert.equal(await p.locator('main').evaluate(el=>!!el.closest('[inert]')),true,'background must be inert')
+     const before=await active(p)
+     await p.evaluate(id=>document.getElementById(id)?.focus(),triggerId)
+     assert.deepEqual(await active(p),before,'inert background received focus')
+     await field.fill('УАТ07 — проверка формы без сохранения')
+     for(const key of ['Tab','Shift+Tab'])for(let i=0;i<16;i++){
+      await p.keyboard.press(key)
+      const actual={key,index:i,inside:await modal.evaluate(el=>el.contains(document.activeElement)),active:await active(p)}
+      item.focusTrace.push(actual)
+      assert.equal(actual.inside,true,'dialog focus escaped '+JSON.stringify(actual))
+     }
+     const close=modal.getByRole('button',{name:'Закрыть',exact:true})
+     await close.focus();await p.keyboard.press('Tab');await focused(p,field)
+     await p.keyboard.press('Shift+Tab');await focused(p,close)
+     item.focusTrap=true
+     await audit(p,v.width+'-deal-dialog','/deals',v.width===1440?'dark':'light')
+     await evidence(p,item,v.width+'-deal-dialog-focus','Tab and Shift+Tab wrap inside dialog; background inert',{focus:await active(p),inert:await p.locator('main').evaluate(el=>!!el.closest('[inert]'))})
+     await p.keyboard.press('Escape');await modal.waitFor({state:'hidden'});item.escape=true
+     await p.waitForFunction(id=>document.activeElement?.id===id,triggerId)
+     await focused(p,trigger)
+     assert.equal(await p.locator('main').evaluate(el=>!!el.closest('[inert]')),false)
+     item.restore=true
+     await evidence(p,item,v.width+'-deal-dialog-closed','Dialog closed, focus on trigger, shell interactive',{focus:await active(p),inert:await p.locator('main').evaluate(el=>!!el.closest('[inert]'))})
+    }catch(error){item.failure=String(error);item.failureEvidence=await snapshot(p,v.width+'-deal-dialog-failure-detail').catch(()=>null);throw error}
+    finally{await save()}
    })
-   await p.goto(origin+url,{waitUntil:'domcontentloaded'})
-   try{
-    await p.getByRole('status').filter({hasText:'Загрузка...'}).waitFor()
-    assert.equal(held,true)
-    await p.screenshot({path:path.join(out,'uat07-360-warehouse-loading.png'),animations:'disabled'})
-   }finally{mode='normal';release()}
-   await p.waitForLoadState('networkidle')
-   const search=p.getByRole('textbox',{name:'Поиск',exact:true})
-   await search.fill('UAT07-NO-MATCH-'+report.sha)
-   await p.getByRole('status').filter({hasText:'Позиции не найдены'}).waitFor()
-   await p.screenshot({path:path.join(out,'uat07-360-warehouse-empty.png'),animations:'disabled'})
-   mode='error';await search.fill('UAT07-ERROR')
-   await p.getByRole('alert').waitFor()
-   await p.getByRole('button',{name:'Повторить',exact:true}).waitFor()
-   await p.screenshot({path:path.join(out,'uat07-360-warehouse-error.png'),animations:'disabled'})
-   mode='normal';await p.getByRole('button',{name:'Повторить',exact:true}).click()
-   await p.getByRole('status').filter({hasText:'Позиции не найдены'}).waitFor()
-   assert.equal(await p.getByRole('alert').count(),0)
-   scope.interactions.push({case:'warehouse-states',viewport:viewports[0],loading:true,empty:true,syntheticRead503:true,retry:true,noWrite:true});await save()
-  })
+  }
+  {
+   const p=await newPage(viewports[0])
+   await check('uat07-360-warehouse-states',p,async()=>{
+    const url='/procurement/warehouse'
+    const item={case:'warehouse-states',viewport:viewports[0],loading:false,empty:false,syntheticRead503:false,retry:false,noWrite:true}
+    scope.interactions.push(item)
+    let mode='hold',release,markHeld
+    const gate=new Promise(resolve=>{release=resolve})
+    const held=new Promise(resolve=>{markHeld=resolve})
+    const isGet=r=>r.request().method()==='GET'&&new URL(r.url()).origin===origin&&new URL(r.url()).pathname==='/api/warehouse'
+    const matching=(r,search)=>isGet(r)&&new URL(r.url()).searchParams.get('search')===search
+    await p.route(u=>u.origin===origin&&u.pathname==='/api/warehouse',async route=>{
+     if(route.request().method()!=='GET')return route.continue()
+     if(mode==='hold'){markHeld(route.request().url());await gate;return route.continue()}
+     if(mode==='error'&&new URL(route.request().url()).searchParams.get('search')==='UAT07-ERROR')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'UAT07 synthetic read failure',message:'UAT07 synthetic read failure'})})
+     return route.continue()
+    })
+    try{
+     const initial=p.waitForResponse(r=>matching(r,null))
+     // Attach the rejection handler immediately; a failed assertion must not
+     // leave a rejected response promise unhandled after context teardown.
+     initial.catch(()=>{})
+     await p.goto(origin+url,{waitUntil:'domcontentloaded'})
+     try{
+      const requestUrl=await Promise.race([held,p.waitForTimeout(15000).then(()=>{throw Error('warehouse GET not intercepted')})])
+      const loading=p.getByRole('status').filter({hasText:'Загрузка...'})
+      await loading.waitFor()
+      await evidence(p,item,'360-warehouse-loading','GET intercepted and pending; live status visible',{requestUrl,role:await loading.getAttribute('role'),text:await loading.innerText()})
+      item.loading=true
+     }finally{mode='normal';release()}
+     assert.equal((await initial).status(),200)
+     await p.getByRole('status').filter({hasText:'Загрузка...'}).waitFor({state:'hidden'})
+     const search=p.getByRole('textbox',{name:'Поиск',exact:true})
+     const noMatch='UAT07-NO-MATCH-'+report.sha
+     const [emptyResponse]=await Promise.all([p.waitForResponse(r=>matching(r,noMatch)),search.fill(noMatch)])
+     assert.equal(emptyResponse.status(),200)
+     assert.deepEqual((await emptyResponse.json()).data,[])
+     const empty=p.getByRole('status').filter({hasText:'Позиции не найдены'})
+     await empty.waitFor()
+     item.empty=true
+     await evidence(p,item,'360-warehouse-empty','GET 200 empty; live status visible',{http:emptyResponse.status(),role:await empty.getAttribute('role'),text:await empty.innerText()})
+     mode='error'
+     const [failedResponse]=await Promise.all([p.waitForResponse(r=>matching(r,'UAT07-ERROR')),search.fill('UAT07-ERROR')])
+     assert.equal(failedResponse.status(),503)
+     const alert=p.getByRole('alert'),retry=p.getByRole('button',{name:'Повторить',exact:true})
+     await alert.waitFor();await retry.waitFor()
+     item.syntheticRead503=true
+     await evidence(p,item,'360-warehouse-error','GET 503; alert and retry visible',{http:failedResponse.status(),role:await alert.getAttribute('role'),text:await alert.innerText(),retryVisible:await retry.isVisible()})
+     mode='normal'
+     const [retryResponse]=await Promise.all([p.waitForResponse(r=>matching(r,'UAT07-ERROR')),retry.click()])
+     assert.equal(retryResponse.status(),200)
+     assert.deepEqual((await retryResponse.json()).data,[])
+     await empty.waitFor()
+     assert.equal(await alert.count(),0)
+     item.retry=true
+     await evidence(p,item,'360-warehouse-retry','GET 200 empty; alert absent',{http:retryResponse.status(),role:await empty.getAttribute('role'),alertCount:await alert.count()})
+    }catch(error){item.failure=String(error);item.failureEvidence=await snapshot(p,'360-warehouse-failure-detail').catch(()=>null);throw error}
+    finally{release();await save()}
+   })
+  }
   await check('uat07-360-table-keyboard-dark',null,async()=>{
    const p=await newPage(viewports[0]);await go(p,'/finance/transactions');await theme(p,'dark')
    const regions=p.locator('[data-slot="table-container"][tabindex="0"]')
@@ -184,6 +265,7 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
   const cases=report.results.filter(x=>x.id.startsWith('uat07-'))
   scope.executed=cases.length
   scope.state=cases.length===scope.planned&&cases.every(x=>x.status==='pass')?'executed':'incomplete'
+  scope.findingClassification=scope.findings.map(f=>({key:f.key,rule:f.rule,kind:f.kind,impact:f.impact,nodeCount:f.nodes.length,disposition:f.kind==='violations'?'open-engineering-accessibility-review':f.rule==='color-contrast'?'manual-contrast-review':f.rule==='bypass'?'manual-keyboard-bypass-review':'manual-assistive-technology-review'}))
   scope.summary={functionalPassed:cases.filter(x=>x.status==='pass').length,functionalFailed:cases.filter(x=>x.status==='fail').length,axeRuns:scope.pages.length,violations:scope.findings.filter(x=>x.kind==='violations').length,incomplete:scope.findings.filter(x=>x.kind==='incomplete').length,accessibilityConformance:'not established'}
   await save()
   console.log('UAT07 '+JSON.stringify({state:scope.state,...scope.summary}))

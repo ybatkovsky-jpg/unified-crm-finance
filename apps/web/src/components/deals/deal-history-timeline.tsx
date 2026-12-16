@@ -53,11 +53,7 @@ export function DealHistoryTimeline({ history }: DealHistoryTimelineProps) {
               <span className="font-medium">{fromName ?? "Начальный этап"}</span>
               <ArrowRight className="size-3.5 text-muted-foreground" />
               <span
-                className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium"
-                style={{
-                  backgroundColor: `${toColor}1a`,
-                  color: toColor,
-                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground"
               >
                 {toName}
               </span>

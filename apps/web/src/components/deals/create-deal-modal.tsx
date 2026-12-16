@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useLayoutEffect, useId, type KeyboardEvent } from "react"
 import { Plus, X, User, Building2, MapPin, Trash2 } from "lucide-react"
 import {
   Dialog,
@@ -66,6 +66,7 @@ export function CreateDealModal({
   canAssignManager,
   onCreate,
 }: CreateDealModalProps) {
+  const triggerId = useId()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -92,6 +93,39 @@ export function CreateDealModal({
         .catch((err) => console.error("Failed to fetch lead sources:", err))
     }
   }, [open])
+
+  // The dialog portal is outside the shell; native inert excludes the background
+  // from both sequential and programmatic focus while the deal modal is open.
+  useLayoutEffect(() => {
+    if (!open) return
+    const shell = document.querySelector<HTMLElement>("[data-app-shell]")
+    if (!shell) return
+    const wasInert = shell.inert
+    shell.inert = true
+    return () => {
+      shell.inert = wasInert
+      requestAnimationFrame(() => {
+        const trigger = document.getElementById(triggerId)
+        if (trigger?.isConnected && !trigger.closest("[inert]") &&
+            (document.activeElement === document.body || !document.activeElement?.isConnected || document.activeElement?.closest(\'[data-slot="dialog-content"]\'))) trigger.focus()
+      })
+    }
+  }, [open, triggerId])
+
+  function containTab(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Tab" || event.defaultPrevented) return
+    const root = event.currentTarget
+    if (!root.contains(event.target as Node)) return // nested portaled popup owns its keyboard
+    const items = [...root.querySelectorAll<HTMLElement>(\'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]\')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest(\'[inert],[hidden],[aria-hidden="true"]\') && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible")
+    const first = items[0], last = items[items.length - 1]
+    const active = document.activeElement
+    if (!first || !last) { event.preventDefault(); return }
+    if (active === root || (event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
+      event.preventDefault()
+      ;(event.shiftKey ? last : first).focus()
+    }
+  }
 
   const handleAddContact = (
     contact: { id: string; name: string; type?: "person" | "company" },
@@ -182,12 +216,12 @@ export function CreateDealModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogTrigger render={<Button />}>
+      <Dialog modal open={open} onOpenChange={handleOpenChange}>
+        <DialogTrigger id={triggerId} render={<Button />}>
           <Plus className="size-4" />
           <span className="ml-1.5">Создать сделку</span>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
+        <DialogContent onKeyDownCapture={containTab} className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
           <form onSubmit={handleSubmit}>
             <DialogHeader>
               <DialogTitle>Новая сделка</DialogTitle>
@@ -232,7 +266,7 @@ export function CreateDealModal({
                     onValueChange={(value) => setCurrency(value ?? "RUB")}
                     items={{ RUB: "Рубли", USD: "Доллары США", EUR: "Евро" }}
                   >
-                    <SelectTrigger id="currency">
+                    <SelectTrigger id="currency" aria-label="Валюта">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -316,6 +350,7 @@ export function CreateDealModal({
                           variant="ghost"
                           size="icon"
                           className="size-6 shrink-0"
+                          aria-label={`Убрать контакт ${sc.name}`}
                           onClick={() => handleRemoveContact(i)}
                         >
                           <X className="size-3" />
@@ -332,7 +367,7 @@ export function CreateDealModal({
                       onValueChange={(v) => setPickerRole((v as ContactRole) ?? "customer")}
                       items={ROLE_LABELS}
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger aria-label="Роль контакта" className="h-8 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -393,7 +428,7 @@ export function CreateDealModal({
                   onValueChange={(value) => setSourceId(value ?? "")}
                   items={Object.fromEntries(leadSources.map((ls) => [ls.id, ls.name]))}
                 >
-                  <SelectTrigger id="source">
+                  <SelectTrigger id="source" aria-label="Источник">
                     <SelectValue placeholder="Выберите источник..." />
                   </SelectTrigger>
                   <SelectContent>

@@ -431,7 +431,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
       {/* Header */}
       <div className="signature-detail-header flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Button variant="ghost" size="icon" className="shrink-0 rounded-lg border bg-card" onClick={() => router.back()}>
+          <Button aria-label="Назад" variant="ghost" size="icon" className="shrink-0 rounded-lg border bg-card" onClick={() => router.back()}>
             <ArrowLeft className="size-4" />
           </Button>
           <div className="min-w-0"><p className="signature-detail-kicker">ПРОЕКТ</p>
