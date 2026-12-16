@@ -29,6 +29,51 @@ const pages=['/deals','/crm/contacts','/projects','/contracts','/finance','/fina
 const pathname=p=>new URL(p.url()).pathname
 const save=()=>fs.writeFile(path.join(out,'results.json'),JSON.stringify(report,null,2))
 const safeName=s=>s.replace(/[^a-zA-Z0-9_-]/g,'-')
+// Read-only diagnostics: attach before login, so requests already in flight
+// when visit() begins are not lost. Never store headers, query values or bodies.
+const navigationTraces=new WeakMap()
+function attachNavigationTrace(page){
+ const pending=new Map(),events=[]
+ let seq=0
+ const append=(kind,row,extra={})=>{
+  events.push({kind,at:Date.now(),...row,...extra})
+  if(events.length>400)events.shift()
+ }
+ page.on('request',req=>{
+  const u=new URL(req.url())
+  if(u.origin!==origin)return
+  const headers=req.headers()
+  const row={seq:++seq,path:u.pathname,method:req.method(),type:req.resourceType(),
+   navigation:req.isNavigationRequest(),rsc:u.searchParams.has('_rsc'),
+   prefetch:headers['next-router-prefetch']==='1'||headers.purpose==='prefetch'||headers['sec-purpose']==='prefetch',
+   startedAt:Date.now()}
+  pending.set(req,row);append('request',row)
+ })
+ page.on('response',res=>{
+  const row=pending.get(res.request())
+  if(row){row.status=res.status();row.responseAt=Date.now();append('response',row)}
+ })
+ const finish=(req,kind)=>{
+  const row=pending.get(req)
+  if(!row)return
+  pending.delete(req)
+  append(kind,row,{elapsedMs:Date.now()-row.startedAt,...(kind==='failed'?{failure:req.failure()?.errorText??'unknown'}:{})})
+ }
+ page.on('requestfinished',req=>finish(req,'finished'))
+ page.on('requestfailed',req=>finish(req,'failed'))
+ navigationTraces.set(page,{pending,events})
+}
+function navigationDiagnostic(page,url,role,startedAt,phase,error,problems){
+ const t=navigationTraces.get(page),now=Date.now()
+ const diagnostic={role,route:url,actualPath:pathname(page),phase,elapsedMs:now-startedAt,error,
+  problems:[...problems],
+  pending:[...(t?.pending.values()??[])].map(row=>({...row,ageMs:now-row.startedAt})),
+  events:(t?.events??[]).filter(row=>row.at>=startedAt-1000)}
+ ;(report.navigationDiagnostics??=[]).push(diagnostic)
+ console.log('navigation-diagnostic '+JSON.stringify({role,route:url,phase,elapsedMs:diagnostic.elapsedMs,error,
+  pending:diagnostic.pending.map(({path,type,status,ageMs})=>({path,type,status,ageMs})),
+  events:diagnostic.events.length}))
+}
 async function check(id,p,fn){
  const started=Date.now()
  try{
@@ -46,6 +91,7 @@ async function contextFor(role,credential,landing){
  contexts.push(context)
  await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
  const page=await context.newPage()
+ attachNavigationTrace(page)
  await page.goto(origin+'/login?next='+encodeURIComponent(landing))
  await page.getByLabel('Электронная почта',{exact:true}).fill(credential.email)
  await page.getByLabel('Пароль',{exact:true}).fill(credential.password)
@@ -60,6 +106,8 @@ async function contextFor(role,credential,landing){
 }
 async function visit(page,url,allowed,role){
  const problems=[]
+ const startedAt=Date.now()
+ let phase='goto',failure=null
  const restrictedRequest=req=>{
   const u=new URL(req.url())
   if(u.origin!==origin)return
@@ -84,14 +132,23 @@ async function visit(page,url,allowed,role){
   const res=await page.goto(origin+url,{waitUntil:'domcontentloaded',timeout:30000})
   assert.ok(res?.ok(),'navigation HTTP '+res?.status())
   const target=url==='/settings'?'/settings/general':url
+  phase='expected-url'
   if(allowed){await page.waitForURL(u=>u.pathname===target)}
   else{await page.waitForURL(u=>u.pathname===home[roles[role][0]],{timeout:10000});assert.notEqual(pathname(page),url,'forbidden section did not redirect');assert.notEqual(pathname(page),'/login','authenticated session unexpectedly lost')}
+  phase='main-visible'
   await page.locator('main').waitFor({state:'visible'})
+  phase='networkidle'
   await page.waitForLoadState('networkidle',{timeout:12000})
+  phase='error-and-layout-assertions'
   assert.deepEqual(problems,[])
   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}))
   assert.ok(layout.width<=layout.client+1,'document horizontal overflow '+JSON.stringify(layout))
- }finally{page.off('pageerror',observe);page.off('response',response);page.off('request',restrictedRequest)}
+  phase='passed'
+ }catch(error){failure=String(error).slice(0,1200);throw error}
+ finally{
+  if(failure||role==='director'&&url==='/deals')navigationDiagnostic(page,url,role,startedAt,phase,failure,problems)
+  page.off('pageerror',observe);page.off('response',response);page.off('request',restrictedRequest)
+ }
 }
 const stamp=randomUUID().slice(0,8)
 const surname='Клиент-'+[...stamp].map(c=>'абвгдежзиклмнопр'[parseInt(c,16)]).join('')
