@@ -2018,7 +2018,7 @@ try{
                for(const key of ['deal','contract']){
                 assert.ok(detail[key]?.id)
                 if(crm)assert.equal(kopecks(detail[key].amount),44620000)
-                else assert.deepEqual(Object.keys(detail[key]).sort(),['id','status','title'])
+                else assert.deepEqual(Object.keys(detail[key]).sort(),key==='deal'?['id','title']:['id','status','title'])
                }
                entry.financialMetadata={contractAmount:detail.contractAmount,marginTarget:detail.marginTarget,crmNestedFull:crm}
               }

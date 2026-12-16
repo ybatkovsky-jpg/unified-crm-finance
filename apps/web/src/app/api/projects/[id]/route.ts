@@ -108,7 +108,7 @@ export async function GET(
       deal = crm?await prisma.deal.findFirst({
         where:{id:project.dealId,...dealScope(session)},include:{Contact:true,Pipeline:true}
       }):null
-      if(!deal)deal=await prisma.deal.findFirst({where:{id:project.dealId,deletedAt:null},select:{id:true,title:true,status:true}})
+      if(!deal)deal=await prisma.deal.findFirst({where:{id:project.dealId,deletedAt:null},select:{id:true,title:true}})
     }
     let contract = null
     if (project.contractId) {
