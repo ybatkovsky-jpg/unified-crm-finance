@@ -1,3 +1,4 @@
+import type {Prisma} from '@prisma/client';
 import {NextResponse} from 'next/server';
 import {prisma} from '@/lib/db/prisma';
 import type {SessionUser} from './session';
@@ -20,14 +21,14 @@ export async function validateNewTaskLinks(actor:SessionUser,links:Links):Promis
   return validateTaskAssignment(actor,links,links.assigneeId);
 }
 /** Assignment is explicit delegation: only leadership or a project manager to an active member; own tasks always allowed. */
-export async function validateTaskAssignment(actor:SessionUser,links:Links,assigneeId:string|null|undefined):Promise<NextResponse|null>{
+export async function validateTaskAssignment(actor:SessionUser,links:Links,assigneeId:string|null|undefined,db:Pick<Prisma.TransactionClient,'project'|'user'>=prisma as unknown as Prisma.TransactionClient):Promise<NextResponse|null>{
   if(assigneeId===undefined)return null;
   if(!isAdminOrDirector(actor)&&assigneeId!==actor.id){
     if(!assigneeId||!links.projectId)return forbidden();
-    const p=await prisma.project.findFirst({where:{id:links.projectId,deletedAt:null,managerId:actor.id,ProjectMember:{some:{userId:assigneeId,leftAt:null}}},select:{id:true}});
+    const p=await db.project.findFirst({where:{id:links.projectId,deletedAt:null,managerId:actor.id,ProjectMember:{some:{userId:assigneeId,leftAt:null}}},select:{id:true}});
     if(!p)return forbidden();
   }
-  if(assigneeId&&!await prisma.user.findFirst({where:{id:assigneeId,isActive:true,deletedAt:null},select:{id:true}}))return notFound();
+  if(assigneeId&&!await db.user.findFirst({where:{id:assigneeId,isActive:true,deletedAt:null},select:{id:true}}))return notFound();
   return null;
 }
 export function canEditTask(actor:SessionUser,task:{deletedAt:Date|null;assigneeId:string|null;createdBy:string|null}):boolean{

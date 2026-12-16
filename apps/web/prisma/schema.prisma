@@ -1046,7 +1046,7 @@ model Task {
   /// PLAT-06: функция компании, к которой привязана орг-задача.
   OrgFunction                OrgFunction?  @relation(fields: [orgFunctionId], references: [id])
   Other_Task_OriginalTask    Task[]    @relation("TaskLineage")
-  Other_Task_ParentTask      Task[]    @relation("TaskReschedule")
+  Other_Task_ParentTask      Task?    @relation("TaskReschedule")
 
   @@index([deletedAt])
   @@index([projectId])
@@ -1058,7 +1058,8 @@ model Task {
   @@index([status])
   @@index([type])
   @@index([originalTaskId])
-  @@index([parentTaskId])
+  /// At most one successor, including archived successors.
+  @@unique([parentTaskId], map: "Task_parentTaskId_key")
   @@unique([templateId, plannedDate], map: "Task_templateId_plannedDate_key")
   @@index([orgFunctionId])
 }

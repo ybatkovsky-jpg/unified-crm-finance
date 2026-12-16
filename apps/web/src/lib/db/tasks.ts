@@ -11,7 +11,8 @@ import type { Task, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 
 /** Контролируемые значения type/status (модель хранит String, валидация — в коде). */
-import { dealTaskStep } from '@/lib/deal-workflow'
+import { ConflictError,NotFoundError,ValidationError } from './errors'
+import { dealTaskStep,manualDealSteps } from '@/lib/deal-workflow'
 
 export const TASK_TYPES = ['measurement_1', 'measurement_2', 'installation', 'general', 'client', 'org'] as const
 export type TaskType = (typeof TASK_TYPES)[number]
@@ -48,6 +49,8 @@ export interface TaskFilters {
 const ASSIGNEE_INCLUDE = {
   User_Task_assigneeIdToUser: { select: { id: true, name: true, email: true } },
 } as const
+
+export type TaskAuthorization=(task:Task,tx:Prisma.TransactionClient)=>Promise<void>
 
 export class TaskRepository {
   /** Одна задача по id (с исполнителем). */
@@ -115,93 +118,63 @@ export class TaskRepository {
     })
   }
 
-  /** Редактирование (reassign, dueDate, status) — простой перенос. */
-  async update(id: string, data: Partial<TaskCreateInput>): Promise<Task> {
-    const existing = await prisma.task.findUnique({ where: { id } })
-    if (!existing) throw new Error(`Task ${id} not found`)
-
-    if (data.type && !TASK_TYPES.includes(data.type as TaskType)) {
-      throw new Error(`Invalid task type: ${data.type}`)
-    }
-    if (data.status && !TASK_STATUSES.includes(data.status as TaskStatus)) {
-      throw new Error(`Invalid task status: ${data.status}`)
-    }
-
-    return prisma.task.update({
-      where: { id },
-      data: {
-        ...data,
-        completedAt: data.status === 'done' ? new Date() : data.status ? null : undefined,
-        updatedAt: new Date(),
-      },
-      include: ASSIGNEE_INCLUDE,
-    })
+  // Authorization callback runs against the same freshly locked row and transaction.
+  private async lockedTask(tx:Prisma.TransactionClient,id:string,authorize?:TaskAuthorization):Promise<Task>{
+    await tx.$queryRaw`SELECT id FROM "Task" WHERE id=${id} FOR UPDATE`
+    const old=await tx.task.findUnique({where:{id}})
+    if(!old||old.deletedAt)throw new NotFoundError(`Task ${id} not found`)
+    if(authorize)await authorize(old,tx)
+    return old
   }
 
-  /**
-   * Перенос: пометить старую задачу failed/cancelled (с причиной) и создать новую
-   * с parentTaskId = старая, originalTaskId = корень цепочки (или старая).
-   * Возвращает новую задачу.
-   */
-  async reschedule(
-    id: string,
-    newDueDate: Date,
-    opts: { failedReason?: string; cancel?: boolean; assigneeId?: string } = {}
-  ): Promise<Task> {
-    const old = await prisma.task.findUnique({ where: { id } })
-    if (!old) throw new Error(`Task ${id} not found`)
-
-    if (dealTaskStep(id)) {
-      if (opts.cancel || old.status === 'done') throw new Error('Invalid task transition: автоматическую задачу можно перенести без отмены.')
-      return this.update(id, { dueDate: newDueDate, assigneeId: opts.assigneeId })
-    }
-
-    const newTask = await prisma.$transaction(async (tx) => {
-      // Пометить старую.
-      await tx.task.update({
-        where: { id },
-        data: {
-          status: opts.cancel ? 'cancelled' : 'failed',
-          failedReason: opts.failedReason ?? null,
-          updatedAt: new Date(),
-        },
-      })
-
-      // Создать новую с переносом даты и сохранением lineage.
-      return tx.task.create({
-        data: {
-          id: randomUUID(),
-          title: old.title,
-          description: old.description,
-          type: old.type,
-          status: 'todo',
-          priority: old.priority,
-          dueDate: newDueDate,
-          contactId: old.contactId,
-          projectId: old.projectId,
-          dealId: old.dealId,
-          assigneeId: opts.assigneeId ?? old.assigneeId,
-          createdBy: old.createdBy,
-          // Корень цепочки: originalTaskId старой, либо сама старая задача.
-          originalTaskId: old.originalTaskId ?? old.id,
-          parentTaskId: old.id,
-          updatedAt: new Date(),
-        },
-        include: ASSIGNEE_INCLUDE,
-      })
-    })
-
-    return newTask
+  private async assertLeaf(tx:Prisma.TransactionClient,id:string){
+    if(await tx.task.findFirst({where:{parentTaskId:id},select:{id:true}}))
+      throw new ConflictError('У задачи уже есть преемник. Используйте новую задачу.')
   }
 
-  /**
-   * Пересоздание: копия задачи (как reschedule, но смысл — повтор выезда после неудачи).
-   * Семантически alias reschedule с дефолтом cancel=false; оставлен отдельным методом
-   * для ясности в API/UI. failedReason обязателен (почему пересоздаём).
-   */
-  async recreate(id: string, newDueDate: Date, failedReason: string, assigneeId?: string): Promise<Task> {
-    if (!failedReason?.trim()) throw new Error('failedReason is required to recreate')
-    return this.reschedule(id, newDueDate, { failedReason, cancel: false, assigneeId })
+  async update(id:string,data:Partial<TaskCreateInput>,authorize?:TaskAuthorization):Promise<Task>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const old=await this.lockedTask(tx,id,authorize)
+      await this.assertLeaf(tx,id)
+      if(data.type&&!TASK_TYPES.includes(data.type as TaskType))throw new ValidationError(`Invalid task type: ${data.type}`)
+      if(data.status&&!TASK_STATUSES.includes(data.status as TaskStatus))throw new ValidationError(`Invalid task status: ${data.status}`)
+      if(data.dueDate instanceof Date&&!Number.isFinite(data.dueDate.getTime()))throw new ValidationError('Invalid dueDate')
+      const step=dealTaskStep(id)
+      if(step&&data.status!==undefined&&(
+        !['todo','in_progress','done'].includes(data.status)||
+        (data.status==='done'&&(!manualDealSteps.has(step)||!['todo','in_progress'].includes(old.status)))||
+        (old.status==='done'&&data.status!=='done')
+      ))throw new ConflictError('Статус этой задачи определяется этапом сделки. Откройте карточку сделки, чтобы продолжить.')
+      return tx.task.update({where:{id},data:{...data,completedAt:data.status==='done'?new Date():data.status?null:undefined,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+    },{isolationLevel:'ReadCommitted'})
+  }
+
+  async reschedule(id:string,newDueDate:Date,opts:{failedReason?:string;cancel?:boolean;assigneeId?:string}={},authorize?:TaskAuthorization):Promise<Task>{
+    if(!Number.isFinite(newDueDate.getTime()))throw new ValidationError('Invalid dueDate')
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient
+      const old=await this.lockedTask(tx,id,authorize)
+      await this.assertLeaf(tx,id)
+      if(old.status==='done')throw new ConflictError('Завершённую задачу нельзя перенести.')
+      if(dealTaskStep(id)){
+        if(opts.cancel)throw new ConflictError('Автоматическую задачу можно перенести без отмены.')
+        return tx.task.update({where:{id},data:{dueDate:newDueDate,assigneeId:opts.assigneeId,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+      }
+      // Failed/cancelled leaves can still be recreated, but never a second successor.
+      await tx.task.update({where:{id},data:{status:opts.cancel?'cancelled':'failed',failedReason:opts.failedReason??null,completedAt:null,updatedAt:new Date()}})
+      return tx.task.create({data:{
+        id:randomUUID(),title:old.title,description:old.description,type:old.type,status:'todo',priority:old.priority,
+        dueDate:newDueDate,contactId:old.contactId,projectId:old.projectId,dealId:old.dealId,
+        orgFunctionId:old.orgFunctionId,assigneeId:opts.assigneeId??old.assigneeId,createdBy:old.createdBy,
+        originalTaskId:old.originalTaskId??old.id,parentTaskId:old.id,updatedAt:new Date(),
+      },include:ASSIGNEE_INCLUDE})
+    },{isolationLevel:'ReadCommitted'})
+  }
+
+  async recreate(id:string,newDueDate:Date,failedReason:string,assigneeId?:string,authorize?:TaskAuthorization):Promise<Task>{
+    if(typeof failedReason!=='string'||!failedReason.trim())throw new ValidationError('failedReason is required to recreate')
+    return this.reschedule(id,newDueDate,{failedReason,cancel:false,assigneeId},authorize)
   }
 
   /**

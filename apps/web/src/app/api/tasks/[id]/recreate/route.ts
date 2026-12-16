@@ -11,8 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess } from '@/lib/auth/permissions'
-import {canEditTask,validateTaskAssignment} from '@/lib/auth/task-scope'
-import {budgetId} from '@/lib/db/budget-validation'
+import {taskAuthorization,taskMutationError} from '@/lib/auth/task-mutation'
 
 export async function POST(
   request: NextRequest,
@@ -25,19 +24,7 @@ export async function POST(
 
     const { id } = await params
 
-    // IDOR-fix: проверка владения.
-    const existing = await tasks.findById(id)
-    if (!existing||existing.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    if (!canEditTask(session,existing)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-
     const body = await request.json()
-    if(body.assigneeId!==undefined&&body.assigneeId!==existing.assigneeId){
-      if(body.assigneeId!==null&&!budgetId(body.assigneeId))return NextResponse.json({error:'Validation failed'},{status:400})
-      const deniedAssignment=await validateTaskAssignment(session,existing,body.assigneeId);if(deniedAssignment)return deniedAssignment
-    }
-
     if(body.assigneeId===null)return NextResponse.json({error:'Validation failed',message:'При переносе нельзя удалить исполнителя.'},{status:400})
     if (!body.dueDate||!Number.isFinite(Date.parse(body.dueDate))) {
       return NextResponse.json(
@@ -52,13 +39,10 @@ export async function POST(
       )
     }
 
-    const newTask = await tasks.recreate(id, new Date(body.dueDate), body.failedReason, body.assigneeId)
+    const newTask = await tasks.recreate(id, new Date(body.dueDate), body.failedReason, body.assigneeId,taskAuthorization(session,body.assigneeId))
 
     return NextResponse.json({ data: newTask }, { status: 201 })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error'
-    const status = message.includes('not found') ? 404 : 500
-    if (status === 500) console.error('Failed to recreate task:', error)
-    return NextResponse.json({ error: 'Failed to recreate task', message }, { status })
+    return taskMutationError(error,'recreate task')
   }
 }
