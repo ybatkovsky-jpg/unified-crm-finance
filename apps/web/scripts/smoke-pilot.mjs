@@ -2403,6 +2403,65 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.task.count({where:{templateId:failing.id}}),1)
  console.log('E06-01: parallel task lists, occurrence uniqueness, retained fields, one-time, invalid rule and visible failure verified.')
  }
+ // E06-02: isolated notification fixtures; task list must await best-effort effects.
+ {
+ const due=new Date(Date.now()-86400000),keys=[]
+ const fixtures=[]
+ for(const [status,assigneeId,date] of [['todo',manager.id,due],['in_progress',manager.id,due],['done',manager.id,due],['cancelled',manager.id,due],['failed',manager.id,due],['todo',null,due],['todo',manager.id,new Date(Date.now()+86400000)]]){
+  const task=await debtDb.task.create({data:{id:crypto.randomUUID(),title:'E06 notification '+stamp,type:'general',status,assigneeId,dueDate:date,createdBy:manager.id,updatedAt:new Date()}})
+  fixtures.push(task);keys.push('task_overdue:'+task.id)
+ }
+ const read=()=>debtDb.notification.findMany({where:{dedupeKey:{in:keys}},orderBy:{id:'asc'}})
+ await Promise.all([call('/api/tasks?type=general'),call('/api/tasks?type=general'),call('/api/tasks?type=general')])
+ const first=await read()
+ assert.deepEqual(first.map(n=>n.dedupeKey).sort(),keys.slice(0,2).sort())
+ assert.ok(first.every(n=>!n.isRead&&n.userId===manager.id))
+ await call('/api/tasks?type=general');assert.deepEqual(await read(),first)
+ const n=first.find(n=>n.dedupeKey===keys[0])
+ await assert.rejects(debtDb.notification.create({data:{id:crypto.randomUUID(),userId:manager.id,type:'task_overdue',title:'duplicate',message:'duplicate',dedupeKey:keys[0]}}),{code:'P2002'})
+ await call('/api/notifications/'+n.id,{},200,'PATCH',managerAuth)
+ await Promise.all([call('/api/tasks?type=general'),call('/api/tasks?type=general')])
+ assert.equal(await debtDb.notification.count({where:{dedupeKey:keys[0]}}),2)
+ assert.equal(await debtDb.notification.count({where:{dedupeKey:keys[0],isRead:false}}),1)
+ await debtDb.task.update({where:{id:fixtures[0].id},data:{status:'done'}})
+ await debtDb.notification.updateMany({where:{dedupeKey:keys[0]},data:{isRead:true,readAt:new Date()}})
+ await call('/api/tasks?type=general')
+ assert.equal(await debtDb.notification.count({where:{dedupeKey:keys[0]}}),2)
+ // New active project; change daysLeft while retaining the same notification identity.
+ const d=await call('/api/deals',{title:'E06 deadline '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const deadlineKey='project_deadline_60d:'+p.id
+ const deadlines=()=>debtDb.notification.findMany({where:{userId:manager.id,type:'project_deadline',link:'/projects/'+p.id},orderBy:{id:'asc'}})
+ for(const days of [60,59,58]){
+  await debtDb.project.update({where:{id:p.id},data:{endDate:new Date(Date.now()+days*86400000-60000)}})
+  await Promise.all([call('/api/tasks?type=general'),call('/api/tasks?type=general')])
+  const rows=await deadlines();assert.equal(rows.length,1);assert.equal(rows[0].dedupeKey,deadlineKey)
+ }
+ const deadline=(await deadlines())[0]
+ await call('/api/notifications/'+deadline.id,{},200,'PATCH',managerAuth)
+ // Existing old-key unread warning suppresses a new stable-key warning.
+ const legacy=await debtDb.notification.create({data:{id:crypto.randomUUID(),userId:manager.id,type:'project_deadline',title:'legacy',message:'legacy',link:'/projects/'+p.id,dedupeKey:'project_deadline_59d:'+p.id}})
+ await call('/api/tasks?type=general');assert.equal((await deadlines()).length,2)
+ await call('/api/notifications/'+legacy.id,{},200,'PATCH',managerAuth)
+ await call('/api/tasks?type=general');assert.equal((await deadlines()).length,3)
+ assert.equal((await deadlines()).filter(n=>!n.isRead).length,1)
+ // Real insert failure stays best-effort, with successful retry after trigger removal.
+ const fault=await debtDb.task.create({data:{id:crypto.randomUUID(),title:'E06 notification failure',type:'general',status:'todo',assigneeId:manager.id,dueDate:due,createdBy:manager.id,updatedAt:new Date()}})
+ const faultKey='task_overdue:'+fault.id
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e06_fail_notification() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."dedupeKey" = '${faultKey}' THEN RAISE EXCEPTION 'E06_TEST_NOTIFICATION_FAILURE'; END IF; RETURN NEW; END $$`)
+ try{
+  await debtDb.$executeRawUnsafe('CREATE TRIGGER e06_fail_notification BEFORE INSERT ON "Notification" FOR EACH ROW EXECUTE FUNCTION e06_fail_notification()')
+  const rows=await call('/api/tasks?type=general')
+  assert.ok(rows.some(t=>t.id===fault.id))
+  assert.equal(await debtDb.notification.count({where:{dedupeKey:faultKey}}),0)
+ }finally{
+  await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e06_fail_notification ON "Notification"')
+  await debtDb.$executeRawUnsafe('DROP FUNCTION IF EXISTS e06_fail_notification()')
+ }
+ await call('/api/tasks?type=general')
+ assert.equal(await debtDb.notification.count({where:{dedupeKey:faultKey}}),1)
+ console.log('E06-02: parallel unread identity, read repeat, terminal exclusion, stable deadline, legacy warning and best-effort retry verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)

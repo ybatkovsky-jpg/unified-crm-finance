@@ -20,7 +20,8 @@ vi.mock('@/lib/db/notifications', () => ({
   },
 }))
 
-import { notify, notifyTaskOverdue, notifyNewLead, notifyDealStageChange } from '../../lib/notifications/events'
+import { Prisma } from '@prisma/client'
+import { notify, notifyTaskOverdue, notifyNewLead, notifyDealStageChange, notifyProjectDeadline } from '../../lib/notifications/events'
 import { prisma } from '@/lib/db/prisma'
 import { notifications } from '@/lib/db/notifications'
 
@@ -170,4 +171,39 @@ describe('notifyDealStageChange', () => {
       })
     )
   })
+})
+
+describe('E06-02 notification identity',()=>{
+ beforeEach(()=>vi.clearAllMocks())
+ const input={userId:'u',type:'test',title:'T',message:'M',dedupeKey:'key'}
+ it('handles only the expected unread uniqueness conflict without logging failure',async()=>{
+  const log=vi.spyOn(console,'error').mockImplementation(()=>{})
+  try{
+   vi.mocked(prisma.notification.findFirst).mockResolvedValue(null)
+   vi.mocked(notifications.create).mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('duplicate',{code:'P2002',clientVersion:'test',meta:{target:['userId','dedupeKey']}}))
+   await expect(notify(input)).resolves.toBeUndefined()
+   expect(log).not.toHaveBeenCalled()
+   vi.mocked(notifications.create).mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('other duplicate',{code:'P2002',clientVersion:'test',meta:{target:['id']}}))
+   await expect(notify(input)).resolves.toBeUndefined()
+   expect(log).toHaveBeenCalledOnce()
+  }finally{log.mockRestore()}
+ })
+ it('logs genuine failure with event identity without throwing',async()=>{
+  const log=vi.spyOn(console,'error').mockImplementation(()=>{})
+  try{
+   const error=new Error('DB down')
+   vi.mocked(prisma.notification.findFirst).mockResolvedValue(null)
+   vi.mocked(notifications.create).mockRejectedValueOnce(error)
+   await expect(notify(input)).resolves.toBeUndefined()
+   expect(log).toHaveBeenCalledWith('[notify] failed to create notification:',{type:'test',userId:'u',dedupeKey:'key'},error)
+  }finally{log.mockRestore()}
+ })
+ it('uses stable key for every day and checks legacy unread keys',async()=>{
+  vi.mocked(prisma.notification.findFirst).mockResolvedValue(null)
+  vi.mocked(notifications.create).mockResolvedValue({id:'n'} as any)
+  for(const days of [60,59,30,1])await notifyProjectDeadline('u','Project','p',days)
+  expect(notifications.create).toHaveBeenCalledTimes(4)
+  for(const [data] of vi.mocked(notifications.create).mock.calls)expect(data.dedupeKey).toBe('project_deadline_60d:p')
+  expect(prisma.notification.findFirst).toHaveBeenCalledWith({where:{userId:'u',isRead:false,OR:[{dedupeKey:'project_deadline_60d:p'},{type:'project_deadline',link:'/projects/p',dedupeKey:{startsWith:'project_deadline_',endsWith:':p'}}]}})
+ })
 })
