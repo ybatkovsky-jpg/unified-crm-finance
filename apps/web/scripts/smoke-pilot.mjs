@@ -1881,8 +1881,52 @@ console.log('Last admin/director protection and concurrent deactivation verified
    return {p,b,i:b.items[0],root:'/api/bom/'+b.id,item:'/api/bom/items/'+b.items[0].id}
  }
  const clean=await make('clean')
- await call(clean.root+'/lock',{},403,'POST',otherManagerAuth)
- await call(clean.item,{name:'foreign edit'},403,'PATCH',otherManagerAuth)
+ // Scoped BOM denial must conceal existence for owner-only roles.
+ const bomSnapshot=async()=>({
+   bom:await debtDb.bOM.findUnique({where:{id:clean.b.id}}),
+   items:await debtDb.bOMItem.findMany({where:{bomId:clean.b.id},orderBy:{id:'asc'}})
+ })
+ const pristine=await bomSnapshot()
+ const missingBom='/api/bom/'+crypto.randomUUID()
+ const missingItem='/api/bom/items/'+crypto.randomUUID()
+ const missingProject=crypto.randomUUID()
+ for(const [method,actual,absent,body] of [
+   ['GET','/api/bom?projectId='+clean.p.id,'/api/bom?projectId='+missingProject,undefined],
+   ['GET',clean.root,missingBom,undefined],
+   ['GET',clean.root+'/items',missingBom+'/items',undefined],
+   ['GET',clean.item,missingItem,undefined],
+   ['POST',clean.root+'/lock',missingBom+'/lock',{}],
+   ['POST',clean.root+'/unlock',missingBom+'/unlock',{}],
+   ['PATCH',clean.root,missingBom,{status:'locked'}],
+   ['POST',clean.root+'/items',missingBom+'/items',{items:[{name:'foreign add',quantity:1}]}],
+   ['PATCH',clean.item,missingItem,{name:'foreign edit'}],
+   ['DELETE',clean.item,missingItem,undefined],
+   ['DELETE',clean.root,missingBom,undefined],
+   ['POST','/api/bom','/api/bom',{projectId:clean.p.id,items:[]}]
+ ]){
+   const request=async(url,payload)=>{
+     const response=await fetch(new URL(url,base),{method,headers:{...otherManagerAuth,'content-type':'application/json'},...(payload===undefined?{}:{body:JSON.stringify(payload)})})
+     const json=await response.json()
+     assert.equal(response.status,404,method+' '+url+' '+JSON.stringify(json))
+     assert.equal(Object.hasOwn(json,'data'),false)
+     return json
+   }
+   const foreign=await request(actual,body)
+   const missing=await request(absent,method==='POST'&&actual==='/api/bom'?{projectId:missingProject,items:[]}:body)
+   assert.deepEqual(foreign,missing,method+' '+actual+' existence leak')
+   assert.deepEqual(await bomSnapshot(),pristine,method+' '+actual+' unexpectedly mutated BOM')
+ }
+ // Keep positive reads and role-wide denials explicit.
+ for(const headers of [managerAuth,auth,supplyAuth,accountantAuth]){
+   assert.equal((await call(clean.root,undefined,200,'GET',headers)).id,clean.b.id)
+   assert.equal((await call(clean.item,undefined,200,'GET',headers)).id,clean.i.id)
+ }
+ for(const target of [clean.item,missingItem]){
+   await call(target,{name:'accountant edit'},403,'PATCH',accountantAuth)
+   await call(target,undefined,403,'DELETE',accountantAuth)
+ }
+ assert.deepEqual(await bomSnapshot(),pristine)
+ console.log('E04-03 scope: 12 foreign/missing pairs with identical 404 and unchanged DB; 8 positive reads; 4 accountant denials.')
  await call(clean.root,{status:'locked'},409,'PATCH',managerAuth)
  await call(clean.root+'/lock',{},200,'POST',managerAuth)
  const locked=await debtDb.bOM.findUnique({where:{id:clean.b.id}})
