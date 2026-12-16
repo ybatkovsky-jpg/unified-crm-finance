@@ -2632,8 +2632,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  }
  // E07 final: procurement metrics share bounded reporting period and active-project visibility.
  {
- const active=await debtDb.project.create({data:{id:crypto.randomUUID(),name:'E07 active '+stamp,updatedAt:new Date()}})
- const archived=await debtDb.project.create({data:{id:crypto.randomUUID(),name:'E07 archived '+stamp,deletedAt:new Date(),updatedAt:new Date()}})
+ const active=await debtDb.project.create({data:{id:crypto.randomUUID(),externalNumber:'E07-active-'+stamp+'-'+crypto.randomUUID(),name:'E07 active '+stamp,updatedAt:new Date()}})
+ const archived=await debtDb.project.create({data:{id:crypto.randomUUID(),externalNumber:'E07-archived-'+stamp+'-'+crypto.randomUUID(),name:'E07 archived '+stamp,deletedAt:new Date(),updatedAt:new Date()}})
  const p='/api/analytics/procurement-metrics?period=2043-06'
  const add=async(projectId,date,amount)=>{
   const pr=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'E07-'+crypto.randomUUID(),projectId,supplierId:supplier.id,createdAt:date,updatedAt:new Date()}})
