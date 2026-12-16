@@ -230,8 +230,14 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
      mode='error'
      const [failedResponse]=await Promise.all([p.waitForResponse(r=>matching(r,'UAT07-ERROR')),search.fill('UAT07-ERROR')])
      assert.equal(failedResponse.status(),503)
-     const alert=p.getByRole('alert'),retry=p.getByRole('button',{name:'Повторить',exact:true})
+     // Scope the warehouse alert to main; Next.js has a separate route announcer.
+     const main=p.getByRole('main')
+     const warehouseAlerts=main.getByRole('alert')
+     const alert=warehouseAlerts.filter({hasText:/^UAT07 synthetic read failure$/})
+     const retry=main.getByRole('button',{name:'Повторить',exact:true})
      await alert.waitFor();await retry.waitFor()
+     assert.equal(await warehouseAlerts.count(),1)
+     assert.equal(await alert.innerText(),'UAT07 synthetic read failure')
      item.syntheticRead503=true
      await evidence(p,item,'360-warehouse-error','GET 503; alert and retry visible',{http:failedResponse.status(),role:await alert.getAttribute('role'),text:await alert.innerText(),retryVisible:await retry.isVisible()})
      mode='normal'
@@ -239,9 +245,11 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
      assert.equal(retryResponse.status(),200)
      assert.deepEqual((await retryResponse.json()).data,[])
      await empty.waitFor()
-     assert.equal(await alert.count(),0)
+     await alert.waitFor({state:'hidden'})
+     assert.equal(await warehouseAlerts.count(),0)
+     assert.equal(await retry.count(),0)
      item.retry=true
-     await evidence(p,item,'360-warehouse-retry','GET 200 empty; alert absent',{http:retryResponse.status(),role:await empty.getAttribute('role'),alertCount:await alert.count()})
+     await evidence(p,item,'360-warehouse-retry','GET 200 empty; alert absent',{http:retryResponse.status(),role:await empty.getAttribute('role'),alertCount:await warehouseAlerts.count()})
     }catch(error){item.failure=String(error);item.failureEvidence=await snapshot(p,'360-warehouse-failure-detail').catch(()=>null);throw error}
     finally{release();await save()}
    })

@@ -147,12 +147,9 @@ export function DealTimeline({ dealId, history }: { dealId: string; history?: De
                   <span className="font-medium">{e.history.fromStage?.name ?? "Начальный этап"}</span>
                   <ArrowRight className="size-3.5 text-muted-foreground" />
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium"
-                    style={{
-                      backgroundColor: `${e.history.toStage?.color || "#94a3b8"}1a`,
-                      color: e.history.toStage?.color || "#94a3b8",
-                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground"
                   >
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: e.history.toStage?.color || "#94a3b8" }} />
                     {e.history.toStage?.name ?? "—"}
                   </span>
                   {e.history.toStage?.isWonStage && (
