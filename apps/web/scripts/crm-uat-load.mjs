@@ -32,7 +32,7 @@ export async function runLoad(args){
   levels:[5,10,20,50],repetitions:1,minimumMeasuredMs:20000,thinkMs:150,requestTimeoutMs:10000,uiTimeoutMs:30000,
   clients:'Independent browser contexts/cookie jars cloned from existing isolated test users; shared authenticated identities, not 50 distinct employees or logins.',
   mix:'Five browser writers (two full final-payment attempts, two reserve attempts on one unit, one task + two supplier requests + project-stage update); other clients direct read-only API. Writers continue as readers after their operations. Real order creation/signing/prepayment and locked BOM prepared separately via UI per tier.',
-  timing:'HTTP API start to full response: browser requestfinished and direct API body read. Browser action click-to-JSON recorded separately. No navigation asset timings. Warmup/setup/cleanup excluded from measured throughput. Two expected race conflicts excluded from unexpected error rate, retained in latency and status counts.',
+  timing:'HTTP API start to full response: browser requestfinished and direct API body read. Browser action click-to-JSON recorded separately. No navigation asset timings. Warmup/setup/cleanup excluded from measured throughput. Two expected race conflicts and strictly evidenced browser navigation GET cancellations are classified separately; all remain in raw samples, latency and status counts. Never exclude aborted writes, HTTP errors or unproven cancellations.',
   locks:'Read-only pg_stat_activity samples approximately every 250ms; sampled waits, not complete lock tracing. Query age is upper bound on lock wait, not lock duration. Deadlock delta from pg_stat_database.',
   targets:{readP95Ms:500,writeP95Ms:2000,unexpectedErrors:0,integrityViolations:0,classification:'Engineering reference only; not agreed SLA. Missed latency target is reported, not converted to a pass.'}
  },tiers:[],gates:['Single CI runner, short burst only, one repetition per tier, no distinct-user login storm, no sustained soak, no approved SLA or production sizing.','Semantic duplicate active purchase identity, partial receipt allocation, returns/storno and multiple physical warehouses remain business gates.']}
@@ -79,7 +79,7 @@ export async function runLoad(args){
   if(report.results.some(x=>x.status!=='pass'))break
   const fixture=await runMultiSupplier({...args,stamp:stamp+'-L'+n,surname,exception:false,loadFixture:n})
   if(fixture.state!=='prepared')break
-  const tier={sessions:n,state:'preparing',fixture:fixture.entities,requests:[],actions:[],locks:[],errors:[],invariants:[],perClient:[],setupExcluded:true}
+  const tier={sessions:n,state:'preparing',fixture:fixture.entities,requests:[],actions:[],locks:[],errors:[],invariants:[],perClient:[],navigations:[],taskRefresh:null,setupExcluded:true}
   scope.tiers.push(tier);await save()
   await check('uat06-tier-'+n,manager.page,async()=>{
    const E=fixture.entities,pr='/api/projects/'+E.projectId,url='/projects/'+E.projectId,deal='/api/deals/'+E.dealId
@@ -97,7 +97,7 @@ export async function runLoad(args){
    const seedNote='UAT06-'+stamp+'-'+n+'-seed'
    await act(s.page,stockTx,'POST',await stockSetup(s.page,'in','Приём',seedNote),201)
    assert.deepEqual(stockFields(await read(stockRoute)),{quantity:1,reserved:0,available:1})
-   const contexts=[],pages=[],pending=new Map(),finishes=[],workerErrors=[]
+   const contexts=[],pages=[],pending=new Map(),finishes=[],workerErrors=[],activeNavigation=new WeakMap()
    const dState=await d.context.storageState(),sState=await s.context.storageState()
    let measuring=false,t0=0,active=0,peakClients=0,inflight=0,peakHTTP=0,sampling=false,samplePromise
    const startHTTP=()=>{inflight++;peakHTTP=Math.max(peakHTTP,inflight)}
@@ -107,7 +107,11 @@ export async function runLoad(args){
      if(!measuring)return
      const u=new URL(req.url())
      if(u.origin!==origin||!u.pathname.startsWith('/api/'))return
-     pending.set(req,{source:'ui',client,method:req.method(),route:u.pathname,atMs:performance.now()-t0,started:performance.now()});startHTTP()
+     pending.set(req,{source:'ui',client,method:req.method(),route:u.pathname,documentUrl:page.url(),atMs:performance.now()-t0,started:performance.now()});startHTTP()
+    })
+    page.on('response',res=>{
+     const x=pending.get(res.request())
+     if(x)x.responseStatus=res.status()
     })
     page.on('requestfinished',req=>{
      const x=pending.get(req);if(!x)return
@@ -118,9 +122,25 @@ export async function runLoad(args){
     page.on('requestfailed',req=>{
      const x=pending.get(req);if(!x)return
      pending.delete(req);finishHTTP();const ms=performance.now()-x.started;delete x.started
-     tier.requests.push({...x,status:0,ms,error:req.failure()?.errorText??'requestfailed'})
+     const nav=activeNavigation.get(page)
+     tier.requests.push({...x,status:0,ms,failedAtMs:performance.now()-t0,error:req.failure()?.errorText??'requestfailed',...(nav?{navigationId:nav.id}:{})})
     })
     page.on('pageerror',e=>{if(measuring)workerErrors.push({client,error:'pageerror '+String(e).slice(0,300)})})
+   }
+   // Only explicit, successful document navigation can justify a client
+   // cancellation. A network error, server response, timeout, aborted write,
+   // same-document refresh or context teardown is never exempted.
+   const trackedGoto=async(page,client,url)=>{
+    const from=page.url(),to=origin+url
+    const nav={id:tier.navigations.length+1,client,from,to,startMs:performance.now()-t0,success:false}
+    tier.navigations.push(nav);activeNavigation.set(page,nav)
+    try{
+     await goto(page,url)
+     nav.actualUrl=page.url()
+     nav.success=nav.actualUrl===to&&from!==to
+    }finally{
+     nav.endMs=performance.now()-t0;activeNavigation.delete(page)
+    }
    }
    const direct=async(ctx,client,route)=>{
     const started=performance.now();startHTTP()
@@ -198,14 +218,28 @@ export async function runLoad(args){
        }finally{fifth.off('response',listener)}
        await fifth.screenshot({path:path.join(out,'uat06-'+n+'-purchase-created.png'),animations:'disabled'})
        await purchaseModal.getByRole('button',{name:'Готово',exact:true}).click()
-       await goto(fifth,'/deals/'+E.dealId)
+       await trackedGoto(fifth,i,'/deals/'+E.dealId)
        await fifth.getByRole('button',{name:'Добавить задачу',exact:true}).click()
        const task=fifth.getByRole('dialog',{name:'Новая задача',exact:true})
        await task.locator('#task-title').fill(taskTitle)
-       const saved=await record(i,'task-create',fifth,'/api/tasks','POST',()=>task.getByRole('button',{name:'Создать задачу',exact:true}).click(),201)
+       // Creating a task closes its dialog BEFORE asynchronous workflow sync
+       // and task-list reload finish. Await the actual read and rendered task,
+       // rather than interrupting the reload by immediately leaving the page.
+       const [saved,refreshed]=await Promise.all([
+        record(i,'task-create',fifth,'/api/tasks','POST',()=>task.getByRole('button',{name:'Создать задачу',exact:true}).click(),201),
+        fifth.waitForResponse(r=>{
+         const u=new URL(r.url())
+         return u.origin===origin&&u.pathname==='/api/tasks'&&u.searchParams.get('dealId')===E.dealId&&r.request().method()==='GET'
+        },{timeout:30000})
+       ])
        tier.taskId=saved.body.data.id
+       assert.equal(refreshed.status(),200)
+       const refreshedBody=await refreshed.json()
+       assert.equal(refreshedBody.data.filter(x=>x.id===tier.taskId&&x.title===taskTitle).length,1)
        await task.waitFor({state:'hidden'})
-       await goto(fifth,url)
+       await fifth.getByText(taskTitle,{exact:true}).waitFor({state:'visible'})
+       tier.taskRefresh={status:refreshed.status(),taskId:tier.taskId,visible:true,atMs:performance.now()-t0}
+       await trackedGoto(fifth,i,url)
        const row=fifth.locator('[data-project-stage-id="'+startStage.id+'"]')
        await record(i,'order-stage-start',fifth,pr+'/stages/'+startStage.id,'PATCH',()=>row.getByRole('button',{name:'Начать',exact:true}).click(),200)
        await row.getByText('В работе',{exact:true}).waitFor()
@@ -230,12 +264,25 @@ export async function runLoad(args){
     tier.lockSummary={samples:tier.locks.length,waitSamples:tier.locks.filter(x=>x.lockWaiting>0).length,maxWaiters:Math.max(0,...tier.locks.map(x=>x.lockWaiting)),maxBlocked:Math.max(0,...tier.locks.map(x=>x.blocked)),maxBlockedQueryAgeMs:Math.max(0,...tier.locks.map(x=>Number(x.maxBlockedQueryAgeMs))),deadlockDelta:Number(lockAfter.deadlocks)-Number(lockBefore.deadlocks)}
     tier.errors.push(...workerErrors)
     const expectedConflict=x=>x.source==='ui'&&x.method==='POST'&&((x.route===payRoute&&x.status===409)||(x.route===stockTx&&x.status===400))
-    const unexpected=tier.requests.filter(x=>!(x.status>=200&&x.status<300)&&!expectedConflict(x))
+    const classify=x=>{
+     if(x.status>=200&&x.status<300)return 'success'
+     if(expectedConflict(x))return 'expected-business-conflict'
+     const nav=tier.navigations.find(n=>n.id===x.navigationId&&n.client===x.client)
+     if(x.source==='ui'&&x.method==='GET'&&x.status===0&&x.error==='net::ERR_ABORTED'&&x.responseStatus===undefined&&nav?.success&&nav.from===x.documentUrl&&x.atMs<=nav.startMs&&x.failedAtMs>=nav.startMs&&x.failedAtMs<=nav.endMs){
+      x.cancellationEvidence={reason:'explicit navigation left originating document before GET response',navigationId:nav.id,from:nav.from,to:nav.to,startedMs:nav.startMs,endedMs:nav.endMs}
+      return 'expected-navigation-read-cancelled'
+     }
+     return 'unexpected-error'
+    }
+    for(const x of tier.requests)x.classification=classify(x)
+    const cancelled=tier.requests.filter(x=>x.classification==='expected-navigation-read-cancelled')
+    const unexpected=tier.requests.filter(x=>x.classification==='unexpected-error')
     const statuses={}
     for(const x of tier.requests)statuses[x.status]=(statuses[x.status]??0)+1
     const reads=tier.requests.filter(x=>x.method==='GET'),writes=tier.requests.filter(x=>x.method!=='GET')
-    tier.metrics={total:tier.requests.length,read:statistics(reads),write:statistics(writes),all:statistics(tier.requests),successful:tier.requests.filter(x=>x.status>=200&&x.status<300).length,expectedConflicts:tier.requests.filter(expectedConflict).length,unexpected:unexpected.length,unexpectedErrorRate:tier.requests.length?unexpected.length/tier.requests.length:null,throughputPerSecond:Math.round(tier.requests.length/(tier.durationMs/1000)*100)/100,statuses,slowOver2s:tier.requests.filter(x=>x.ms>2000).length,slowOver5s:tier.requests.filter(x=>x.ms>5000).length}
+    tier.metrics={total:tier.requests.length,read:statistics(reads),write:statistics(writes),all:statistics(tier.requests),successful:tier.requests.filter(x=>x.status>=200&&x.status<300).length,expectedConflicts:tier.requests.filter(expectedConflict).length,navigationReadCancellations:cancelled.length,rawHttpFailureCount:tier.requests.filter(x=>!(x.status>=200&&x.status<300)).length,server5xx:tier.requests.filter(x=>x.status>=500||x.responseStatus>=500).length,failedWrites:tier.requests.filter(x=>x.method!=='GET'&&x.classification==='unexpected-error').length,unexpected:unexpected.length,unexpectedErrorRate:tier.requests.length?unexpected.length/tier.requests.length:null,throughputPerSecond:Math.round(tier.requests.length/(tier.durationMs/1000)*100)/100,statuses,slowOver2s:tier.requests.filter(x=>x.ms>2000).length,slowOver5s:tier.requests.filter(x=>x.ms>5000).length}
     tier.metrics.reference={read:tier.metrics.read.p95!==null&&tier.metrics.read.p95<=500?'within':'above-or-missing',write:tier.metrics.write.p95!==null&&tier.metrics.write.p95<=2000?'within':'above-or-missing',notSLA:true}
+    tier.navigationReadCancellations=cancelled
     tier.errors.push(...unexpected)
     tier.longTail=tier.requests.slice().sort((a,b)=>b.ms-a.ms).slice(0,20)
     const invariant=(name,expected,actual)=>{tier.invariants.push({name,expected,actual,match:JSON.stringify(expected)===JSON.stringify(actual)});assert.deepEqual(actual,expected,name)}
@@ -273,6 +320,9 @@ export async function runLoad(args){
     invariant('all client contexts active',n,tier.concurrency.peakClients)
     invariant('at least one read per client',true,tier.perClient.length===n&&tier.perClient.every(x=>x.reads>=1))
     invariant('expected conflict count',2,tier.metrics.expectedConflicts)
+    invariant('task list refresh verified before navigation',true,tier.taskRefresh?.status===200&&tier.taskRefresh?.taskId===tier.taskId&&tier.taskRefresh?.visible===true)
+    invariant('zero server 5xx including failed responses',0,tier.metrics.server5xx)
+    invariant('zero unexpected failed writes',0,tier.metrics.failedWrites)
     invariant('zero unexpected HTTP errors',0,tier.metrics.unexpected)
     invariant('zero worker or monitor errors',0,tier.errors.length)
     invariant('no deadlocks',0,tier.lockSummary.deadlockDelta)
