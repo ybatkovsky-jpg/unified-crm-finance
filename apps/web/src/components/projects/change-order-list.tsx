@@ -136,6 +136,7 @@ export function ChangeOrderList({ projectId, canEdit = true, onUpdate }: ChangeO
       {items.map((item) => (
         <div
           key={item.id}
+          data-change-order-id={item.id}
           className="border rounded-lg p-4 space-y-3 hover:bg-muted/50 transition-colors"
         >
           <div className="flex items-start justify-between gap-3">
@@ -146,7 +147,7 @@ export function ChangeOrderList({ projectId, canEdit = true, onUpdate }: ChangeO
               </Badge>
             </div>
             <div className="flex items-center gap-1">
-              {item.status === "draft" && (
+              {canEdit && item.status === "draft" && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -157,7 +158,7 @@ export function ChangeOrderList({ projectId, canEdit = true, onUpdate }: ChangeO
                   Утвердить
                 </Button>
               )}
-              {item.status === "approved" && (
+              {canEdit && item.status === "approved" && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -173,6 +174,7 @@ export function ChangeOrderList({ projectId, canEdit = true, onUpdate }: ChangeO
                 variant="ghost"
                 size="icon"
                 className="size-8 text-destructive hover:text-destructive"
+                aria-label={`Удалить доп. работу ${item.number}`}
                 onClick={() => setDeleteId(item.id)}
               >
                 <Trash2 className="size-4" />

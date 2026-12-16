@@ -875,11 +875,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <FileText className="size-4" />
                   Доп. работы
                 </div>
-                <CreateChangeOrderModal
+                {(isAdmin || project.managerId === me?.id) && <CreateChangeOrderModal
                   projectId={project.id}
                   contractId={project.contract?.id}
                   onCreate={() => setChangeOrderRefresh((prev) => prev + 1)}
-                />
+                />}
               </CardTitle>
             </CardHeader>
             <CardContent>

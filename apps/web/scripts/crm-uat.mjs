@@ -2546,6 +2546,172 @@ try{
  if(report.results.length===347&&report.uat06?.integrity==='pass'&&report.results.every(x=>x.status==='pass')){
   await runUX({origin,out,report,check,browser,actors,admin,manager})
  }
+ // Additional isolated ChangeOrder security/integrity cases; run only after all 383 pass.
+ if(report.results.length===383&&report.results.every(x=>x.status==='pass')){
+  const fixture=report.uat06.tiers[0].fixture
+  const projectId=fixture.projectId,contractId=fixture.contractId
+  const collection='/api/projects/'+projectId+'/change-orders',url='/projects/'+projectId
+  const director=actors.get('director'),p=manager.page
+  const scope=report.changeOrderSecurity={state:'started',projectId,contractId,steps:[],planned:6}
+  const missingProject='/api/projects/'+randomUUID()+'/change-orders',missingDetail='/api/change-orders/'+randomUUID()
+  const call=async(actor,method,route,expected,data)=>{
+   const response=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})})
+   const body=await response.json()
+   scope.steps.push({actor:actor.user.id,method,route,expected,actual:response.status(),hasData:Object.hasOwn(body,'data')})
+   assert.equal(response.status(),expected,method+' '+route+' '+JSON.stringify(body))
+   if(expected>=400)assert.equal(Object.hasOwn(body,'data'),false)
+   return body
+  }
+  const read=async(route)=>(await call(director,'GET',route,200)).data
+  const capture=async(page,key)=>{
+   await page.screenshot({path:path.join(out,'change-order-'+key+'.png'),animations:'disabled'})
+   await fs.writeFile(path.join(out,'change-order-'+key+'.html'),await page.content())
+  }
+  const db=()=>{
+   const container=process.env.CRM_UAT_POSTGRES_CONTAINER
+   assert.ok(container&&/^[a-f0-9]{12,64}$/.test(container))
+   assert.match(projectId,/^[a-f0-9-]{36}$/)
+   const sql=`BEGIN READ ONLY; SELECT json_build_object('orders',(SELECT coalesce(json_agg(c),'[]'::json) FROM (SELECT * FROM "ChangeOrder" WHERE "projectId"='${projectId}' ORDER BY id)c),'audit',(SELECT coalesce(json_agg(a),'[]'::json) FROM (SELECT * FROM "AuditLog" WHERE "entityType"='change_order' AND (changes->'before'->>'projectId'='${projectId}' OR changes->'after'->>'projectId'='${projectId}') ORDER BY "createdAt",id)a)); COMMIT;`
+   return JSON.parse(execFileSync('docker',['exec',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','crm_uat','-c',sql],{encoding:'utf8'}).trim())
+  }
+  const uiCreate=async(page,title,amount)=>{
+   await page.goto(origin+url,{waitUntil:'domcontentloaded'})
+   const create=page.getByRole('button',{name:'Добавить доп. работу',exact:true})
+   await create.click()
+   const modal=page.getByRole('dialog',{name:'Новая доп. работа'})
+   await modal.getByLabel('Название *',{exact:true}).fill(title)
+   await modal.getByLabel('Сумма (₽) *',{exact:true}).fill(String(amount))
+   const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===collection&&r.request().method()==='POST'),modal.getByRole('button',{name:'Создать',exact:true}).click()])
+   assert.equal(response.status(),201,await response.text())
+   const row=(await response.json()).data
+   await modal.waitFor({state:'hidden'})
+   await page.locator('[data-change-order-id="'+row.id+'"]').waitFor()
+   return row
+  }
+  const rowLocator=(page,id)=>page.locator('[data-change-order-id="'+id+'"]')
+  const baseline=await db()
+  let original,extra=[]
+  await check('change-order-ui-create',p,async()=>{
+   const title='УАТ дополнительная работа '+stamp
+   original=await uiCreate(p,title,1234)
+   const detail='/api/change-orders/'+original.id
+   const stored=await read(detail)
+   assert.equal(stored.projectId,projectId);assert.equal(stored.contractId,contractId);assert.equal(stored.title,title)
+   assert.equal(Number(stored.amount),1234);assert.equal(stored.status,'draft')
+   assert.deepEqual(Object.keys(stored.Contract).sort(),['id','number','title'])
+   const after=db();assert.equal(after.orders.length,baseline.orders.length+1)
+   const audit=after.audit.filter(x=>x.entityId===original.id)
+   assert.equal(audit.length,1);assert.equal(audit[0].userId,manager.user.id);assert.equal(audit[0].action,'create')
+   assert.equal(audit[0].changes.before,null);assert.equal(audit[0].changes.after.amount,'1234.00')
+   await capture(p,'created')
+  })
+  await check('change-order-scoped-access',p,async()=>{
+   assert.ok(original?.id)
+   const detail='/api/change-orders/'+original.id,prior=db()
+   for(const role of [...Object.keys(roles),'foreign_manager']){
+    const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+    const section=!['accountant','storekeeper'].includes(role)
+    const readable=['admin','director','manager_designer','technologist','supply'].includes(role)
+    const writable=['admin','manager_designer'].includes(role)
+    const absent=section?404:403
+    for(const [real,missing] of [[collection,missingProject],[detail,missingDetail]]){
+     const result=await call(actor,'GET',real,readable?200:absent)
+     const notFound=await call(actor,'GET',missing,absent)
+     if(!readable)assert.deepEqual(result,notFound)
+     else if(real===collection)assert.ok(result.data.some(x=>x.id===original.id))
+     else assert.equal(result.data.id,original.id)
+    }
+    const create={title:'DENIED',amount:1}
+    const patch={title:'DENIED'}
+    for(const [method,real,missing,data] of [['POST',collection,missingProject,create],['PATCH',detail,missingDetail,patch],['DELETE',detail,missingDetail,undefined]]){
+     const notFound=await call(actor,method,missing,absent,data)
+     if(!writable)assert.deepEqual(await call(actor,method,real,absent,data),notFound)
+    }
+   }
+   assert.deepEqual(db(),prior)
+   // Real project page for an authorized global reader: no write controls.
+   const reader=actors.get('technologist').page
+   await reader.goto(origin+url,{waitUntil:'domcontentloaded'})
+   await rowLocator(reader,original.id).waitFor()
+   assert.equal(await reader.getByRole('button',{name:'Добавить доп. работу',exact:true}).count(),0)
+   assert.equal(await rowLocator(reader,original.id).getByRole('button').count(),0)
+   await capture(reader,'read-only')
+   const foreignPage=foreign.page
+   await foreignPage.goto(origin+url,{waitUntil:'networkidle'})
+   assert.equal(await rowLocator(foreignPage,original.id).count(),0)
+   assert.equal(await foreignPage.getByRole('button',{name:'Добавить доп. работу',exact:true}).count(),0)
+   await capture(foreignPage,'foreign-page')
+  })
+  await check('change-order-rollback-invalid',p,async()=>{
+   assert.ok(original?.id)
+   const prior=db(),detail='/api/change-orders/'+original.id
+   await call(manager,'PATCH',detail,400,{title:'MUST NOT PERSIST',amount:999,status:'completed'})
+   await call(manager,'PATCH',detail,400,{title:'MUST NOT PERSIST',status:'invalid'})
+   const foreignContract=report.uat02g.entities.contractId
+   const denied=await call(manager,'PATCH',detail,404,{title:'MUST NOT PERSIST',contractId:foreignContract})
+   assert.deepEqual(denied,await call(manager,'PATCH',detail,404,{title:'MUST NOT PERSIST',contractId:randomUUID()}))
+   const create={title:'MUST NOT PERSIST',amount:1,contractId:foreignContract}
+   assert.deepEqual(await call(manager,'POST',collection,404,create),await call(manager,'POST',collection,404,{...create,contractId:randomUUID()}))
+   assert.deepEqual(db(),prior)
+  })
+  await check('change-order-ui-transition',p,async()=>{
+   assert.ok(original?.id)
+   await p.goto(origin+url,{waitUntil:'domcontentloaded'})
+   const detail='/api/change-orders/'+original.id
+   for(const [name,status] of [['Утвердить','approved'],['Выполнено','completed']]){
+    const [response]=await Promise.all([p.waitForResponse(r=>new URL(r.url()).pathname===detail&&r.request().method()==='PATCH'),rowLocator(p,original.id).getByRole('button',{name,exact:true}).click()])
+    assert.equal(response.status(),200,await response.text())
+    const stored=await read(detail);assert.equal(stored.status,status);assert.ok(stored.approvedAt)
+    if(status==='completed')assert.ok(stored.completedAt)
+    await rowLocator(p,original.id).getByText(status==='approved'?'Утверждён':'Выполнен',{exact:true}).waitFor()
+    await capture(p,status)
+   }
+   const audit=db().audit.filter(a=>a.entityId===original.id)
+   assert.equal(audit.length,3);assert.ok(audit.every(a=>a.userId===manager.user.id))
+   assert.deepEqual(audit.map(a=>a.changes.after.status),['draft','approved','completed'])
+  })
+  await check('change-order-concurrent-create',p,async()=>{
+   assert.ok(original?.id)
+   const before=db(),other=await manager.context.newPage()
+   try{
+    extra=await Promise.all([uiCreate(p,'УАТ параллель A '+stamp,100),uiCreate(other,'УАТ параллель B '+stamp,200)])
+    assert.equal(new Set(extra.map(x=>x.id)).size,2)
+    assert.equal(new Set(extra.map(x=>x.number)).size,2)
+    const after=db()
+    assert.equal(after.orders.length,before.orders.length+2);assert.equal(after.audit.length,before.audit.length+2)
+    assert.equal(new Set(after.orders.map(x=>x.number)).size,after.orders.length)
+    for(const item of extra){const a=after.audit.filter(x=>x.entityId===item.id);assert.equal(a.length,1);assert.equal(a[0].userId,manager.user.id)}
+    await capture(p,'parallel-a');await capture(other,'parallel-b')
+   }finally{await other.close()}
+  })
+  await check('change-order-concurrent-status-and-delete',p,async()=>{
+   assert.equal(extra.length,2)
+   const detail='/api/change-orders/'+extra[0].id,prior=db()
+   // Technical concurrent API probes, not a fixture or substitute for the UI path.
+   const outcomes=await Promise.all(['approved','cancelled'].map(async status=>{
+    const response=await manager.context.request.patch(origin+detail,{data:{status,title:'race '+status}})
+    const body=await response.json();return {status,http:response.status(),body}
+   }))
+   // If approval wins first, cancellation is also legal from approved.
+   // If cancellation wins first, approval must be rejected atomically.
+   const successes=outcomes.filter(x=>x.http===200)
+   assert.ok(successes.length===1||successes.length===2)
+   assert.ok(outcomes.every(x=>[200,400].includes(x.http)))
+   const stored=await read(detail),after=db(),audit=after.audit.filter(a=>a.entityId===extra[0].id)
+   assert.equal(stored.status,'cancelled');assert.equal(stored.title,'race cancelled')
+   assert.equal(after.audit.length,prior.audit.length+successes.length)
+   assert.equal(audit.length,1+successes.length)
+   assert.deepEqual(audit.map(x=>x.changes.after.status),successes.length===2?['draft','approved','cancelled']:['draft','cancelled'])
+   scope.race=outcomes
+   await call(manager,'DELETE','/api/change-orders/'+extra[1].id,200)
+   await call(manager,'GET','/api/change-orders/'+extra[1].id,404)
+   const deleted=db().audit.filter(a=>a.entityId===extra[1].id).at(-1)
+   assert.equal(deleted.action,'delete');assert.equal(deleted.userId,manager.user.id);assert.equal(deleted.changes.after,null)
+   scope.final=db()
+  })
+  scope.state=report.results.filter(x=>x.id.startsWith('change-order-')).length===6&&report.results.filter(x=>x.id.startsWith('change-order-')).every(x=>x.status==='pass')?'passed':'failed'
+  await save()
+ }
  const bomEvents=[
   {projectId:report.uat02a?.entities?.projectId,created:report.uat02c1?.transitions?.find(t=>t.step==='bom-created')?.at},
   ...[report.uat02f,report.uat02g,...[5,10,20,50].map(n=>report['uat06-setup-'+n])].map(s=>({projectId:s?.entities?.projectId,created:s?.transitions?.find(t=>t.step==='bom')?.at}))
@@ -2564,13 +2730,15 @@ try{
 const failed=report.results.filter(x=>x.status==='fail')
 console.log(JSON.stringify({total:report.results.length,passed:report.results.length-failed.length,failed:failed.length,observations:report.observations.length}))
 assert.equal(failed.length,0,'UAT failures; see results.json')
-assert.equal(report.results.filter(x=>!x.id.startsWith('uat07-')).length,347,'Preserve every accepted baseline and load case')
-assert.equal(report.results.length,383,'All 347 accepted checks and 36 UAT-07 cases must run')
+assert.equal(report.results.filter(x=>!x.id.startsWith('uat07-')&&!x.id.startsWith('change-order-')).length,347,'Preserve every accepted baseline and load case')
+assert.equal(report.results.filter(x=>!x.id.startsWith('change-order-')).length,383,'All 347 accepted checks and 36 UAT-07 cases must run')
+assert.equal(report.results.length,389)
+assert.equal(report.changeOrderSecurity?.state,'passed')
 assert.equal(report.uat07?.state,'executed')
 assert.equal(report.results.filter(x=>x.id.startsWith('uat06-')).length,20)
 assert.equal(report.uat06?.state,'executed')
 assert.equal(report.uat06?.integrity,'pass')
 assert.equal(report.uat04?.state,'passed')
-assert.equal(report.results.filter(x=>!x.id.startsWith('uat04-')&&!x.id.startsWith('uat06-')&&!x.id.startsWith('uat07-')).length,321)
+assert.equal(report.results.filter(x=>!x.id.startsWith('uat04-')&&!x.id.startsWith('uat06-')&&!x.id.startsWith('uat07-')&&!x.id.startsWith('change-order-')).length,321)
 assert.equal(report.uat02f?.state,'passed')
 assert.equal(report.uat02g?.state,'passed')
