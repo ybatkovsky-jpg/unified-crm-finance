@@ -1842,7 +1842,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const projectFixture=async(owner,label)=>debtDb.project.create({data:{id:crypto.randomUUID(),externalNumber:'SEC-WH-'+stamp+'-'+label,name:'Scope '+label,managerId:owner,updatedAt:new Date()}})
  const own=await projectFixture(manager.id,'own'),other=await projectFixture(otherManager.id,'foreign')
  const deleted=await projectFixture(manager.id,'deleted')
- await debtDb.project.update({where:{id:deleted.id},data:{deletedAt:new Date()}})
+ const archivedBom=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:deleted.id,updatedAt:new Date()}})
+ const archivedPart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:archivedBom.id,rowNumber:1,name,article,quantity:1,price:25,updatedAt:new Date()}})
  const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:other.id,updatedAt:new Date()}})
  const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1,name,article,quantity:1,price:25,updatedAt:new Date()}})
  const movement=async(data)=>debtDb.warehouseTransaction.create({data:{id:crypto.randomUUID(),warehouseItemId:w.id,type:'in',quantity:1,...data}})
@@ -1851,7 +1852,12 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const z=await movement({projectId:other.id,bomItemId:part.id,notes:'foreign '+other.id})
  const legacy=await movement({bomItemId:part.id,notes:'legacy '+other.id})
  const orphan=await movement({deliveryId:crypto.randomUUID(),notes:'orphan '+other.id})
- const removed=await movement({projectId:deleted.id,notes:'deleted '+deleted.id})
+ // Legacy BOM-only movement may outlive its archived project. The
+ // active-financial-project trigger prohibits a direct association to an
+ // already archived project, so exercise that guard rather than bypass it.
+ const removed=await movement({bomItemId:archivedPart.id,notes:'deleted '+deleted.id})
+ await debtDb.project.update({where:{id:deleted.id},data:{deletedAt:new Date()}})
+ await assert.rejects(movement({projectId:deleted.id,notes:'prohibited'}),/financial_retention: project is missing or archived/)
  // Conflicting direct and BOM scope must not disclose a foreign BOM.
  const mixed=await movement({projectId:own.id,bomItemId:part.id,notes:'mixed '+other.id})
  const root='/api/warehouse/'+w.id
