@@ -489,15 +489,15 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                       {!readinessLoading && readiness && (
                         <>
                           {readiness.conditions.map((c) => (
-                            <div key={c.key} className="flex items-start gap-2 text-sm">
+                            <div key={c.key} data-closure-condition={c.key} data-met={String(c.met)} className="flex items-start gap-2 text-sm">
                               <CheckCircle2
                                 className={`size-4 mt-0.5 shrink-0 ${c.met ? "text-success" : "text-muted-foreground/40"}`}
                               />
                               <div>
-                                <span className={c.met ? "text-foreground" : "text-muted-foreground"}>
+                                <span data-closure-label className={c.met ? "text-foreground" : "text-muted-foreground"}>
                                   {c.label}
                                 </span>
-                                <span className="block text-xs text-muted-foreground">{c.detail}</span>
+                                <span data-closure-detail className="block text-xs text-muted-foreground">{c.detail}</span>
                               </div>
                             </div>
                           ))}

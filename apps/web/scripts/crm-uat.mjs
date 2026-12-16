@@ -1832,11 +1832,25 @@ try{
             assert.equal(await modal.count(),1)
             assert.equal(await modal.getAttribute('data-slot'),'alert-dialog-content')
             await modal.getByText('Завершите отмеченные этапы и проверьте оплаты перед закрытием.',{exact:true}).waitFor({state:'visible'})
+            const rows=modal.locator('[data-closure-condition]')
+            assert.equal(readiness.conditions.length,7)
+            assert.equal(await rows.count(),7)
+            assert.deepEqual(await rows.evaluateAll(elements=>elements.map(el=>el.getAttribute('data-closure-condition'))),readiness.conditions.map(c=>c.key))
+            const rendered=[]
             for(const condition of readiness.conditions){
-             await modal.getByText(condition.label,{exact:true}).waitFor({state:'visible'})
-             // Some fulfilled conditions repeat their label as their detail.
-             if(condition.detail!==condition.label)await modal.getByText(condition.detail,{exact:true}).waitFor({state:'visible'})
+             const row=modal.locator('[data-closure-condition="'+condition.key+'"]')
+             const label=row.locator('[data-closure-label]')
+             const detail=row.locator('[data-closure-detail]')
+             assert.equal(await row.count(),1)
+             assert.equal(await label.count(),1)
+             assert.equal(await detail.count(),1)
+             await label.waitFor({state:'visible'})
+             await detail.waitFor({state:'visible'})
+             const actual={key:await row.getAttribute('data-closure-condition'),label:(await label.innerText()).trim(),detail:(await detail.innerText()).trim(),met:await row.getAttribute('data-met')}
+             assert.deepEqual(actual,{key:condition.key,label:condition.label,detail:condition.detail,met:String(condition.met)})
+             rendered.push(actual)
             }
+            report.uat02d2b1.closureRenderedConditions=rendered
             const confirm=modal.getByRole('button',{name:'Закрыть заказ',exact:true})
             assert.equal(await confirm.count(),1)
             const disabled=await confirm.isDisabled()
