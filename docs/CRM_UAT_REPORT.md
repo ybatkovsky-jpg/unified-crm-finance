@@ -1,11 +1,15 @@
 # CRM automated UAT — UAT-09 engineering evidence and release recommendation
 
-**Evidence baseline:** `9f87016e6b76d59122c48104eb27ea72b57272c5` on `feature/crm-engineering`, 2026-12-16 UTC.
-**Disposition:** bounded engineering evidence accepted (383/383); UAT-09 report prepared; **NO-GO for commercial production**. Owner/staff signoff is not supplied and is not impersonated. No deployment authorized. E01–E08 engineering acceptance is separate.
+**Evidence baseline:** `372cc917b1fc609ece8979ebd21bf944a82dff15` on `feature/crm-engineering`, 2026-12-16 UTC (post-UAT-09 ChangeOrder hardening).
+**Disposition:** bounded engineering evidence accepted (389/389: 383 previous + 6 ChangeOrder cases); UAT-09 report prepared; **NO-GO for commercial production**. Owner/staff signoff is not supplied and is not impersonated. No deployment authorized. E01–E08 engineering acceptance is separate.
 
 ## 1. Evidence provenance
 
-All three final baseline workflows are confirmed success by GitHub Actions: CRM container [49818543894](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543894), E02 budget browser [49818543685](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543685), CRM automated UAT [49818543723](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543723). [Artifact 17012330482](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543723/artifacts/17012330482) was downloaded and inspected: results.json exact full SHA; 383 distinct recorded passing results, zero failed, 24 observations; 252 PNG, 53 HTML, seven XLSX, three JSON files (315 entries). Raw evidence: results.json, uat06-load.json, uat07-ux.json, screenshots, DOM snapshots and expected/actual transitions. No production DB, actual customer data or external delivery used. Local CI image, isolated PostgreSQL, synthetic users/orders, local origin. The report commit is separate from the tested code SHA; its three-workflow revalidation is triggered by report-path filters and must be checked on its own GitHub Actions page. No self-referential artifact ID or advance success claim.
+All three current baseline workflows are confirmed success by GitHub Actions: CRM container [49826313179](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313179), E02 budget browser [49826313288](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313288), CRM automated UAT [49826313190](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313190). [17013843025](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313190/artifacts/17013843025) was downloaded and inspected: results.json exact full SHA, 389 distinct passing results, zero failed, 24 observations; 259 PNG, 60 HTML, seven XLSX, three JSON files (329 entries). Raw evidence includes the six new ChangeOrder cases, HTTP probes, concurrent responses and read-only PostgreSQL snapshots in changeOrderSecurity. Prior 383 cases remain green. All actions were on disposable synthetic data; no real orders, payments, production access or deployment.
+
+All three previous UAT-09 code-baseline workflows are confirmed success by GitHub Actions: CRM container [49818543894](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543894), E02 budget browser [49818543685](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543685), CRM automated UAT [49818543723](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543723). [Artifact 17012330482](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543723/artifacts/17012330482) was downloaded and inspected: results.json exact full SHA; 383 distinct recorded passing results, zero failed, 24 observations; 252 PNG, 53 HTML, seven XLSX, three JSON files (315 entries). Raw evidence: results.json, uat06-load.json, uat07-ux.json, screenshots, DOM snapshots and expected/actual transitions. No production DB, actual customer data or external delivery used. Local CI image, isolated PostgreSQL, synthetic users/orders, local origin.
+
+The earlier report-only checkpoint `c4cb81f` also passed all three workflows ([49822245671](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822245671), [49822246014](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822246014), [49822245839](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822245839)), 383/383, 24 observations, [17011209556](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822245839/artifacts/17011209556) (artifact ID/counts confirmed by owner; workflow conclusions independently checked). The current report commit is separate from the tested code SHA; three-workflow revalidation is triggered by report-path filters and must be checked on its own Actions page. No self-referential artifact ID or advance success claim.
 
 ## 2. Cumulative acceptance ledger
 
@@ -30,17 +34,19 @@ Source: historical entries in [CRM_UAT_PLAN.md](https://github.com/ybatkovsky-jp
 | 04 + 02g | [005992c](https://github.com/ybatkovsky-jpg/unified-crm-finance/commit/005992c) | [49789667907](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49789667907) | [49789668088](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49789668088) | [49789667862](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49789667862) | [16996019294](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49789667862/artifacts/16996019294) | 327/327; 12 | Six negative cases, period locks, rejected writes and invariants. |
 | 06 | [3bc8adc](https://github.com/ybatkovsky-jpg/unified-crm-finance/commit/3bc8adc) | [49798996127](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49798996127) | [49798995910](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49798995910) | [49798995912](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49798995912) | [17000162526](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49798995912/artifacts/17000162526) | 347/347; 24 | Four short load tiers, no production SLA. |
 | 07/08 final cumulative | [9f87016](https://github.com/ybatkovsky-jpg/unified-crm-finance/commit/9f87016) | [49818543894](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543894) | [49818543685](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543685) | [49818543723](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543723) | [17012330482](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49818543723/artifacts/17012330482) | 383/383; 24 | 36 additional UX cases, zero axe violations; manual accessibility pending. |
+| 09 report-only regression | [c4cb81f](https://github.com/ybatkovsky-jpg/unified-crm-finance/commit/c4cb81feacc082a5f1a64b288d0fb374b9c8e6ed) | [49822245671](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822245671) | [49822246014](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822246014) | [49822245839](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822245839) | [17011209556](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49822245839/artifacts/17011209556) | 383/383; 24 | Report publication checkpoint; no new tests. |
+| Post-09 ChangeOrder hardening | [372cc91](https://github.com/ybatkovsky-jpg/unified-crm-finance/commit/372cc917b1fc609ece8979ebd21bf944a82dff15) | [49826313179](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313179) | [49826313288](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313288) | [49826313190](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313190) | [17013843025](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49826313190/artifacts/17013843025) | 389/389; 24 | Six new scope, atomicity, race and audit cases; all 383 preserved. |
 
 Stage-level disposition:
 - **01:** limited route/navigation and form coverage, extended by 07; not all operations/pages or staff workflows.
 - **02:** three synthetic orders with actual browser positive actions and readback. Draft, contract status, payments, BOM, procurement, inventory, production, installation, act, closure; no legal signature, real funds or real supplier delivery.
-- **03:** tested eight roles plus foreign manager; direct/object/nested authorization and negative mutation probes. Not an exhaustive ACL or penetration audit; residual procurement and ChangeOrder scope below.
+- **03:** tested eight roles plus foreign manager; direct/object/nested authorization and negative mutation probes. Not an exhaustive ACL or penetration audit; residual procurement scope below; ChangeOrder bounded security/integrity gate closed at 372cc91.
 - **04:** negative/retry/replay/period-lock evidence; 327 cumulative at 005992c. No semantic duplicate identity, partial receipt or return/storno acceptance.
 - **05:** financial oracle across 02d.2b.1/02f/02g, E02 budget browser and container smoke on final SHA; no separate UAT-05 run. Independent expected kopecks, observed persisted values; does not establish statutory accounting or all tax/financial policies.
 - **06:** four short isolated load tiers, not capacity certification.
 - **07:** accepted limited by owner instruction: 36/36 functional cases, 36 axe runs, 0 violations, 36 incomplete. No WCAG conformance.
-- **08:** cumulative regression and scoped defect corrections; all 347 earlier cases + 36 UX cases pass on 9f87016; no waiver of open release gates.
-- **09:** this evidence report and recommendation; commercial acceptance and operational signoff pending. No new business write or extra automated case.
+- **08:** cumulative regression and scoped defect corrections; all 347 earlier cases + 36 UX cases pass on 9f87016 and again on 372cc91, plus six additional ChangeOrder cases; no waiver of open release gates.
+- **09:** this evidence report and recommendation; commercial acceptance and operational signoff pending. UAT-09 itself added no business write or automated case; the later isolated ChangeOrder package added six cases.
 
 Historical failures remain failures; see plan for full ledger. Recent regression chain: 95f3ee2 UAT 49803359288 / artifact 17004333870, 378/383 (5 UX fails); 84ef68c all three production builds failed (container 49812635021, E02 49812635379, UAT 49812635146), no new UAT execution; c62b45a container 49813190206 and E02 49813190101 success but UAT 49813190149 / artifact 17008365514 only 120/124 (contact picker + three dependent failures); 3fa788d container 49814770484 and E02 49814771003 success but UAT 49814770661 / artifact 17009854066 382/383 (warehouse alert ambiguity); 9f87016 final success. Earlier 346/347 load failure e54339b remains a failure (artifact 16999516563). No historical artifact edited or relabeled.
 
@@ -69,7 +75,7 @@ The deliberate synthetic warehouse GET 503 and negative API/load conflict respon
 
 Exact kopeck values verified by the final results.json oracles. Margin is nearest integer per existing policy, not fractional. Cash result is ledger-only and differs from management profit; no actual transfer. No double-counting of BOM-linked invoice-covered material costs in these fixtures. E02 and container green do not settle statutory tax, policy or historical reconciliation.
 
-### Final load on 9f87016 (not historical 3bc8adc metrics)
+### Historical UAT-09 load on 9f87016 (not 3bc8adc or 372cc91 metrics)
 | Contexts | Requests | req/s | Read p95 ms | Write p95 ms |
 |---:|---:|---:|---:|---:|
 | 5 | 632 | 31.34 | 90.89 | 135.19 |
@@ -78,8 +84,31 @@ Exact kopeck values verified by the final results.json oracles. Margin is neares
 | 50 | 3626 | 178.06 | 284.81 | 385.51 |
 Four ~20-second bursts, five UI writers/tier, remaining read-only API clients; shared synthetic role credentials, not independent login storm. Each tier 2 expected conflicts, 0 unexpected, 0 failed writes, 0 5xx, 0 deadlocks, 0 navigation-read cancellations. 50-context lock waits: 8 samples, max 4 waiters, max blocked query age 42.446ms. Integrity pass. Reference p95 thresholds 500/2000ms are engineering references, not an agreed SLA. Raw samples and domain reconciliation in uat06-load.json; no sustained soak, production capacity or real concurrency guarantee.
 
+### Latest load on 372cc91
+| Contexts | Requests | req/s | Read p95 ms | Write p95 ms |
+|---:|---:|---:|---:|---:|
+| 5 | 658 | 32.51 | 82.09 | 127.24 |
+| 10 | 1229 | 60.65 | 77.42 | 111.32 |
+| 20 | 2266 | 112.37 | 107.64 | 310.64 |
+| 50 | 4056 | 201.32 | 227.07 | 304.02 |
+Latest integrity pass; each tier 2 expected conflicts, zero unexpected errors, failed writes, 5xx, deadlocks and navigation-read cancellations. 50-context lock waits: four samples, max three waiters, max blocked query age 18.604ms. Same bounded CI methodology, not SLA.
+
 ### Final accessibility (UAT-07)
 360/768/1440 widths; 30 screen cases + 6 interaction/state cases. 36/36 pass; 36 axe runs, 0 violations; 36 incomplete groups (32 color-contrast, 2 bypass, 2 aria-hidden-focus). Contrast and bypass need manual review; inspect Base UI focus guards with actual assistive technology (not automatic false-positive disposition). Drawer real section/subnav, focus containment/inert/return, warehouse loading/empty/error/retry, overflow table keyboard and themes verified within scope. Raw DOM and screenshots retained. No rule disabled. No physical mobile/touch, screen reader, complete manual visual review or staff usability test. accessibilityConformance: not established.
+
+### ChangeOrder security/integrity — accepted bounded engineering scope at 372cc91
+
+Six independently counted cases (artifact 17013843025, results.json.changeOrderSecurity):
+- ui-create: real manager UI, own project and linked contract, persisted draft/amount, minimal nested Contract fields, audit actor and before/after.
+- scoped-access: eight roles plus foreign manager; nested collection and direct detail, positive allowed reads, foreign/missing identical 404 for object-scope denials, identical 403 when section absent, mutation denial pairs and unchanged DB; real read-only and foreign project UI.
+- rollback-invalid: invalid transition and status reject combined metadata update; foreign and absent contract links reject equally on create/update, no row or audit changes.
+- ui-transition: real approve/complete controls, persisted timestamps and actor-attributed before/after audit.
+- concurrent-create: two real UI submissions serialized under parent project lock, distinct IDs/numbers and audit records.
+- concurrent-status-and-delete: concurrent approved/cancelled requests both returned 200 in the actual artifact, corresponding to legal serialized draft→approved→cancelled; final title matches cancellation and both transitions audited. Delete and subsequent 404 verified with delete audit. The alternative race branch (cancellation wins first) is asserted by the test but did not occur in this run.
+
+Observed 96 recorded HTTP probes, eight audit records and two surviving rows (completed/cancelled) on the disposable load fixture. The two concurrent race responses are recorded separately. Reads use existing projects section and view-all/owner scope; writes preserve admin-or-owner policy (director/global read alone does not grant writes), recheck parent scope under lock; full metadata/status/audit transaction; linked contract only, unrelated nested Contract data suppressed. Section denials remain 403; object foreign/missing equality 404. No new business status policy or financial treatment claimed.
+
+Limitations: invalid-input rollback and race outcomes demonstrated, not an injected mid-transaction audit/database failure; numbering serialized for this repository path, not a database-wide uniqueness migration or historical duplicate cleanup. Alternative/additional agreement binding, post-closure changes, pricing/financial accounting and formal customer approval remain business-policy matters; no release authorization. No broader security certification.
 
 ## 4. Open release gates and acceptance conditions
 
@@ -87,9 +116,9 @@ Classification: **OPEN security/data integrity** blocks pilot with relevant func
 
 | Gate | Confirmed boundary / outstanding evidence | Disposition and closure condition |
 |---|---|---|
-| Duplicate active purchase identity | Transport replay rejection and cancel/recreate tested; independent group submissions lack approved semantic uniqueness | OPEN integrity: define identity/alternative quotes, DB-backed transactional uniqueness and concurrent tests |
-| ChangeOrder collection/detail scope and atomicity | Scope and metadata/status atomicity not hardened/positively accepted; no vulnerable write probe | OPEN security/integrity: scoped collection/detail/create/update; foreign/missing equality, rollback/race evidence |
-| Procurement/approval/logistics existence distinction | Known foreign 403 vs absent 404 in remaining routes | OPEN security: owner policy and scoped negative/positive matrix, no existence leak |
+| Duplicate active purchase identity | Transport replay rejection and cancel/recreate tested; independent group submissions lack approved semantic uniqueness | OPEN owner-policy/integrity: owner defines identity/alternative quotes, then DB-backed transactional uniqueness and concurrent tests |
+| ChangeOrder collection/detail scope and atomicity | 389/389 at 372cc91, six new cases; scope, foreign/missing equality, transactional metadata/status/audit and concurrency evidence as above | CLOSED bounded engineering security/integrity gate; alternative contract binding and financial/business policy not accepted |
+| Procurement/approval/logistics existence distinction | Known foreign 403 vs absent 404 in remaining routes; unchanged at 372cc91 | OPEN POLICY/security: enumerate affected request/item/BOM, approval detail and delivery routes; preserve existing role/participant/project permissions and section-wide 403; prove identical foreign/absent status and body wherever object scope denies visibility, positive authorized behavior and unchanged denied writes. If a visibility/authority decision is genuinely ambiguous, obtain owner policy before changing it; no invented rule or waiver. |
 | Partial delivery allocation / partial receipts | Full linked receipt tested, partial payload rejected | POLICY: approve line/quantity/invoice allocation, remaining obligations, idempotency and reconciliation or disable partial flow |
 | Multiple physical warehouses | Global stock identity and location text; no independent balance/transfer | POLICY: warehouse dimension, transfer ledger, independent reserves and reconciliation, or one-warehouse enforced scope |
 | Returns / storno / valuation | Stock issue/reservation and synthetic restore tested; generic stock in is not linked return | POLICY/integrity: linked reversals, quantity/cost valuation, period lock and audit; no deletion of originals |
@@ -104,7 +133,7 @@ Classification: **OPEN security/data integrity** blocks pilot with relevant func
 
 ## 5. Recommendation and staged decision
 
-**GO** for continued isolated engineering validation and release preparation only. **NO-GO** for commercial production, live payments, live orders, unapproved deployment or claiming commercial-ready. No signature or formal owner acceptance of these open gates is asserted. An engineering report is not a legal, financial, or commercial signoff.
+**GO** for continued isolated engineering validation and release preparation only. **NO-GO** for commercial production, live payments, live orders, deployment or claiming commercial-ready. No signature or formal owner acceptance of these open gates is asserted. An engineering report is not a legal, financial, or commercial signoff.
 
 Recommended sequence: (1) close security/integrity blockers and obtain written FIN-POLICY and workflow decisions; implement or enforce exclusion of unsupported functions; (2) separately authorized staging rehearsal with backups/restore, rollback, migration, health, integration test accounts and manual accessibility; (3) supervised limited pilot only after explicit owner approval, defined user/order scope, staff training, approved metrics and no unresolved critical defects; reconcile payments, stock and order profit daily, stop on unauthorized access, duplicate financial writes, unreconciled amounts, data loss or rollback failure; (4) expand only after pilot evidence and owner/staff go-live decision. No actual deploy or modification of main/production in UAT-09.
 
