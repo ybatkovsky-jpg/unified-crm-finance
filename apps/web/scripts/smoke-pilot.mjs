@@ -2408,7 +2408,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const dr='/api/deliveries/'+delivery.id
  for(const [url,method,body] of [[dr,'GET',undefined],[root,'GET',undefined],[list,'GET',undefined],[list,'POST',{cost:0}]]){
    await call(url,body,401,method,{})
-   await call(url,body,403,method,otherManagerAuth)
+   await call(url,body,url===dr?403:404,method,otherManagerAuth)
  }
  assert.equal((await call(dr,undefined,200,'GET',managerAuth)).id,delivery.id)
  assert.equal((await supplyCall(root)).id,inst.id)
@@ -2449,8 +2449,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const {headers:techAuth}=await createPilotUser('technologist','E05 act technologist')
  for(const [method,body] of [['GET',undefined],['POST',{}]]){
    await call(url,body,401,method,{})
-   await call(url,body,403,method,otherManagerAuth)
-   await call(url,body,403,method,installerAuth)
+   await call(url,body,404,method,otherManagerAuth)
+   await call(url,body,404,method,installerAuth)
  }
  await call('/api/projects/'+crypto.randomUUID()+'/acceptance-act',{},404,'POST',managerAuth)
  await call(url,{signerType:'invalid'},400,'POST',managerAuth)
@@ -2467,8 +2467,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal((await call(url,undefined,200,'GET',techAuth)).id,id)
  await call(root,{notes:'draft'},200,'PATCH',managerAuth)
  for(const body of [{status:'signed'},{signedAt:'2099-01-01'},{signedById:'forged'},{signMethod:'invalid'}])await call(root,body,400,'PATCH',managerAuth)
- await call(root+'/sign',{},403,'PATCH',installerAuth)
- await call(root+'/sign',{},403,'PATCH',otherManagerAuth)
+ await call(root+'/sign',{},404,'PATCH',installerAuth)
+ await call(root+'/sign',{},404,'PATCH',otherManagerAuth)
  const results=await Promise.all([invoke(root+'/sign','PATCH',{signMethod:'paper',signedById:'forged'},managerAuth),invoke(root+'/sign','PATCH',{signMethod:'edo',signedById:'forged'},auth)])
  assert.deepEqual(results.map(x=>x.status).sort(),[200,409],JSON.stringify(results))
  const winner=results.find(x=>x.status===200).json.data

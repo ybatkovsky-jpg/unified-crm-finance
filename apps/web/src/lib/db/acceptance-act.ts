@@ -33,14 +33,17 @@ export function signFields(value:unknown):SignActInput{
 const db=prisma as unknown as Prisma.TransactionClient
 const include={SignedBy:{select:{id:true,name:true,email:true}},ActFile:true} as const
 type Mode='read'|'create'|'edit'|'sign'
+function actProjectScope(actor:SessionUser,mode:Mode):Prisma.ProjectWhereInput{
+ const all=mode==='read'?canViewAllProjects(actor.roleCodes):
+ mode==='sign'||mode==='create'?isAdminOrDirector(actor):actor.roleCodes.includes('admin')
+ if(all)return {deletedAt:null}
+ const own:Prisma.ProjectWhereInput={managerId:actor.id}
+ const assigned:Prisma.ProjectWhereInput={Contact:{is:{type:'person'}},Installation:{some:{InstallationWorker:{some:{userId:actor.id}}}}}
+ return {deletedAt:null,OR:[own,...(mode!=='edit'&&actor.roleCodes.includes('installer')?[assigned]:[])]}
+}
 async function access(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,mode:Mode){
- const project=await tx.project.findFirst({where:{id:projectId,deletedAt:null},select:{managerId:true,Contact:{select:{type:true}}}})
+ const project=await tx.project.findFirst({where:{id:projectId,...actProjectScope(actor,mode)},select:{managerId:true,Contact:{select:{type:true}}}})
  if(!project)throw new NotFoundError('Заказ не найден.')
- const owner=project.managerId===actor.id
- const assigned=actor.roleCodes.includes('installer')&&project.Contact?.type==='person'&&!!await tx.installationWorker.findFirst({where:{userId:actor.id,Installation:{projectId}},select:{id:true}})
- const allowed=mode==='read'?owner||canViewAllProjects(actor.roleCodes)||assigned:
- mode==='sign'||mode==='create'?isAdminOrDirector(actor)||canModify(actor,owner)||assigned:canModify(actor,owner)
- if(!allowed)throw new LogisticsForbidden(403)
  return project
 }
 async function lockProject(tx:Prisma.TransactionClient,id:string){
@@ -48,11 +51,11 @@ async function lockProject(tx:Prisma.TransactionClient,id:string){
 }
 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
  // Project first, then act: same lock order as create.
- const first=await tx.acceptanceAct.findUnique({where:{id},select:{projectId:true}})
+ const first=await tx.acceptanceAct.findFirst({where:{id,Project:actProjectScope(actor,mode)},select:{projectId:true}})
  if(!first)throw new NotFoundError('Акт не найден.')
  await lockProject(tx,first.projectId)
  await tx.$queryRaw`SELECT id FROM "AcceptanceAct" WHERE id=${id} FOR UPDATE`
- const act=await tx.acceptanceAct.findUnique({where:{id}})
+ const act=await tx.acceptanceAct.findFirst({where:{id,Project:actProjectScope(actor,mode)}})
  if(!act)throw new NotFoundError('Акт не найден.')
  const project=await access(tx,act.projectId,actor,mode)
  if(act.status!=='draft')throw new ConflictError('Подписанный акт нельзя изменить, удалить или подписать повторно.')

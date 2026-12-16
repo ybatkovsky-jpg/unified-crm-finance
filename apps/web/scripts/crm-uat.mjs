@@ -1114,7 +1114,7 @@ try{
          await get('/api/categories/'+categories[0].id,categoryStatus)
          await get(projectRoute+'/payments',financeStatus)
          await get(projectRoute+'/payments/coverage',financeStatus)
-         const finance=await get(projectRoute+'/finances',financeStatus)
+         const finance=await get(projectRoute+'/finances',role==='foreign_manager'?404:financeStatus)
          if(financeStatus===200){
           // This independently authorized finance summary has a separate
           // cost breakdown policy; record it, do not claim it is redacted.
@@ -1914,7 +1914,16 @@ try{
            await guarded('uat02d2b1-financial-oracle',dp,async()=>{
             const f=await readFin(),txs=await readTx(),r=f.result,br=r.expenseBreakdown
             const expected={income:44620000,invoice:7900000,installation:2000000,bonus:4462000,warehouseMaterials:0,delivery:0,invoiceFallback:0,expense:14362000,profit:30258000,receivable:0,payable:0,ledger:7900000,cashResult:36720000,stockIn:7900000,stockOut:7900000}
-            const actual={income:kopecks(r.income),invoice:txs.filter(t=>t.type==='expense'&&t.invoiceId===invoice.id&&t.status==='confirmed').reduce((n,t)=>n+kopecks(t.amount),0),installation:kopecks(br.installation),bonus:kopecks(br.designerBonus),warehouseMaterials:kopecks(br.warehouseMaterials),delivery:kopecks(br.delivery),invoiceFallback:kopecks(br.invoiceFallback),expense:kopecks(r.expense),profit:kopecks(r.profit),receivable:kopecks(f.receivable),payable:kopecks(f.payable),ledger:kopecks(br.ledger),cashResult:kopecks(f.cashResult),stockIn:7900000,stockOut:dbState().movements.filter(t=>t.type==='out').reduce((n,t)=>n+kopecks(t.unitCost)*Number(t.quantity),0)}
+            const actual={income:kopecks(r.income),invoice:txs.filter(t=>t.type==='expense'&&t.invoiceId===invoice.id&&t.status==='confirmed').reduce((n,t)=>n+kopecks(t.amount),0),installation:kopecks(br.installation),bonus:kopecks(br.designerBonus),warehouseMaterials:kopecks(br.warehouseMaterials),delivery:kopecks(br.delivery),invoiceFallback:kopecks(br.invoiceFallback),expense:kopecks(r.expense),profit:kopecks(r.profit),receivable:kopecks(f.receivable),payable:kopecks(f.payable),ledger:kopecks(br.ledger),cashResult:kopecks(f.cashResult),stockIn:await (async()=>{
+              const receipts=dbState().movements.filter(t=>t.type==='in')
+              const bill=await snapInvoice()
+              assert.equal(receipts.length,2)
+              return receipts.reduce((n,t)=>{
+               const line=bill.items.find(i=>i.id===t.deliveryInvoiceItemId)
+               assert.ok(line&&line.bomItemId===t.bomItemId&&line.quantity===Number(t.quantity))
+               return n+line.price*Number(t.quantity)
+              },0)
+             })(),stockOut:dbState().movements.filter(t=>t.type==='out').reduce((n,t)=>n+kopecks(t.unitCost)*Number(t.quantity),0)}
             evidence6('financial-oracle',expected,actual)
             assert.ok(Math.abs(Number(r.margin)-30258000/44620000*100)<=0.01,'margin '+r.margin)
             assert.deepEqual(dbState(),initial.stock)
@@ -1927,7 +1936,108 @@ try{
             report.uat02d2b1.financialOracle={...actual,margin:r.margin,limitations:'Project result includes recorded installation cost and declared bonus payout fallback; cashResult reflects ledger only. Synthetic installation cost 20000, no bank transfer.'}
             await picture(dp,'financial-oracle')
            })
-           report.uat02d2b1.state=report.results.length===229&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+           if(report.results.length===229&&report.results.every(x=>x.status==='pass')){
+            const canonical=await snapshot(),bonus=await readAs(director,projectRoute+'/designer-bonus')
+            for(const role of [...Object.keys(roles),'foreign_manager']){
+             const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+             await check('uat03-installation-act-finance-'+role,actor?.page,async()=>{
+              const scope=['admin','director','manager_designer','technologist','supply'].includes(role)
+              const section=!['accountant','storekeeper'].includes(role)
+              const createInstall=['admin','director','manager_designer','supply'].includes(role)
+              const mutateInstall=['admin','manager_designer'].includes(role)
+              const statusInstall=['admin','director','manager_designer'].includes(role)
+              const readAct=scope||role==='installer'
+              const signAct=['admin','director','manager_designer','installer'].includes(role)
+              const editAct=['admin','manager_designer'].includes(role)
+              const close=['admin','director','manager_designer'].includes(role)
+              const finance=['admin','director','manager_designer','supply','accountant'].includes(role)
+              const record=['admin','director','accountant'].includes(role)
+              const entry={role,checks:[],financialMetadata:null}
+              report.uat02d2b1.access.push(entry)
+              const probe=async(method,route,status,data)=>{
+               const response=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})})
+               const body=await response.json()
+               entry.checks.push({method,route,expected:status,actual:response.status(),hasData:Object.hasOwn(body,'data')})
+               assert.equal(response.status(),status,role+' '+method+' '+route+' '+JSON.stringify(body))
+               if(status!==200)assert.equal(Object.hasOwn(body,'data'),false)
+               return body
+              }
+              const absentProject='/api/projects/'+randomUUID(),absentInstall='/api/installations/'+randomUUID(),actRoot='/api/acceptance-acts/'+act.id,absentAct='/api/acceptance-acts/'+randomUUID()
+              const missing=section?404:403
+              for(const [route,absent,allowed] of [[installRoute,absentProject+'/installations',scope],[installRoot(),absentInstall,scope],[actRoute,absentProject+'/acceptance-act',readAct]]){
+               const actual=await probe('GET',route,allowed?200:missing)
+               const absentBody=await probe('GET',absent,missing)
+               if(!allowed)assert.deepEqual(actual,absentBody)
+              }
+              for(const [method,route,absent,allowed,data,terminal] of [
+               ['POST',installRoute,absentProject+'/installations',createInstall,{cost:0},null],
+               ['PATCH',installRoot(),absentInstall,mutateInstall,{notes:'forbidden'},null],
+               ['DELETE',installRoot(),absentInstall,mutateInstall,undefined,409],
+               ['PATCH',installRoot()+'/status',absentInstall+'/status',statusInstall,{status:'completed'},409],
+               ['POST',actRoute,absentProject+'/acceptance-act',signAct,{},200],
+               ['PATCH',actRoot,absentAct,editAct,{notes:'forbidden'},409],
+               ['DELETE',actRoot,absentAct,editAct,undefined,409],
+               ['PATCH',actRoot+'/sign',absentAct+'/sign',signAct,{signMethod:'paper'},409]
+              ]){
+               const absentBody=await probe(method,absent,missing,data)
+               if(!allowed)assert.deepEqual(await probe(method,route,missing,data),absentBody)
+               else if(terminal!==null)await probe(method,route,terminal,data)
+              }
+              if(createInstall){
+               const reject=await probe('POST',installRoute,404,{cost:0,workerId:tech.user.id})
+               assert.equal(reject.message,'Монтажник не найден.')
+              }
+              const closeMissing=['admin','director'].includes(role)?404:403
+              const readReady=await probe('GET',closeRoute,close?200:403)
+              const missingReady=await probe('GET',absentProject+'/closure-readiness',closeMissing)
+              if(!close)assert.deepEqual(readReady,missingReady)
+              await probe('POST',projectRoute+'/complete',close?409:403,{})
+              await probe('POST',absentProject+'/complete',closeMissing,{})
+              const financeMissing=['admin','director','manager_designer','supply','accountant','foreign_manager'].includes(role)?404:403
+              const financeBody=await probe('GET',finRoute,finance?200:financeMissing)
+              const missingFin=await probe('GET',absentProject+'/finances',financeMissing)
+              if(!finance)assert.deepEqual(financeBody,missingFin)
+              for(const [method,route,absent,data,terminal] of [
+               ['POST','/api/project-payments/'+finalId+'/record','/api/project-payments/'+randomUUID()+'/record',{amount:1,paymentMethod:'bank'},null],
+               ['POST','/api/invoices/'+invoice.id+'/pay','/api/invoices/'+randomUUID()+'/pay',{},409],
+               ['PATCH','/api/designer-bonuses/'+bonus.id+'/mark-paid','/api/designer-bonuses/'+randomUUID()+'/mark-paid',{},null]
+              ]){
+               const missingRecord=await probe(method,absent,record?404:403,data)
+               if(!record)assert.deepEqual(await probe(method,route,403,data),missingRecord)
+               else if(terminal!==null)await probe(method,route,terminal,data)
+              }
+              const history=await probe('GET',projectRoute+'/history',scope?200:missing)
+              const missingHistory=await probe('GET',absentProject+'/history',missing)
+              if(!scope)assert.deepEqual(history,missingHistory)
+              if(scope){
+               const detail=(await probe('GET',projectRoute,200)).data
+               const crm=['admin','director','manager_designer'].includes(role)
+               assert.equal(kopecks(detail.contractAmount),44620000)
+               assert.equal(detail.marginTarget,canonical.project.marginTarget)
+               for(const key of ['deal','contract']){
+                assert.ok(detail[key]?.id)
+                if(crm)assert.equal(kopecks(detail[key].amount),44620000)
+                else assert.deepEqual(Object.keys(detail[key]).sort(),['id','status','title'])
+               }
+               entry.financialMetadata={contractAmount:detail.contractAmount,marginTarget:detail.marginTarget,crmNestedFull:crm}
+              }
+              const list=await probe('GET','/api/projects?search='+encodeURIComponent(title),role==='storekeeper'?403:200)
+              if(list.data){
+               const row=list.data.find(x=>x.id===projectId)
+               assert.equal(!!row,scope||role==='accountant')
+               if(row){
+                assert.equal(kopecks(row.contractAmount),44620000)
+                assert.equal(row.marginTarget,canonical.project.marginTarget)
+                assert.equal(Object.hasOwn(row,'deal')||Object.hasOwn(row,'contract'),false)
+               }
+              }
+              assert.deepEqual(await snapshot(),canonical)
+             })
+            }
+           }
+
+           report.uat02d2b1.state=report.results.length===238&&report.results.every(x=>x.status==='pass')?'passed':'failed'
           }
 
          }

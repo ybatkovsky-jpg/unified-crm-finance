@@ -28,6 +28,7 @@ interface AcceptanceActCardProps {
   projectId: string
   /** Тип контрагента: "company" → юрлицо (менеджер), иначе физлицо (монтажник). */
   contactType?: string | null
+  canManage?: boolean
   onUpdate?: () => void
 }
 
@@ -36,7 +37,7 @@ const SIGNER_TYPE_LABEL: Record<string, string> = {
   legal: "Юрлицо — подписывает менеджер (ЭДО/бумага)",
 }
 
-export function AcceptanceActCard({ projectId, contactType, onUpdate }: AcceptanceActCardProps) {
+export function AcceptanceActCard({ projectId, contactType, canManage = true, onUpdate }: AcceptanceActCardProps) {
   const { me } = useMe()
   const [act, setAct] = useState<AcceptanceActData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -134,9 +135,9 @@ export function AcceptanceActCard({ projectId, contactType, onUpdate }: Acceptan
         <p className="text-xs text-muted-foreground mt-1 mb-3">
           {SIGNER_TYPE_LABEL[expectedSignerType]}
         </p>
-        <Button size="sm" onClick={handleCreate}>
+        {canManage&&<Button size="sm" onClick={handleCreate}>
           Создать акт приёмки
-        </Button>
+        </Button>}
       </div>
     )
   }
@@ -157,7 +158,7 @@ export function AcceptanceActCard({ projectId, contactType, onUpdate }: Acceptan
             </Badge>
           )}
         </div>
-        {!isSigned && (
+        {!isSigned && canManage && (
           <Dialog open={signOpen} onOpenChange={setSignOpen}>
             <DialogTrigger
               render={

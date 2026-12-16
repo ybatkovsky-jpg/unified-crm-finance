@@ -920,6 +920,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               <AcceptanceActCard
                 projectId={project.id}
                 contactType={project.contact?.type ?? null}
+                canManage={isAdmin||isDirector||project.managerId===me?.id}
                 onUpdate={() => fetchProject(project.id)}
               />
             </CardContent>

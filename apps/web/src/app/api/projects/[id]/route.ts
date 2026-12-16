@@ -15,7 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { projects } from '@/lib/db/projects'
 import { requireSession } from '@/lib/auth/session'
 import { canModify, isAdmin, isAdminOrDirector } from '@/lib/auth/permissions'
-import {canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
+import {canUseContact,canAttachFile,dealScope,contractScope} from '@/lib/auth/crm-scope'
 import { canViewAllProjects, hasSection, canReadDesignerBonus } from '@/lib/auth/roles'
 import { getOrderKickoff, requireOrderKickoff } from '@/lib/db/order-kickoff'
 import { ConflictError } from '@/lib/db/errors'
@@ -43,6 +43,11 @@ export async function GET(
     const session = await requireSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+    // Authorize before the legacy read-repair creates missing project stages.
+    if(!hasSection(session.roleCodes,'projects'))return NextResponse.json({error:'Forbidden'},{status:403})
+    const accessible=await prisma.project.findFirst({where:{id,deletedAt:null},select:{managerId:true}})
+    if(!accessible)return NextResponse.json({error:'Project not found',message:`Project with id ${id} not found`},{status:404})
+    if(!canViewAllProjects(session.roleCodes)&&accessible.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
     // Самовосстановление: если у проекта нет этапов — создать дефолтные 7.
     await projects.ensureDefaultStages(id)
 
@@ -94,28 +99,23 @@ export async function GET(
     }
 
     // Manually fetch Deal if dealId exists (no @relation back to Project in schema)
+    // Project roles may see link metadata, not bypass the CRM object policy
+    // through a nested relation. Contract amount/margin on the project itself
+    // remain existing operational fields.
+    const crm=hasSection(session.roleCodes,'crm')
     let deal = null
     if (project.dealId) {
-      deal = await prisma.deal.findUnique({
-        where: { id: project.dealId },
-        include: {
-          Contact: true,
-          Pipeline: true,
-        },
-      })
+      deal = crm?await prisma.deal.findFirst({
+        where:{id:project.dealId,...dealScope(session)},include:{Contact:true,Pipeline:true}
+      }):null
+      if(!deal)deal=await prisma.deal.findFirst({where:{id:project.dealId,deletedAt:null},select:{id:true,title:true,status:true}})
     }
-
-    // Manually fetch Contract if contractId exists
-    // Contract has no projectId field, so we fetch directly by ID
     let contract = null
     if (project.contractId) {
-      contract = await prisma.contract.findUnique({
-        where: { id: project.contractId },
-        include: {
-          Contact: true,
-          Deal: true,
-        },
-      })
+      contract = crm?await prisma.contract.findFirst({
+        where:{id:project.contractId,...contractScope(session)},include:{Contact:true,Deal:true}
+      }):null
+      if(!contract)contract=await prisma.contract.findFirst({where:{id:project.contractId,deletedAt:null},select:{id:true,title:true,status:true}})
     }
 
     // Маппинг Prisma-связи User (managerId) → поле `manager` клиентского контракта.

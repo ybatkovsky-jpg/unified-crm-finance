@@ -32,6 +32,21 @@ export async function lockLogisticsProject(tx:Prisma.TransactionClient,projectId
  await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} FOR UPDATE`
  await logisticsProject(projectId,actor,mode,tx)
 }
+// Installation retains existing ownership/role rules, but scopes lookups
+// before returning object data. Delivery policy is intentionally separate.
+export function installationProjectScope(actor:SessionUser,mode:'read'|'create'|'metadata'|'installation-status'):Prisma.ProjectWhereInput{
+ const all=mode==='read'?canViewAllProjects(actor.roleCodes):
+ mode==='create'?isAdminOrDirector(actor)||actor.roleCodes.includes('supply'):
+ mode==='installation-status'?isAdminOrDirector(actor):actor.roleCodes.includes('admin')
+ return {deletedAt:null,...(all?{}:{managerId:actor.id})}
+}
+export async function installationProject(projectId:string,actor:SessionUser,mode:'read'|'create'|'metadata'|'installation-status',tx:Prisma.TransactionClient=prisma as unknown as Prisma.TransactionClient){
+ if(!await tx.project.findFirst({where:{id:projectId,...installationProjectScope(actor,mode)},select:{id:true}}))throw new NotFoundError('Заказ не найден.')
+}
+export async function lockInstallationProject(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,mode:'create'|'metadata'|'installation-status'){
+ await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} FOR UPDATE`
+ await installationProject(projectId,actor,mode,tx)
+}
 export function money(value:unknown):number|null{
  if(value===null)return null
  if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>9999999999999.99||Math.abs(value*100-Math.round(value*100))>1e-5)throw new ValidationError('Некорректная денежная сумма.')

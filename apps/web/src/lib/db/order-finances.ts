@@ -5,9 +5,9 @@ import { warehouseIssueSelect } from './warehouse'
 import { fromKopecks, sumKopecks } from '@/lib/finance/money'
 import { receivableBalance, supplierBalance, nonNegativeKopecks } from '@/lib/finance/debt-balance'
 
-export async function getOrderFinances(projectId: string, db: Pick<Prisma.TransactionClient,'project'|'transaction'> = prisma as unknown as Prisma.TransactionClient) {
+export async function getOrderFinances(projectId: string, db: Pick<Prisma.TransactionClient,'project'|'transaction'> = prisma as unknown as Prisma.TransactionClient, managerId?:string) {
   const project = await db.project.findFirst({
-    where: { id: projectId, deletedAt: null },
+    where: { id: projectId, deletedAt: null,...(managerId===undefined?{}:{managerId}) },
     select: {
       contractAmount: true,
       currency: true,

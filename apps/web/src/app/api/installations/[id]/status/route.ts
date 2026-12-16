@@ -10,9 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { installations,type InstallationStatus } from '@/lib/db/installation';
 import { getSession } from '@/lib/auth/session';
-import { canModify, isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions';
-import { getProjectManagerId } from '@/lib/db/projects';
-import { mapErrorToResponse } from '@/lib/api/error-mapping';
+import { isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions';
 import {logisticsError} from '@/lib/db/logistics-access';
 import {objectBody} from '@/lib/db/production-lifecycle';
 
@@ -32,13 +30,6 @@ export async function PATCH(
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const denied = requireSectionWrite(session, 'projects');
     if (denied) return denied;
-    const existing = await installations.findById(id);
-    if (!existing) return NextResponse.json({ error: 'Not found', message: 'Installation not found' }, { status: 404 });
-    const managerId = existing.projectId ? await getProjectManagerId(existing.projectId) : null;
-    if (!isAdminOrDirector(session) && !canModify(session, managerId === session.id)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
     if (!body?.status) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'status is required' },

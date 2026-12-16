@@ -15,14 +15,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }
 
     const { id } = await params
-    const summary = await getOrderFinances(id)
+    const summary = await getOrderFinances(id,undefined,canViewAllProjects(session.roleCodes)?undefined:session.id)
     if (!summary) {
       return NextResponse.json({ error: 'Not found', message: 'Заказ не найден.' }, { status: 404 })
     }
-    if (!canViewAllProjects(session.roleCodes) && summary.managerId !== session.id) {
-      return NextResponse.json({ error: 'Forbidden', message: 'Финансы этого заказа вам недоступны.' }, { status: 403 })
-    }
-
     return NextResponse.json({ data: summary.data })
   } catch (error) {
     return mapErrorToResponse(error, 'load order finances')

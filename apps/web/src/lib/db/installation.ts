@@ -12,7 +12,7 @@ import type { Installation, InstallationWorker, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
-import {lockLogisticsProject,LogisticsForbidden} from './logistics-access';
+import {lockInstallationProject,installationProjectScope,LogisticsForbidden} from './logistics-access';
 import {requireOrderKickoff} from './order-kickoff';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 
@@ -52,7 +52,7 @@ export class InstallationRepository {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
-    await lockLogisticsProject(tx,data.projectId,actor,'create');
+    await lockInstallationProject(tx,data.projectId,actor,'create');
     // Assignment belongs to the creation transaction, never to an
     // unscoped worker insert. Only active users with the installer role.
     if(data.workerId){
@@ -80,9 +80,9 @@ export class InstallationRepository {
     });
   }
 
-  async findById(id: string): Promise<Installation | null> {
-    return prisma.installation.findUnique({
-      where: { id },
+  async findById(id: string,actor?:SessionUser): Promise<Installation | null> {
+    return prisma.installation.findFirst({
+      where: { id,...(actor?{Project:installationProjectScope(actor,'read')}:{}) },
       include: {
         InstallationWorker: {
           include: { User: { select: { id: true, name: true, email: true } } },
@@ -108,9 +108,9 @@ export class InstallationRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
-    const inst=await tx.installation.findUnique({where:{id}});
+    const inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
     if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
-    await lockLogisticsProject(tx,inst.projectId,actor,'metadata');
+    await lockInstallationProject(tx,inst.projectId,actor,'metadata');
     if(data.plannedStartDate&&inst.actualEndDate&&new Date(data.plannedStartDate)>inst.actualEndDate)throw new ValidationError('Дата начала позже завершения.');
     const updateData: Prisma.InstallationUpdateInput = {
       updatedAt: new Date(),
@@ -136,9 +136,9 @@ export class InstallationRepository {
       const tx=extended as unknown as Prisma.TransactionClient;
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
-      const inst=await tx.installation.findUnique({where:{id}});
+      const inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
       if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
-      await lockLogisticsProject(tx,inst.projectId,actor,'metadata');
+      await lockInstallationProject(tx,inst.projectId,actor,'metadata');
       // Keep existing period guard error for closed historical periods.
       if(inst.status!=='planned'||inst.actualStartDate||inst.actualEndDate){
         if(inst.actualEndDate){
@@ -169,13 +169,13 @@ export class InstallationRepository {
       const tx=extended as unknown as Prisma.TransactionClient;
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
-      const inst = await tx.installation.findUnique({
-        where: { id },
+      const inst = await tx.installation.findFirst({
+        where: { id,Project:installationProjectScope(actor,'installation-status') },
         include: { Project: { select: { contractAmount: true, deletedAt: true } } },
       });
       if (!inst || inst.Project.deletedAt) throw new NotFoundError('Заход на монтаж не найден.');
 
-      await lockLogisticsProject(tx,inst.projectId,actor,'installation-status');
+      await lockInstallationProject(tx,inst.projectId,actor,'installation-status');
       if(exception&&(!isAdminOrDirector(actor)||exception.userId!==actor.id))throw new LogisticsForbidden(403);
       if(newStatus==='started')await requireOrderKickoff(inst.projectId,tx);
       const allowed = VALID_TRANSITIONS[inst.status as InstallationStatus];
