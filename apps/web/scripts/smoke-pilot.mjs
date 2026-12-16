@@ -2341,6 +2341,68 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call(url+'/complete',{},409)
  assert.deepEqual(await debtDb.project.findUniqueOrThrow({where:{id:p.id}}),stored)
  }
+ // E06-01: independent org templates, parallel real HTTP materialization.
+ {
+ const start='2026-01-01T12:00:00.000Z',end='2026-01-03T12:00:00.000Z'
+ const fields={title:'E06 recurring '+stamp,description:'Occurrence identity',priority:'high',dtStart:start,dtEnd:end,assigneeStrategy:'fixed',fixedAssigneeId:manager.id}
+ await call('/api/org/templates',{...fields,rrule:'FREQ=INVALID'},400)
+ const a=await call('/api/org/templates',{...fields,rrule:'FREQ=DAILY'},201)
+ const b=await call('/api/org/templates',{...fields,title:'E06 weekly '+stamp,rrule:'FREQ=WEEKLY'},201)
+ const once=await call('/api/org/templates',{...fields,title:'E06 one time '+stamp,rrule:null,dtStart:'2099-01-01T12:00:00.000Z',dtEnd:null},201)
+ const original=await debtDb.task.findFirstOrThrow({where:{templateId:once.id}})
+ assert.equal(original.plannedDate.toISOString(),'2099-01-01T12:00:00.000Z')
+ assert.equal(original.dueDate.toISOString(),original.plannedDate.toISOString())
+ // Preserve a previously edited instance, including changed assignment and dueDate.
+ const retained=await debtDb.task.create({data:{id:crypto.randomUUID(),title:'E06 retained',type:'org',status:'done',priority:'low',templateId:a.id,plannedDate:new Date(start),dueDate:new Date('2026-02-01T12:00:00Z'),assigneeId:null,createdBy:original.createdBy,updatedAt:new Date()}})
+ const ids=[a.id,b.id,once.id]
+ const read=async()=>debtDb.task.findMany({where:{templateId:{in:ids}},orderBy:[{templateId:'asc'},{plannedDate:'asc'}]})
+ const responses=await Promise.all([call('/api/tasks?type=org'),call('/api/tasks?type=org'),call('/api/org/tasks')])
+ const rows=await read()
+ assert.equal(rows.length,5)
+ assert.equal(rows.filter(t=>t.templateId===a.id).length,3)
+ assert.equal(rows.filter(t=>t.templateId===b.id).length,1)
+ assert.equal(rows.filter(t=>t.templateId===once.id).length,1)
+ const expected=rows.map(t=>t.id).sort()
+ for(const response of responses)assert.deepEqual(response.filter(t=>ids.includes(t.templateId)).map(t=>t.id).sort(),expected)
+ assert.deepEqual(rows.find(t=>t.id===retained.id),retained)
+ assert.deepEqual(rows.find(t=>t.id===original.id),original)
+ for(const t of rows.filter(t=>t.templateId!==once.id&&t.id!==retained.id)){
+  assert.equal(t.assigneeId,manager.id);assert.equal(t.priority,'high')
+  assert.equal(t.description,fields.description);assert.equal(t.status,'todo')
+  assert.equal(t.title,t.templateId===a.id?a.title:b.title)
+  assert.equal(t.dueDate.toISOString(),t.plannedDate.toISOString())
+ }
+ assert.deepEqual(rows.filter(t=>t.templateId===a.id).map(t=>t.plannedDate.toISOString()),[start,'2026-01-02T12:00:00.000Z',end])
+ await call('/api/tasks?type=org');await call('/api/org/tasks')
+ assert.deepEqual(await read(),rows)
+ // Independent raw ORM writer cannot create a duplicate occurrence.
+ await assert.rejects(debtDb.task.create({data:{id:crypto.randomUUID(),title:'Duplicate occurrence',templateId:a.id,plannedDate:new Date(start),createdBy:original.createdBy,updatedAt:new Date()}}),{code:'P2002'})
+ // Deleted historical occurrences must not be regenerated.
+ const removed=rows.find(t=>t.templateId===a.id&&t.id!==retained.id)
+ await debtDb.task.update({where:{id:removed.id},data:{deletedAt:new Date()}})
+ await call('/api/tasks?type=org')
+ assert.equal((await read()).length,5)
+ // Inject a legacy invalid rule; preserve existing skip policy while valid templates still materialize.
+ const invalid=await debtDb.taskTemplate.create({data:{id:crypto.randomUUID(),title:'E06 invalid legacy '+stamp,rrule:'FREQ=INVALID',dtStart:new Date(start),createdBy:original.createdBy,updatedAt:new Date()}})
+ await call('/api/tasks?type=org')
+ assert.equal(await debtDb.task.count({where:{templateId:invalid.id}}),0)
+ await debtDb.taskTemplate.update({where:{id:invalid.id},data:{isActive:false}})
+ // Force a real DB insert error; neither list endpoint may return a misleading successful list.
+ const failing=await call('/api/org/templates',{...fields,title:'E06 failure '+stamp,rrule:'FREQ=DAILY;COUNT=1'},201)
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e06_fail_task_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."templateId" = '${failing.id}' THEN RAISE EXCEPTION 'E06_TEST_INSERT_FAILURE'; END IF; RETURN NEW; END $$`)
+ try{
+  await debtDb.$executeRawUnsafe('CREATE TRIGGER e06_fail_task_insert BEFORE INSERT ON "Task" FOR EACH ROW EXECUTE FUNCTION e06_fail_task_insert()')
+  await call('/api/tasks?type=org',undefined,500)
+  await call('/api/org/tasks',undefined,500)
+  assert.equal(await debtDb.task.count({where:{templateId:failing.id}}),0)
+ }finally{
+  await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e06_fail_task_insert ON "Task"')
+  await debtDb.$executeRawUnsafe('DROP FUNCTION IF EXISTS e06_fail_task_insert()')
+ }
+ await call('/api/tasks?type=org')
+ assert.equal(await debtDb.task.count({where:{templateId:failing.id}}),1)
+ console.log('E06-01: parallel task lists, occurrence uniqueness, retained fields, one-time, invalid rule and visible failure verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)
