@@ -30,6 +30,7 @@ const VALID_STATUSES: InstallationStatus[] = ['planned', 'advance_paid', 'starte
 
 export type InstallationCreateInput = {
   projectId: string;
+  workerId?: string;
   number?: number;
   plannedStartDate?: Date | string | null;
   advancePercent?: number;
@@ -52,6 +53,12 @@ export class InstallationRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await lockLogisticsProject(tx,data.projectId,actor,'create');
+    // Assignment belongs to the creation transaction, never to an
+    // unscoped worker insert. Only active users with the installer role.
+    if(data.workerId){
+      const worker=await tx.user.findFirst({where:{id:data.workerId,isActive:true,deletedAt:null,UserRole:{some:{Role:{code:'installer'}}}},select:{id:true}});
+      if(!worker)throw new NotFoundError('Монтажник не найден.');
+    }
     // Auto-increment number within project
     const max = await tx.installation.aggregate({where:{projectId:data.projectId},_max:{number:true}});
 
@@ -66,6 +73,7 @@ export class InstallationRepository {
         advanceAmount: data.advanceAmount ?? null,
         cost: data.cost ?? null,
         notes: data.notes ?? null,
+        ...(data.workerId?{InstallationWorker:{create:{id:randomUUID(),userId:data.workerId}}}:{}),
         updatedAt: new Date(),
       },
     });

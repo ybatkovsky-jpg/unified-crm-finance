@@ -37,9 +37,10 @@ export function money(value:unknown):number|null{
  if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>9999999999999.99||Math.abs(value*100-Math.round(value*100))>1e-5)throw new ValidationError('Некорректная денежная сумма.')
  return value
 }
-export function installationFields(value:unknown){
- const b=objectBody(value,['plannedStartDate','advancePercent','advanceAmount','cost','notes'])
- const out:{plannedStartDate?:Date|null;advancePercent?:number;advanceAmount?:number|null;cost?:number|null;notes?:string|null}={}
+export function installationFields(value:unknown,create=false){
+ const b=objectBody(value,['plannedStartDate','advancePercent','advanceAmount','cost','notes',...(create?['workerId']:[])])
+ const out:{plannedStartDate?:Date|null;advancePercent?:number;advanceAmount?:number|null;cost?:number|null;notes?:string|null;workerId?:string}={}
+ if(b.workerId!==undefined){if(typeof b.workerId!=='string'||!b.workerId.trim())throw new ValidationError('Выберите монтажника.');out.workerId=b.workerId}
  if(b.plannedStartDate!==undefined)out.plannedStartDate=parseDate(b.plannedStartDate)
  if(b.advancePercent!==undefined){if(typeof b.advancePercent!=='number'||!Number.isFinite(b.advancePercent)||b.advancePercent<0||b.advancePercent>100)throw new ValidationError('Аванс должен быть от 0 до 100%.');out.advancePercent=b.advancePercent}
  if(b.advanceAmount!==undefined)out.advanceAmount=money(b.advanceAmount)

@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { installationsApi, ApiClientError } from "@/lib/api/installations"
+import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 
 interface CreateInstallationModalProps {
   projectId: string
@@ -28,6 +29,7 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
   const [error, setError] = useState<string | null>(null)
 
   const [plannedStartDate, setPlannedStartDate] = useState("")
+  const [workerId,setWorkerId]=useState<string|null>(null)
   const [advancePercent, setAdvancePercent] = useState("30")
   const [advanceAmount, setAdvanceAmount] = useState("")
   const [cost, setCost] = useState("")
@@ -35,6 +37,7 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
 
   const resetForm = () => {
     setPlannedStartDate("")
+    setWorkerId(null)
     setAdvancePercent("30")
     setAdvanceAmount("")
     setCost("")
@@ -55,6 +58,7 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
     try {
       const response = await installationsApi.createInstallation(projectId, {
         plannedStartDate: plannedStartDate || null,
+        workerId:workerId||undefined,
         advancePercent: advancePercent ? parseFloat(advancePercent) : undefined,
         advanceAmount: advanceAmount ? parseFloat(advanceAmount) : undefined,
         cost: cost ? parseFloat(cost) : undefined,
@@ -87,7 +91,7 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
           <DialogHeader>
             <DialogTitle>Новый заход на монтаж</DialogTitle>
             <DialogDescription>
-              Прогрессивный монтаж: можно начинать частями. Аванс 30% перед началом.
+              Запланируйте заход и назначьте монтажника. Начало работ — после полной оплаты заказа либо подтверждённого исключения руководителя.
             </DialogDescription>
           </DialogHeader>
 
@@ -98,6 +102,10 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
               </div>
             )}
 
+            <div className="grid gap-2">
+              <Label htmlFor="installation-worker">Монтажник</Label>
+              <EntitySearchSelect id="installation-worker" type="user" value={workerId} onValueChange={setWorkerId} placeholder="Выберите монтажника"/>
+            </div>
             <div className="grid gap-2">
               <Label htmlFor="plannedDate">Плановая дата</Label>
               <Input

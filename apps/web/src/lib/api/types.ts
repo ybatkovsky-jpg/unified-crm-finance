@@ -767,6 +767,7 @@ export interface InstallationData {
 }
 
 export interface InstallationCreateInput {
+  workerId?: string;
   plannedStartDate?: string | null;
   advancePercent?: number | null;
   advanceAmount?: number | null;

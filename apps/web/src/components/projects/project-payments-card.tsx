@@ -213,7 +213,7 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
           <div className="flex items-center gap-2">
             <Badge variant="outline">{Math.min(coverage.percent, 999)}%</Badge>
             {coverage.prepaymentMet && (
-              <Badge variant="secondary">Предоплата получена — можно монтаж</Badge>
+              <Badge variant="secondary">Предоплата получена — можно начать выполнение</Badge>
             )}
             {coverage.fullyPaid && <Badge variant="default">Полностью оплачено</Badge>}
           </div>
@@ -227,7 +227,7 @@ export function ProjectPaymentsCard({ projectId, onUpdate }: ProjectPaymentsCard
             ? Math.min(100, Math.round((Number(stage.receivedAmount) / Number(stage.plannedAmount)) * 100))
             : 0
           return (
-            <div key={stage.id} className="border rounded-lg p-3 space-y-2">
+            <div key={stage.id} data-project-payment-id={stage.id} className="border rounded-lg p-3 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="font-medium truncate">{TYPE_LABELS[stage.paymentType] || stage.paymentType}</span>

@@ -1754,6 +1754,182 @@ try{
            }
           }
           report.uat02d2a.state=report.results.length===222&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+          report.uat02d2b1={state:'blocked',reason:'all 222 prior cases must pass',transitions:[],access:[],entities:{}}
+          if(report.results.length===222&&report.uat02d2a.state==='passed'&&report.results.every(x=>x.status==='pass')){
+           report.uat02d2b1.state='started'
+           const installer=actors.get('installer'),owner=manager.page
+           const installRoute=projectRoute+'/installations',actRoute=projectRoute+'/acceptance-act'
+           const finRoute=projectRoute+'/finances',closeRoute=projectRoute+'/closure-readiness'
+           const finalId=report.uat02b.paymentIds.final
+           const evidence6=(step,expected,actual)=>{
+            report.uat02d2b1.transitions.push({step,at:new Date().toISOString(),entityIds:{projectId,productionId:prod.id,...report.uat02d2b1.entities},expected,actual})
+            assert.deepEqual(actual,expected,step)
+           }
+           const picture=(page,name)=>page.screenshot({path:path.join(out,'uat02d2b1-'+name+'.png'),animations:'disabled'})
+           const readClose=()=>readAs(director,closeRoute)
+           const flags=r=>Object.fromEntries(r.conditions.map(c=>[c.key,c.met]))
+           const readProject=()=>readAs(director,projectRoute)
+           const readFin=()=>readAs(director,finRoute)
+           const readTx=()=>readAs(director,'/api/transactions?projectId='+projectId)
+           let inst,act
+           const installRoot=()=>'/api/installations/'+inst.id
+           const installCard=page=>page.locator('[data-installation-id="'+inst.id+'"]')
+           const savedInstall=()=>readAs(director,installRoot())
+           const snapshot=async()=>({project:await readProject(),installations:await readAs(director,installRoute),act:await readAs(director,actRoute),finances:await readFin(),stock:dbState(),production:await readProduction()})
+           const initial=await snapshot()
+           assert.deepEqual(initial.installations,[])
+           assert.equal(initial.act,null)
+           assert.equal(initial.project.status,'active')
+           const date=new Date().toISOString().slice(0,10)
+           const installCost=20000,advance=6000
+           await guarded('uat02d2b1-installation-create-ui',owner,async()=>{
+            await visit(owner,'/projects/'+projectId,true,'manager_designer')
+            await owner.locator('#order-installation').getByRole('button',{name:'Добавить заход',exact:true}).click()
+            const modal=owner.getByRole('dialog',{name:'Новый заход на монтаж',exact:true})
+            await modal.locator('#installation-worker').fill('UAT installer')
+            await owner.locator('[data-slot="entity-search-content"]').getByText('UAT installer',{exact:true}).click()
+            await modal.locator('#plannedDate').fill(date)
+            await modal.locator('#advancePercent').fill('30')
+            await modal.locator('#advanceAmount').fill(String(advance))
+            await modal.locator('#cost').fill(String(installCost))
+            await modal.locator('#notes').fill('Контрольный монтаж кухни УАТ')
+            inst=await action(owner,installRoute,'POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+            assert.ok(inst.id)
+            report.uat02d2b1.entities.installationId=inst.id
+            const d=await savedInstall()
+            assert.equal(d.InstallationWorker.length,1)
+            const w=d.InstallationWorker[0]
+            assert.ok(w.id)
+            report.uat02d2b1.entities.workerLinkId=w.id
+            evidence6('installation-created',{id:inst.id,projectId,number:1,status:'planned',date,advancePercent:30,advanceKopecks:600000,costKopecks:2000000,start:null,end:null,worker:{id:w.id,installationId:inst.id,userId:installer.user.id}},{id:d.id,projectId:d.projectId,number:d.number,status:d.status,date:String(d.plannedStartDate).slice(0,10),advancePercent:Number(d.advancePercent),advanceKopecks:kopecks(d.advanceAmount),costKopecks:kopecks(d.cost),start:d.actualStartDate,end:d.actualEndDate,worker:{id:w.id,installationId:w.installationId,userId:w.userId}})
+            await modal.waitFor({state:'hidden'})
+            await installCard(owner).getByText('UAT installer',{exact:true}).waitFor({state:'visible'})
+            await installCard(owner).scrollIntoViewIfNeeded()
+            await picture(owner,'installation-planned')
+           })
+           await guarded('uat02d2b1-installation-unpaid-closure-block-ui',owner,async()=>{
+            const before=await snapshot(),readiness=await readClose()
+            assert.equal(readiness.ready,false)
+            const f=flags(readiness)
+            evidence6('pre-installation-closure',{contract_signed:true,stages_completed:false,work_completed:false,act_signed:false,client_paid:false,supplier_invoices_paid:false,designer_bonus_paid:false},f)
+            await action(owner,installRoot()+'/status','PATCH',()=>installCard(owner).getByRole('button',{name:'Начать',exact:true}).click(),409)
+            await installCard(owner).getByRole('alert').getByText('Остаток оплаты по заказу ещё не получен.',{exact:true}).waitFor({state:'visible'})
+            await picture(owner,'installation-payment-block')
+            await owner.getByRole('button',{name:'Закрыть заказ',exact:true}).click()
+            const modal=owner.getByRole('alertdialog',{name:'Закрыть заказ?',exact:true})
+            await modal.getByText('Завершите отмеченные этапы и проверьте оплаты перед закрытием.',{exact:true}).waitFor({state:'visible'})
+            assert.equal(await modal.getByRole('button',{name:'Закрыть заказ',exact:true}).isEnabled(),false)
+            await picture(owner,'closure-block')
+            await modal.getByRole('button',{name:'Отмена',exact:true}).click()
+            const reject=await manager.context.request.post(origin+projectRoute+'/complete',{data:{}})
+            assert.equal(reject.status(),409)
+            assert.deepEqual(await snapshot(),before)
+           })
+           await guarded('uat02d2b1-final-payment-ui',dp,async()=>{
+            await visit(dp,'/projects/'+projectId,true,'director')
+            const stage=dp.locator('[data-project-payment-id="'+finalId+'"]')
+            await stage.getByRole('button',{name:'Платёж',exact:true}).click()
+            const modal=dp.getByRole('dialog',{name:'Зафиксировать платёж',exact:true})
+            assert.equal(kopecks(await modal.locator('#pay-amount').inputValue()),13386000)
+            await modal.locator('#pay-amount').fill('133860')
+            await action(dp,'/api/project-payments/'+finalId+'/record','POST',()=>modal.getByRole('button',{name:'Зафиксировать',exact:true}).click(),201)
+            await modal.waitFor({state:'hidden'})
+            const stages=await readAs(director,projectRoute+'/payments'),payment=stages.find(x=>x.id===finalId)
+            const transactions=await readTx(),tx=transactions.find(x=>x.id===payment.transactionId)
+            assert.ok(payment.receivedAt&&tx?.id)
+            report.uat02d2b1.entities.finalPaymentId=finalId
+            report.uat02d2b1.entities.finalTransactionId=tx.id
+            const coverage=await readAs(director,projectRoute+'/payments/coverage'),fin=await readFin()
+            evidence6('final-payment',{stageId:finalId,status:'paid',planned:13386000,received:13386000,txId:payment.transactionId,projectId,actor:director.user.id,amount:13386000,type:'income',statusTx:'confirmed',method:'bank',totalReceived:44620000,receivable:0,fullyPaid:true,incomeCount:2},{stageId:payment.id,status:payment.status,planned:kopecks(payment.plannedAmount),received:kopecks(payment.receivedAmount),txId:tx.id,projectId:tx.projectId,actor:tx.createdBy,amount:kopecks(tx.amount),type:tx.type,statusTx:tx.status,method:tx.paymentMethod,totalReceived:kopecks(fin.received),receivable:kopecks(fin.receivable),fullyPaid:coverage.fullyPaid,incomeCount:transactions.filter(x=>x.type==='income').length})
+            await stage.getByText('Оплачено',{exact:true}).waitFor({state:'visible'})
+            await picture(dp,'final-payment')
+           })
+           await guarded('uat02d2b1-installation-start-complete-ui',owner,async()=>{
+            await visit(owner,'/projects/'+projectId,true,'manager_designer')
+            const c=installCard(owner)
+            await action(owner,installRoot()+'/status','PATCH',()=>c.getByRole('button',{name:'Начать',exact:true}).click(),200)
+            const active=await savedInstall()
+            assert.ok(active.actualStartDate)
+            evidence6('installation-start',{id:inst.id,projectId,status:'started',start:active.actualStartDate,end:null},{id:active.id,projectId:active.projectId,status:active.status,start:active.actualStartDate,end:active.actualEndDate})
+            await c.getByRole('button',{name:'Завершить',exact:true}).waitFor({state:'visible'})
+            assert.equal(flags(await readClose()).work_completed,false)
+            await picture(owner,'installation-started')
+            await action(owner,installRoot()+'/status','PATCH',()=>c.getByRole('button',{name:'Завершить',exact:true}).click(),200)
+            const done=await savedInstall()
+            assert.ok(done.actualEndDate&&new Date(done.actualEndDate)>=new Date(done.actualStartDate))
+            evidence6('installation-completed',{id:inst.id,projectId,status:'completed',start:active.actualStartDate,end:done.actualEndDate,cost:2000000,worker:installer.user.id},{id:done.id,projectId:done.projectId,status:done.status,start:done.actualStartDate,end:done.actualEndDate,cost:kopecks(done.cost),worker:done.InstallationWorker[0].userId})
+            await c.getByText('Завершён',{exact:true}).waitFor({state:'visible'})
+            await picture(owner,'installation-completed')
+            assert.equal(flags(await readClose()).work_completed,true)
+            assert.equal((await readClose()).ready,false)
+            const replay=await manager.context.request.patch(origin+installRoot()+'/status',{data:{status:'completed'}})
+            assert.equal(replay.status(),409)
+            assert.deepEqual(await savedInstall(),done)
+           })
+           await guarded('uat02d2b1-act-create-sign-ui',owner,async()=>{
+            await visit(owner,'/projects/'+projectId,true,'manager_designer')
+            await owner.getByRole('button',{name:'Создать акт приёмки',exact:true}).waitFor({state:'visible'})
+            act=await action(owner,actRoute,'POST',()=>owner.getByRole('button',{name:'Создать акт приёмки',exact:true}).click(),201)
+            assert.ok(act.id)
+            report.uat02d2b1.entities.actId=act.id
+            const draft=await readAs(director,actRoute)
+            evidence6('act-draft',{id:act.id,projectId,status:'draft',number:1,signerType:'individual',signedAt:null,signedById:null},{id:draft.id,projectId:draft.projectId,status:draft.status,number:draft.number,signerType:draft.signerType,signedAt:draft.signedAt,signedById:draft.signedById})
+            await owner.getByRole('button',{name:'Подписать акт',exact:true}).click()
+            const modal=owner.getByRole('dialog',{name:'Подписать акт приёмки',exact:true})
+            await action(owner,'/api/acceptance-acts/'+act.id+'/sign','PATCH',()=>modal.getByRole('button',{name:'Подписать',exact:true}).click(),200)
+            const signed=await readAs(director,actRoute)
+            assert.ok(signed.signedAt)
+            evidence6('act-signed-status',{id:act.id,projectId,status:'signed',signerType:'individual',signMethod:'paper',actor:manager.user.id,signedAt:signed.signedAt,actFileId:null},{id:signed.id,projectId:signed.projectId,status:signed.status,signerType:signed.signerType,signMethod:signed.signMethod,actor:signed.signedById,signedAt:signed.signedAt,actFileId:signed.actFileId})
+            await modal.waitFor({state:'hidden'})
+            await picture(owner,'act-signed')
+            assert.equal(flags(await readClose()).act_signed,true)
+            assert.equal((await readClose()).ready,false)
+            report.uat02d2b1.signatureScope='Recorded paper-signature status by authorized project owner; no physical paper, qualified e-signature or installer UI signature.'
+           })
+           await guarded('uat02d2b1-supplier-payment-and-bonus-ui',dp,async()=>{
+            await visit(dp,'/procurement/invoices/'+invoice.id,true,'director')
+            const before=await readFin()
+            assert.equal(kopecks(before.payable),7900000)
+            await action(dp,'/api/invoices/'+invoice.id+'/pay','POST',()=>dp.getByRole('button',{name:'Оплатить',exact:true}).click(),200)
+            const paid=await readAs(director,'/api/invoices/'+invoice.id)
+            assert.ok(paid.paidAt)
+            const txs=await readTx(),expenses=txs.filter(x=>x.type==='expense'&&x.invoiceId===invoice.id)
+            assert.equal(expenses.length,1)
+            evidence6('supplier-payment',{invoiceId:invoice.id,amount:7900000,projectId,status:'confirmed',payable:0},{invoiceId:expenses[0].invoiceId,amount:kopecks(expenses[0].amount),projectId:expenses[0].projectId,status:expenses[0].status,payable:kopecks((await readFin()).payable)})
+            report.uat02d2b1.entities.invoicePaymentTransactionId=expenses[0].id
+            await dp.getByRole('button',{name:'Оплатить',exact:true}).waitFor({state:'visible'})
+            await picture(dp,'supplier-paid')
+            await visit(dp,'/projects/'+projectId,true,'director')
+            const bonus=await readAs(director,projectRoute+'/designer-bonus')
+            assert.equal(kopecks(bonus.amount),4462000)
+            const bc=dp.getByTestId('project-designer-bonus')
+            await action(dp,'/api/designer-bonuses/'+bonus.id+'/mark-paid','PATCH',()=>bc.getByRole('button',{name:'Отметить выплаченным',exact:true}).click(),200)
+            const b=await readAs(director,projectRoute+'/designer-bonus')
+            assert.ok(b.paidAt)
+            evidence6('bonus-paid',{id:bonus.id,amount:4462000,status:'paid'},{id:b.id,amount:kopecks(b.amount),status:b.status})
+            await bc.getByText('Выплачен',{exact:true}).waitFor({state:'visible'})
+            await picture(dp,'bonus-paid')
+           })
+           await guarded('uat02d2b1-financial-oracle',dp,async()=>{
+            const f=await readFin(),txs=await readTx(),r=f.result,br=r.expenseBreakdown
+            const expected={income:44620000,invoice:7900000,installation:2000000,bonus:4462000,warehouseMaterials:0,delivery:0,invoiceFallback:0,expense:14362000,profit:30258000,receivable:0,payable:0,ledger:7900000,cashResult:36720000,stockIn:7900000,stockOut:7900000}
+            const actual={income:kopecks(r.income),invoice:txs.filter(t=>t.type==='expense'&&t.invoiceId===invoice.id&&t.status==='confirmed').reduce((n,t)=>n+kopecks(t.amount),0),installation:kopecks(br.installation),bonus:kopecks(br.designerBonus),warehouseMaterials:kopecks(br.warehouseMaterials),delivery:kopecks(br.delivery),invoiceFallback:kopecks(br.invoiceFallback),expense:kopecks(r.expense),profit:kopecks(r.profit),receivable:kopecks(f.receivable),payable:kopecks(f.payable),ledger:kopecks(br.ledger),cashResult:kopecks(f.cashResult),stockIn:7900000,stockOut:dbState().movements.filter(t=>t.type==='out').reduce((n,t)=>n+kopecks(t.unitCost)*Number(t.quantity),0)}
+            evidence6('financial-oracle',expected,actual)
+            assert.ok(Math.abs(Number(r.margin)-30258000/44620000*100)<=0.01,'margin '+r.margin)
+            assert.deepEqual(dbState(),initial.stock)
+            assert.deepEqual(await readProduction(),initial.production)
+            assert.deepEqual(f.invoicePaymentMismatches,[])
+            const readiness=await readClose()
+            assert.equal(readiness.ready,false)
+            assert.equal(flags(readiness).stages_completed,false)
+            assert.equal((await readProject()).status,'active')
+            report.uat02d2b1.financialOracle={...actual,margin:r.margin,limitations:'Project result includes recorded installation cost and declared bonus payout fallback; cashResult reflects ledger only. Synthetic installation cost 20000, no bank transfer.'}
+            await picture(dp,'financial-oracle')
+           })
+           report.uat02d2b1.state=report.results.length===229&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+          }
+
          }
 
         }

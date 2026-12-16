@@ -150,6 +150,7 @@ export function InstallationList({ projectId, canEdit = true, canApprovePaymentE
         return (
           <div
             key={item.id}
+            data-installation-id={item.id}
             className="min-w-0 rounded-lg border bg-card p-3 sm:p-4 space-y-3 hover:border-primary/40 transition-colors motion-reduce:transition-none"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">

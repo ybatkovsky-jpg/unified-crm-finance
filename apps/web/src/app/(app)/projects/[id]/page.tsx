@@ -847,10 +847,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <Wrench className="size-4" />
                   Монтаж
                 </div>
-                <CreateInstallationModal
+                {(isAdmin || isDirector || project.managerId === me?.id || roleCodes.includes("supply")) && <CreateInstallationModal
                   projectId={project.id}
                   onCreate={() => setInstallationRefresh((prev) => prev + 1)}
-                />
+                />}
               </CardTitle>
             </CardHeader>
             <CardContent>

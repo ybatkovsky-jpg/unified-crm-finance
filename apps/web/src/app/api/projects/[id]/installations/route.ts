@@ -6,5 +6,5 @@ export async function GET(_request:NextRequest,{params}:Params){
  try{const actor=await logisticsActor('projects');const {id}=await params;await logisticsProject(id,actor,'read');const data=await installations.findByProject(id);return NextResponse.json({data,count:data.length})}catch(e){return logisticsError(e,'list installations')}
 }
 export async function POST(request:NextRequest,{params}:Params){
- try{const actor=await logisticsActor('projects');const {id}=await params;const created=await installations.create({projectId:id,...installationFields(await request.json().catch(()=>null))},actor);return NextResponse.json({data:await installations.findById(created.id)},{status:201})}catch(e){return logisticsError(e,'create installation')}
+ try{const actor=await logisticsActor('projects');const {id}=await params;const created=await installations.create({projectId:id,...installationFields(await request.json().catch(()=>null),true)},actor);return NextResponse.json({data:await installations.findById(created.id)},{status:201})}catch(e){return logisticsError(e,'create installation')}
 }
