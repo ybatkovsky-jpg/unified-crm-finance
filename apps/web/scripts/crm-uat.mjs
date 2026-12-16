@@ -179,7 +179,7 @@ async function visit(page,url,allowed,role){
  }
  page.on('request',restrictedRequest)
  const observe=e=>problems.push('pageerror: '+String(e).slice(0,300))
- const response=r=>{const u=new URL(r.url());if(u.origin!==origin||!u.pathname.startsWith('/api/'))return;if(r.status()>=500||r.status()===401||(role==='admin'&&r.status()>=400))problems.push(u.pathname+' '+r.status());else if(r.status()>=400)report.observations.push({role,route:url,path:u.pathname,status:r.status()})}
+ const response=r=>{const u=new URL(r.url());if(u.origin!==origin||!u.pathname.startsWith('/api/'))return;if(r.status()>=500||r.status()===401||(role==='admin'&&r.status()>=400))problems.push(u.pathname+' '+r.status());else if(r.status()>=400)report.observations.push({role,route:url,path:u.pathname,status:r.status(),at:new Date().toISOString()})}
  page.on('pageerror',observe);page.on('response',response)
  try{
   const res=await page.goto(origin+url,{waitUntil:'domcontentloaded',timeout:30000})
@@ -2496,7 +2496,15 @@ try{
  if(report.results.length===284&&report.uat02f?.state==='passed'&&report.results.every(x=>x.status==='pass')){
   await runMultiSupplier({origin,out,report,check,visit,makeBomWorkbook,actors,admin,manager,foreign,roles,stamp:stamp+'-R',surname,exception:true})
  }
- report.observationClassification=report.observations.map(o=>({ ...o,classification:o.path==='/api/bom'&&o.status===404?'expected-empty-BOM-before-import':'review-required'}))
+ const bomEvents=[
+  {projectId:report.uat02a?.entities?.projectId,created:report.uat02c1?.transitions?.find(t=>t.step==='bom-created')?.at},
+  ...[report.uat02f,report.uat02g].map(s=>({projectId:s?.entities?.projectId,created:s?.transitions?.find(t=>t.step==='bom')?.at}))
+ ]
+ report.observationClassification=report.observations.map(o=>{
+  const event=bomEvents.find(e=>e.projectId&&o.route==='/projects/'+e.projectId)
+  const expected=o.path==='/api/bom'&&o.status===404&&event?.created&&o.at<=event.created
+  return {...o,classification:expected?'expected-empty-BOM-before-import':'review-required'}
+ })
  await save()
 }finally{
  for(const c of contexts)await c.close()

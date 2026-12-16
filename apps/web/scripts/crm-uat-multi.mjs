@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 
 // All positive writes originate in browser controls. Context requests are GET
 // or explicitly rejected negative probes; no creation fixtures or SQL writes.
@@ -35,6 +36,15 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
  const shot=async(page,name,locator)=>{if(locator)await locator.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,prefix+'-'+name+'.png'),animations:'disabled'})}
  const step=(name,page,fn)=>report.results.every(x=>x.status==='pass')?check(prefix+'-'+name,page,fn):Promise.resolve()
  const chooseEntity=async(page,field,value,label=value)=>{await field.fill(value);await page.locator('[data-slot="entity-search-content"]').getByText(label,{exact:true}).click()}
+ // Read-only evidence of actual outbound email log identity. No credentials,
+ // no bodies, no data-changing SQL, and only the disposable UAT database.
+ const requestMail=id=>{
+  assert.match(id,/^[a-f0-9-]{36}$/i)
+  const service=process.env.CRM_UAT_POSTGRES_CONTAINER
+  assert.match(service??'',/^[a-f0-9]{64}$/i)
+  const sql='BEGIN READ ONLY; SELECT coalesce(json_agg(t),\'[]\'::json) FROM (SELECT id,"purchaseRequestId","projectId","supplierId",direction,"sentAt" FROM "EmailLog" WHERE "purchaseRequestId"=\''+id+'\' ORDER BY id) t; COMMIT;'
+  return JSON.parse(execFileSync('docker',['exec',service,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','crm_uat','-c',sql],{encoding:'utf8'}).trim())
+ }
  const date=new Date().toISOString().slice(0,10)
  const stageDate=new Date(Date.now()+86400000).toISOString().slice(0,10)
  let contact,deal,offer,order,bom,task,pr,cr,url,payments,finalState
@@ -178,7 +188,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   await chooseEntity(sp,modal.locator('#projectId'),title)
   await modal.getByRole('button',{name:'Предпросмотр групп',exact:true}).click()
   await modal.getByText('Найдено поставщиков: 2',{exact:true}).waitFor()
-  await shot(sp,'group-preview',modal)
+  await shot(sp,cancelled.length?'group-preview-retry':'group-preview',modal)
   const responses=[]
   const onResponse=r=>{if(new URL(r.url()).pathname==='/api/purchase-requests'&&r.request().method()==='POST')responses.push(r)}
   sp.on('response',onResponse)
@@ -198,7 +208,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    assert.equal(items.length,1);l.purchaseItemId=items[0].id
    ev('request-'+l.article,{project:order.project.id,supplier:l.supplierId,bom:l.bomItemId,q:l.quantity,price:l.price*100,status:'draft'},{project:req.projectId,supplier:req.supplierId,bom:items[0].bomItemId,q:Number(items[0].quantity),price:cents(items[0].price),status:req.status})
   }
-  await shot(sp,'group-created',modal)
+  await shot(sp,cancelled.length?'group-created-retry':'group-created',modal)
   await modal.getByRole('button',{name:'Готово',exact:true}).click()
  }
  await step('grouped-requests-ui',sp,createRequests)
@@ -211,9 +221,10 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    const req=await read(root)
    assert.equal(req.status,'cancelled')
    const line=(await read(root+'/items'))[0]
+   assert.deepEqual(requestMail(id),[])
    await deny(manager,'POST',root+'/send',{},409)
    await deny(manager,'PATCH','/api/purchase-requests/items/'+line.id+'/receive',{},409)
-   ev('cancelled-request-immutable-'+id,req,await read(root))
+   ev('cancelled-request-immutable-'+id,{request:req,mail:[],item:line},{request:await read(root),mail:requestMail(id),item:(await read(root+'/items'))[0]})
    cancelled.push({requestId:id,purchaseItemId:line.id,supplierId:l.supplierId,record:req})
    await shot(p,'cancelled-'+l.article,p.getByRole('heading',{name:new RegExp(l.requestNumber)}))
   }
@@ -230,9 +241,13 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await visit(p,'/procurement/purchase-requests/'+l.requestId,true,'manager_designer')
    await act(p,root+'/send','POST',()=>p.getByRole('button',{name:'Отправить',exact:true}).click(),200)
    if(exception){
-    const sent=await read(root),items=await read(root+'/items')
+    const sent=await read(root),items=await read(root+'/items'),mail=requestMail(l.requestId)
+    assert.equal(mail.length,1)
+    assert.equal(mail[0].direction,'outbound')
+    assert.equal(mail[0].projectId,order.project.id)
+    assert.equal(mail[0].supplierId,l.supplierId)
     await deny(manager,'POST',root+'/send',{},409)
-    ev('send-replay-'+i,{request:sent,items},{request:await read(root),items:await read(root+'/items')})
+    ev('send-replay-'+i,{request:sent,items,mail},{request:await read(root),items:await read(root+'/items'),mail:requestMail(l.requestId)})
    }
    const row=p.getByRole('table',{name:'Сверка ответа поставщика',exact:true}).locator('tbody tr[data-purchase-item-id="'+l.purchaseItemId+'"]')
    const fields=row.getByRole('spinbutton')
@@ -596,7 +611,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   assert.equal(record.projectId,order.project.id)
   return record
  }
- const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:(await read('/api/transactions?projectId='+order.project.id)).sort((a,b)=>a.id.localeCompare(b.id)),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations'),bonus:await read(pr+'/designer-bonus'),history:await read(pr+'/history'),purchases:await Promise.all(lines.map(l=>document('/api/purchase-requests/'+l.requestId))),invoices:await Promise.all(lines.map(l=>document('/api/invoices/'+l.invoiceId))),deliveries:await Promise.all(lines.map(l=>document('/api/deliveries/'+l.deliveryId))),approvals:await Promise.all([...lines.map(l=>l.approvalId),...(rejectedApprovalId?[rejectedApprovalId]:[])].map(id=>read('/api/approvals/'+id))),cancelledRequests:await Promise.all(cancelled.map(x=>document('/api/purchase-requests/'+x.requestId)))})
+ const snapshot=async()=>({project:await read(pr),contract:await read(cr),deal:await read('/api/deals/'+deal.id),finances:await read(pr+'/finances'),transactions:(await read('/api/transactions?projectId='+order.project.id)).sort((a,b)=>a.id.localeCompare(b.id)),act:await read(pr+'/acceptance-act'),stages:(await read(pr)).ProjectStage,stocks:await Promise.all(lines.map(l=>read('/api/warehouse/'+l.stockId))),productions:await read(pr+'/productions'),installations:await read(pr+'/installations'),bonus:await read(pr+'/designer-bonus'),history:await read(pr+'/history'),purchases:await Promise.all(lines.map(l=>document('/api/purchase-requests/'+l.requestId))),invoices:await Promise.all(lines.map(l=>document('/api/invoices/'+l.invoiceId))),deliveries:await Promise.all(lines.map(l=>document('/api/deliveries/'+l.deliveryId))),approvals:await Promise.all([...lines.map(l=>l.approvalId),...(rejectedApprovalId?[rejectedApprovalId]:[])].map(id=>read('/api/approvals/'+id))),cancelledRequests:await Promise.all(cancelled.map(x=>document('/api/purchase-requests/'+x.requestId))),mail:exception?[...cancelled.map(x=>x.requestId),...lines.map(x=>x.requestId)].map(requestMail):[]})
  await step('close-ui',p,async()=>{
   const ready=await read(pr+'/closure-readiness')
   ev('preclose-blocked',['stages_completed'],ready.conditions.filter(x=>!x.met).map(x=>x.key))
@@ -619,6 +634,13 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    await shot(p,'stage-'+stage.code,row)
   }
   const before=await snapshot(),conditions=await read(pr+'/closure-readiness')
+  if(exception){
+   assert.deepEqual(before.mail.map(x=>x.length),[0,0,1,1])
+   for(const [i,x] of cancelled.entries()){
+    const {Project,project,...record}=x.record
+    assert.deepEqual(before.cancelledRequests[i],record)
+   }
+  }
   assert.equal(conditions.ready,true);assert.equal(conditions.conditions.length,7)
   await p.getByRole('button',{name:'Закрыть заказ',exact:true}).click()
   const modal=p.getByRole('dialog',{name:'Закрыть заказ?',exact:true})
@@ -631,7 +653,7 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   finalState=await snapshot()
   const after=finalState.project,end=new Date(after.completedAt);end.setUTCFullYear(end.getUTCFullYear()+2)
   ev('closed',{status:'completed',start:after.completedAt,end:end.toISOString(),won:true},{status:after.status,start:after.warrantyStartDate,end:after.warrantyEndDate,won:(finalState.deal.DealStage??finalState.deal.stage).isWonStage})
-  for(const k of ['finances','transactions','act','stages','stocks','productions','installations','bonus','purchases','invoices','deliveries','approvals','cancelledRequests'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
+  for(const k of ['finances','transactions','act','stages','stocks','productions','installations','bonus','purchases','invoices','deliveries','approvals','cancelledRequests','mail'])assert.deepEqual(finalState[k],before[k],k+' changed at closure')
   const history=finalState.history.filter(x=>x.toStatus==='completed')
   assert.equal(before.history.filter(x=>x.toStatus==='completed').length,0)
   assert.equal(history.length,1)
