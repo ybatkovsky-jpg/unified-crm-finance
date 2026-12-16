@@ -964,13 +964,28 @@ try{
        const parseMoney=text=>kopecks(text.replace(/[\s\u00a0\u202f]/g,'').replace(',','.'))
        const uiRows=[]
        for(const f of fixture){
-        const matched=matchingTable.getByRole('row').filter({has:matchingTable.getByRole('cell',{name:f.name,exact:true})})
+        // Resolve the persisted purchase line ID from its independently
+        // verified BOM association; scope that same ID to each named table.
+        // Playwright filter({has}) evaluates the inner locator relative to
+        // the row, so an inner locator starting at the ancestor table
+        // cannot match. Avoid ancestor-dependent filters altogether.
+        const bomItem=stored.items.find(i=>i.article===f.article)
+        assert.ok(bomItem?.id)
+        const purchaseItems=items.filter(i=>i.bomItemId===bomItem.id)
+        assert.equal(purchaseItems.length,1)
+        const lineId=purchaseItems[0].id
+        assert.ok(lineId)
+        const rowSelector='tbody tr[data-purchase-item-id="'+lineId+'"]'
+        const matched=matchingTable.locator(rowSelector)
+        const line=itemsTable.locator(rowSelector)
         await matched.waitFor({state:'visible'})
-        assert.equal(await matched.count(),1)
-        const requested=Number(await matched.getByRole('cell').nth(1).innerText())
-        const line=itemsTable.getByRole('row').filter({has:itemsTable.getByText(f.name,{exact:true})})
         await line.waitFor({state:'visible'})
+        assert.equal(await matched.count(),1)
         assert.equal(await line.count(),1)
+        const matchCells=matched.getByRole('cell')
+        assert.equal(await matchCells.count(),5)
+        await matched.getByRole('cell',{name:f.name,exact:true}).waitFor({state:'visible'})
+        const requested=Number(await matchCells.nth(1).innerText())
         const cells=line.getByRole('cell')
         assert.equal(await cells.count(),6)
         await cells.nth(0).getByText(f.name,{exact:true}).waitFor({state:'visible'})

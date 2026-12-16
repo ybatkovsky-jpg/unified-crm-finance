@@ -341,7 +341,7 @@ export default function PurchaseRequestDetailPage() {
                     const confirmed = match?.availableQty ?? 0
                     const discrepancy = requested !== confirmed && confirmed > 0
                     return (
-                    <TableRow key={it.id}>
+                    <TableRow key={it.id} data-purchase-item-id={it.id}>
                       <TableCell className="text-sm">{it.bomItem?.name ?? it.bomItemId}</TableCell>
                       <TableCell>{requested}</TableCell>
                       <TableCell>
@@ -437,7 +437,7 @@ export default function PurchaseRequestDetailPage() {
                     const isReceived = itemStatus === "received"
                     const isReceiving = receivingItems.has(it.id)
                     return (
-                    <TableRow key={it.id}>
+                    <TableRow key={it.id} data-purchase-item-id={it.id}>
                       <TableCell>
                         <div>
                           <p className="font-medium text-sm">{it.bomItem?.name ?? it.bomItemId}</p>
