@@ -10,6 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
+import { percent,isWon } from '@/lib/analytics/conversion'
 import { parsePeriodToDateRange } from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
@@ -59,13 +60,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       where: pipelineId ? { pipelineId } : {},
       orderBy: { order: 'asc' },
     })
-    const wonStageIds = stages.filter((s) => s.isWonStage).map((s) => s.id)
+    const wonStageIds = stages.filter(isWon).map((s) => s.id)
     const lostStageIds = stages.filter((s) => s.isLostStage).map((s) => s.id)
-    const firstStage = stages[0]
-    const lastStageId = stages.length > 0 ? stages[stages.length - 1].id : null
 
     // ── Batch 1: все сделки всех пользователей ──
-    const dealWhere: Record<string, unknown> = { managerId: { in: userIds } }
+    const dealWhere: Record<string, unknown> = { deletedAt:null, managerId: { in: userIds } }
     if (pipelineId) dealWhere.pipelineId = pipelineId
     if (range) dealWhere.createdAt = { gte: range.start, lte: range.end }
     const allDeals = await prisma.deal.findMany({
@@ -160,11 +159,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const lostCount = lostDeals.length
       const wonAmount = wonDeals.reduce((s, d) => s + Number(d.amount ?? 0), 0)
       const decided = wonCount + lostCount
-      const winRate = decided > 0 ? Math.round((wonCount / decided) * 100) : 0
+      const winRate = percent(wonCount,decided)
 
-      // Конверсия: сделки в последней стадии / всего.
-      const dealsInLast = lastStageId ? deals.filter((d) => d.stageId === lastStageId).length : 0
-      const conversion = deals.length > 0 ? Math.round((dealsInLast / deals.length) * 100) : 0
+      // Conversion is won / all visible deals, as in the funnel summary.
+      const conversion = percent(wonCount,deals.length)
 
       return {
         userId: user.id,

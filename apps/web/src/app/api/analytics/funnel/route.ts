@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { parsePeriodToDateRange } from '@/lib/periods'
+import { percent,isWon,nextSuccessStage,firstStage } from '@/lib/analytics/conversion'
 import { LOSS_REASONS } from '@/lib/loss-reasons'
 import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
@@ -25,7 +26,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // Parse period to date filter (через общий util).
     const range = parsePeriodToDateRange(period)
-    const dateFrom = range?.start
 
     // RBAC-fix: не-viewAllProjects видят только свои сделки.
     const managerScope = analyticsManagerScope(session)
@@ -42,28 +42,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           select: { id: true, amount: true, createdAt: true },
         },
       },
-      orderBy: { order: 'asc' },
+      orderBy: [{ order: 'asc' },{id:'asc'}],
     })
 
-    // Build funnel data
-    const funnelData = stages.map((stage, index) => {
-      const dealCount = stage.Deal.length
-      const totalAmount = stage.Deal.reduce((sum, d) => sum + Number(d.amount ?? 0), 0)
-      const avgAmount = dealCount > 0 ? totalAmount / dealCount : 0
-
-      // Conversion rate: deals in this stage / deals in first stage
-      const firstStageCount = stages[0]?.Deal.length ?? 0
-      const conversionRate = firstStageCount > 0
-        ? Math.round((dealCount / firstStageCount) * 100)
-        : 0
-
-      // Conversion to next stage (if not last)
-      const nextStageCount = index < stages.length - 1
-        ? stages[index + 1]?.Deal.length ?? 0
-        : 0
-      const stageToStageConversion = dealCount > 0
-        ? Math.round((nextStageCount / dealCount) * 100)
-        : 0
+    // Stage counts are a snapshot. Preserve the existing first-stage ratio
+    // per pipeline; never interpret terminal loss as a next successful stage.
+    const funnelData = stages.map(stage => {
+      const dealCount=stage.Deal.length
+      const totalAmount=stage.Deal.reduce((sum,d)=>sum+Number(d.amount??0),0)
+      const avgAmount=dealCount>0?totalAmount/dealCount:0
+      const conversionRate=percent(dealCount,firstStage(stage,stages)?.Deal.length??0)
+      const next=nextSuccessStage(stage,stages)
+      const stageToStageConversion=next?percent(next.Deal.length,dealCount):null
 
       return {
         stageId: stage.id,
@@ -73,16 +63,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         totalAmount,
         avgAmount,
         conversionRate,
-        stageToStageConversion: index < stages.length - 1 ? stageToStageConversion : null,
+        stageToStageConversion,
       }
     })
 
     // Totals
     const totalDeals = funnelData.reduce((s, f) => s + f.dealCount, 0)
     const totalAmount = funnelData.reduce((s, f) => s + f.totalAmount, 0)
-    const overallConversion = stages[0]?.Deal.length > 0 && stages.length > 0
-      ? Math.round(((funnelData[funnelData.length - 1]?.dealCount ?? 0) / stages[0].Deal.length) * 100)
-      : 0
+    // Same definition as team performance: won / all visible deals.
+    const wonCount=stages.filter(isWon).reduce((sum,s)=>sum+s.Deal.length,0)
+    const overallConversion=percent(wonCount,totalDeals)
 
     // PLAT-03: разбивка причин отказов. Сделки на lost-стадиях, сгруппированные
     // по lossReason через словарь LOSS_REASONS.
