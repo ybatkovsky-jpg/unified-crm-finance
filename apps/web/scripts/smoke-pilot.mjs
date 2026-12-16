@@ -1857,7 +1857,22 @@ console.log('Last admin/director protection and concurrent deactivation verified
  // already archived project, so exercise that guard rather than bypass it.
  const removed=await movement({bomItemId:archivedPart.id,notes:'deleted '+deleted.id})
  await debtDb.project.update({where:{id:deleted.id},data:{deletedAt:new Date()}})
- await assert.rejects(movement({projectId:deleted.id,notes:'prohibited'}),/financial_retention: project is missing or archived/)
+ // Prisma maps SQLSTATE 23503 raised by the active-project trigger to
+ // P2003, hiding the trigger's text. Verify the actual invariant instead
+ // of matching a driver-dependent error message.
+ const archived=await debtDb.project.findUniqueOrThrow({where:{id:deleted.id}})
+ assert.ok(archived.deletedAt);assert.equal(archived.managerId,manager.id)
+ const archiveStockBefore=await debtDb.warehouseItem.findUniqueOrThrow({where:{id:w.id}})
+ const archiveMovesBefore=await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:w.id},orderBy:{id:'asc'}})
+ const rejectedId=crypto.randomUUID()
+ await assert.rejects(
+   movement({id:rejectedId,projectId:deleted.id,notes:'prohibited'}),
+   error=>error?.code==='P2003'
+ )
+ assert.equal(await debtDb.warehouseTransaction.findUnique({where:{id:rejectedId}}),null)
+ assert.deepEqual(await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:w.id},orderBy:{id:'asc'}}),archiveMovesBefore)
+ assert.deepEqual(await debtDb.warehouseItem.findUniqueOrThrow({where:{id:w.id}}),archiveStockBefore)
+ assert.deepEqual(await debtDb.project.findUniqueOrThrow({where:{id:deleted.id}}),archived)
  // Conflicting direct and BOM scope must not disclose a foreign BOM.
  const mixed=await movement({projectId:own.id,bomItemId:part.id,notes:'mixed '+other.id})
  const root='/api/warehouse/'+w.id

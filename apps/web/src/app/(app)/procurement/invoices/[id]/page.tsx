@@ -27,14 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-
+ 
 const STATUS_LABELS: Record<InvoiceStatus, string> = {
   received: "Получен",
   verified: "Сверен",
@@ -277,29 +270,30 @@ export default function InvoiceReconcilePage() {
                             )}
                           </span>
                         ) : (
-                          <Select
+                          // Native select avoids a portaled, trigger-aligned popup
+                          // overlapping its own hit target in the scrollable table.
+                          // Keep the controlled value server-authoritative and
+                          // prevent another match while the request is in flight.
+                          <select
+                            aria-label={"Сопоставление позиции "+it.name}
+                            className="h-9 w-full min-w-[180px] rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                             value={it.bomItemId ?? "__none__"}
-                            onValueChange={(v) => handleMatch(it.id, v ?? "__none__")}
-                            items={Object.fromEntries([
-                              ["__none__", "— Не сопоставлено —"],
-                              ...orderItems.map((oi) => [oi.id, oi.name]),
-                            ])}
+                            disabled={busy || !!invoice.paidAt}
+                            onChange={event => {
+                              const next=event.target.value
+                              if(next !== (it.bomItemId ?? "__none__"))void handleMatch(it.id,next)
+                            }}
                           >
-                            <SelectTrigger aria-label={"Сопоставление позиции "+it.name} className="w-full min-w-[180px]">
-                              <SelectValue placeholder="Не сопоставлено" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none__">— Не сопоставлено —</SelectItem>
-                              {orderItems.map((oi) => (
-                                <SelectItem key={oi.id} value={oi.id}>
-                                  {oi.name}
-                                  {matchedOrderIds.has(oi.id) && oi.id !== it.bomItemId
-                                    ? " (уже сопоставлено)"
-                                    : ""}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            <option value="__none__">— Не сопоставлено —</option>
+                            {orderItems.map((oi) => (
+                              <option key={oi.id} value={oi.id}>
+                                {oi.name}
+                                {matchedOrderIds.has(oi.id) && oi.id !== it.bomItemId
+                                  ? " (уже сопоставлено)"
+                                  : ""}
+                              </option>
+                            ))}
+                          </select>
                         )}
                         {it.mismatchReason && (
                           <span className="block text-xs text-amber-600 mt-1">
