@@ -2207,7 +2207,20 @@ try{
              report.uat02e.transitions.push({step,at:new Date().toISOString(),entityIds:report.uat02e.entities,expected,actual})
              assert.deepEqual(actual,expected,step)
             }
-            const snap=async()=>({project:await readProject(),finances:await readFin(),transactions:await readTx(),stock:dbState(),production:await readProduction(),installation:await savedInstall(),delivery:await readAs(director,'/api/deliveries/'+delivery.id),act:await readAs(director,actRoute),contract:await readAs(director,contractRoute),approvals:approvalSnapshot(),history:await readAs(director,projectRoute+'/history')})
+            // Compare each related record independently. The delivery detail
+            // embeds the mutable parent project; contract embeds the deal.
+            // Those two parents have their own exact closure assertions.
+            const deliveryRecord=async()=>{
+             const {Project,...record}=await readAs(director,'/api/deliveries/'+delivery.id)
+             assert.equal(Project.id,projectId)
+             return record
+            }
+            const contractRecord=async()=>{
+             const {deal,...record}=await readAs(director,contractRoute)
+             assert.equal(deal.id,report.uat02a.entities.dealId)
+             return record
+            }
+            const snap=async()=>({project:await readProject(),finances:await readFin(),transactions:await readTx(),stock:dbState(),production:await readProduction(),installation:await savedInstall(),delivery:await deliveryRecord(),act:await readAs(director,actRoute),contract:await contractRecord(),approvals:approvalSnapshot(),history:await readAs(director,projectRoute+'/history')})
             const prior=await snap(),dealRoute='/api/deals/'+report.uat02a.entities.dealId
             const prodStages=prior.production.ProductionStage
             const stageCodes=['measurement_2','specification','procurement','production','installation','acceptance','closure']
@@ -2233,7 +2246,7 @@ try{
               const row=card.locator('[data-production-stage-id="'+stage.id+'"]')
               await row.getByText('Ожидает',{exact:true}).waitFor({state:'visible'})
               assert.equal(await row.getByRole('button',{name:'Завершить этап',exact:true}).count(),0)
-              const response=await admin.context.request.patch(origin+'/api/production-stages/'+stage.id,{data:{status:'completed'}})
+              const response=await admin.context.request.patch(origin+'/api/stages/'+stage.id,{data:{status:'completed'}})
               assert.equal(response.status(),409,await response.text())
              }
              assert.deepEqual(await readProduction(),prior.production)
