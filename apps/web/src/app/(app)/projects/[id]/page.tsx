@@ -833,6 +833,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 key={productionRefresh}
                 projectId={project.id}
                 canEdit={canEditProduction}
+                canEditStages={isAdmin}
                 onUpdate={() => setProductionRefresh((prev) => prev + 1)}
               />
             </CardContent>

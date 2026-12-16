@@ -63,11 +63,13 @@ it('позволяет снабженцу создать отдельные на
 
 it('закрывает создание наряда для менеджера другого заказа', async () => {
   mocks.session.mockResolvedValue({ id: 'manager-2', roleCodes: ['manager_designer'] })
+  mocks.findProject.mockResolvedValue(null)
   const response = await POST(request('POST', { title: 'Корпус' }), {
     params: Promise.resolve({ id: 'project-1' }),
   })
 
-  expect(response.status).toBe(403)
+  expect(response.status).toBe(404)
+  expect(mocks.findProject).toHaveBeenCalledWith({where:{id:'project-1',deletedAt:null,managerId:'manager-2'}})
   expect(mocks.create).not.toHaveBeenCalled()
 })
 
@@ -98,4 +100,10 @@ it('разрешает запуск после доставки и фиксир�
     status: 'active',
     actualStartDate: expect.any(Date),
   }))
+})
+
+it('denies a role-wide production write before looking up the object',async()=>{
+ mocks.session.mockResolvedValue({id:'tech',roleCodes:['technologist']})
+ const r=await POST(request('POST',{title:'Нет права'}),{params:Promise.resolve({id:'project-1'})})
+ expect(r.status).toBe(403);expect(mocks.findProject).not.toHaveBeenCalled();expect(mocks.create).not.toHaveBeenCalled()
 })

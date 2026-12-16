@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { EntitySearchSelect } from "@/components/ui/entity-search-select"
+import type { ProductionStageData, ProductionStageUpdateInput } from "@/lib/api/types"
 import { Trash2, Loader2, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -23,6 +25,7 @@ import { formatDeadlineLabel, getDeadlineInfo } from "@/lib/utils"
 interface ProductionListProps {
   projectId: string
   canEdit?: boolean
+  canEditStages?: boolean
   onUpdate?: () => void
 }
 
@@ -53,6 +56,7 @@ const MATERIAL_MODE_LABELS: Record<string, string> = {
 const STAGE_STATUS_COLORS: Record<string, string> = {
   pending: "bg-muted",
   in_progress: "bg-info",
+  active: "bg-info",
   completed: "bg-success",
   blocked: "bg-destructive",
 }
@@ -61,7 +65,7 @@ function getStageStatusColor(status: string): string {
   return STAGE_STATUS_COLORS[status] || STAGE_STATUS_COLORS.pending
 }
 
-export function ProductionList({ projectId, canEdit = true, onUpdate }: ProductionListProps) {
+export function ProductionList({ projectId, canEdit = true, canEditStages = false, onUpdate }: ProductionListProps) {
   const [productions, setProductions] = useState<ProductionData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -69,6 +73,17 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
   const [deleting, setDeleting] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null)
+  const updateStage = async (productionId:string, stageId:string, change:ProductionStageUpdateInput) => {
+    setUpdatingId(productionId)
+    setActionError(null)
+    try {
+      await productionsApi.updateStage(stageId,change)
+      const {data}=await productionsApi.getProduction(productionId)
+      setProductions(items=>items.map(item=>item.id===productionId?data:item))
+    } catch (error) {
+      setActionError({id:productionId,message:error instanceof ApiClientError?error.message:"Не удалось обновить этап."})
+    } finally {setUpdatingId(null)}
+  }
 
   const updateProduction = async (id: string, change: ProductionUpdateInput) => {
     setUpdatingId(id)
@@ -165,6 +180,7 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
         return (
         <div
           key={production.id}
+          data-production-id={production.id}
           className="min-w-0 rounded-lg border bg-card p-3 sm:p-4 space-y-3 hover:border-primary/40 transition-colors motion-reduce:transition-none"
         >
           {/* Header: Type, Status, Actions */}
@@ -232,6 +248,24 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
                 {production.ProductionStage.length}
               </span>
             </div>
+          )}
+
+          {production.ProductionStage && production.ProductionStage.length > 0 && (
+            <details className="rounded-md border p-3">
+              <summary className="cursor-pointer text-sm font-medium">Этапы наряда</summary>
+              <div className="mt-3 space-y-3">
+                {production.ProductionStage.map(stage=>(
+                  <ProductionStageRow key={stage.id} stage={stage}
+                    canEdit={canEditStages&&production.status!=="completed"&&stage.status!=="completed"}
+                    disabled={updatingId!==null}
+                    onChange={change=>updateStage(production.id,stage.id,change)} />
+                ))}
+              </div>
+            </details>
+          )}
+          {canEdit && production.status==="active" && (
+            <ProductionProgress key={production.id+":"+production.progress} progress={production.progress}
+              disabled={updatingId!==null} onSave={progress=>updateProduction(production.id,{progress})}/>
           )}
 
           {/* Dates */}
@@ -313,4 +347,28 @@ export function ProductionList({ projectId, canEdit = true, onUpdate }: Producti
       </AlertDialog>
     </div>
   )
+}
+
+const STAGE_LABELS:Record<string,string>={pending:"Ожидает",active:"В работе",completed:"Завершён",blocked:"Заблокирован"}
+function ProductionStageRow({stage,canEdit,disabled,onChange}:{stage:ProductionStageData;canEdit:boolean;disabled:boolean;onChange:(change:ProductionStageUpdateInput)=>Promise<void>}){
+  const [assignee,setAssignee]=useState<string|null>(stage.assigneeId??null)
+  useEffect(()=>setAssignee(stage.assigneeId??null),[stage.assigneeId])
+  return <div data-production-stage-id={stage.id} className="space-y-2 border-b pb-2 last:border-b-0">
+    <div className="flex flex-wrap items-center gap-2 text-sm"><span className="font-medium">{stage.name}</span><Badge variant="outline">{STAGE_LABELS[stage.status]??stage.status}</Badge></div>
+    {canEdit&&<div className="flex flex-wrap items-center gap-2">
+      <EntitySearchSelect type="user" value={assignee} onValueChange={setAssignee} disabled={disabled}
+        placeholder="Выберите исполнителя" className="min-w-[180px] flex-1" />
+      <Button size="sm" variant="outline" disabled={disabled||assignee===(stage.assigneeId??null)}
+        onClick={()=>void onChange({assigneeId:assignee})}>Сохранить исполнителя</Button>
+      {(stage.status==="pending"||stage.status==="blocked")&&<Button size="sm" variant="outline" disabled={disabled} onClick={()=>void onChange({status:"active"})}>Начать этап</Button>}
+      {stage.status==="active"&&<Button size="sm" disabled={disabled} onClick={()=>void onChange({status:"completed"})}>Завершить этап</Button>}
+    </div>}
+  </div>
+}
+function ProductionProgress({progress,disabled,onSave}:{progress:number;disabled:boolean;onSave:(progress:number)=>Promise<void>}){
+ const [value,setValue]=useState(String(progress))
+ const n=Number(value)
+ return <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Прогресс наряда, % <input type="number" min={0} max={100} value={value}
+   onChange={e=>setValue(e.target.value)} disabled={disabled} className="ml-1 h-9 w-20 rounded-lg border border-input bg-card px-2"/></label>
+   <Button size="sm" variant="outline" disabled={disabled||value.trim()===""||!Number.isFinite(n)||n<0||n>100||n===progress} onClick={()=>void onSave(n)}>Сохранить прогресс</Button></div>
 }

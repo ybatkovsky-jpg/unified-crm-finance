@@ -2246,7 +2246,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const stage=order.ProductionStage[0],stageUrl='/api/stages/'+stage.id
  for(const [url,method,body] of [[root,'GET',undefined],[stagesUrl,'GET',undefined],[stageUrl,'GET',undefined],[stagesUrl,'POST',{code:'extra',name:'Extra',order:9}]]){
    await call(url,body,401,method,{})
-   await call(url,body,403,method,otherManagerAuth)
+   // Foreign resources are scoped out in the query, as are absent IDs.
+   await call(url,body,404,method,otherManagerAuth)
  }
  assert.equal((await call(stagesUrl,undefined,200,'GET',managerAuth)).length,8)
  await call(stageUrl,{status:'completed'},403,'PATCH',managerAuth)

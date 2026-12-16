@@ -11,7 +11,7 @@ assert.equal(process.env.GITHUB_REF,'refs/heads/feature/crm-engineering')
 assert.ok(process.env.RUNNER_TEMP && process.env.CRM_BOOTSTRAP_ADMIN_PASSWORD)
 const out=path.join(process.env.RUNNER_TEMP,'uat-report')
 await fs.mkdir(out,{recursive:true})
-const report={sha:process.env.GITHUB_SHA,scope:'178-case regression + scoped history + kitchen supplier response',results:[],observations:[]}
+const report={sha:process.env.GITHUB_SHA,scope:'196-case regression + kitchen production UAT-02d.1',results:[],observations:[]}
 const browser=await chromium.launch()
 const contexts=[]
 const roles={
@@ -1478,6 +1478,184 @@ try{
          evidence3('receipt-replay',{statuses:[409,409,409],movementCount:2,reservationCount:0},{statuses:probes.map(r=>r.status()),movementCount:after.state.movements.length,reservationCount:after.state.reservations.length})
         })
         report.uat02c2b2.state=report.results.length===196&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+
+        report.uat02d1={state:'blocked',reason:'all 196 prior cases must pass',transitions:[],access:[],entities:{}}
+        if(report.results.length===196&&report.uat02c2b2.state==='passed'&&report.results.every(x=>x.status==='pass')){
+         report.uat02d1.state='started'
+         const ap=admin.page
+         const productionTitle='Наряд корпуса кухни '+stamp
+         const productionRoute=projectRoute+'/productions'
+         const stagesExpected=[
+          ['ZAKAZ_MATERIALOV','Заказ материалов'],['POSTUPLENIE','Поступление на склад'],
+          ['RASKROY','Раскрой'],['POLIROVKA','Полировка'],['KONTROL_KACHESTVA','Контроль качества'],
+          ['UPAKOVKA','Упаковка'],['DOSTAVKA','Доставка'],['MONTAZH','Монтаж']
+         ]
+         const evidence4=(step,expected,actual)=>{
+          report.uat02d1.transitions.push({step,at:new Date().toISOString(),entityIds:{projectId,...report.uat02c2b2.entities,...report.uat02d1.entities},expected,actual})
+          assert.deepEqual(actual,expected,step)
+         }
+         const shot=(page,name)=>page.screenshot({path:path.join(out,'uat02d1-'+name+'.png'),animations:'disabled'})
+         let prod,stageRows=[]
+         const root=()=>'/api/productions/'+prod.id
+         const card=page=>page.locator('[data-production-id="'+prod.id+'"]')
+         const stageRow=(page,id)=>card(page).locator('[data-production-stage-id="'+id+'"]')
+         const readProduction=()=>readAs(director,root())
+         const readStages=()=>readAs(director,root()+'/stages')
+         const dateOnly=value=>value?String(value).slice(0,10):null
+         const plannedStart=new Date().toISOString().slice(0,10)
+         const plannedEnd=new Date(Date.now()+7*86400000).toISOString().slice(0,10)
+         const stockBefore=dbState()
+         assert.equal(stockBefore.movements.length,2)
+         await guarded('uat02d1-production-create-ui',sp,async()=>{
+          assert.deepEqual(await readAs(director,productionRoute),[])
+          await visit(sp,'/projects/'+projectId,true,'supply')
+          await sp.locator('#order-production').getByRole('button',{name:'Добавить наряд',exact:true}).click()
+          const modal=sp.getByRole('dialog',{name:'Производственный наряд'})
+          await modal.locator('#production-title').fill(productionTitle)
+          await modal.locator('#partner').fill(supplierName)
+          await sp.locator('[data-slot="entity-search-content"]').getByText(supplierName,{exact:true}).click()
+          await modal.locator('#plannedStartDate').fill(plannedStart)
+          await modal.locator('#plannedEndDate').fill(plannedEnd)
+          await modal.locator('#notes').fill('Контрольный наряд из наших материалов')
+          prod=await action(sp,productionRoute,'POST',()=>modal.getByRole('button',{name:'Создать',exact:true}).click(),201)
+          assert.ok(prod.id)
+          report.uat02d1.entities.productionId=prod.id
+          const d=await readProduction()
+          stageRows=await readStages()
+          report.uat02d1.entities.stageIds=stageRows.map(s=>s.id)
+          evidence4('production-created',{id:prod.id,projectId,title:productionTitle,partnerId:supplier.id,type:'PLATE',materialMode:'our_materials',status:'planning',progress:0,plannedStart,plannedEnd,materialsReceivedAt:null,actualStartDate:null,actualEndDate:null,stages:stagesExpected.map(([code,name],i)=>({code,name,order:i+1,status:'pending',assigneeId:null}))},{id:d.id,projectId:d.projectId,title:d.title,partnerId:d.partnerId,type:d.type,materialMode:d.materialMode,status:d.status,progress:d.progress,plannedStart:dateOnly(d.plannedStartDate),plannedEnd:dateOnly(d.plannedEndDate),materialsReceivedAt:d.materialsReceivedAt,actualStartDate:d.actualStartDate,actualEndDate:d.actualEndDate,stages:stageRows.map(s=>({code:s.code,name:s.name,order:s.order,status:s.status,assigneeId:s.assigneeId}))})
+          assert.deepEqual(d.ProductionStage,stageRows)
+          assert.deepEqual((await readAs(director,productionRoute)).map(x=>x.id),[prod.id])
+          await modal.waitFor({state:'hidden'})
+          await card(sp).getByRole('heading',{name:productionTitle,exact:true}).waitFor({state:'visible'})
+          assert.equal(await card(sp).getByRole('button',{name:'Запустить производство',exact:true}).isEnabled(),false)
+          await card(sp).scrollIntoViewIfNeeded()
+          await shot(sp,'created')
+         })
+         if(report.results.every(x=>x.status==='pass')){
+          for(const role of [...Object.keys(roles),'foreign_manager']){
+           const actor=role==='admin'?admin:role==='foreign_manager'?foreign:actors.get(role)
+           await check('uat03-production-scope-'+role,actor?.page,async()=>{
+            const read=['admin','director','manager_designer','technologist','supply'].includes(role)
+            const manage=['admin','director','manager_designer','supply'].includes(role)
+            const section=role!=='accountant'&&role!=='storekeeper'
+            const readStatus=read?200:section?404:403
+            const missingRead=section?404:403
+            const writeStatus=role==='foreign_manager'?404:403
+            const checks=[]
+            report.uat02d1.access.push({role,checks})
+            const prior=await readProduction(),priorStages=await readStages()
+            const probe=async(method,route,status,data)=>{
+             const r=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})})
+             const body=await r.json()
+             checks.push({method,route,expected:status,actual:r.status(),hasData:Object.hasOwn(body,'data')})
+             assert.equal(r.status(),status,role+' '+method+' '+route+' '+JSON.stringify(body))
+             if(status!==200)assert.equal(Object.hasOwn(body,'data'),false)
+             return body
+            }
+            const absentProject='/api/projects/'+randomUUID()+'/productions',absentProduction='/api/productions/'+randomUUID(),stage='/api/stages/'+stageRows[0].id,absentStage='/api/stages/'+randomUUID()
+            for(const [route,absent] of [[productionRoute,absentProject],[root(),absentProduction],[root()+'/stages',absentProduction+'/stages'],[stage,absentStage]]){
+             const existing=await probe('GET',route,readStatus)
+             const missing=await probe('GET',absent,missingRead)
+             if(!read)assert.deepEqual(existing,missing)
+            }
+            const mailStatus=read?200:404
+            const mail=await probe('GET',root()+'/mail',mailStatus)
+            const missingMail=await probe('GET',absentProduction+'/mail',404)
+            if(!read)assert.deepEqual(mail,missingMail)
+            const writes=[['POST',productionRoute,absentProject,{title:'Запрещённый наряд'}],['PATCH',root(),absentProduction,{notes:'forbidden'}],['DELETE',root(),absentProduction,undefined],['POST',root()+'/stages',absentProduction+'/stages',{code:'forbidden',name:'Forbidden',order:99}]]
+            for(const [method,route,absent,data] of writes){
+             const missing=await probe(method,absent,manage?404:writeStatus,data)
+             if(!manage)assert.deepEqual(await probe(method,route,writeStatus,data),missing)
+            }
+            for(const [method,data] of [['PATCH',{notes:'forbidden'}],['DELETE',undefined]]){
+             const missing=await probe(method,absentStage,role==='admin'?404:403,data)
+             if(role!=='admin')assert.deepEqual(await probe(method,stage,403,data),missing)
+            }
+            assert.deepEqual(await readProduction(),prior)
+            assert.deepEqual(await readStages(),priorStages)
+           })
+          }
+         }
+         await guarded('uat02d1-material-confirm-and-start-ui',sp,async()=>{
+          await visit(sp,'/projects/'+projectId,true,'supply')
+          const c=card(sp)
+          await c.getByRole('heading',{name:productionTitle,exact:true}).waitFor({state:'visible'})
+          assert.equal(await c.getByRole('button',{name:'Запустить производство',exact:true}).isEnabled(),false)
+          // Negative-only API probe verifies backend guard, then real UI action.
+          const prior=await readProduction()
+          const denied=await supply.context.request.patch(origin+root(),{data:{status:'active'}})
+          assert.equal(denied.status(),409)
+          assert.deepEqual(await readProduction(),prior)
+          await action(sp,root(),'PATCH',()=>c.getByRole('button',{name:'Материалы доставлены',exact:true}).click(),200)
+          const received=await readProduction()
+          assert.ok(received.materialsReceivedAt)
+          evidence4('material-confirmation',{status:'planning',progress:0,actualStartDate:null,materialsReceivedAt:received.materialsReceivedAt},{status:received.status,progress:received.progress,actualStartDate:received.actualStartDate,materialsReceivedAt:received.materialsReceivedAt})
+          await c.getByRole('button',{name:'Запустить производство',exact:true}).click({trial:true})
+          await shot(sp,'materials-confirmed')
+          await action(sp,root(),'PATCH',()=>c.getByRole('button',{name:'Запустить производство',exact:true}).click(),200)
+          const active=await readProduction()
+          assert.ok(active.actualStartDate&&new Date(active.actualStartDate)>=new Date(received.materialsReceivedAt))
+          evidence4('production-started',{id:prod.id,status:'active',progress:0,actualStartDate:active.actualStartDate,actualEndDate:null},{id:active.id,status:active.status,progress:active.progress,actualStartDate:active.actualStartDate,actualEndDate:active.actualEndDate})
+          await c.getByRole('button',{name:'Отметить готовность',exact:true}).waitFor({state:'visible'})
+          await shot(sp,'started')
+         })
+         await guarded('uat02d1-assign-stage-ui',ap,async()=>{
+          await visit(ap,'/projects/'+projectId,true,'admin')
+          await card(ap).getByText('Этапы наряда',{exact:true}).click()
+          const first=stageRows[2]
+          const row=stageRow(ap,first.id)
+          await row.getByPlaceholder('Выберите исполнителя',{exact:true}).fill('UAT technologist')
+          await ap.locator('[data-slot="entity-search-content"]').getByText('UAT technologist',{exact:true}).click()
+          await action(ap,'/api/stages/'+first.id,'PATCH',()=>row.getByRole('button',{name:'Сохранить исполнителя',exact:true}).click(),200)
+          const d=await readAs(director,'/api/stages/'+first.id)
+          evidence4('production-stage-assigned',{id:first.id,productionId:prod.id,assigneeId:tech.user.id,status:'pending',completedAt:null},{id:d.id,productionId:d.productionId,assigneeId:d.assigneeId,status:d.status,completedAt:d.completedAt})
+          await row.getByRole('button',{name:'Сохранить исполнителя',exact:true}).waitFor({state:'visible'})
+          await shot(ap,'stage-assigned')
+         })
+         await guarded('uat02d1-production-stages-ui',ap,async()=>{
+          // Six manufacturing stages only. Delivery and installation are
+          // distinct downstream operations; do not mark them done prematurely.
+          for(const stage of stageRows.slice(0,6)){
+           const row=stageRow(ap,stage.id)
+           await action(ap,'/api/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Начать этап',exact:true}).click(),200)
+           const active=await readAs(director,'/api/stages/'+stage.id)
+           evidence4('stage-start-'+stage.code,{id:stage.id,productionId:prod.id,status:'active',completedAt:null},{id:active.id,productionId:active.productionId,status:active.status,completedAt:active.completedAt})
+           await action(ap,'/api/stages/'+stage.id,'PATCH',()=>row.getByRole('button',{name:'Завершить этап',exact:true}).click(),200)
+           const done=await readAs(director,'/api/stages/'+stage.id)
+           assert.ok(done.completedAt&&new Date(done.completedAt)>=new Date(active.updatedAt))
+           evidence4('stage-complete-'+stage.code,{id:stage.id,productionId:prod.id,status:'completed',completedAt:done.completedAt},{id:done.id,productionId:done.productionId,status:done.status,completedAt:done.completedAt})
+           await row.getByText('Завершён',{exact:true}).waitFor({state:'visible'})
+          }
+          evidence4('manufacturing-stages',Array.from({length:8},(_,i)=>i<6?'completed':'pending'),(await readStages()).map(s=>s.status))
+          await shot(ap,'manufacturing-stages')
+         })
+         await guarded('uat02d1-progress-and-complete-ui',sp,async()=>{
+          await visit(sp,'/projects/'+projectId,true,'supply')
+          const c=card(sp)
+          const input=c.getByRole('spinbutton',{name:'Прогресс наряда, %'})
+          await input.fill('75')
+          await action(sp,root(),'PATCH',()=>c.getByRole('button',{name:'Сохранить прогресс',exact:true}).click(),200)
+          const progress=await readProduction()
+          evidence4('production-progress',{status:'active',progress:75,actualEndDate:null},{status:progress.status,progress:progress.progress,actualEndDate:progress.actualEndDate})
+          await c.getByText('75%',{exact:true}).waitFor({state:'visible'})
+          await shot(sp,'progress-75')
+          await action(sp,root(),'PATCH',()=>c.getByRole('button',{name:'Отметить готовность',exact:true}).click(),200)
+          const done=await readProduction()
+          assert.ok(done.actualEndDate&&new Date(done.actualEndDate)>=new Date(done.actualStartDate))
+          evidence4('production-ready',{id:prod.id,projectId,status:'completed',progress:100,actualStartDate:progress.actualStartDate,actualEndDate:done.actualEndDate,stageStatuses:Array.from({length:8},(_,i)=>i<6?'completed':'pending')},{id:done.id,projectId:done.projectId,status:done.status,progress:done.progress,actualStartDate:done.actualStartDate,actualEndDate:done.actualEndDate,stageStatuses:done.ProductionStage.map(s=>s.status)})
+          await c.getByText('100%',{exact:true}).waitFor({state:'visible'})
+          await c.getByText('Завершено',{exact:true}).waitFor({state:'visible'})
+          await shot(sp,'ready')
+          const replay=await supply.context.request.patch(origin+root(),{data:{status:'active'}})
+          assert.equal(replay.status(),409)
+          assert.deepEqual(await readProduction(),done)
+          assert.deepEqual(dbState(),stockBefore)
+          report.uat02d1.materialsClassification='Material delivery confirmation is not inventory consumption. No warehouse issue or actual material cost is claimed; delivery and installation production stages remain pending under existing readiness policy.'
+         })
+         report.uat02d1.state=report.results.length===210&&report.results.every(x=>x.status==='pass')?'passed':'failed'
+        }
+
        }
 
       }

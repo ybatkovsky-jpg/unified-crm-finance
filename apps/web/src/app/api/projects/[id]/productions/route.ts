@@ -15,8 +15,7 @@ import { productions } from '@/lib/db/production'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
-import { canManageProduction, canViewAllProjects } from '@/lib/auth/roles'
-import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { productionProjectScope, productionError } from '@/lib/db/production-lifecycle'
 import { ValidationError } from '@/lib/db/errors'
 
 interface RouteParams {
@@ -41,18 +40,10 @@ export async function GET(
 
     // Verify project exists
     const project = await prisma.project.findFirst({
-      where: { id: projectId, deletedAt: null },
+      where: { id: projectId, ...productionProjectScope(session) },
     })
 
-    if (!project) {
-      return NextResponse.json(
-        { error: 'Project not found', message: `Project with id ${projectId} not found` },
-        { status: 404 }
-      )
-    }
-    if (!canViewAllProjects(session.roleCodes) && project.managerId !== session.id) {
-      return NextResponse.json({ error: 'Forbidden', message: 'Заказ вам недоступен.' }, { status: 403 })
-    }
+    if (!project) return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
 
     const projectProductions = await productions.findMany({
       where: { projectId },
@@ -93,22 +84,10 @@ export async function POST(
 
     // Verify project exists
     const project = await prisma.project.findFirst({
-      where: { id: projectId, deletedAt: null },
+      where: { id: projectId, ...productionProjectScope(session,true) },
     })
 
-    if (!project) {
-      return NextResponse.json(
-        { error: 'Project not found', message: `Project with id ${projectId} not found` },
-        { status: 404 }
-      )
-    }
-
-    if (!canManageProduction(session.roleCodes, project.managerId === session.id)) {
-      return NextResponse.json(
-        { error: 'Forbidden', message: 'У вас нет права добавлять наряды по этому заказу.' },
-        { status: 403 }
-      )
-    }
+    if (!project) return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
 
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -155,7 +134,7 @@ export async function POST(
       headers: { Location: `/api/productions/${production.id}` },
     })
   } catch (error) {
-    return mapErrorToResponse(error, 'create production order')
+    return productionError(error, 'create production order')
   }
 }
 

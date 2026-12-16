@@ -21,16 +21,20 @@ export function productionError(error:unknown,action:string){
  return mapErrorToResponse(error,action)
 }
 const db=prisma as unknown as Prisma.TransactionClient
+// Deny role-wide writes before object lookup; scope owner-only reads/writes
+// in the query so foreign and absent production identifiers look identical.
+export function productionProjectScope(actor:SessionUser,write=false):Prisma.ProjectWhereInput{
+ if(write&&!canManageProduction(actor.roleCodes,true))throw new AccessError(403)
+ const all=write?canManageProduction(actor.roleCodes,false):canViewAllProjects(actor.roleCodes)
+ return {deletedAt:null,...(all?{}:{managerId:actor.id})}
+}
 export async function projectAccess(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,write:boolean){
- const project=await tx.project.findFirst({where:{id:projectId,deletedAt:null},select:{managerId:true}})
+ const project=await tx.project.findFirst({where:{id:projectId,...productionProjectScope(actor,write)},select:{managerId:true}})
  if(!project)throw new NotFoundError('Заказ не найден.')
- const owner=project.managerId===actor.id
- if(write?!canManageProduction(actor.roleCodes,owner):!owner&&!canViewAllProjects(actor.roleCodes))throw new AccessError(403)
 }
 export async function productionAccess(id:string,actor:SessionUser,write=false,tx=db){
- const p=await tx.production.findFirst({where:{id,deletedAt:null}})
+ const p=await tx.production.findFirst({where:{id,deletedAt:null,Project:productionProjectScope(actor,write)}})
  if(!p)throw new NotFoundError('Наряд не найден.')
- await projectAccess(tx,p.projectId,actor,write)
  return p
 }
 export async function lockProductionRow(tx:Prisma.TransactionClient,id:string){
@@ -124,13 +128,13 @@ export async function createProductionStage(id:string,actor:SessionUser,value:un
  const p=await lockedProduction(tx,id,actor)
  if(p.status==='completed')throw new ConflictError('Наряд завершён.')
  const data=stageFields(value) as unknown as Prisma.ProductionStageUncheckedCreateInput
+ if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
  return tx.productionStage.create({data:{...data,id:randomUUID(),productionId:id,updatedAt:new Date()}})
  })
 }
 export async function readProductionStage(id:string,actor:SessionUser){
- const stage=await db.productionStage.findUnique({where:{id}})
+ const stage=await db.productionStage.findFirst({where:{id,Production:{deletedAt:null,Project:productionProjectScope(actor)}}})
  if(!stage)throw new NotFoundError('Этап не найден.')
- await productionAccess(stage.productionId,actor)
  return stage
 }
 export async function mutateProductionStage(id:string,actor:SessionUser,value:unknown,remove=false){
@@ -147,6 +151,7 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  if(p.status==='completed'||stage.status==='completed')throw new ConflictError('Завершённый наряд или этап нельзя изменить или удалить.')
  if(remove)return tx.productionStage.delete({where:{id}})
  const data=stageFields(value,stage)
+ if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
  return tx.productionStage.update({where:{id},data:{...data,updatedAt:new Date()}})
  })
 }
