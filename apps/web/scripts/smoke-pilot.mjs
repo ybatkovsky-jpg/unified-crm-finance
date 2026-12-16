@@ -2462,6 +2462,54 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.notification.count({where:{dedupeKey:faultKey}}),1)
  console.log('E06-02: parallel unread identity, read repeat, terminal exclusion, stable deadline, legacy warning and best-effort retry verified.')
  }
+ // E06-03: independent lineage fixtures, real concurrent HTTP mutations.
+ {
+ const create=()=>call('/api/tasks',{title:'E06 lineage '+stamp,description:'lineage fixture',type:'general',priority:'high',assigneeId:manager.id,dueDate:'2027-01-01'},201)
+ const path=id=>'/api/tasks/'+id
+ const body={dueDate:'2027-02-01',failedReason:'Retry visit',assigneeId:manager.id}
+ const post=(id,suffix,payload=body,headers=auth)=>fetch(new URL(path(id)+'/'+suffix,base),{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(payload)})
+ const children=id=>debtDb.task.findMany({where:{parentTaskId:id}})
+ for(const pair of [['reschedule','reschedule'],['recreate','recreate'],['reschedule','recreate']]){
+  const old=await create()
+  await call(path(old.id)+'/reschedule',body,403,'POST',otherManagerAuth)
+  const responses=await Promise.all(pair.map(suffix=>post(old.id,suffix)))
+  assert.deepEqual(responses.map(r=>r.status).sort(),[201,409])
+  const winner=(await responses.find(r=>r.status===201).json()).data
+  const stored=await debtDb.task.findUniqueOrThrow({where:{id:old.id}})
+  assert.equal(stored.status,'failed');assert.equal(stored.failedReason,body.failedReason)
+  assert.equal(winner.parentTaskId,old.id);assert.equal(winner.originalTaskId,old.id)
+  for(const field of ['title','description','type','priority','assigneeId','createdBy','contactId','projectId','dealId'])assert.equal(winner[field],old[field])
+  assert.equal(winner.dueDate,'2027-02-01T00:00:00.000Z')
+  assert.equal((await children(old.id)).length,1)
+  await call(path(old.id)+'/recreate',body,409)
+  await call(path(old.id),{status:'todo'},409,'PATCH')
+  assert.deepEqual(await debtDb.task.findUniqueOrThrow({where:{id:old.id}}),stored)
+  await assert.rejects(debtDb.task.create({data:{id:crypto.randomUUID(),title:'Duplicate child',parentTaskId:old.id,originalTaskId:old.id,createdBy:old.createdBy,updatedAt:new Date()}}),{code:'P2002'})
+  const next=await call(path(winner.id)+'/reschedule',{...body,cancel:true,assigneeId:otherManager.id},201)
+  assert.equal(next.parentTaskId,winner.id);assert.equal(next.originalTaskId,old.id);assert.equal(next.assigneeId,otherManager.id)
+  assert.equal((await debtDb.task.findUniqueOrThrow({where:{id:winner.id}})).status,'cancelled')
+ }
+ const fault=await create()
+ const before=await debtDb.task.findUniqueOrThrow({where:{id:fault.id}})
+ await debtDb.$executeRawUnsafe(`CREATE FUNCTION e06_fail_successor() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."parentTaskId" = '${fault.id}' THEN RAISE EXCEPTION 'E06_TEST_SUCCESSOR_FAILURE'; END IF; RETURN NEW; END $$`)
+ try{
+  await debtDb.$executeRawUnsafe('CREATE TRIGGER e06_fail_successor BEFORE INSERT ON "Task" FOR EACH ROW EXECUTE FUNCTION e06_fail_successor()')
+  await call(path(fault.id)+'/reschedule',body,500)
+  assert.deepEqual(await debtDb.task.findUniqueOrThrow({where:{id:fault.id}}),before)
+  assert.equal((await children(fault.id)).length,0)
+ }finally{
+  await debtDb.$executeRawUnsafe('DROP TRIGGER IF EXISTS e06_fail_successor ON "Task"')
+  await debtDb.$executeRawUnsafe('DROP FUNCTION IF EXISTS e06_fail_successor()')
+ }
+ await call(path(fault.id)+'/reschedule',body,201)
+ const race=await create()
+ const results=await Promise.all([post(race.id,'reschedule'),fetch(new URL(path(race.id),base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({status:'done'})})])
+ const statuses=results.map(r=>r.status).sort()
+ assert.ok(JSON.stringify(statuses)===JSON.stringify([201,409])||JSON.stringify(statuses)===JSON.stringify([200,409]),JSON.stringify(statuses))
+ const raceRow=await debtDb.task.findUniqueOrThrow({where:{id:race.id}})
+ assert.equal((await children(race.id)).length,raceRow.status==='done'?0:1)
+ console.log('E06-03: concurrent lineage, replay, assignment, uniqueness, rollback and PATCH race verified.')
+ }
 } finally { await debtDb.$disconnect() }
 // End of the scenario: assert old cookies cannot be reused after revocation.
 await call('/api/auth/me',undefined,200,'GET',otherManagerAuth)

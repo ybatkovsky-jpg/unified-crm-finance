@@ -11,6 +11,7 @@ vi.mock('../../lib/db/prisma', () => {
   // Создаём единый mock-объект prisma, который $transaction вернёт как tx.
   const mockTask = {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('../../lib/db/prisma', () => {
 
   const mockPrisma = {
     task: mockTask,
+    $queryRaw: vi.fn(),
     user: mockUser,
     project: mockProject,
     // $transaction передаёт тот же prisma как tx — моки общие.
@@ -65,6 +67,7 @@ function makeTask(overrides: Record<string, unknown> = {}) {
 describe('TaskRepository', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.task.findFirst).mockResolvedValue(null)
   })
 
   // ── findWithFilters ──────────────────────────────────────────────
@@ -296,6 +299,40 @@ describe('TaskRepository', () => {
       const result = await tasks.recreate('old-3', new Date('2026-08-01'), 'ошибка выезда')
 
       expect(result.status).toBe('todo')
+    })
+  })
+
+  describe('E06-03 locked lineage',()=>{
+    it('authorizes fresh locked row and refuses existing successor before writing',async()=>{
+      const old=makeTask()
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(old as any)
+      vi.mocked(prisma.task.findFirst).mockResolvedValueOnce(makeTask({parentTaskId:old.id}) as any)
+      const authorize=vi.fn().mockResolvedValue(undefined)
+      await expect(tasks.reschedule(old.id,new Date('2027-01-01'),{},authorize)).rejects.toMatchObject({statusCode:409})
+      expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(prisma.task.findUnique).mock.invocationCallOrder[0])
+      expect(authorize).toHaveBeenCalledWith(old,prisma)
+      expect(prisma.task.update).not.toHaveBeenCalled()
+      expect(prisma.task.create).not.toHaveBeenCalled()
+    })
+    it('rejects editing a historical predecessor',async()=>{
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(makeTask() as any)
+      vi.mocked(prisma.task.findFirst).mockResolvedValueOnce(makeTask({id:'child'}) as any)
+      await expect(tasks.update('task-1',{status:'todo'})).rejects.toMatchObject({statusCode:409})
+      expect(prisma.task.update).not.toHaveBeenCalled()
+    })
+    it('rejects completed task transfer',async()=>{
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(makeTask({status:'done'}) as any)
+      await expect(tasks.reschedule('task-1',new Date())).rejects.toMatchObject({statusCode:409})
+      expect(prisma.task.update).not.toHaveBeenCalled()
+    })
+    it('automatic task retains ID and rejects cancellation',async()=>{
+      const id='deal-workflow:d:call'
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(makeTask({id}) as any)
+      await expect(tasks.reschedule(id,new Date(),{cancel:true})).rejects.toMatchObject({statusCode:409})
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(makeTask({id}) as any)
+      vi.mocked(prisma.task.update).mockResolvedValueOnce(makeTask({id}) as any)
+      expect((await tasks.reschedule(id,new Date())).id).toBe(id)
+      expect(prisma.task.create).not.toHaveBeenCalled()
     })
   })
 
