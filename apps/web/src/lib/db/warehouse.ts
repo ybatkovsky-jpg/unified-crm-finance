@@ -171,7 +171,7 @@ export class WarehouseRepository {
       throw new ValidationError('Некорректная трассировка прихода.');
     }
     const apply=async (tx: Prisma.TransactionClient) => {
-      if(input.type==='out') await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundError('WarehouseItem not found');

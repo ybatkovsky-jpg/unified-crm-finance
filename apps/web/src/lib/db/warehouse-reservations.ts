@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 import type {Prisma} from '@prisma/client'
 import {randomUUID} from 'node:crypto'
 import {warehouse} from './warehouse'
@@ -5,6 +6,7 @@ import {ConflictError,ValidationError} from './errors'
 
 export async function reserveLine(tx:Prisma.TransactionClient,line:{id:string;quantity:number;bomItemId:string},projectId:string,stockId:string,quantity:number){
   if(!Number.isFinite(quantity)||quantity<=0||quantity>line.quantity)throw new ValidationError('Некорректное количество резерва.')
+  await lockFinancialWriter(tx)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${stockId} FOR UPDATE`
   const part=await tx.bOMItem.findUnique({where:{id:line.bomItemId},include:{BOM:true}})
   const stock=await tx.warehouseItem.findUnique({where:{id:stockId}})
@@ -17,6 +19,7 @@ export async function reserveLine(tx:Prisma.TransactionClient,line:{id:string;qu
 }
 
 export async function releaseRequestReservations(tx:Prisma.TransactionClient,lineIds:string[]){
+  await lockFinancialWriter(tx)
   const rows=await tx.warehouseReservation.findMany({where:{purchaseRequestItemId:{in:lineIds}},orderBy:[{warehouseItemId:'asc'},{id:'asc'}]})
   for(const row of rows){
     await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${row.warehouseItemId} FOR UPDATE`

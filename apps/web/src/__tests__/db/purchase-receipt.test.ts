@@ -15,7 +15,9 @@ beforeEach(()=>{vi.clearAllMocks();mocks.tx.purchaseRequestItem.findUnique.mockR
 describe('E04-01 atomic receipt',()=>{
  it('locks before reading, passes same tx and trace, updates status only after warehouse success',async()=>{
    await receivePurchaseItem('i',actor)
-   expect(mocks.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(mocks.tx.purchaseRequestItem.findUnique.mock.invocationCallOrder[0])
+   expect(mocks.tx.$queryRaw.mock.calls[0][0].join('')).toContain('pg_advisory_xact_lock_shared(19261216,45)')
+   expect(mocks.tx.$queryRaw.mock.calls[1][0].join('')).toContain('FROM "PurchaseRequestItem"')
+   expect(mocks.tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(mocks.tx.purchaseRequestItem.findUnique.mock.invocationCallOrder[0])
    expect(mocks.apply).toHaveBeenCalledWith('w',expect.objectContaining({type:'in',quantity:2,bomItemId:'b'}),mocks.tx,expect.any(Date),{projectId:'p',unitCost:null,purchaseRequestItemId:'i'})
    expect(mocks.apply.mock.invocationCallOrder[0]).toBeLessThan(mocks.tx.purchaseRequestItem.update.mock.invocationCallOrder[0])
  })

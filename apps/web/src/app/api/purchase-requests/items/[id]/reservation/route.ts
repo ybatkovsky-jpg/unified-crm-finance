@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from '@/lib/db/financial-lock-order'
 import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 import {NextRequest,NextResponse} from 'next/server'
 import {getSession} from '@/lib/auth/session'
@@ -14,6 +15,7 @@ export async function DELETE(_request:NextRequest,{params}:{params:Promise<{id:s
  await purchaseAccess(id,'item',true)
  return await prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+ await lockFinancialWriter(tx)
  await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${id} FOR UPDATE`
  const item=await tx.purchaseRequestItem.findUnique({where:{id},include:{PurchaseRequest:{include:{Project:true}}}})
  if(!item)return NextResponse.json({error:'Not found'},{status:404})

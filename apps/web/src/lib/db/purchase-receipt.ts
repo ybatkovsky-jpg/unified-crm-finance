@@ -13,6 +13,7 @@ export class ReceiptForbiddenError extends Error {}
 export async function receivePurchaseItem(id:string, actor:SessionUser) {
   return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
     await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${id} FOR UPDATE`
     const item=await tx.purchaseRequestItem.findUnique({where:{id},include:{
       BOMItem:{include:{BOM:true}},
@@ -28,7 +29,6 @@ export async function receivePurchaseItem(id:string, actor:SessionUser) {
     // Use existing financial guard before stock locks; the trigger rechecks the
     // same date at insert. A closed period must never leave a received status.
     const now=new Date()
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
     // Global receipt identity lock avoids a name/article lock-order mismatch.
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
     const matches=await tx.warehouseItem.findMany({where:{OR:[

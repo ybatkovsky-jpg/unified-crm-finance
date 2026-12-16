@@ -1,3 +1,4 @@
+import {lockFinancialWriter} from './financial-lock-order'
 /**
  * PurchaseRequestRepository — CRUD + grouping + email + status machine
  *
@@ -101,6 +102,7 @@ export class PurchaseRequestRepository {
     const { items, ...requestData } = data;
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
       const lines=(items??[]).map(({warehouseReservation,...item})=>({item:{...item,id:randomUUID()},warehouseReservation}));
       const created=await tx.purchaseRequest.create({data:{...requestData,id:randomUUID(),number:requestData.number??generateRequestNumber(),status:'draft',updatedAt:new Date(),PurchaseRequestItem:{create:lines.map(({item})=>item)}},include:{PurchaseRequestItem:true}});
       for(const {item,warehouseReservation:r} of lines.sort((a,b)=>(a.warehouseReservation?.warehouseItemId??'').localeCompare(b.warehouseReservation?.warehouseItemId??''))){
@@ -157,6 +159,7 @@ export class PurchaseRequestRepository {
   async delete(id: string): Promise<PurchaseRequest> {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
       await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${id} FOR UPDATE`;
       const items=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${id} ORDER BY id FOR UPDATE`;
       await releaseRequestReservations(tx,items.map(i=>i.id));
@@ -260,6 +263,7 @@ export class PurchaseRequestRepository {
   ): Promise<PurchaseRequest> {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
     await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
     const request = await tx.purchaseRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundError('PurchaseRequest not found');
@@ -299,6 +303,7 @@ export class PurchaseRequestRepository {
   async removeItem(itemId: string): Promise<PurchaseRequestItem> {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
       await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${itemId} FOR UPDATE`;
       await releaseRequestReservations(tx,[itemId]);
       return tx.purchaseRequestItem.delete({where:{id:itemId}});

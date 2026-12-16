@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { nextProjectNumber } from './sequence';
 import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
+import {lockFinancialWriter} from './financial-lock-order';
 import { lockStageProject } from './project-stage-lifecycle';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
@@ -234,6 +235,7 @@ export class ProjectRepository {
     }
 
     return prisma.$transaction(async (tx) => {
+      await lockFinancialWriter(tx);
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Project" WHERE "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE
       `;
