@@ -10,12 +10,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
+type MetricKey = "finance" | "funnel" | "margin" | "team" | "procurement"
+type MetricState = "forbidden" | "error" | null
 interface DashboardData {
   finance: any
   funnel: any
   margin: any
   team: any
   procurement: any
+  unavailable: Record<MetricKey, MetricState>
 }
 
 const PERIODS = [{ v: "3m", l: "3 мес." }, { v: "6m", l: "6 мес." }, { v: "12m", l: "12 мес." }, { v: "all", l: "Всё время" }]
@@ -42,20 +45,23 @@ export default function AnalyticsDashboardPage() {
         fetch(`/api/analytics/procurement-metrics?${params}`),
       ])
 
-      const parse = async (res: Response, label: string) => {
-        if (!res.ok) return null
-        try { return (await parseJson<any>(res)).data } catch { return null }
+      const parse = async (res: Response): Promise<{ value: any; state: MetricState }> => {
+        if (res.status === 403) return { value: null, state: "forbidden" }
+        if (!res.ok) return { value: null, state: "error" }
+        try {
+          const value = (await parseJson<any>(res)).data
+          return value == null ? { value: null, state: "error" } : { value, state: null }
+        } catch { return { value: null, state: "error" } }
       }
 
       const [finance, funnel, margin, team, procurement] = await Promise.all([
-        parse(financeRes, 'finance'),
-        parse(funnelRes, 'funnel'),
-        parse(marginRes, 'margin'),
-        parse(teamRes, 'team'),
-        parse(procRes, 'procurement'),
+        parse(financeRes), parse(funnelRes), parse(marginRes), parse(teamRes), parse(procRes),
       ])
 
-      setData({ finance, funnel, margin, team, procurement })
+      setData({
+        finance: finance.value, funnel: funnel.value, margin: margin.value, team: team.value, procurement: procurement.value,
+        unavailable: { finance: finance.state, funnel: funnel.state, margin: margin.state, team: team.state, procurement: procurement.state },
+      })
     } catch (err) { setError("Не удалось загрузить панель аналитики.") }
     finally { setLoading(false) }
   }, [period])
@@ -70,6 +76,8 @@ export default function AnalyticsDashboardPage() {
   const mData = data?.margin
   const tData = data?.team
   const pData = data?.procurement
+  const noData = (key: MetricKey) => data?.unavailable[key] === "forbidden" ? "Нет доступа" : data?.unavailable[key] === "error" ? "Недоступно" : "Нет данных"
+  const canOpen = (key: MetricKey) => data?.unavailable[key] !== "forbidden"
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-5 lg:space-y-6 signature-dashboard">
@@ -86,31 +94,31 @@ export default function AnalyticsDashboardPage() {
         <Card className="signature-executive-metric signature-executive-metric-featured">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><WalletIcon className="size-5 text-primary" /><span>Баланс</span></div>
-            <div className={`signature-number break-words text-2xl font-semibold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>{f(fData?.totals?.balance ?? 0)}</div>
+            <div className={`signature-number break-words text-2xl font-semibold ${(fData?.totals?.balance ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>{fData?.totals?.balance == null ? noData("finance") : f(fData.totals.balance)}</div>
           </CardContent>
         </Card>
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><TrendingUpIcon className="size-5 text-primary" /><span>Доходы</span></div>
-            <div className="signature-number break-words text-2xl font-semibold text-success">{f(fData?.totals?.income ?? 0)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-success">{fData?.totals?.income == null ? noData("finance") : f(fData.totals.income)}</div>
           </CardContent>
         </Card>
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><ShoppingCartIcon className="size-5 text-primary" /><span>Расходы</span></div>
-            <div className="signature-number break-words text-2xl font-semibold text-destructive">{f(fData?.totals?.expense ?? 0)}</div>
+            <div className="signature-number break-words text-2xl font-semibold text-destructive">{fData?.totals?.expense == null ? noData("finance") : f(fData.totals.expense)}</div>
           </CardContent>
         </Card>
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><BarChart3Icon className="size-5 text-primary" /><span>Активные сделки</span></div>
-            <div className="signature-number break-words text-2xl font-semibold">{fuData?.summary?.totalDeals ?? "—"}</div>
+            <div className="signature-number break-words text-2xl font-semibold">{fuData?.summary?.totalDeals ?? noData("funnel")}</div>
           </CardContent>
         </Card>
         <Card className="signature-executive-metric">
           <CardContent className="signature-kpi-body">
             <div className="signature-kpi-label"><UsersIcon className="size-5 text-primary" /><span>Участники команды</span></div>
-            <div className="signature-number break-words text-2xl font-semibold">{tData?.summary?.managerCount ?? "—"}</div>
+            <div className="signature-number break-words text-2xl font-semibold">{tData?.summary?.managerCount ?? noData("team")}</div>
           </CardContent>
         </Card>
       </div>
@@ -121,7 +129,7 @@ export default function AnalyticsDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="signature-panel-title">Воронка продаж</CardTitle>
-            <Link href="/analytics/funnel"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
+            {canOpen("funnel") && <Link href="/analytics/funnel"><Button variant="ghost" size="sm">Подробнее →</Button></Link>}
           </CardHeader>
           <CardContent>
             {fuData?.stages?.length > 0 ? (
@@ -138,7 +146,7 @@ export default function AnalyticsDashboardPage() {
                   )
                 })}
               </div>
-            ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
+            ) : <p className="text-sm text-muted-foreground text-center py-2">{noData("funnel")}</p>}
           </CardContent>
         </Card>
 
@@ -146,7 +154,7 @@ export default function AnalyticsDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="signature-panel-title">Прибыль и убытки проектов</CardTitle>
-            <Link href="/analytics/margin"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
+            {canOpen("margin") && <Link href="/analytics/margin"><Button variant="ghost" size="sm">Подробнее →</Button></Link>}
           </CardHeader>
           <CardContent>
             {mData?.summary ? (
@@ -156,7 +164,7 @@ export default function AnalyticsDashboardPage() {
                 <div className="signature-data-row"><span>Средняя маржа:</span><Badge variant={mData.summary.avgMargin >= 20 ? "default" : "secondary"}>{mData.summary.avgMargin}%</Badge></div>
                 <div className="signature-data-row"><span>Прибыльные / убыточные:</span><span>{mData.summary.profitableCount} / {mData.summary.unprofitableCount}</span></div>
               </div>
-            ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
+            ) : <p className="text-sm text-muted-foreground text-center py-2">{noData("margin")}</p>}
           </CardContent>
         </Card>
       </div>
@@ -166,7 +174,7 @@ export default function AnalyticsDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="signature-panel-title">Эффективность команды</CardTitle>
-            <Link href="/analytics/team"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
+            {canOpen("team") && <Link href="/analytics/team"><Button variant="ghost" size="sm">Подробнее →</Button></Link>}
           </CardHeader>
           <CardContent>
             {tData?.managers?.length > 0 ? (
@@ -178,13 +186,13 @@ export default function AnalyticsDashboardPage() {
                   </div>
                 ))}
               </div>
-            ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
+            ) : <p className="text-sm text-muted-foreground text-center py-2">{noData("team")}</p>}
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="signature-panel-title">Закупки</CardTitle>
-            <Link href="/analytics/procurement"><Button variant="ghost" size="sm">Подробнее →</Button></Link>
+            {canOpen("procurement") && <Link href="/analytics/procurement"><Button variant="ghost" size="sm">Подробнее →</Button></Link>}
           </CardHeader>
           <CardContent>
             {pData?.summary ? (
@@ -194,7 +202,7 @@ export default function AnalyticsDashboardPage() {
                 <div className="signature-data-row"><span>Счета:</span><span>{pData.summary.invoiceCount}</span></div>
                 <div className="signature-data-row"><span>Поставки:</span><span>{pData.summary.deliveryCount}</span></div>
               </div>
-            ) : <p className="text-sm text-muted-foreground text-center py-2">Нет данных</p>}
+            ) : <p className="text-sm text-muted-foreground text-center py-2">{noData("procurement")}</p>}
           </CardContent>
         </Card>
       </div>
@@ -205,11 +213,11 @@ export default function AnalyticsDashboardPage() {
         <CardContent>
           <div className="signature-kpi-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             {[
-              { href: "/analytics/funnel", label: "Воронка продаж", desc: "Конверсия по стадиям" },
-              { href: "/analytics/margin", label: "Прибыль и убытки / Маржа", desc: "Прибыльность проектов" },
-              { href: "/analytics/team", label: "Команда", desc: "Метрики менеджеров" },
-              { href: "/analytics/procurement", label: "Закупки", desc: "Показатели цепочки поставок" },
-            ].map(link => (
+              { key: "funnel" as const, href: "/analytics/funnel", label: "Воронка продаж", desc: "Конверсия по стадиям" },
+              { key: "margin" as const, href: "/analytics/margin", label: "Прибыль и убытки / Маржа", desc: "Прибыльность проектов" },
+              { key: "team" as const, href: "/analytics/team", label: "Команда", desc: "Метрики менеджеров" },
+              { key: "procurement" as const, href: "/analytics/procurement", label: "Закупки", desc: "Показатели цепочки поставок" },
+            ].filter(link => canOpen(link.key)).map(link => (
               <Link key={link.href} href={link.href} className="block min-w-0 rounded-lg border bg-card p-4 hover:border-primary transition-colors motion-reduce:transition-none">
                 <div className="font-medium text-sm">{link.label}</div>
                 <div className="text-xs text-muted-foreground">{link.desc}</div>

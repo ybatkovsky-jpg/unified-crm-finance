@@ -322,7 +322,10 @@ for(const [path,id] of [['contacts',client.id],['deals',deal.id],['contracts',co
   assert.ok(!(await call('/api/'+path,undefined,200,'GET',otherManagerAuth)).some(x=>x.id===id))
   await supplyCall('/api/'+path,undefined,403,'GET')
 }
-await call('/api/contacts/'+client.id,undefined,403,'GET',otherManagerAuth)
+await call('/api/contacts/'+client.id,undefined,404,'GET',otherManagerAuth)
+await call('/api/deals/'+deal.id,undefined,404,'GET',otherManagerAuth)
+await call('/api/contacts/'+crypto.randomUUID(),undefined,404,'GET',otherManagerAuth)
+await call('/api/deals/'+crypto.randomUUID(),undefined,404,'GET',otherManagerAuth)
 await call('/api/contacts/'+client.id+'/interactions',undefined,404,'GET',otherManagerAuth)
 await call('/api/contacts/'+client.id,{ownerId:'forged'},403,'PUT',managerAuth)
 await call('/api/deals/'+deal.id,{managerId:'forged'},403,'PATCH',managerAuth)

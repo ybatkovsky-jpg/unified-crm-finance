@@ -30,11 +30,13 @@ export default function ProcurementDashboardPage() {
   const [data, setData] = useState<ProcurementSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [restricted, setRestricted] = useState(false)
 
   const fetchData = useCallback(async () => {
-    setLoading(true); setError(null)
+    setLoading(true); setError(null); setRestricted(false); setData(null)
     try {
       const res = await fetch("/api/analytics/procurement-metrics?period=all")
+      if (res.status === 403) { setRestricted(true); return }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = await parseJson<{ data: ProcurementSummary }>(res)
       setData(json.data)
@@ -73,7 +75,7 @@ export default function ProcurementDashboardPage() {
     )
   }
 
-  const { summary } = data ?? { summary: { purchaseRequestCount: 0, invoiceCount: 0, deliveryCount: 0, totalProcurementSpend: 0, warehouseItemCount: 0, stockQuantity: 0 } }
+  const summary = data?.summary
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
@@ -84,8 +86,8 @@ export default function ProcurementDashboardPage() {
         </p>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
+      {/* KPI Cards: operational navigation remains available without summary permission. */}
+      {summary ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3">
         <Card>
           <CardContent className="pt-5 space-y-2">
             <FileTextIcon className="size-5 mb-1 text-primary" />
@@ -128,7 +130,7 @@ export default function ProcurementDashboardPage() {
             <div className="text-xs text-muted-foreground">Расходы</div>
           </CardContent>
         </Card>
-      </div>
+      </div> : <p className="text-sm text-muted-foreground">{restricted ? "Нет доступа к сводным показателям закупок." : "Сводные показатели недоступны."}</p>}
 
       {/* Quick Links */}
       <div>

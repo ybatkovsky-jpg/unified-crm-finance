@@ -78,6 +78,7 @@ async function visit(page,url,allowed,role){
 }
 const stamp=randomUUID().slice(0,8)
 const surname='Клиент-'+[...stamp].map(c=>'абвгдежзиклмнопр'[parseInt(c,16)]).join('')
+const actors=new Map()
 let admin,manager,foreign,contact,deal
 try{
  await check('anonymous-protected-page',null,async()=>{
@@ -100,6 +101,7 @@ try{
   let actor
   await check(role+'-ui-login',null,async()=>{actor=await contextFor(role,await createUser(role),sections[allowed[0]])})
   if(!actor)continue
+  actors.set(role,actor)
   if(role==='manager_designer')manager=actor
   for(const [section,route] of Object.entries(sections))await check(role+'-section-'+section,actor.page,()=>visit(actor.page,route,allowed.includes(section),role))
  }
@@ -178,6 +180,43 @@ try{
   await visit(foreign.page,'/deals',true,'manager_designer')
   await foreign.page.getByPlaceholder('Поиск по сделке…').fill(deal.title)
   assert.equal(await foreign.page.getByText(deal.title,{exact:true}).count(),0)
+ })
+ for(const [resource,record,method,body,field] of [
+  ['contacts',contact,'PUT',{firstName:'Подмена'},'firstName'],
+  ['contacts',contact,'DELETE',undefined,'firstName'],
+  ['deals',deal,'PATCH',{title:'Подмена'},'title'],
+  ['deals',deal,'DELETE',undefined,'title']
+ ]){
+  await check('foreign-manager-'+resource+'-'+method.toLowerCase(),foreign?.page,async()=>{
+   assert.ok(foreign&&manager&&record,'fixture prerequisite missing')
+   const url=origin+'/api/'+resource+'/'+record.id
+   const read=async()=>{const r=await manager.context.request.get(url);assert.equal(r.status(),200);return (await r.json()).data}
+   const before=await read()
+   const denied=await foreign.context.request.fetch(url,{method,...(body===undefined?{}:{data:body})})
+   assert.equal(denied.status(),403)
+   assert.equal(Object.hasOwn(await denied.json(),'data'),false)
+   const after=await read()
+   assert.equal(after.id,before.id)
+   assert.equal(after[field],before[field])
+   assert.equal(after.updatedAt,before.updatedAt)
+   assert.equal(after.deletedAt,before.deletedAt)
+  })
+ }
+ await check('installer-analytics-unavailable-not-zero',actors.get('installer')?.page,async()=>{
+  const actor=actors.get('installer');assert.ok(actor)
+  await visit(actor.page,'/analytics',true,'installer')
+  for(const name of ['Баланс','Доходы','Расходы']){
+   const card=actor.page.locator('.signature-executive-metric').filter({has:actor.page.getByText(name,{exact:true})})
+   await card.getByText('Нет доступа',{exact:true}).waitFor({state:'visible'})
+  }
+  assert.equal(await actor.page.locator('a[href="/analytics/team"]').count(),0)
+ })
+ await check('storekeeper-procurement-home-accessible',actors.get('storekeeper')?.page,async()=>{
+  const actor=actors.get('storekeeper');assert.ok(actor)
+  await visit(actor.page,'/procurement',true,'storekeeper')
+  await actor.page.getByText('Нет доступа к сводным показателям закупок.',{exact:true}).waitFor({state:'visible'})
+  await actor.page.locator('main a[href="/procurement/warehouse"]').first().waitFor({state:'visible'})
+  assert.equal(await actor.page.getByText('Не удалось загрузить панель закупок.',{exact:true}).count(),0)
  })
 }finally{
  for(const c of contexts)await c.close()
