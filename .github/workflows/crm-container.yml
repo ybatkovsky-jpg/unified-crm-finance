@@ -3,7 +3,7 @@ name: CRM container
 on:
   push:
     branches: [main, feature/crm-engineering]
-    paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']
+    paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml', 'docs/CRM_UAT_REPORT.md']
   pull_request:
     branches: [main]
     paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']

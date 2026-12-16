@@ -2,7 +2,7 @@ name: CRM automated UAT
 on:
   push:
     branches: [feature/crm-engineering]
-    paths: ['apps/web/**', '.github/workflows/crm-uat.yml', 'docs/CRM_UAT_PLAN.md']
+    paths: ['apps/web/**', '.github/workflows/crm-uat.yml', 'docs/CRM_UAT_PLAN.md', 'docs/CRM_UAT_REPORT.md']
   workflow_dispatch:
 permissions:
   contents: read
