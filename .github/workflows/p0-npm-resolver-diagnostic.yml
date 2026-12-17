@@ -1,0 +1,56 @@
+name: P0 npm resolver diagnostic
+on:
+  push:
+    branches: [feature/crm-engineering]
+    paths: ['.github/workflows/p0-npm-resolver-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 12380c9c4e004a289defb3ff2b0efb58513a73a5
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Capture full original resolver failure in clean temporary directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/npm-resolver-diagnostic"
+          mkdir -p "$out" "$RUNNER_TEMP/npm10-reproduction"
+          cp apps/web/package.json apps/web/package-lock.json "$RUNNER_TEMP/npm10-reproduction/"
+          cd "$RUNNER_TEMP/npm10-reproduction"
+          test "$(git hash-object package-lock.json)" = ed44720f21460170545d05d5bd41bd6cb309a855
+          node --version | tee "$out/node-version.txt"
+          npm --version | tee "$out/npm-version.txt"
+          test "$(npm --version)" = 10.9.9
+          test "$(npm config get registry)" = https://registry.npmjs.org/
+          for spec in vite@8.1.7 vitest@4.1.12 @vitejs/devtools@0.3.0 rolldown@1.1.8; do
+            name=$(echo "$spec" | tr '/@' '__')
+            npm view "$spec" version engines dependencies peerDependencies peerDependenciesMeta optionalDependencies --json > "$out/$name.json" 2> "$out/$name.stderr" || echo "metadata unavailable: $spec"
+          done
+          # No credentials or application sources in this reproduction directory.
+          export npm_config_cache="$RUNNER_TEMP/p0-npm10-cache"
+          export npm_config_logs_dir="$out/npm-debug"
+          rc=0
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact vitest@4.1.12 vite@8.1.7 > "$out/console.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" > "$out/exit-code.txt"
+          cat "$out/console.log"
+          # The outcome is evidence, not a requirement that the historical bug persist.
+          find "$out/npm-debug" -type f -name '*debug*.log' -print
+          grep -hE 'verbose stack|error |silly placeDep.*(@vitejs/devtools|rolldown|vite@|vitest@)' "$out"/npm-debug/*debug*.log | tail -65 || true
+          git hash-object package-lock.json > "$out/result-lock-blob.txt"
+          echo "P0 resolver reproduction exit=$rc"
+      - name: Upload full npm debug logs and metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-npm-resolver-diagnostic
+          path: ${{ runner.temp }}/npm-resolver-diagnostic
+          retention-days: 7
