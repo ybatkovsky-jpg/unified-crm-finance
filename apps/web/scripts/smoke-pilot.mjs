@@ -1788,7 +1788,24 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const p1=await part('E04 same receipt '+stamp,'E04-a-'+stamp)
  const i1=await line(p1,2.5)
  const existing=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name:p1.name,article:p1.article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
- await receive(i1,403,otherManagerAuth);await receive(i1,403,supplyAuth)
+ // SEC-02: both users have procurement access, but neither owns this project.
+  // Compare actual and absent IDs, preserving the denied mutation assertions.
+  assert.equal(receiptProject.managerId,manager.id)
+  assert.notEqual(receiptProject.managerId,otherManager.id)
+  assert.notEqual(receiptProject.managerId,supplyUser.id)
+  const receiptBefore=await state(i1)
+  const absentReceipt={id:crypto.randomUUID()}
+  for(const headers of [otherManagerAuth,supplyAuth]){
+    const denied=await receive(i1,404,headers)
+    const absent=await receive(absentReceipt,404,headers)
+    assert.deepEqual(denied,absent)
+    assert.deepEqual(denied,{error:'Not found',message:'Закупка или спецификация не найдена.'})
+  }
+  const receiptInstaller=await createPilotUser('installer','E04 receipt section denial')
+  assert.deepEqual(await receive(i1,403,receiptInstaller.headers),await receive(absentReceipt,403,receiptInstaller.headers))
+  assert.deepEqual(await receive(i1,401,{}),await receive(absentReceipt,401,{}))
+  assert.deepEqual(await state(i1),receiptBefore)
+  assert.deepEqual(await debtDb.warehouseItem.findUnique({where:{id:existing.id}}),existing)
  assert.equal((await state(i1)).itemStatus,'ordered');assert.equal(await movement(i1),null)
  const parallel=await race([i1,i1])
  assert.deepEqual(parallel.map(x=>x.status).sort(),[200,409],JSON.stringify(parallel))
@@ -2031,7 +2048,9 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const secondLine=second.PurchaseRequestItem[0]
  const secondReservation=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:secondLine.id}})
  const cancel='/api/purchase-requests/items/'+secondLine.id+'/reservation'
- await call(cancel,undefined,403,'DELETE',otherManagerAuth)
+ assert.deepEqual(await call(cancel,undefined,404,'DELETE',otherManagerAuth),await call('/api/purchase-requests/items/'+crypto.randomUUID()+'/reservation',undefined,404,'DELETE',otherManagerAuth))
+  assert.deepEqual(await balances(),[10,9,1])
+  assert.deepEqual(await debtDb.warehouseReservation.findUnique({where:{id:secondReservation.id}}),secondReservation)
  const month=new Date().toISOString().slice(0,7)
  const closed=await financeCall('/api/accounting/periods/close',{period:month,note:'E04 reservation issue rollback'},201)
  try{
@@ -2053,16 +2072,19 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const deleteLinePR=await create(other,1,'E04-delete-line-'+stamp)
  assert.deepEqual(await balances(),[3,3,0])
  const cancelUrl='/api/purchase-requests/'+cancelPR.id+'/status'
- await call(cancelUrl,{status:'cancelled'},403,'PATCH',otherManagerAuth)
+ assert.deepEqual(await call(cancelUrl,{status:'cancelled'},404,'PATCH',otherManagerAuth),await call('/api/purchase-requests/'+crypto.randomUUID()+'/status',{status:'cancelled'},404,'PATCH',otherManagerAuth))
+  assert.deepEqual(await balances(),[3,3,0])
  const cancelled=await Promise.all([0,1].map(()=>call(cancelUrl,{status:'cancelled'},200,'PATCH',managerAuth)))
  assert.ok(cancelled.every(x=>x.status==='cancelled'))
  assert.deepEqual(await balances(),[3,2,1])
  const deleteUrl='/api/purchase-requests/'+deletePR.id
- await call(deleteUrl,undefined,403,'DELETE',otherManagerAuth)
+ assert.deepEqual(await call(deleteUrl,undefined,404,'DELETE',otherManagerAuth),await call('/api/purchase-requests/'+crypto.randomUUID(),undefined,404,'DELETE',otherManagerAuth))
+  assert.deepEqual(await balances(),[3,2,1])
  await call(deleteUrl,undefined,200,'DELETE',managerAuth)
  assert.deepEqual(await balances(),[3,1,2])
  const lineUrl='/api/purchase-requests/items/'+deleteLinePR.PurchaseRequestItem[0].id
- await call(lineUrl,undefined,403,'DELETE',otherManagerAuth)
+ assert.deepEqual(await call(lineUrl,undefined,404,'DELETE',otherManagerAuth),await call('/api/purchase-requests/items/'+crypto.randomUUID(),undefined,404,'DELETE',otherManagerAuth))
+  assert.deepEqual(await balances(),[3,1,2])
  await call(lineUrl,undefined,200,'DELETE',managerAuth)
  assert.deepEqual(await balances(),[3,0,3])
  for(const pr of [cancelPR,deletePR,deleteLinePR]){
@@ -2310,7 +2332,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
    ...['generate-email','send','resend'].map(a=>[root+'/'+a,'POST',{}])
  ]){
    await call(url,body,401,method,{})
-   await call(url,body,403,method,otherManagerAuth)
+   const absentUrl=url.startsWith('/api/purchase-requests/group?bomId=')?'/api/purchase-requests/group?bomId='+crypto.randomUUID():url.replace(root,'/api/purchase-requests/'+crypto.randomUUID())
+    assert.deepEqual(await call(url,body,404,method,otherManagerAuth),await call(absentUrl,body,404,method,otherManagerAuth))
  }
  assert.deepEqual(await stored(),initial);assert.equal((await logs()).length,0)
  assert.ok(!(await call('/api/purchase-requests',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===pr.id))
@@ -2438,7 +2461,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const dr='/api/deliveries/'+delivery.id
  for(const [url,method,body] of [[dr,'GET',undefined],[root,'GET',undefined],[list,'GET',undefined],[list,'POST',{cost:0}]]){
    await call(url,body,401,method,{})
-   await call(url,body,url===dr?403:404,method,otherManagerAuth)
+   const denied=await call(url,body,404,method,otherManagerAuth)
+    if(url===dr)assert.deepEqual(denied,await call('/api/deliveries/'+crypto.randomUUID(),body,404,method,otherManagerAuth))
  }
  assert.equal((await call(dr,undefined,200,'GET',managerAuth)).id,delivery.id)
  assert.equal((await supplyCall(root)).id,inst.id)
