@@ -1,0 +1,107 @@
+name: P0 npm stage 02 IP-address candidate
+on:
+  push:
+    branches: [feature/crm-engineering]
+    paths: ['.github/workflows/p0-npm-stage02-ip-address.yml']
+permissions:
+  contents: read
+jobs:
+  proposal:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Resolve shared runtime IP-address without overrides
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/p0-ip-address"
+          mkdir -p "$out"
+          cp package.json "$out/before-package.json"
+          cp package-lock.json "$out/before-lock.json"
+          test "$(git hash-object package-lock.json)" = f1987504ca4797a4b426042efa59ecbb24509542
+          test "$(npm config get registry)" = https://registry.npmjs.org/
+          npm install --prefix "$RUNNER_TEMP/p0-resolver" --ignore-scripts --no-audit --no-fund --save-exact npm@11.21.3
+          resolver="$RUNNER_TEMP/p0-resolver/node_modules/npm/bin/npm-cli.js"
+          node "$resolver" --version | tee "$out/resolver-version.txt"
+          node --version > "$out/node-version.txt"
+          date -u +%FT%TZ > "$out/time-utc.txt"
+          export P0_OUT="$out" P0_RESOLVER_ROOT="$RUNNER_TEMP/p0-resolver/node_modules/npm"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          import {createRequire} from 'node:module'
+          import assert from 'node:assert/strict'
+          const require=createRequire(process.env.P0_RESOLVER_ROOT+'/package.json')
+          const semver=require('semver')
+          const view=(spec,...fields)=>JSON.parse(execFileSync(process.execPath,[process.env.P0_RESOLVER_ROOT+'/bin/npm-cli.js','view',spec,...fields,'--json'],{encoding:'utf8',timeout:30000}))
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8')).packages
+          const parents=['socks','express-rate-limit'].map(name=>({name,version:lock['node_modules/'+name].version,range:lock['node_modules/'+name].dependencies['ip-address']}))
+          for(const p of parents)assert.equal(view(p.name+'@'+p.version,'dependencies')['ip-address'],p.range)
+          const compatible=view('ip-address','versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,'>10.7.3 <11')&&parents.every(p=>semver.satisfies(v,p.range))).sort(semver.compare)
+          fs.writeFileSync(process.env.P0_OUT+'/metadata.json',JSON.stringify({parents,compatible},null,2))
+          assert.ok(compatible.length,'No patched stable 10.x ip-address satisfying both runtime parent ranges')
+          console.log('P0_IP_SELECTION '+JSON.stringify({parents,compatible}))
+          JS
+          node "$resolver" update ip-address --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const fs=require("fs");const p="package-lock.json";fs.writeFileSync(p,JSON.stringify(JSON.parse(fs.readFileSync(p,"utf8")),null,2)+"\n")'
+          cmp package.json "$out/before-package.json"
+          cp package.json "$out/package.json"
+          cp package-lock.json "$out/package-lock.json"
+          git diff --stat
+          git diff -- package-lock.json > "$out/lock.diff"
+          sha256sum package-lock.json > "$out/lock.sha256"
+          git hash-object package-lock.json > "$out/lock.git-blob"
+          for mode in all prod; do
+            args=()
+            if [ "$mode" = prod ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit --package-lock-only --json "${args[@]}" > "$out/npm-audit-$mode.json" 2> "$out/npm-audit-$mode.stderr" || rc=$?
+            test "$rc" -le 1
+          done
+          node scripts/check-npm-audit.mjs "$out"
+          node --input-type=module - "$out" <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          const out=process.argv[2]
+          const read=n=>JSON.parse(fs.readFileSync(path.join(out,n),'utf8'))
+          const old=read('before-lock.json'), next=read('package-lock.json'), metadata=read('metadata.json')
+          const changes=Object.entries(next.packages).filter(([k,v])=>JSON.stringify(old.packages[k])!==JSON.stringify(v))
+          const removed=Object.keys(old.packages).filter(k=>!Object.hasOwn(next.packages,k))
+          assert.deepEqual(removed,[])
+          assert.deepEqual(changes.map(([k])=>k),['node_modules/ip-address'],'unexpected unrelated lock changes; review before publication')
+          const selected=next.packages['node_modules/ip-address']
+          assert.ok(metadata.compatible.includes(selected.version))
+          assert.ok(selected.integrity)
+          assert.notEqual(selected.dev,true,'shared runtime node must not become dev-only')
+          const audit=read('npm-audit-all.json'), prod=read('npm-audit-prod.json')
+          assert.equal(audit.metadata.vulnerabilities.critical,0)
+          assert.ok(!audit.vulnerabilities['ip-address']&&!prod.vulnerabilities['ip-address'],'IP-address advisory remains')
+          assert.ok(audit.metadata.vulnerabilities.high<=10&&prod.metadata.vulnerabilities.high<=10)
+          const {packages,...top}=next
+          const summary={baseBlob:'f1987504ca4797a4b426042efa59ecbb24509542',candidateBlob:fs.readFileSync(path.join(out,'lock.git-blob'),'utf8').trim(),lockSha256:fs.readFileSync(path.join(out,'lock.sha256'),'utf8').split(' ')[0],top,packageOrder:Object.keys(packages),removed,changedCount:changes.length,audit:audit.metadata.vulnerabilities,omitDev:prod.metadata.vulnerabilities,selected:selected.version,metadata}
+          fs.writeFileSync(path.join(out,'delta.json'),JSON.stringify({summary,changes},null,2))
+          console.log('P0_CANDIDATE_META '+JSON.stringify(summary))
+          for(const [key,value] of changes)console.log('P0_CANDIDATE_ENTRY '+JSON.stringify({key,value}))
+          console.log('P0_CANDIDATE_READY')
+          JS
+          # Actual isolated install and dependency paths, no lifecycle scripts.
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls ip-address --all --json > "$out/npm-ls-ip-address.json"
+          npm ls ip-address --all
+          test "$(git hash-object package-lock.json)" = "$(cat "$out/lock.git-blob")"
+      - name: Upload proposal and evidence (no push)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-ip-address-proposal
+          path: ${{ runner.temp }}/p0-ip-address
+          retention-days: 7
