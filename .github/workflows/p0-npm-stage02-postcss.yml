@@ -43,20 +43,22 @@ jobs:
           const semver=require('semver')
           const view=(spec,...fields)=>JSON.parse(execFileSync(process.execPath,[process.env.P0_RESOLVER_ROOT+'/bin/npm-cli.js','view',spec,...fields,'--json'],{encoding:'utf8',timeout:30000}))
           const candidates=view('@tailwindcss/postcss','versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,'>=4.3.1 <5')).sort(semver.compare)
+          const safePostcss=view('postcss','versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,'>=8.5.23 <9')).sort(semver.compare)
           const reviewed=[]
           let selected
           for(const version of candidates){
             const meta=view('@tailwindcss/postcss@'+version,'version','dependencies','engines','peerDependencies')
             reviewed.push(meta)
-            const p=meta.dependencies?.postcss,t=meta.dependencies?.tailwindcss
-            if(!semver.valid(p)||!semver.satisfies(p,'>=8.5.23 <9')||!semver.valid(t)||!semver.satisfies(t,'>=4.3.1 <5'))continue
+            const range=meta.dependencies?.postcss,t=meta.dependencies?.tailwindcss
+            const p=semver.validRange(range??'INVALID')?safePostcss.find(v=>semver.satisfies(v,range)):undefined
+            if(!p||!semver.valid(t)||!semver.satisfies(t,'>=4.3.1 <5'))continue
             const postcss=view('postcss@'+p,'version','engines','dependencies')
             const tailwind=view('tailwindcss@'+t,'version','engines')
             selected={postcss:p,tailwindcss:t,'@tailwindcss/postcss':version,meta,postcssMetadata:postcss,tailwindMetadata:tailwind}
             break
           }
           fs.writeFileSync(process.env.P0_OUT+'/reviewed-parents.json',JSON.stringify(reviewed,null,2))
-          assert.ok(selected,'No stable compatible Tailwind 4.x parent with a safe exact PostCSS 8.x dependency; stop for review')
+          assert.ok(selected,'No stable compatible Tailwind 4.x parent permitting a safe PostCSS 8.x version; stop for review')
           fs.writeFileSync(process.env.P0_OUT+'/selected.json',JSON.stringify(selected,null,2))
           console.log('P0_POSTCSS_SELECTION '+JSON.stringify(selected))
           const manifest=JSON.parse(fs.readFileSync('package.json','utf8'))
