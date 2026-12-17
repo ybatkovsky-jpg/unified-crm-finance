@@ -37,7 +37,7 @@ jobs:
           cat "$out/application-imports.txt"
           # Install accepted baseline to compare CSS, not to invoke package CLIs.
           npm ci --ignore-scripts --no-audit --no-fund
-          node -e 'const fs=require("fs");fs.copyFileSync(require.resolve("shadcn/tailwind.css"),process.argv[1])' "$out/before-tailwind.css"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("node_modules/shadcn/package.json","utf8"));console.log("CSS export",JSON.stringify(p.exports?.["./tailwind.css"]));const resolve=require("enhanced-resolve").create.sync({conditionNames:["style","import","default"],mainFields:["style"],extensions:[".css"]});const file=resolve(process.cwd(),"shadcn/tailwind.css");if(!file.endsWith(".css"))throw Error("not CSS");fs.copyFileSync(file,process.argv[1])' "$out/before-tailwind.css"
           export P0_OUT="$out" P0_RESOLVER_ROOT="$RUNNER_TEMP/p0-resolver/node_modules/npm"
           node --input-type=module <<'JS'
           import fs from 'node:fs'
@@ -92,7 +92,7 @@ jobs:
           done
           node scripts/check-npm-audit.mjs "$out"
           npm ci --ignore-scripts --no-audit --no-fund
-          node -e 'const fs=require("fs");fs.copyFileSync(require.resolve("shadcn/tailwind.css"),process.argv[1])' "$out/after-tailwind.css"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("node_modules/shadcn/package.json","utf8"));console.log("CSS export",JSON.stringify(p.exports?.["./tailwind.css"]));const resolve=require("enhanced-resolve").create.sync({conditionNames:["style","import","default"],mainFields:["style"],extensions:[".css"]});const file=resolve(process.cwd(),"shadcn/tailwind.css");if(!file.endsWith(".css"))throw Error("not CSS");fs.copyFileSync(file,process.argv[1])' "$out/after-tailwind.css"
           diff -u "$out/before-tailwind.css" "$out/after-tailwind.css" > "$out/tailwind-css.diff" || test "$?" -eq 1
           sha256sum "$out/"*-tailwind.css
           npm ls shadcn @modelcontextprotocol/sdk zod zod-to-json-schema express body-parser ajv fast-uri --all --json > "$out/npm-ls-chain.json"
