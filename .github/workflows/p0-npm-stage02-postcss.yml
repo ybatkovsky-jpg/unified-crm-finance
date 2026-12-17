@@ -1,0 +1,121 @@
+name: P0 npm stage 02 PostCSS candidate
+on:
+  push:
+    branches: [feature/crm-engineering]
+    paths: ['.github/workflows/p0-npm-stage02-postcss.yml']
+permissions:
+  contents: read
+jobs:
+  proposal:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Resolve minimal compatible PostCSS and Tailwind versions
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/p0-postcss"
+          mkdir -p "$out"
+          cp package.json "$out/before-package.json"
+          cp package-lock.json "$out/before-lock.json"
+          test "$(git hash-object package-lock.json)" = 1164c4aac924e6973884a0d827adb7d386cc91db
+          test "$(npm config get registry)" = https://registry.npmjs.org/
+          npm install --prefix "$RUNNER_TEMP/p0-resolver" --ignore-scripts --no-audit --no-fund --save-exact npm@11.21.3
+          resolver="$RUNNER_TEMP/p0-resolver/node_modules/npm/bin/npm-cli.js"
+          node "$resolver" --version | tee "$out/resolver-version.txt"
+          node --version > "$out/node-version.txt"
+          date -u +%FT%TZ > "$out/time-utc.txt"
+          export P0_OUT="$out" P0_RESOLVER_ROOT="$RUNNER_TEMP/p0-resolver/node_modules/npm"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          import {createRequire} from 'node:module'
+          import assert from 'node:assert/strict'
+          const require=createRequire(process.env.P0_RESOLVER_ROOT+'/package.json')
+          const semver=require('semver')
+          const view=(spec,...fields)=>JSON.parse(execFileSync(process.execPath,[process.env.P0_RESOLVER_ROOT+'/bin/npm-cli.js','view',spec,...fields,'--json'],{encoding:'utf8',timeout:30000}))
+          const candidates=view('@tailwindcss/postcss','versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,'>=4.3.1 <5')).sort(semver.compare)
+          const reviewed=[]
+          let selected
+          for(const version of candidates){
+            const meta=view('@tailwindcss/postcss@'+version,'version','dependencies','engines','peerDependencies')
+            reviewed.push(meta)
+            const p=meta.dependencies?.postcss,t=meta.dependencies?.tailwindcss
+            if(!semver.valid(p)||!semver.satisfies(p,'>=8.5.23 <9')||!semver.valid(t)||!semver.satisfies(t,'>=4.3.1 <5'))continue
+            const postcss=view('postcss@'+p,'version','engines','dependencies')
+            const tailwind=view('tailwindcss@'+t,'version','engines')
+            selected={postcss:p,tailwindcss:t,'@tailwindcss/postcss':version,meta,postcssMetadata:postcss,tailwindMetadata:tailwind}
+            break
+          }
+          fs.writeFileSync(process.env.P0_OUT+'/reviewed-parents.json',JSON.stringify(reviewed,null,2))
+          assert.ok(selected,'No stable compatible Tailwind 4.x parent with a safe exact PostCSS 8.x dependency; stop for review')
+          fs.writeFileSync(process.env.P0_OUT+'/selected.json',JSON.stringify(selected,null,2))
+          console.log('P0_POSTCSS_SELECTION '+JSON.stringify(selected))
+          const manifest=JSON.parse(fs.readFileSync('package.json','utf8'))
+          for(const name of ['postcss','tailwindcss','@tailwindcss/postcss'])manifest.devDependencies[name]=selected[name]
+          fs.writeFileSync('package.json',JSON.stringify(manifest,null,2)+'\n')
+          JS
+          node "$resolver" install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const fs=require("fs");const p="package-lock.json";fs.writeFileSync(p,JSON.stringify(JSON.parse(fs.readFileSync(p,"utf8")),null,2)+"\n")'
+          cp package.json "$out/package.json"
+          cp package-lock.json "$out/package-lock.json"
+          git diff --stat
+          git diff -- package.json
+          git diff -- package-lock.json > "$out/lock.diff"
+          sha256sum package-lock.json > "$out/lock.sha256"
+          git hash-object package-lock.json > "$out/lock.git-blob"
+          for mode in all prod; do
+            args=()
+            if [ "$mode" = prod ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit --package-lock-only --json "${args[@]}" > "$out/npm-audit-$mode.json" 2> "$out/npm-audit-$mode.stderr" || rc=$?
+            test "$rc" -le 1
+          done
+          node scripts/check-npm-audit.mjs "$out"
+          node --input-type=module - "$out" <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          const out=process.argv[2]
+          const read=n=>JSON.parse(fs.readFileSync(path.join(out,n),'utf8'))
+          const old=read('before-lock.json'), next=read('package-lock.json'), selected=read('selected.json')
+          const oldManifest=read('before-package.json'), manifest=read('package.json')
+          const names=['postcss','tailwindcss','@tailwindcss/postcss']
+          const omit=o=>Object.fromEntries(Object.entries(o).filter(([k])=>!names.includes(k)))
+          assert.deepEqual(omit(manifest.devDependencies),omit(oldManifest.devDependencies))
+          assert.deepEqual({...manifest,devDependencies:oldManifest.devDependencies},oldManifest)
+          for(const name of names){
+            assert.equal(manifest.devDependencies[name],selected[name])
+            assert.equal(next.packages['node_modules/'+name].version,selected[name])
+          }
+          for(const name of ['prisma','@prisma/client','shadcn','next','vite','vitest','imapflow']){
+            assert.deepEqual(next.packages['node_modules/'+name],old.packages['node_modules/'+name],name+' unexpected change')
+          }
+          const audit=read('npm-audit-all.json'), prod=read('npm-audit-prod.json')
+          assert.equal(audit.metadata.vulnerabilities.critical,0)
+          assert.ok(!audit.vulnerabilities.postcss&&!prod.vulnerabilities.postcss,'PostCSS advisory remains')
+          const changes=Object.entries(next.packages).filter(([k,v])=>JSON.stringify(old.packages[k])!==JSON.stringify(v))
+          const removed=Object.keys(old.packages).filter(k=>!Object.hasOwn(next.packages,k))
+          const {packages,...top}=next
+          assert.equal(fs.readFileSync(path.join(out,'package-lock.json'),'utf8'),JSON.stringify(next,null,2)+'\n')
+          const summary={baseBlob:'1164c4aac924e6973884a0d827adb7d386cc91db',candidateBlob:fs.readFileSync(path.join(out,'lock.git-blob'),'utf8').trim(),lockSha256:fs.readFileSync(path.join(out,'lock.sha256'),'utf8').split(' ')[0],top,packageOrder:Object.keys(packages),removed,changedCount:changes.length,audit:audit.metadata.vulnerabilities,omitDev:prod.metadata.vulnerabilities,selected,manifestText:fs.readFileSync(path.join(out,'package.json'),'utf8')}
+          fs.writeFileSync(path.join(out,'delta.json'),JSON.stringify({summary,changes},null,2))
+          console.log('P0_CANDIDATE_META '+JSON.stringify(summary))
+          for(const [key,value] of changes)console.log('P0_CANDIDATE_ENTRY '+JSON.stringify({key,value}))
+          console.log('P0_CANDIDATE_READY')
+          JS
+      - name: Upload proposal and evidence (no push)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-postcss-proposal
+          path: ${{ runner.temp }}/p0-postcss
+          retention-days: 7
