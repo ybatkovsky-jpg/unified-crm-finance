@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Reproduce the accepted pre-remediation input, not a moving HEAD.
+          ref: d72238905226358f1a2881c22c992db2eb56b697
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -33,6 +35,12 @@ jobs:
           node "$resolver" --version | tee "$out/resolver-version.txt"
           node --version > "$out/node-version.txt"
           date -u +%FT%TZ > "$out/time-utc.txt"
+          # Fresh audit of the exact accepted input. Do not select moderate packages here.
+          rc=0
+          npm audit --package-lock-only --json > "$out/before-audit-all.json" 2> "$out/before-audit-all.stderr" || rc=$?
+          test "$rc" -le 1
+          cmp package-lock.json "$out/before-lock.json"
+          cmp package.json "$out/before-package.json"
           export P0_OUT="$out" P0_RESOLVER_ROOT="$RUNNER_TEMP/p0-resolver/node_modules/npm"
           node --input-type=module <<'JS'
           import fs from 'node:fs'
@@ -43,10 +51,20 @@ jobs:
           const semver=require('semver')
           const view=(spec,...fields)=>JSON.parse(execFileSync(process.execPath,[process.env.P0_RESOLVER_ROOT+'/bin/npm-cli.js','view',spec,...fields,'--json'],{encoding:'utf8',timeout:30000}))
           const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8')).packages
-          const targets={'fast-uri':'>=3.1.9 <4',systeminformation:'>=5.33.16 <6',moment:'>=2.31.0 <3',semver:'>=6.3.2 <7'}
+          const audit=JSON.parse(fs.readFileSync(process.env.P0_OUT+'/before-audit-all.json','utf8'))
+          assert.equal(audit.auditReportVersion,2)
+          assert.ok(!audit.error&&audit.metadata?.vulnerabilities&&audit.vulnerabilities,'invalid baseline audit')
+          const reviewedRanges={'fast-uri':'>=3.1.9 <4',systeminformation:'>=5.33.16 <6'}
+          const targets=Object.entries(audit.vulnerabilities).filter(([,v])=>['critical','high'].includes(v.severity)).map(([name])=>name).sort()
+          // This is a bounded replay, not an unrestricted update. Registry drift
+          // needs a new review, not silently widened remediation.
+          assert.deepEqual(targets,Object.keys(reviewedRanges).sort(),'baseline critical/high set changed; review required')
           const metadata={}
-          for(const [name,range] of Object.entries(targets)){
-            const parents=Object.entries(lock).flatMap(([k,v])=>['dependencies','optionalDependencies','peerDependencies'].filter(kind=>v[kind]?.[name]&&(name!=='semver'||v[kind][name]==='^6.3.1')).map(kind=>({name:k.split('node_modules/').at(-1),version:v.version,kind,range:v[kind][name]})))
+          for(const name of targets){
+            const range=reviewedRanges[name]
+            const nodes=audit.vulnerabilities[name].nodes
+            assert.ok(nodes.length&&nodes.every(k=>Object.hasOwn(lock,k)),'audit node absent from lock: '+name)
+            const parents=Object.entries(lock).flatMap(([k,v])=>['dependencies','optionalDependencies','peerDependencies'].filter(kind=>v[kind]?.[name]).map(kind=>({name:k.split('node_modules/').at(-1),version:v.version,kind,range:v[kind][name]})))
             assert.ok(parents.length,'missing parent metadata for '+name)
             for(const p of parents)assert.equal(view(p.name+'@'+p.version,p.kind)[name],p.range,p.name+' '+p.kind+' '+name)
             const compatible=view(name,'versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,range)&&parents.every(p=>semver.satisfies(v,p.range))).sort(semver.compare)
@@ -54,15 +72,20 @@ jobs:
           }
           fs.writeFileSync(process.env.P0_OUT+'/metadata.json',JSON.stringify(metadata,null,2))
           console.log('P0_FINAL_HIGH_METADATA '+JSON.stringify(metadata))
-          assert.ok(metadata['fast-uri'].compatible.length&&metadata.systeminformation.compatible.length,'No compatible patched high version in existing parent ranges')
+          assert.ok(targets.every(name=>metadata[name].compatible.length),'No compatible patched high version in existing parent ranges')
+          fs.writeFileSync(process.env.P0_OUT+'/targets.txt',targets.join('\n')+'\n')
           JS
-          node "$resolver" update fast-uri systeminformation --package-lock-only --ignore-scripts --no-audit --no-fund
+          mapfile -t targets < "$out/targets.txt"
+          test "${#targets[@]}" -eq 2
+          node "$resolver" update "${targets[@]}" --package-lock-only --ignore-scripts --no-audit --no-fund
           node -e 'const fs=require("fs");const p="package-lock.json";fs.writeFileSync(p,JSON.stringify(JSON.parse(fs.readFileSync(p,"utf8")),null,2)+"\n")'
           cmp package.json "$out/before-package.json"
           cp package.json "$out/package.json"
           cp package-lock.json "$out/package-lock.json"
           git diff --stat
           git diff -- package-lock.json > "$out/lock.diff"
+          # Exact previously reviewed candidate, no change to the committed lock.
+          test "$(git hash-object package-lock.json)" = ff18d56e2a13eb35d9628f9470dc9f4a48e0449e
           sha256sum package-lock.json > "$out/lock.sha256"
           git hash-object package-lock.json > "$out/lock.git-blob"
           for mode in all prod; do
@@ -104,8 +127,8 @@ jobs:
           console.log('P0_CANDIDATE_READY')
           JS
           npm ci --ignore-scripts --no-audit --no-fund
-          npm ls fast-uri systeminformation moment semver --all --json > "$out/npm-ls-chain.json"
-          npm ls fast-uri systeminformation moment semver --all
+          npm ls "${targets[@]}" --all --json > "$out/npm-ls-chain.json"
+          npm ls "${targets[@]}" --all
           test "$(git hash-object package-lock.json)" = "$(cat "$out/lock.git-blob")"
       - name: Upload proposal and evidence (no push)
         if: always()
