@@ -1,0 +1,135 @@
+name: P0 npm stage 02 shadcn candidate
+on:
+  push:
+    branches: [feature/crm-engineering]
+    paths: ['.github/workflows/p0-npm-stage02-shadcn.yml']
+permissions:
+  contents: read
+jobs:
+  proposal:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Review stable parent metadata and resolve supported shadcn upgrade
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/p0-shadcn"
+          mkdir -p "$out"
+          cp package.json "$out/before-package.json"
+          cp package-lock.json "$out/before-lock.json"
+          test "$(git hash-object package-lock.json)" = 68a5aae88a52d117c7ed581a57d2aa9ac33385e4
+          test "$(npm config get registry)" = https://registry.npmjs.org/
+          npm install --prefix "$RUNNER_TEMP/p0-resolver" --ignore-scripts --no-audit --no-fund --save-exact npm@11.21.3
+          resolver="$RUNNER_TEMP/p0-resolver/node_modules/npm/bin/npm-cli.js"
+          node "$resolver" --version | tee "$out/resolver-version.txt"
+          node --version > "$out/node-version.txt"
+          date -u +%FT%TZ > "$out/time-utc.txt"
+          git grep -nE 'shadcn|from ["\x27]zod|require\(["\x27]zod|@modelcontextprotocol/sdk' -- src > "$out/application-imports.txt" || true
+          cat "$out/application-imports.txt"
+          # Install accepted baseline to compare CSS, not to invoke package CLIs.
+          npm ci --ignore-scripts --no-audit --no-fund
+          node -e 'const fs=require("fs");fs.copyFileSync(require.resolve("shadcn/tailwind.css"),process.argv[1])' "$out/before-tailwind.css"
+          export P0_OUT="$out" P0_RESOLVER_ROOT="$RUNNER_TEMP/p0-resolver/node_modules/npm"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import {execFileSync} from 'node:child_process'
+          import {createRequire} from 'node:module'
+          import assert from 'node:assert/strict'
+          const require=createRequire(process.env.P0_RESOLVER_ROOT+'/package.json')
+          const semver=require('semver')
+          const view=(spec,...fields)=>JSON.parse(execFileSync(process.execPath,[process.env.P0_RESOLVER_ROOT+'/bin/npm-cli.js','view',spec,...fields,'--json'],{encoding:'utf8',timeout:30000}))
+          const stable=(name,range)=>view(name,'versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,range)).sort(semver.compare)
+          const shadcn=stable('shadcn','>4.23.0 <5')
+          const zod=stable('zod','>=4.6.6 <5')
+          const mcp=stable('@modelcontextprotocol/sdk','>=1.32.0 <2')
+          const reviewed=[]
+          let selected
+          for(const version of shadcn){
+            const meta=view('shadcn@'+version,'version','dependencies','peerDependencies','peerDependenciesMeta','optionalDependencies','engines','exports')
+            const deps={...meta.dependencies,...meta.peerDependencies,...meta.optionalDependencies}
+            const css=meta.exports?.['./tailwind.css']
+            const z=deps.zod, s=deps['@modelcontextprotocol/sdk']
+            const compatibleZod=z?zod.filter(v=>semver.satisfies(v,z)):[]
+            const compatibleMcp=s?mcp.filter(v=>semver.satisfies(v,s)):[]
+            reviewed.push({meta,css,compatibleZod,compatibleMcp})
+            if(css&&(!z||compatibleZod.length)&&(!s||compatibleMcp.length)&&(!meta.engines?.node||semver.satisfies(process.version,meta.engines.node))){
+              selected={version,meta,compatibleZod,compatibleMcp}
+              break
+            }
+          }
+          fs.writeFileSync(process.env.P0_OUT+'/reviewed-parents.json',JSON.stringify({shadcn,zod,mcp,reviewed},null,2))
+          assert.ok(selected,'No stable shadcn >4.23.0 <5 with CSS export and compatible patched declared Zod/MCP ranges')
+          fs.writeFileSync(process.env.P0_OUT+'/selected.json',JSON.stringify(selected,null,2))
+          console.log('P0_SHADCN_SELECTION '+JSON.stringify(selected))
+          const manifest=JSON.parse(fs.readFileSync('package.json','utf8'))
+          manifest.dependencies.shadcn=selected.version
+          fs.writeFileSync('package.json',JSON.stringify(manifest,null,2)+'\n')
+          JS
+          node "$resolver" install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e 'const fs=require("fs");const p="package-lock.json";fs.writeFileSync(p,JSON.stringify(JSON.parse(fs.readFileSync(p,"utf8")),null,2)+"\n")'
+          cp package.json "$out/package.json"
+          cp package-lock.json "$out/package-lock.json"
+          git diff --stat
+          git diff -- package.json
+          git diff -- package-lock.json > "$out/lock.diff"
+          sha256sum package-lock.json > "$out/lock.sha256"
+          git hash-object package-lock.json > "$out/lock.git-blob"
+          for mode in all prod; do
+            args=()
+            if [ "$mode" = prod ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit --package-lock-only --json "${args[@]}" > "$out/npm-audit-$mode.json" 2> "$out/npm-audit-$mode.stderr" || rc=$?
+            test "$rc" -le 1
+          done
+          node scripts/check-npm-audit.mjs "$out"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node -e 'const fs=require("fs");fs.copyFileSync(require.resolve("shadcn/tailwind.css"),process.argv[1])' "$out/after-tailwind.css"
+          diff -u "$out/before-tailwind.css" "$out/after-tailwind.css" > "$out/tailwind-css.diff" || test "$?" -eq 1
+          sha256sum "$out/"*-tailwind.css
+          npm ls shadcn @modelcontextprotocol/sdk zod zod-to-json-schema express body-parser ajv fast-uri --all --json > "$out/npm-ls-chain.json"
+          npm ls shadcn @modelcontextprotocol/sdk zod zod-to-json-schema express body-parser ajv fast-uri --all
+          test "$(git hash-object package-lock.json)" = "$(cat "$out/lock.git-blob")"
+          node --input-type=module - "$out" <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          const out=process.argv[2]
+          const read=n=>JSON.parse(fs.readFileSync(path.join(out,n),'utf8'))
+          const old=read('before-lock.json'), next=read('package-lock.json'), selected=read('selected.json')
+          const oldManifest=read('before-package.json'), manifest=read('package.json')
+          assert.deepEqual({...manifest,dependencies:{...manifest.dependencies,shadcn:oldManifest.dependencies.shadcn}},oldManifest)
+          assert.equal(manifest.dependencies.shadcn,selected.version)
+          assert.equal(next.packages['node_modules/shadcn'].version,selected.version)
+          for(const name of ['prisma','@prisma/client','next','vite','vitest','imapflow','socks','ip-address','postcss','tailwindcss','@tailwindcss/postcss']){
+            assert.deepEqual(next.packages['node_modules/'+name],old.packages['node_modules/'+name],name+' unexpected change')
+          }
+          const audit=read('npm-audit-all.json'), prod=read('npm-audit-prod.json')
+          assert.equal(audit.metadata.vulnerabilities.critical,0)
+          assert.equal(prod.metadata.vulnerabilities.critical,0)
+          assert.ok(audit.metadata.vulnerabilities.high<10&&prod.metadata.vulnerabilities.high<10,'No high reduction; stop')
+          for(const name of ['vite','postcss','ip-address','source-map-js'])assert.ok(!audit.vulnerabilities[name],name+' regressed')
+          const changes=Object.entries(next.packages).filter(([k,v])=>JSON.stringify(old.packages[k])!==JSON.stringify(v))
+          const removed=Object.keys(old.packages).filter(k=>!Object.hasOwn(next.packages,k))
+          const {packages,...top}=next
+          const summary={baseBlob:'68a5aae88a52d117c7ed581a57d2aa9ac33385e4',candidateBlob:fs.readFileSync(path.join(out,'lock.git-blob'),'utf8').trim(),lockSha256:fs.readFileSync(path.join(out,'lock.sha256'),'utf8').split(' ')[0],top,packageOrder:Object.keys(packages),removed,changedCount:changes.length,audit:audit.metadata.vulnerabilities,omitDev:prod.metadata.vulnerabilities,selected:selected.version,manifestText:fs.readFileSync(path.join(out,'package.json'),'utf8'),remainingHigh:Object.entries(audit.vulnerabilities).filter(([k,v])=>v.severity==='high').map(([k])=>k)}
+          fs.writeFileSync(path.join(out,'delta.json'),JSON.stringify({summary,changes},null,2))
+          console.log('P0_CANDIDATE_META '+JSON.stringify(summary))
+          for(const [key,value] of changes)console.log('P0_CANDIDATE_ENTRY '+JSON.stringify({key,value}))
+          console.log('P0_CANDIDATE_READY')
+          JS
+      - name: Upload proposal and evidence (no push)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-shadcn-proposal
+          path: ${{ runner.temp }}/p0-shadcn
+          retention-days: 7
