@@ -36,8 +36,8 @@ jobs:
           # Both npm 10.9.9 targeted add attempts hit an internal Arborist error.
           # Use a separate npm 11 resolver; preserve the exact existing lock and
           # edit only the two dev specs before standard lock-only reconciliation.
-          npm view npm@11 version --json > "$out/npm11-versions.json"
-          resolver_version=$(node -e 'const x=require(process.argv[1]); console.log(Array.isArray(x)?x.at(-1):x)' "$out/npm11-versions.json")
+          # Pin the exact npm version from the independently inspected proposal.
+          resolver_version=11.21.3
           npm view "npm@$resolver_version" version engines --json > "$out/resolver-metadata.json"
           npm install --prefix "$RUNNER_TEMP/p0-resolver" --ignore-scripts --no-audit --no-fund --save-exact "npm@$resolver_version"
           resolver="$RUNNER_TEMP/p0-resolver/node_modules/npm/bin/npm-cli.js"
@@ -45,6 +45,11 @@ jobs:
           npm pkg set 'devDependencies.vitest=4.1.12' 'devDependencies.vite=8.1.7'
           test "$(git hash-object package-lock.json)" = ed44720f21460170545d05d5bd41bd6cb309a855
           node "$resolver" install --package-lock-only --ignore-scripts --no-audit --no-fund
+          # npm 11 inherited manifest indentation (4 spaces). Normalize JSON
+          # whitespace only; require identical semantic candidate from attempt 3.
+          node -e 'const fs=require("fs");const p="package-lock.json";fs.writeFileSync(p,JSON.stringify(JSON.parse(fs.readFileSync(p,"utf8")),null,2)+"\n")'
+          test "$(git hash-object package-lock.json)" = 1164c4aac924e6973884a0d827adb7d386cc91db
+          test "$(git hash-object package.json)" = 0bf0d5143dfe938fe0eb51ad24fd599ee6c4e696
           cp package.json "$out/package.json"
           cp package-lock.json "$out/package-lock.json"
           git diff --stat
