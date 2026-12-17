@@ -186,3 +186,92 @@ jobs:
           docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight.sql > "$RUNNER_TEMP/dirty-preflight.json"
           jq -e '.blocker_findings > 0 and any(.checks[]; .code == "approval_orphan_payment" and .count == 1)' "$RUNNER_TEMP/dirty-preflight.json"
           echo 'Read-only preflight, restored report equality and deliberate orphan detection verified.'
+
+  dependency-evidence:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch current npm audit evidence without modifying lockfile
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/npm-audit-evidence"
+          mkdir -p "$out"
+          sha256sum package-lock.json > "$out/lock-before.sha256"
+          npm --version > "$out/npm-version.txt"
+          date -u +%FT%TZ > "$out/audit-time-utc.txt"
+          npm config get registry > "$out/registry.txt"
+          test "$(cat "$out/registry.txt")" = https://registry.npmjs.org/
+          for mode in all prod; do
+            args=()
+            if [ "$mode" = prod ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit --package-lock-only --json "${args[@]}" > "$out/npm-audit-$mode.json" 2> "$out/npm-audit-$mode.stderr" || rc=$?
+            printf '%s\n' "$rc" > "$out/npm-audit-$mode.exit"
+            test "$rc" -le 1
+          done
+          sha256sum -c "$out/lock-before.sha256"
+          git diff --exit-code -- package.json package-lock.json
+          node scripts/check-npm-audit.mjs "$out"
+          echo 'Diagnostic collection only; vulnerability findings require separate review and are not release approval.'
+      - name: Upload npm evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-npm-audit-evidence
+          path: ${{ runner.temp }}/npm-audit-evidence
+          retention-days: 7
+
+  legacy-upgrade:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_upgrade_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_upgrade_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact candidate
+        run: docker build -f apps/web/Dockerfile -t crm-upgrade-new .
+      - uses: actions/checkout@v4
+        with:
+          ref: d156d23ca75a6e67fff42cb4e49d18d619d7984c
+          path: legacy-upgrade-source
+          persist-credentials: false
+      - name: Build exact legacy main
+        working-directory: legacy-upgrade-source
+        run: docker build -f apps/web/Dockerfile -t crm-upgrade-old .
+      - name: Rehearse 22 to 42 migration with backup, restore and rollback
+        shell: bash
+        env:
+          CRM_UPGRADE_TEST: '1'
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_upgrade_ci
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          LEGACY_ROOT: ${{ github.workspace }}/legacy-upgrade-source
+        run: bash apps/web/scripts/upgrade-rehearsal.sh
+      - name: Upload synthetic upgrade evidence (no dumps or credentials)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-legacy-upgrade-evidence
+          path: ${{ runner.temp }}/upgrade-evidence
+          retention-days: 7

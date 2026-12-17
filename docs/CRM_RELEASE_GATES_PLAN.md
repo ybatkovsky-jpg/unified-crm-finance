@@ -42,3 +42,7 @@ These are candidate rules, not owner decisions. Discuss at BIZ-01, record approv
 - Staging only with disposable or separately authorized sanitized data, migrations preflight and rollback/restore rehearsal; independent health and integration checks.
 - Staff role training, manual acceptance, agreed accessibility and field performance targets. Pilot stop on unauthorized access, duplicate obligations/payments, unexplained stock/debt/ledger mismatch, data loss, unavailable recovery.
 - Owner/staff/operations signoffs remain unrecorded; GO solely for isolated engineering preparation; NO-GO commercial production/live orders/payments/deploy.
+
+
+### P0 engineering package submitted (2026-12-17)
+See [P0 engineering evidence and operator checklist](CRM_P0_ENGINEERING_EVIDENCE.md). Added exact-lock npm audit collection and 22→42 synthetic upgrade/restore/rollback CI; minimal production CSP/branding hardening and cookie/header checks. No dependency update, BIZ decision, production probe or deploy. Current package CI pending, P0 remains open until actual results and authorized staging/ops evidence. All 389 UAT cases retained.
