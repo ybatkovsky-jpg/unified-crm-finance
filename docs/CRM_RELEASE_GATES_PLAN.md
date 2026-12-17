@@ -46,3 +46,25 @@ These are candidate rules, not owner decisions. Discuss at BIZ-01, record approv
 
 ### P0 engineering package submitted (2026-12-17)
 See [P0 engineering evidence and operator checklist](CRM_P0_ENGINEERING_EVIDENCE.md). Added exact-lock npm audit collection and 22→42 synthetic upgrade/restore/rollback CI; minimal production CSP/branding hardening and cookie/header checks. No dependency update, BIZ decision, production probe or deploy. Current package CI pending, P0 remains open until actual results and authorized staging/ops evidence. All 389 UAT cases retained.
+
+
+### Final engineering handoff — 2026-12-17 (current gate status; historical entries retained)
+
+**P0-03 CLOSED — npm-lock critical/high/moderate scope only**, accepted code SHA `16429b1b705b4176c7ffc5cbc667e99bfd4d4103`, 2026-12-17. Exact lock blob `99ac0cf3081983824a4dceb25d3a62bf881de465`, SHA256 `0bac0a5744d6612280cd4527020b1d20891601873174fd39462ee49a4ae52a89`. Repeat registry audit (2026-12-17 06:37:01 UTC) all and omit-dev: 0 critical / 0 high / 0 moderate / 0 low / 0 info / 0 total. No remaining npm-lock findings at the time of this audit. Moment 2.31.0 and three Babel-local Semver 6.3.2 instances accepted; root Semver 7.8.6 unchanged. This closure is not certification of OS, container image, Python dependencies, vendor/external packages (including SheetJS), full security, actual staging/production or commercial acceptance. Those scopes remain separately unverified/gated.
+
+CRM container [49993473634](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49993473634), E02 browser [49993473706](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49993473706), CRM automated UAT [49993473632](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49993473632) — all SUCCESS; UAT 389/389, 0 failed, 24 observations, [artifact 17088259717](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49993473632/artifacts/17088259717). Container smoke, dependency-evidence and legacy-upgrade all SUCCESS; 822/822 unit tests (63 files), pilot/backup/preflight passed. Repeat npm audit [artifact 17088365745](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49993473634/artifacts/17088365745), upgrade [artifact 17088856025](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/49993473634/artifacts/17088856025). Workflow conclusions, UAT log totals, audit log counts and artifact metadata independently checked; owner confirmed bounded acceptance. Raw final artifacts not re-downloaded in this checkpoint.
+
+| Gate | Current disposition |
+|---|---|
+| P0-03 | CLOSED, exact npm-lock audit and bounded full regression only |
+| SEC-02 | ACCEPTED, bounded engineering scope unchanged |
+| SEC-03 / credentials | OPEN, owner/authorized administrator evidence required |
+| P0-04/05/06 | OPEN, actual cookie/session, internal hop/proxy, TLS/HSTS evidence required |
+| P0-07 / OPS-01 | OPEN, authorized isolated staging/restore, worker patch and release controls |
+| UAT-11 | OPEN, manual staff/accessibility acceptance |
+| BIZ-01/02 / UAT-10 | BLOCKED, no policy decision or implementation authorized |
+| PILOT-01 / commercial go-live | NO-GO |
+
+Engineering work in this chat stops at this documentation checkpoint per owner instruction. P0-04/05/06, credential incident (admin password/session invalidation, PAT, SSH; SEC-03), any SMA-related owner/admin item (meaning/details not established here), P0-07/OPS-01 staging, and remaining operational/manual acceptance are OPEN; no execution or signoff implied. BIZ-01/02/UAT-10 not started or authorized. Main, production, deployment, GHCR/Coolify and real data unchanged. Commercial production and real pilot remain NO-GO. Resume only on separate owner decision/authorization.
+
+See [P0 engineering evidence](CRM_P0_ENGINEERING_EVIDENCE.md) and [owner/ops checklist](CRM_P0_OWNER_OPS_EVIDENCE.md). This latest checkpoint supersedes earlier pending-status descriptions without altering their historical results.
