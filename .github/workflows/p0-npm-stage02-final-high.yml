@@ -46,9 +46,9 @@ jobs:
           const targets={'fast-uri':'>=3.1.9 <4',systeminformation:'>=5.33.16 <6',moment:'>=2.31.0 <3',semver:'>=6.3.2 <7'}
           const metadata={}
           for(const [name,range] of Object.entries(targets)){
-            const parents=Object.entries(lock).filter(([k,v])=>v.dependencies?.[name]&&(name!=='semver'||v.dependencies[name]==='^6.3.1')).map(([k,v])=>({name:k.split('node_modules/').at(-1),version:v.version,range:v.dependencies[name]}))
-            assert.ok(parents.length)
-            for(const p of parents)assert.equal(view(p.name+'@'+p.version,'dependencies')[name],p.range)
+            const parents=Object.entries(lock).flatMap(([k,v])=>['dependencies','optionalDependencies','peerDependencies'].filter(kind=>v[kind]?.[name]&&(name!=='semver'||v[kind][name]==='^6.3.1')).map(kind=>({name:k.split('node_modules/').at(-1),version:v.version,kind,range:v[kind][name]})))
+            assert.ok(parents.length,'missing parent metadata for '+name)
+            for(const p of parents)assert.equal(view(p.name+'@'+p.version,p.kind)[name],p.range,p.name+' '+p.kind+' '+name)
             const compatible=view(name,'versions').filter(v=>semver.valid(v)&&!semver.prerelease(v)&&semver.satisfies(v,range)&&parents.every(p=>semver.satisfies(v,p.range))).sort(semver.compare)
             metadata[name]={parents,compatible}
           }
