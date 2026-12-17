@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
+import {waitForSelectValue} from './crm-uat-wait.mjs'
 
 // All positive writes originate in browser controls. Context requests are GET
 // or explicitly rejected negative probes; no creation fixtures or SQL writes.
@@ -554,8 +555,9 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    const row=sp.locator('[data-bom-item-id="'+l.bomItemId+'"]')
    await row.getByRole('button',{name:'Списать со склада',exact:true}).click()
    const modal=sp.getByRole('dialog',{name:'Списать материал на заказ'})
-   await sp.waitForFunction(id=>Array.from(document.querySelectorAll('select')).some(el=>el.value===id),l.stockId)
-   assert.equal(await modal.getByRole('combobox',{name:'Складская позиция'}).inputValue(),l.stockId)
+   const stockSelect=modal.getByRole('combobox',{name:'Складская позиция'})
+   await waitForSelectValue(stockSelect,l.stockId)
+   assert.equal(await stockSelect.inputValue(),l.stockId)
    await modal.getByRole('combobox',{name:'Производственный наряд',exact:true}).selectOption({label:l.productionTitle})
    const qty=modal.getByRole('spinbutton',{name:'Количество к списанию (свой резерв используется первым)'})
    if(exception&&i===0)await neg('warehouse-invalid-scope',sp,async()=>{

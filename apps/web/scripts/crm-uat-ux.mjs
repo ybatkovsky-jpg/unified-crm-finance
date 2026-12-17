@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {createRequire} from 'node:module'
+import {pollState} from './crm-uat-wait.mjs'
 
 const require=createRequire(import.meta.url)
 const axePath=require.resolve('axe-core/axe.min.js')
@@ -177,7 +178,8 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
      await audit(p,v.width+'-deal-dialog','/deals',v.width===1440?'dark':'light')
      await evidence(p,item,v.width+'-deal-dialog-focus','Tab and Shift+Tab wrap inside dialog; background inert',{focus:await active(p),inert:await p.locator('main').evaluate(el=>!!el.closest('[inert]'))})
      await p.keyboard.press('Escape');await modal.waitFor({state:'hidden'});item.escape=true
-     await p.waitForFunction(id=>document.activeElement?.id===id,triggerId)
+     await trigger.and(p.locator(':focus')).waitFor({state:'attached',timeout:15000})
+     assert.equal(await trigger.getAttribute('id'),triggerId)
      await focused(p,trigger)
      assert.equal(await p.locator('main').evaluate(el=>!!el.closest('[inert]')),false)
      item.restore=true
@@ -261,8 +263,12 @@ export async function runUX({origin,out,report,check,browser,actors,admin,manage
    const table=regions.first();await table.focus();await focused(p,table)
    await table.evaluate(el=>{el.scrollLeft=0})
    await p.keyboard.press('ArrowRight')
-   // Browser scrolling is asynchronous; use a predicate, not a fixed wait.
-   await p.waitForFunction(()=>document.activeElement?.scrollLeft>0)
+   // Observe the exact focused table, not a page-compiled polling expression.
+   await pollState('focused finance table horizontal scroll',
+    timeout=>table.evaluate(el=>({focused:el===document.activeElement,left:el.scrollLeft}),undefined,{timeout}),
+    state=>state.focused&&state.left>0)
+   await focused(p,table)
+   assert.ok(await table.evaluate(el=>el.scrollLeft)>0)
    await audit(p,'360-finance-dark','/finance/transactions','dark')
    await go(p,'/procurement/warehouse/'+stock);await theme(p,'dark')
    await audit(p,'360-stock-dark','/procurement/warehouse/'+stock,'dark')

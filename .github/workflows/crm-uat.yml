@@ -35,6 +35,13 @@ jobs:
           node --check apps/web/scripts/crm-uat-multi.mjs
           node --check apps/web/scripts/crm-uat-load.mjs
           node --check apps/web/scripts/crm-uat-ux.mjs
+          node --check apps/web/scripts/crm-uat-wait.mjs
+          node --test apps/web/scripts/test-crm-uat-wait.mjs
+          # Never reintroduce page-side dynamically compiled polling under production CSP.
+          if grep -nE '\.waitForFunction[[:space:]]*\(|(^|[^[:alnum:]_])eval[[:space:]]*\(|new[[:space:]]+Function[[:space:]]*\(' apps/web/scripts/crm-uat*.mjs; then
+            echo 'CSP-incompatible polling or dynamic evaluation in UAT source' >&2
+            exit 1
+          fi
       - name: Build production image
         run: docker build -f apps/web/Dockerfile -t crm-uat .
       - name: Install isolated browser tools
@@ -68,6 +75,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-multi.mjs" ./crm-uat-multi.mjs
           cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-load.mjs" ./crm-uat-load.mjs
           cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-ux.mjs" ./crm-uat-ux.mjs
+          cp "$GITHUB_WORKSPACE/apps/web/scripts/crm-uat-wait.mjs" ./crm-uat-wait.mjs
           node crm-uat.mjs
       - name: Upload UAT evidence
         if: always()

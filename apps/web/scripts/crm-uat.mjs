@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process'
 import {runMultiSupplier} from './crm-uat-multi.mjs'
 import {runLoad} from './crm-uat-load.mjs'
 import {runUX} from './crm-uat-ux.mjs'
+import {waitForSelectValue} from './crm-uat-wait.mjs'
 
 const origin='http://127.0.0.1:3038'
 assert.equal(process.env.GITHUB_ACTIONS,'true','isolated CI only')
@@ -1417,10 +1418,11 @@ try{
           assert.deepEqual(selected,[target.bomItemId])
           assert.equal(response.status(),status,route+' '+await response.text())
           assert.equal(response.request().postDataJSON().bomItemId,target.bomItemId)
-          await sp.waitForFunction(({id,value})=>{
-           const el=document.querySelector('tr[data-invoice-item-id="'+id+'"] select')
-           return el instanceof HTMLSelectElement&&!el.disabled&&el.value===value
-          },{id:item.id,value:status===200?target.bomItemId:item.bomItemId??'__none__'})
+          // Re-resolve the exact row/combobox after response and rerender.
+          const expectedValue=status===200?target.bomItemId:item.bomItemId??'__none__'
+          await waitForSelectValue(select,expectedValue,{enabled:true})
+          assert.equal(await select.inputValue(),expectedValue)
+          assert.equal(await select.isEnabled(),true)
          }
          await choose(wrongItem,wrong,409)
          await sp.getByText('Количество счёта не совпадает с заявкой.',{exact:true}).waitFor({state:'visible'})
@@ -1770,7 +1772,7 @@ try{
             await row.getByRole('button',{name:'Списать со склада',exact:true}).click()
             const modal=sp.getByRole('dialog',{name:'Списать материал на заказ'})
             const stockSelect=modal.getByRole('combobox',{name:'Складская позиция'})
-            await sp.waitForFunction(({id})=>Array.from(document.querySelectorAll('select')).some(el=>el.value===id),{id:f.stockId})
+            await waitForSelectValue(stockSelect,f.stockId)
             assert.equal(await stockSelect.inputValue(),f.stockId)
             const order=modal.getByRole('combobox',{name:'Производственный наряд',exact:true})
             await order.selectOption({label:productionTitle})
