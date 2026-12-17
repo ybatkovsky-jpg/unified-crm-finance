@@ -129,8 +129,8 @@ export class ApprovalRequestRepository {
     });
   }
 
-  async findById(id: string): Promise<ApprovalRequestWithRelations | null> {
-    const request = await prisma.approvalRequest.findUnique({ where: { id } });
+  async findById(id: string,participantId?:string): Promise<ApprovalRequestWithRelations | null> {
+    const request = await prisma.approvalRequest.findFirst({ where: { id,...(participantId?{OR:[{requestedBy:participantId},{decidedBy:participantId}]}:{}) } });
     if (!request) return null;
     // Relations are auto-named (User_ApprovalRequest_*); fetch users manually.
     const userIds = [request.requestedBy, ...(request.decidedBy ? [request.decidedBy] : [])];

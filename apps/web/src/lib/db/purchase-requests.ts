@@ -21,7 +21,7 @@ import type {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { purchaseAccess } from '@/lib/auth/purchase-access';
+import { purchaseAccess,missingPurchase } from '@/lib/auth/purchase-access';
 import type { SessionUser } from '@/lib/auth/session';
 import { NotFoundError, ValidationError, ConflictError } from './errors';
 import { reserveLine,releaseRequestReservations } from './warehouse-reservations';
@@ -135,10 +135,11 @@ export class PurchaseRequestRepository {
 
   async findById(
     id: string,
-    include = false
+    include = false,
+    projectScope?: Prisma.ProjectWhereInput
   ): Promise<PurchaseRequestWithRelations | null> {
-    return prisma.purchaseRequest.findUnique({
-      where: { id },
+    return prisma.purchaseRequest.findFirst({
+      where: { id,...(projectScope?{Project:projectScope}:{}) },
       include: include
         ? {
             PurchaseRequestItem: { include: { BOMItem: true } },
@@ -194,12 +195,13 @@ export class PurchaseRequestRepository {
    * Group a BOM's items by supplierId. Requires the BOM to be locked.
    * Items without an assigned supplier are skipped (returned separately by the caller if desired).
    */
-  async groupBOMBySupplier(bomId: string): Promise<SupplierGroup[]> {
-    const bom = await prisma.bOM.findUnique({
-      where: { id: bomId },
+  async groupBOMBySupplier(bomId: string,projectScope?:Prisma.ProjectWhereInput): Promise<SupplierGroup[]> {
+    const bom = await prisma.bOM.findFirst({
+      where: { id: bomId,...(projectScope?{Project:projectScope}:{}) },
       include: { BOMItem: true, Project: true },
     });
     if (!bom) {
+      if(projectScope)throw missingPurchase();
       throw new NotFoundError('BOM not found');
     }
     if (bom.status !== 'locked') {
@@ -241,7 +243,7 @@ export class PurchaseRequestRepository {
     }
     await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
     const request=await tx.purchaseRequest.findUnique({where:{id:requestId},include:{Counterparty:true,Project:true,PurchaseRequestItem:{include:{BOMItem:true}}}});
-    if(!request)throw new NotFoundError('PurchaseRequest not found');
+    if(!request)throw missingPurchase();
     await purchaseAccess(requestId,'request',true,actor,tx);
     return request;
   }
@@ -320,9 +322,9 @@ export class PurchaseRequestRepository {
     });
   }
 
-  async findItems(requestId: string): Promise<PurchaseRequestItem[]> {
+  async findItems(requestId: string,projectScope?:Prisma.ProjectWhereInput): Promise<PurchaseRequestItem[]> {
     return prisma.purchaseRequestItem.findMany({
-      where: { requestId },
+      where: { requestId,...(projectScope?{PurchaseRequest:{Project:projectScope}}:{}) },
       include: { BOMItem: true },
       orderBy: { BOMItem: { rowNumber: 'asc' } },
     });

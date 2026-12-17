@@ -6,7 +6,7 @@
  *   Items without a supplier are skipped. 400 if BOM not locked, 404 if no BOM.
  */
 
-import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
+import { purchaseAccess,purchaseAccessResponse,purchaseProjectScope } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../lib/db/purchase-requests'
 
@@ -19,8 +19,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       )
     }
-    await purchaseAccess(bomId,'bom',false)
-    const groups = await purchaseRequests.groupBOMBySupplier(bomId)
+    const actor=await purchaseAccess(bomId,'bom',false)
+    const groups = await purchaseRequests.groupBOMBySupplier(bomId,purchaseProjectScope(actor,false))
     return NextResponse.json({ data: groups, count: groups.length })
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied

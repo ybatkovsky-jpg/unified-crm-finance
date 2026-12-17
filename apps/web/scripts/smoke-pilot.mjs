@@ -526,7 +526,7 @@ await call('/api/cashflow-payments/'+orgCalendar.id,undefined,200,'DELETE')
 console.log('Approval integrity: real concurrent requests, invoice amount, role and repeat creation verified.')
 
 const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
-await financeCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},403,'PATCH')
+await financeCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},404,'PATCH')
 await supplyCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
 const job=await call(prefix+'/installations',{cost:5000},201)
 const jobUrl='/api/installations/'+job.id+'/status'

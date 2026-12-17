@@ -6,7 +6,7 @@
  * - DELETE /api/purchase-requests/[id]   → delete (cascades items)
  */
 
-import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
+import { purchaseAccess,purchaseAccessResponse,purchaseProjectScope,missingPurchase } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../lib/db/purchase-requests'
 import type { PurchaseRequestUpdateInput } from '../../../../lib/db/purchase-requests'
@@ -24,14 +24,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    await purchaseAccess(id,'request',false)
-    const result = await purchaseRequests.findById(id, true)
-    if (!result) {
-      return NextResponse.json(
-        { error: 'Not found', message: `PurchaseRequest ${id} not found` },
-        { status: 404 }
-      )
-    }
+    const actor=await purchaseAccess(id,'request',false)
+    const result = await purchaseRequests.findById(id, true,purchaseProjectScope(actor,false))
+    if (!result) throw missingPurchase()
     return NextResponse.json({ data: { ...result, items: (result.PurchaseRequestItem ?? []).map(item => ({ ...item, bomItem: item.BOMItem ?? null })), supplier: result.Counterparty ?? null, project: result.Project ?? null } })
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied

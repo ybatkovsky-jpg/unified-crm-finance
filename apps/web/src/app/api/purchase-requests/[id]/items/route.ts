@@ -5,7 +5,7 @@
  * - POST /api/purchase-requests/[id]/items  → add an item
  */
 
-import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
+import { purchaseAccess,purchaseAccessResponse,purchaseProjectScope } from '@/lib/auth/purchase-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { purchaseRequests } from '../../../../../lib/db/purchase-requests'
 
@@ -19,8 +19,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    await purchaseAccess(id,'request',false)
-    const items = await purchaseRequests.findItems(id)
+    const actor=await purchaseAccess(id,'request',false)
+    const items = await purchaseRequests.findItems(id,purchaseProjectScope(actor,false))
     return NextResponse.json({ data: items, count: items.length })
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied

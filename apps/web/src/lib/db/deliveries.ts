@@ -16,7 +16,7 @@ import { prisma } from './prisma';
 import type { Delivery, Counterparty, Project, Invoice, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type {SessionUser} from '@/lib/auth/session';
-import {lockLogisticsProject} from './logistics-access';
+import {lockLogisticsProject,logisticsProjectScope,missingLogistics,type LogisticsMode} from './logistics-access';
 import {lockFinancialWriter} from './financial-lock-order';
 import {lockOpenOrder} from './project-open';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
@@ -66,10 +66,11 @@ export type DeliveryWithRelations = Delivery & {
 };
 
 export class DeliveryRepository {
-  async create(data: DeliveryCreateInput): Promise<Delivery> {
+  async create(data: DeliveryCreateInput,actor?:SessionUser): Promise<Delivery> {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
+      if(actor)await lockLogisticsProject(tx,data.projectId,actor,'create');
       await lockOpenOrder(tx,data.projectId);
       return tx.delivery.create({
       data: {
@@ -92,9 +93,9 @@ export class DeliveryRepository {
     });
   }
 
-  async findById(id: string): Promise<DeliveryWithRelations | null> {
-    return prisma.delivery.findUnique({
-      where: { id },
+  async findById(id: string,actor?:SessionUser,mode:LogisticsMode='read'): Promise<DeliveryWithRelations | null> {
+    return prisma.delivery.findFirst({
+      where: { id,...(actor?{Project:logisticsProjectScope(actor,mode)}:{}) },
       include: { Counterparty: true, Project: true, Invoice: true },
     });
   }
@@ -115,8 +116,8 @@ export class DeliveryRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
-    const current=await tx.delivery.findUnique({where:{id}});
-    if(!current)throw new NotFoundError('Delivery not found');
+    const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'metadata')}});
+    if(!current)throw missingLogistics();
     await lockLogisticsProject(tx,current.projectId,actor,'metadata');
     return tx.delivery.update({
       where: { id },
@@ -136,8 +137,8 @@ export class DeliveryRepository {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       if(newStatus==='delivered')await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
       await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
-      const current=await tx.delivery.findUnique({where:{id}});
-      if(!current)throw new NotFoundError('Delivery not found');
+      const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'delivery-status')}});
+      if(!current)throw missingLogistics();
       await lockLogisticsProject(tx,current.projectId,actor,'delivery-status');
       if(!VALID_TRANSITIONS[current.status as DeliveryStatus]?.includes(newStatus))throw new ConflictError('Invalid status transition: '+current.status+' → '+newStatus);
       const now=new Date();

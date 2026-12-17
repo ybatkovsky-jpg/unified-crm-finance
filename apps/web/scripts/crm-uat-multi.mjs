@@ -291,10 +291,13 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
   const before=await snapshot(),payload={projectId:order.project.id,supplierId:l.supplierId,items:[{bomItemId:l.bomItemId,quantity:l.quantity,price:l.price}]}
   for(const qty of [0,-1])await reject(manager,'POST',root,{...payload,items:[{...payload.items[0],quantity:qty}]},400)
   await reject(manager,'POST',root,{...payload,items:[{...payload.items[0],bomItemId:randomUUID()}]},404)
-  await reject(foreign,'POST',root,payload,403)
-  await reject(foreign,'GET',root+'/'+id+'/items',undefined,403)
-  await reject(foreign,'GET',root+'/'+randomUUID()+'/items',undefined,404)
-  await reject(foreign,'PATCH',root+'/'+id,{notes:'forbidden'},403)
+  const postForeign=await reject(foreign,'POST',root,payload,404)
+  const postMissing=await reject(foreign,'POST',root,{...payload,projectId:randomUUID()},404)
+  assert.equal(postForeign.message,postMissing.message)
+  const foreignItems=await reject(foreign,'GET',root+'/'+id+'/items',undefined,404)
+  const missingItems=await reject(foreign,'GET',root+'/'+randomUUID()+'/items',undefined,404)
+  assert.equal(foreignItems.message,missingItems.message)
+  await reject(foreign,'PATCH',root+'/'+id,{notes:'forbidden'},404)
   negEvidence('purchase-invalid-and-scope-rollback',before,await snapshot())
  })
  for(const [i,l] of lines.entries()){
@@ -868,16 +871,16 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
    list.push(await deny(actor,'PATCH',pr+'/stages/'+projectStage,{status:'blocked'},canClose?409:missingProject))
    list.push(await deny(actor,'PATCH',missing+'/stages/'+projectStage,{status:'blocked'},missingProject))
    for(const l of lines){
-    await checkRead('/api/purchase-requests/'+l.requestId,procurementReadable?200:403)
-    await checkRead('/api/purchase-requests/'+l.requestId+'/items',procurementReadable?200:403)
+    await checkRead('/api/purchase-requests/'+l.requestId,procurementReadable?200:procurementMissing)
+    await checkRead('/api/purchase-requests/'+l.requestId+'/items',procurementReadable?200:procurementMissing)
     await checkRead('/api/purchase-requests/'+randomUUID()+'/items',procurementMissing)
     await checkRead('/api/invoices/'+l.invoiceId,procurementReadable?200:procurementMissing)
     await checkRead('/api/invoices/'+l.invoiceId+'/items',procurementReadable?200:procurementMissing)
     await checkRead('/api/invoices/'+randomUUID()+'/items',procurementMissing)
-    await checkRead('/api/deliveries/'+l.deliveryId,procurementReadable?200:403)
+    await checkRead('/api/deliveries/'+l.deliveryId,procurementReadable?200:deliveryMissing)
     await checkRead('/api/deliveries/'+randomUUID(),deliveryMissing)
     const approvalReadable=['admin','director','supply'].includes(role)
-    await checkRead('/api/approvals/'+l.approvalId,approvalReadable?200:403)
+    await checkRead('/api/approvals/'+l.approvalId,approvalReadable?200:procurementMissing)
     await checkRead('/api/approvals/'+randomUUID(),procurementMissing)
     const wh=await checkRead('/api/warehouse/'+l.stockId,procurement?200:403)
     if(wh){
@@ -889,8 +892,38 @@ export async function runMultiSupplier({origin,out,report,check,visit,makeBomWor
     await checkRead('/api/installations/'+l.installationId,projectReadable?200:missingProject)
     list.push(await deny(actor,'POST','/api/invoices/'+l.invoiceId+'/pay',{},['admin','director','accountant'].includes(role)?409:403))
     list.push(await deny(actor,'PATCH','/api/productions/'+l.productionId,{notes:'forbidden'},canProduce?409:role==='foreign_manager'?404:403))
-    list.push(await deny(actor,'PATCH','/api/deliveries/'+l.deliveryId+'/status',{status:'delivered'},canProduce?409:403))
-    list.push(await deny(actor,'PATCH','/api/purchase-requests/items/'+l.purchaseItemId+'/receive',{},['admin','manager_designer'].includes(role)?409:403))
+    list.push(await deny(actor,'PATCH','/api/deliveries/'+l.deliveryId+'/status',{status:'delivered'},canProduce?409:deliveryMissing))
+    list.push(await deny(actor,'PATCH','/api/purchase-requests/items/'+l.purchaseItemId+'/receive',{},['admin','manager_designer'].includes(role)?409:procurementMissing))
+    const equalDenied=async(method,real,absent,expected,data)=>{
+     const probe=async route=>{
+      const res=await actor.context.request.fetch(origin+route,{method,...(data===undefined?{}:{data})})
+      const body=await res.json()
+      list.push({method,route,expected,actual:res.status(),body})
+      assert.equal(res.status(),expected,role+' '+method+' '+route+' '+JSON.stringify(body))
+      assert.equal(Object.hasOwn(body,'data'),false)
+      return body
+     }
+     assert.deepEqual(await probe(real),await probe(absent))
+    }
+    const delivery='/api/deliveries/'+l.deliveryId,absentDelivery='/api/deliveries/'+randomUUID()
+    const approval='/api/approvals/'+l.approvalId,absentApproval='/api/approvals/'+randomUUID()
+    if(!procurementReadable){
+     await equalDenied('GET',delivery,absentDelivery,deliveryMissing)
+     await equalDenied('GET','/api/deliveries?projectId='+order.project.id,'/api/deliveries?projectId='+randomUUID(),deliveryMissing)
+    }
+    if(!approvalReadable)await equalDenied('GET',approval,absentApproval,procurementMissing)
+    if(!['admin','director'].includes(role))await equalDenied('POST',approval+'/decide',absentApproval+'/decide',403,{decision:'approved'})
+    if(!['admin','manager_designer'].includes(role))await equalDenied('PATCH',delivery,absentDelivery,deliveryMissing,{notes:'forbidden metadata'})
+    if(!canProduce){
+     await equalDenied('PATCH',delivery+'/status',absentDelivery+'/status',deliveryMissing,{status:'delivered'})
+     const payload={projectId:order.project.id,supplierId:l.supplierId}
+     const create=async data=>{
+      const res=await actor.context.request.post(origin+'/api/deliveries',{data}),body=await res.json()
+      list.push({method:'POST',route:'/api/deliveries',expected:deliveryMissing,actual:res.status(),body})
+      assert.equal(res.status(),deliveryMissing);assert.equal(Object.hasOwn(body,'data'),false);return body
+     }
+     assert.deepEqual(await create(payload),await create({...payload,projectId:randomUUID()}))
+    }
    }
    if(projectReadable){
     await visit(actor.page,url,true,role)

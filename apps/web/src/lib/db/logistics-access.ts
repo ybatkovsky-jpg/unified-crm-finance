@@ -3,7 +3,7 @@ import {NextResponse} from 'next/server'
 import {prisma} from './prisma'
 import {NotFoundError,ValidationError,ConflictError} from './errors'
 import {getSession,type SessionUser} from '@/lib/auth/session'
-import {canModify,isAdminOrDirector,requireSectionWrite} from '@/lib/auth/permissions'
+import {isAdminOrDirector,requireSectionWrite} from '@/lib/auth/permissions'
 import {canViewAllProjects,type Section} from '@/lib/auth/roles'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
 import {objectBody,parseDate} from './production-lifecycle'
@@ -19,14 +19,16 @@ export function logisticsError(e:unknown,action:string){
  return mapErrorToResponse(e,action)
 }
 export type LogisticsMode='read'|'metadata'|'delivery-status'|'installation-status'|'create'
+export const missingLogistics=()=>new NotFoundError('Заказ или доставка не найдены.')
+export function logisticsProjectScope(actor:SessionUser,mode:LogisticsMode):Prisma.ProjectWhereInput{
+ const all=mode==='read'?canViewAllProjects(actor.roleCodes):
+ mode==='delivery-status'||mode==='create'?isAdminOrDirector(actor)||actor.roleCodes.includes('supply'):
+ mode==='installation-status'?isAdminOrDirector(actor):actor.roleCodes.includes('admin')
+ return {deletedAt:null,...(all?{}:{managerId:actor.id})}
+}
 export async function logisticsProject(projectId:string,actor:SessionUser,mode:LogisticsMode,tx:Prisma.TransactionClient=prisma as unknown as Prisma.TransactionClient){
- const project=await tx.project.findFirst({where:{id:projectId,deletedAt:null},select:{managerId:true,status:true}})
- if(!project)throw new NotFoundError('Заказ не найден.')
- const own=project.managerId===actor.id
- const allowed=mode==='read'?own||canViewAllProjects(actor.roleCodes):
- mode==='delivery-status'||mode==='create'?own||isAdminOrDirector(actor)||actor.roleCodes.includes('supply'):
- mode==='installation-status'?isAdminOrDirector(actor)||canModify(actor,own):canModify(actor,own)
- if(!allowed)throw new LogisticsForbidden(403)
+ const project=await tx.project.findFirst({where:{id:projectId,...logisticsProjectScope(actor,mode)},select:{status:true}})
+ if(!project)throw missingLogistics()
  if(mode!=='read'&&project.status==='completed')throw new ConflictError('Заказ уже закрыт.')
 }
 export async function lockLogisticsProject(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,mode:LogisticsMode){

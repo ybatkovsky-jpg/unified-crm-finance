@@ -26,14 +26,10 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     if (denied) return denied
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const result = await approvals.findById(id)
-    if (!result) {
-      return NextResponse.json({ error: 'Not found', message: `Approval ${id} not found` }, { status: 404 })
-    }
-
-    // Проверка: запрашивающий, ответственный или админ
-    if (!isAdminOrDirector(session) && result.requestedBy !== session.id && result.decidedBy !== session.id) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const participantId=isAdminOrDirector(session)?undefined:session.id
+    const result = await approvals.findById(id,participantId)
+    if (!result || (participantId && result.requestedBy!==participantId && result.decidedBy!==participantId)) {
+      return NextResponse.json({ error: 'Not found', message: 'Заявка на согласование не найдена.' }, { status: 404 })
     }
 
     return NextResponse.json({ data: result })

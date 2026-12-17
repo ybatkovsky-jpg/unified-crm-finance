@@ -1062,29 +1062,43 @@ try{
           if(expected!==200)assert.equal(Object.hasOwn(body,'data'),false,url)
           return body.data
          }
-         const detail=await probe('GET',prRoot,readable?200:403)
-         const lines=await probe('GET',prRoot+'/items',readable?200:403)
-         await probe('GET','/api/purchase-requests/group?bomId='+bom.id,readable?200:403)
+         const missing=role==='installer'?403:404
+         const detail=await probe('GET',prRoot,readable?200:missing)
+         const lines=await probe('GET',prRoot+'/items',readable?200:missing)
+         await probe('GET','/api/purchase-requests/group?bomId='+bom.id,readable?200:missing)
          if(readable){
           assert.equal(detail.id,request.id)
           assert.deepEqual(lines.map(i=>i.id).sort(),originalItems.map(i=>i.id).sort())
          }
+         const absentRoot='/api/purchase-requests/'+randomUUID()
+         const absentLine='/api/purchase-requests/items/'+randomUUID()
+         const group='/api/purchase-requests/group?bomId='
+         const list='/api/purchase-requests?projectId='
+         const pair=async(method,real,absent,data)=>{
+          const fetchBody=async url=>{
+           const res=await actor.context.request.fetch(origin+url,{method,...(data===undefined?{}:{data})})
+           const body=await res.json()
+           records.push({method,url,expected:missing,actual:res.status(),body})
+           assert.equal(res.status(),missing,role+' '+method+' '+url)
+           assert.equal(Object.hasOwn(body,'data'),false)
+           return body
+          }
+          assert.deepEqual(await fetchBody(real),await fetchBody(absent))
+         }
+         if(!readable){
+          for(const [real,absent] of [[prRoot,absentRoot],[prRoot+'/items',absentRoot+'/items'],[group+bom.id,group+randomUUID()],[list+projectId,list+randomUUID()]])await pair('GET',real,absent)
+         }else{
+          await probe('GET',absentRoot,missing)
+          await probe('GET',absentRoot+'/items',missing)
+          await probe('GET',group+randomUUID(),missing)
+          await probe('GET',list+projectId,200)
+         }
          if(!canModify){
-          await probe('PATCH',prRoot,403,{notes:'forbidden change'})
-          await probe('DELETE',prRoot,403)
           const line='/api/purchase-requests/items/'+originalItems[0].id
-          await probe('PATCH',line,403,{availableQty:999})
-          await probe('DELETE',line,403)
-          await probe('PATCH',line+'/receive',403)
-          await probe('DELETE',line+'/reservation',403)
+          for(const [method,suffix,data] of [['PATCH','',{notes:'forbidden change'}],['DELETE','',undefined],['POST','/items',{bomItemId:originalItems[0].bomItemId,quantity:1}],['PATCH','/status',{status:'cancelled'}],['POST','/generate-email',{}],['POST','/send',{}],['POST','/resend',{}]])await pair(method,prRoot+suffix,absentRoot+suffix,data)
+          for(const [method,suffix,data] of [['PATCH','',{availableQty:999}],['DELETE','',undefined],['PATCH','/receive',undefined],['DELETE','/reservation',undefined]])await pair(method,line+suffix,absentLine+suffix,data)
          }
-         // The current purchase contract is 403 for foreign existing and
-         // 404 for absent IDs for scoped procurement roles; record it,
-         // never confuse this with BOM's already hardened 404 contract.
-         if(role==='foreign_manager'||role==='storekeeper'){
-          await probe('GET','/api/purchase-requests/'+randomUUID(),404)
-          records.push({finding:'existence distinction on purchase object: 403 existing / 404 absent; open hardening gate'})
-         }
+         records.push({finding:'SEC-02: object-scope denied and missing responses compared; section denial remains 403'})
          assert.deepEqual(await readAs(director,prRoot),original)
          assert.deepEqual(await readAs(director,prRoot+'/items'),originalItems)
          assert.deepEqual(await readBom(),originalBom)
