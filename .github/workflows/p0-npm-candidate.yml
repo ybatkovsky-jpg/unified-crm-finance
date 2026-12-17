@@ -33,7 +33,11 @@ jobs:
           npm view vitest@4.1.12 version engines peerDependencies dependencies --json > "$out/vitest-metadata.json"
           npm view vite@8.1.7 version engines peerDependencies dependencies --json > "$out/vite-metadata.json"
           cat "$out/vitest-metadata.json" "$out/vite-metadata.json"
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev --save-exact vitest@4.1.12 vite@8.1.7
+          # npm 10.9.9 failed in lock-only resolution (edgesOut=null) on the virtual tree.
+          # Rebuild the exact original installed tree first, then resolve the two pins.
+          npm ci --ignore-scripts --no-audit --no-fund
+          test "$(git hash-object package-lock.json)" = ed44720f21460170545d05d5bd41bd6cb309a855
+          npm install --ignore-scripts --no-audit --no-fund --save-dev --save-exact vitest@4.1.12 vite@8.1.7
           cp package.json "$out/package.json"
           cp package-lock.json "$out/package-lock.json"
           git diff --stat
