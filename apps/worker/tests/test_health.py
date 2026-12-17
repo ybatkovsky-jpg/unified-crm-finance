@@ -96,7 +96,9 @@ async def test_health_endpoint_partial_degradation(async_client: AsyncClient) ->
 @pytest.mark.asyncio
 async def test_postgres_health_uses_executable_sql() -> None:
     from unittest.mock import MagicMock
+
     from sqlalchemy.sql.elements import TextClause
+
     from app.health import check_postgres
 
     engine = MagicMock()
@@ -112,6 +114,7 @@ async def test_postgres_health_uses_executable_sql() -> None:
 @pytest.mark.asyncio
 async def test_dependency_errors_do_not_expose_credentials(caplog) -> None:
     from unittest.mock import MagicMock
+
     from app.health import check_postgres, check_rabbitmq
 
     marker = "sensitive-test-marker"
