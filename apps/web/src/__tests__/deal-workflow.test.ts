@@ -10,8 +10,8 @@ const db = vi.hoisted(() => {
   const tx = {
     task: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     deal: { findFirst: vi.fn(), update: vi.fn() },
-    dealStage: { findMany: vi.fn() },
-    dealHistory: { create: vi.fn() },
+    dealStage: { findMany: vi.fn(), findUnique: vi.fn() },
+    dealHistory: { create: vi.fn(), findFirst: vi.fn() },
     auditLog: { create: vi.fn() },
     $queryRaw: vi.fn(),
   }
@@ -41,11 +41,11 @@ import {
 } from '@/lib/deal-workflow'
 
 const stages = [
-  { id: 's-new', name: 'Новый лид', order: 1, isLostStage: false, isWonStage: false },
-  { id: 's-qualified', name: 'Квалификация', order: 2, isLostStage: false, isWonStage: false },
-  { id: 's-contract', name: 'Договор', order: 6, isLostStage: false, isWonStage: false },
-  { id: 's-won', name: 'Выиграно', order: 7, isLostStage: false, isWonStage: true },
-  { id: 's-lost', name: 'Потеряно', order: 8, isLostStage: true, isWonStage: false },
+  { id: 's-new', name: 'Новый лид', order: 1, isLostStage: false, isWonStage: false, pipelineId: 'pipeline-1' },
+  { id: 's-qualified', name: 'Квалификация', order: 2, isLostStage: false, isWonStage: false, pipelineId: 'pipeline-1' },
+  { id: 's-contract', name: 'Договор', order: 6, isLostStage: false, isWonStage: false, pipelineId: 'pipeline-1' },
+  { id: 's-won', name: 'Выиграно', order: 7, isLostStage: false, isWonStage: true, pipelineId: 'pipeline-1' },
+  { id: 's-lost', name: 'Потеряно', order: 8, isLostStage: true, isWonStage: false, pipelineId: 'pipeline-1' },
 ]
 
 describe('deal-workflow: привязка шагов к стадиям воронки', () => {
@@ -86,14 +86,21 @@ describe('completeDealWorkflowStep', () => {
       dealId: 'deal-1',
       deletedAt: null,
     })
-    db.tx.deal.findFirst.mockResolvedValue({
+    const deal = {
       id: 'deal-1',
       title: 'Кухня',
       managerId: 'manager-1',
       stageId: 's-new',
       pipelineId: 'pipeline-1',
+      closedAt: null,
+      actualCloseDate: null,
+      lossReason: null,
       DealStage: { id: 's-new', code: 'new', name: 'Новый лид' },
-    })
+    }
+    db.tx.deal.findFirst.mockResolvedValue(deal)
+    db.tx.deal.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...deal, ...data }))
+    db.tx.dealStage.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => stages.find((s) => s.id === where.id) ?? null)
+    db.tx.dealHistory.findFirst.mockResolvedValue(null)
     db.tx.dealStage.findMany.mockResolvedValue(stages)
     db.tx.task.findFirst.mockResolvedValue(null)
     db.tx.task.update.mockResolvedValue({
@@ -103,7 +110,6 @@ describe('completeDealWorkflowStep', () => {
       dealId: 'deal-1',
     })
     db.tx.auditLog.create.mockResolvedValue({})
-    db.tx.deal.update.mockResolvedValue({})
     db.tx.dealHistory.create.mockResolvedValue({})
     db.prisma.$transaction.mockImplementation(async (run: (tx: typeof db.tx) => Promise<unknown>) => run(db.tx))
   })
@@ -131,6 +137,21 @@ describe('completeDealWorkflowStep', () => {
       expect.objectContaining({
         where: { id: 'deal-1' },
         data: expect.objectContaining({ stageId: 's-qualified' }),
+      })
+    )
+    expect(db.tx.dealHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ comment: expect.stringContaining('Позвонить клиенту') }),
+      })
+    )
+    expect(db.tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          entityType: 'deal',
+          entityId: 'deal-1',
+          action: 'stage_transition',
+          userId: 'user-1',
+        }),
       })
     )
     expect(db.notifyDealStageChange).toHaveBeenCalledWith(

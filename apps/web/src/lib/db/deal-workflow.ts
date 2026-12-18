@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { getOrderKickoff } from './order-kickoff'
 import { ConflictError } from './errors'
 import { auditTask } from './task-audit'
+import { transitionLockedDeal } from './deal-transition'
 import type { TaskAuthorization } from './tasks'
 import {
   dealSalesStepForStage,
@@ -196,14 +196,7 @@ export async function completeDealWorkflowStep(
 
     const deal = await tx.deal.findFirst({
       where: { id: task.dealId, deletedAt: null },
-      select: {
-        id: true,
-        title: true,
-        managerId: true,
-        stageId: true,
-        pipelineId: true,
-        DealStage: { select: { id: true, code: true, name: true } },
-      },
+      include: { DealStage: true },
     })
     if (!deal) throw new DealWorkflowStepError('Сделка не найдена.')
 
@@ -225,31 +218,21 @@ export async function completeDealWorkflowStep(
       data: { status: 'done', completedAt: now, updatedAt: now },
     })
     await auditTask(tx as unknown as Prisma.TransactionClient, actorId, 'edit', task, updatedTask)
-    await tx.dealHistory.create({
-      data: {
-        id: randomUUID(),
-        dealId: deal.id,
-        fromStageId: deal.stageId,
-        toStageId: nextStage.id,
-        comment: `Выполнена задача: ${task.title}`,
-        changedBy: actorId,
-        changedAt: now,
-      },
-    })
-    await tx.deal.update({
-      where: { id: deal.id },
-      data: {
-        stageId: nextStage.id,
-        updatedAt: now,
-        ...(nextStage.isWonStage ? { actualCloseDate: now, closedAt: now } : {}),
-      },
-    })
+    // Канонический переход стадии: lock уже взят выше, запись DealHistory и
+    // AuditLog(stage_transition) создаётся тем же кодом, что и для /move.
+    const transition = await transitionLockedDeal(
+      tx as unknown as Prisma.TransactionClient,
+      deal,
+      nextStage.id,
+      actorId,
+      `Выполнена задача: ${task.title}`
+    )
     return {
       dealId: deal.id,
       dealTitle: deal.title,
       managerId: deal.managerId,
-      fromName: deal.DealStage.name,
-      toName: nextStage.name,
+      fromName: transition.fromStage.name,
+      toName: transition.toStage.name,
     }
   })
 
