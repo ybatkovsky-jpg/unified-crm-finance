@@ -350,18 +350,15 @@ model Deal {
   objectAddress     String?
   contractId        String?       @unique
   projectId         String?       @unique
-  drawingFileId     String?
-  actFileId         String?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime
   closedAt          DateTime?
   deletedAt         DateTime?
-  ActFile           FileEntity?   @relation("Deal_ActFile", fields: [actFileId], references: [id])
   Contact           Contact?      @relation(fields: [contactId], references: [id])
   DealStage         DealStage     @relation(fields: [stageId], references: [id])
-  DrawingFile       FileEntity?   @relation("Deal_DrawingFile", fields: [drawingFileId], references: [id])
   LeadSource        LeadSource?   @relation(fields: [sourceId], references: [id])
   Pipeline          Pipeline      @relation(fields: [pipelineId], references: [id])
+  DealAttachment    DealAttachment[]
   DealHistory       DealHistory[]
   DealContact       DealContact[]
   Task              Task[]
@@ -509,8 +506,7 @@ model FileEntity {
   BOM               BOM?
   Contract          Contract[]
   ContractVersion   ContractVersion[]
-  DealAsActFile     Deal[]            @relation("Deal_ActFile")
-  DealAsDrawingFile Deal[]            @relation("Deal_DrawingFile")
+  DealAttachment    DealAttachment[]
   AcceptanceActFile AcceptanceAct?    @relation("AcceptanceAct_ActFile")
   Invoice           Invoice?
   InvoiceAsRawFile  Invoice?          @relation("Invoice_RawFile")
@@ -520,6 +516,29 @@ model FileEntity {
   Comment           Comment[]
   Interaction       Interaction[]
 
+  @@index([uploadedBy])
+}
+
+/// Файл, прикреплённый к сделке. Вид документа (kind) — свободная строка из
+/// фиксированного справочника DEAL_ATTACHMENT_KINDS, имя (name) задаёт
+/// пользователь вручную. Один файл может быть прикреплён только к одной сделке.
+model DealAttachment {
+  id         String     @id
+  dealId     String
+  fileId     String
+  /// offer | contract | act | project | drawing | specification | other
+  kind       String     @default("other")
+  name       String
+  uploadedBy String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime
+  Deal       Deal       @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  File       FileEntity @relation(fields: [fileId], references: [id])
+  User       User?      @relation("DealAttachment_uploadedByToUser", fields: [uploadedBy], references: [id])
+
+  @@index([dealId])
+  @@index([kind])
+  @@index([fileId])
   @@index([uploadedBy])
 }
 
@@ -1254,6 +1273,7 @@ model User {
   TaskTemplate_TaskTemplate_createdByToUser         TaskTemplate[]         @relation("TaskTemplate_createdByToUser")
   /// PLAT-06: шаблоны, где пользователь — фиксированный исполнитель.
   TaskTemplate_TaskTemplate_fixedAssigneeToUser     TaskTemplate[]         @relation("TaskTemplate_fixedAssigneeToUser")
+  DealAttachment_uploadedByToUser                   DealAttachment[]       @relation("DealAttachment_uploadedByToUser")
 
   @@index([deletedAt])
   @@index([isActive])

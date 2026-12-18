@@ -1,7 +1,19 @@
+import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { getOrderKickoff } from './order-kickoff'
-import { dealTaskStep, dealWorkflowPrefix } from '@/lib/deal-workflow'
+import { ConflictError } from './errors'
+import { auditTask } from './task-audit'
+import type { TaskAuthorization } from './tasks'
+import {
+  dealSalesStepForStage,
+  dealSalesSteps,
+  dealTaskStep,
+  dealWorkflowPrefix,
+  isDealSalesStep,
+  nextDealStage,
+} from '@/lib/deal-workflow'
+import { notifyDealStageChange } from '../notifications/events'
 
 type Target = { dealId: string } | { projectId: string } | { contractId: string }
 type Step = { code: string; title: string; role?: 'technologist' | 'supply' | 'accountant'; stage?: string; days?: number }
@@ -45,17 +57,17 @@ export async function syncDealWorkflow(target: Target, actorId: string) {
 
     if (!deal.deletedAt && !deal.DealStage.isLostStage && project?.status !== 'completed' && (!deal.DealStage.isWonStage || project)) {
       if (!contract && !project) {
-        const sales: Step[] = [
-          { code: 'call', title: 'Позвонить клиенту' },
-          { code: 'meeting', title: 'Договориться о встрече' },
-          { code: 'present', title: 'Провести презентацию' },
-          { code: 'approval', title: 'Получить согласование предложения' },
-          { code: 'contract', title: 'Подготовить договор' },
-        ]
-        const start = ({ qualified: 1, meeting: 2, proposal: 2, negotiation: 3, contract: 4 } as Record<string, number>)[stage] ?? 0
-        sales.slice(0, start).forEach(step => completed.add(step.code))
-        const next = sales.slice(start).find(step => !done(step.code))
-        if (next) wanted.push(next)
+        // Задача привязана к текущей стадии воронки: пока сделка на этой
+        // стадии, открыт ровно один соответствующий ей шаг. Следующий шаг
+        // появится только после перехода на следующую стадию.
+        const stepIndex = dealSalesSteps.findIndex(item => item.stageCode === stage)
+        if (stepIndex >= 0) {
+          dealSalesSteps.slice(0, stepIndex).forEach(item => completed.add(item.code))
+          const currentStep = dealSalesSteps[stepIndex]
+          wanted.push({ code: currentStep.code, title: currentStep.title })
+        } else if (stage === 'contract') {
+          dealSalesSteps.forEach(item => completed.add(item.code))
+        }
       } else {
         for (const code of ['call', 'meeting', 'present', 'approval', 'contract']) completed.add(code)
         const kickoff = project ? await getOrderKickoff(project.id, tx as unknown as Prisma.TransactionClient) : null
@@ -138,4 +150,114 @@ export async function syncDealWorkflow(target: Target, actorId: string) {
 export async function syncDealWorkflowAfterChange(target: Target, actorId: string) {
   try { await syncDealWorkflow(target, actorId) }
   catch (error) { console.error('Failed to sync deal workflow', target, error) }
+}
+
+/** Ошибка бизнес-логики завершения шага воронки (например, задача устарела). */
+export class DealWorkflowStepError extends ConflictError {}
+
+/**
+ * Завершение автоматической задачи этапа воронки.
+ *
+ * В одной транзакции: проверяем права на задачу, помечаем её выполненной
+ * (с аудитом), переводим сделку на следующую стадию воронки и пишем
+ * DealHistory. После этого вызывающий код запускает syncDealWorkflow — он
+ * создаёт задачу уже для новой стадии.
+ */
+export async function completeDealWorkflowStep(
+  taskId: string,
+  actorId: string,
+  authorize?: TaskAuthorization
+): Promise<void> {
+  const moved = await prisma.$transaction(async (tx) => {
+    const snapshot = await tx.task.findUnique({ where: { id: taskId } })
+    if (!snapshot || snapshot.deletedAt) throw new DealWorkflowStepError('Задача не найдена.')
+    const step = dealTaskStep(taskId)
+    if (!step || !isDealSalesStep(step)) throw new DealWorkflowStepError('Задача не относится к этапу воронки.')
+    if (!snapshot.dealId) throw new DealWorkflowStepError('Задача не привязана к сделке.')
+
+    // Блокируем сделку и задачу, чтобы двойной клик/параллельные запросы не
+    // сдвинули стадию дважды. Порядок «сделка → задача» совпадает с syncDealWorkflow.
+    await tx.$queryRaw`SELECT id FROM "Deal" WHERE id = ${snapshot.dealId} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${taskId} FOR UPDATE`
+    const task = await tx.task.findUnique({ where: { id: taskId } })
+    if (!task || task.deletedAt) throw new DealWorkflowStepError('Задача не найдена.')
+    if (!task.dealId) throw new DealWorkflowStepError('Задача не привязана к сделке.')
+    if (authorize) await authorize(task, tx as unknown as Prisma.TransactionClient)
+
+    if (task.status === 'done') {
+      throw new DealWorkflowStepError('Статус этой задачи определяется этапом сделки. Откройте карточку сделки, чтобы продолжить.')
+    }
+    if (!['todo', 'in_progress'].includes(task.status)) {
+      throw new DealWorkflowStepError('Задачу нельзя завершить в текущем статусе.')
+    }
+    if (await tx.task.findFirst({ where: { parentTaskId: taskId }, select: { id: true } })) {
+      throw new DealWorkflowStepError('У задачи уже есть преемник. Используйте новую задачу.')
+    }
+
+    const deal = await tx.deal.findFirst({
+      where: { id: task.dealId, deletedAt: null },
+      select: {
+        id: true,
+        title: true,
+        managerId: true,
+        stageId: true,
+        pipelineId: true,
+        DealStage: { select: { id: true, code: true, name: true } },
+      },
+    })
+    if (!deal) throw new DealWorkflowStepError('Сделка не найдена.')
+
+    const currentStageStep = dealSalesStepForStage(deal.DealStage.code)
+    if (!currentStageStep || currentStageStep.code !== step) {
+      throw new DealWorkflowStepError('Задача не соответствует текущему этапу сделки. Обновите карточку сделки.')
+    }
+
+    const stages = await tx.dealStage.findMany({
+      where: { pipelineId: deal.pipelineId },
+      select: { id: true, name: true, order: true, isLostStage: true, isWonStage: true },
+    })
+    const nextStage = nextDealStage(stages, deal.stageId)
+    if (!nextStage) throw new DealWorkflowStepError('Следующий этап воронки не найден.')
+
+    const now = new Date()
+    const updatedTask = await tx.task.update({
+      where: { id: taskId },
+      data: { status: 'done', completedAt: now, updatedAt: now },
+    })
+    await auditTask(tx as unknown as Prisma.TransactionClient, actorId, 'edit', task, updatedTask)
+    await tx.dealHistory.create({
+      data: {
+        id: randomUUID(),
+        dealId: deal.id,
+        fromStageId: deal.stageId,
+        toStageId: nextStage.id,
+        comment: `Выполнена задача: ${task.title}`,
+        changedBy: actorId,
+        changedAt: now,
+      },
+    })
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: {
+        stageId: nextStage.id,
+        updatedAt: now,
+        ...(nextStage.isWonStage ? { actualCloseDate: now, closedAt: now } : {}),
+      },
+    })
+    return {
+      dealId: deal.id,
+      dealTitle: deal.title,
+      managerId: deal.managerId,
+      fromName: deal.DealStage.name,
+      toName: nextStage.name,
+    }
+  })
+
+  if (moved?.managerId) {
+    try {
+      await notifyDealStageChange(moved.managerId, moved.dealTitle, moved.fromName, moved.toName, moved.dealId)
+    } catch (error) {
+      console.error('[completeDealWorkflowStep] notification failed:', error)
+    }
+  }
 }

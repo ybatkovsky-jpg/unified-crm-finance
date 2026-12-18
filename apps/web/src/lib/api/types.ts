@@ -299,9 +299,23 @@ export interface DealData extends Omit<Deal, 'deletedAt' | 'amount'> {
   source?: LeadSourceData | null;
   project?: ProjectLiteData | null;
   contract?: ContractLiteData | null;
-  drawingFile?: FileEntityData | null;
-  actFile?: FileEntityData | null;
   history?: DealHistoryData[];
+}
+
+/**
+ * Вложение сделки (файл + вид документа + пользовательское название).
+ */
+export interface DealAttachmentData {
+  id: string;
+  dealId: string;
+  fileId: string;
+  kind: string;
+  name: string;
+  uploadedBy: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+  file: FileEntityData;
+  uploader?: { id: string; name: string | null; email: string } | null;
 }
 
 /**
@@ -366,8 +380,6 @@ export interface DealCreateInput {
   lossReason?: string | null;
   attributes?: Record<string, unknown> | null;
   objectAddress?: string | null;
-  drawingFileId?: string | null;
-  actFileId?: string | null;
 }
 
 /**
@@ -385,8 +397,6 @@ export interface DealUpdateInput {
   objectAddress?: string | null;
   contactId?: string | null;
   managerId?: string | null;
-  drawingFileId?: string | null;
-  actFileId?: string | null;
 }
 
 /**

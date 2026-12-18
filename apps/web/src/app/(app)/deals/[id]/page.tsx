@@ -4,16 +4,15 @@ export const dynamic = "force-dynamic"
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, Edit2, Save, X, History, Link as LinkIcon, Calendar, User, DollarSign, Building2, FileText, File, Download, Trash2, Upload, Package, Plus, ListTodo, Clock, AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
+import { ArrowLeft, Edit2, Save, X, History, Link as LinkIcon, Calendar, User, DollarSign, Building2, FileText, Trash2, Package, Plus, ListTodo, Clock, AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 import { dealsApi, ApiClientError } from "@/lib/api/deals"
 import { pipelinesApi } from "@/lib/api/pipelines"
-import { filesApi } from "@/lib/api/files"
 import { contractsApi } from "@/lib/api/contracts"
 import { createTask, getTasks, syncDealTasks, updateTask, type TaskData } from "@/lib/api/tasks"
 import { dealTaskStep, manualDealSteps } from "@/lib/deal-workflow"
 import { getLeadSources } from "@/lib/api/lead-source"
 import { getLossReasonLabel, LOSS_REASONS } from "@/lib/loss-reasons"
-import type { DealData, DealStageData, FileUploadFile, LeadSourceData } from "@/lib/api/types"
+import type { DealData, DealStageData, LeadSourceData } from "@/lib/api/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -41,9 +40,8 @@ import {
 import { DealTimeline } from "@/components/deals/deal-timeline"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import { DealContactsSection } from "@/components/deals/deal-contacts-section"
-import { DealOffersSection } from "@/components/deals/deal-offers-section"
-import { FileUpload } from "@/components/shared/file-upload"
-import { FilePreview, useFilePreview } from "@/components/shared/file-preview"
+import { DealAttachmentsSection } from "@/components/deals/deal-attachments-section"
+import { DealStageFunnel } from "@/components/deals/deal-stage-funnel"
 
 const TASK_STATUS_LABELS: Record<string, string> = {
   todo: "К выполнению",
@@ -105,13 +103,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     contactId: "",
     managerId: "",
   })
-  const [drawingFiles, setDrawingFiles] = useState<FileUploadFile[]>([])
-  const [actFiles, setActFiles] = useState<FileUploadFile[]>([])
-  const [uploadingDrawing, setUploadingDrawing] = useState(false)
-  const [uploadingAct, setUploadingAct] = useState(false)
-  const filePreview = useFilePreview()
-
-  // Pipeline stages for the inline stage selector.
+  // Стадии воронки для верхней линии этапов.
   const [stages, setStages] = useState<DealStageData[]>([])
   const [movingStage, setMovingStage] = useState(false)
   const [lossDialog, setLossDialog] = useState<{ stageId: string } | null>(null)
@@ -140,28 +132,32 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     return await params
   }, [params])
 
-  const fetchDeal = useCallback(async (id: string) => {
-    setLoading(true)
+  const fetchDeal = useCallback(async (id: string, options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true)
     setError(null)
     try {
       const response = await dealsApi.getDeal(id)
       setDeal(response.data)
-      setEditForm({
-        title: response.data.title,
-        amount: response.data.amount.toString(),
-        currency: response.data.currency,
-        expectedCloseDate: response.data.expectedCloseDate
-          ? new Date(response.data.expectedCloseDate).toISOString().split('T')[0]
-          : "",
-        description: response.data.description || "",
-        objectAddress: (response.data as any).objectAddress || "",
-        lossReason: response.data.lossReason || "",
-        sourceId: response.data.source?.id || "",
-        contactId: response.data.contactId || "",
-        managerId: response.data.managerId || "",
-      })
+      // При тихом обновлении (например, после выполнения задачи воронки)
+      // не трогаем форму — пользователь может редактировать сделку.
+      if (!options?.silent) {
+        setEditForm({
+          title: response.data.title,
+          amount: response.data.amount.toString(),
+          currency: response.data.currency,
+          expectedCloseDate: response.data.expectedCloseDate
+            ? new Date(response.data.expectedCloseDate).toISOString().split('T')[0]
+            : "",
+          description: response.data.description || "",
+          objectAddress: (response.data as any).objectAddress || "",
+          lossReason: response.data.lossReason || "",
+          sourceId: response.data.source?.id || "",
+          contactId: response.data.contactId || "",
+          managerId: response.data.managerId || "",
+        })
+      }
 
-      // Load pipeline stages for the inline stage selector.
+      // Загружаем стадии воронки для верхней линии этапов.
       if (response.data.pipelineId) {
         try {
           const pipeline = await pipelinesApi.getPipeline(response.data.pipelineId)
@@ -171,23 +167,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         }
       }
 
-      // Load file data for attachments
-      if (response.data.drawingFile) {
-        setDrawingFiles([{
-          id: response.data.drawingFile.id,
-          file: new (globalThis as any).File([], response.data.drawingFile.fileName, { type: response.data.drawingFile.mimeType || 'application/octet-stream' }),
-          progress: 100,
-          status: 'success',
-        }])
-      }
-      if (response.data.actFile) {
-        setActFiles([{
-          id: response.data.actFile.id,
-          file: new (globalThis as any).File([], response.data.actFile.fileName, { type: response.data.actFile.mimeType || 'application/octet-stream' }),
-          progress: 100,
-          status: 'success',
-        }])
-      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message)
@@ -195,7 +174,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         setError("Не удалось загрузить сделку. Пожалуйста, попробуйте снова.")
       }
     } finally {
-      setLoading(false)
+      if (!options?.silent) setLoading(false)
     }
   }, [])
 
@@ -512,108 +491,13 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     setTaskBusy(true)
     try {
       await updateTask(taskId, { status: "done" })
-      await fetchTasks(deal!.id)
+      // Выполнение шага воронки переводит сделку на следующую стадию —
+      // перечитываем и сделку, и список задач (без полноэкранной загрузки).
+      await Promise.all([fetchDeal(deal!.id, { silent: true }), fetchTasks(deal!.id)])
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось обновить задачу")
     } finally {
       setTaskBusy(false)
-    }
-  }
-
-  const handleUploadDrawing = async (fileItem: FileUploadFile) => {
-    setUploadingDrawing(true)
-    try {
-      const response = await filesApi.uploadFile({
-        file: fileItem.file,
-        entityType: 'deal',
-        entityId: deal?.id || 'temp',
-      })
-
-      if (deal) {
-        await dealsApi.updateDeal(deal.id, { drawingFileId: response.data.id })
-        const updatedResponse = await dealsApi.getDeal(deal.id)
-        setDeal(updatedResponse.data)
-      }
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message)
-      } else {
-        setError("Не удалось загрузить чертёж.")
-      }
-      throw err
-    } finally {
-      setUploadingDrawing(false)
-    }
-  }
-
-  const handleUploadAct = async (fileItem: FileUploadFile) => {
-    setUploadingAct(true)
-    try {
-      const response = await filesApi.uploadFile({
-        file: fileItem.file,
-        entityType: 'deal',
-        entityId: deal?.id || 'temp',
-      })
-
-      if (deal) {
-        await dealsApi.updateDeal(deal.id, { actFileId: response.data.id })
-        const updatedResponse = await dealsApi.getDeal(deal.id)
-        setDeal(updatedResponse.data)
-      }
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message)
-      } else {
-        setError("Не удалось загрузить акт.")
-      }
-      throw err
-    } finally {
-      setUploadingAct(false)
-    }
-  }
-
-  const handleRemoveDrawing = async () => {
-    if (!deal) return
-    try {
-      await dealsApi.updateDeal(deal.id, { drawingFileId: null })
-      setDrawingFiles([])
-      const updatedResponse = await dealsApi.getDeal(deal.id)
-      setDeal(updatedResponse.data)
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message)
-      } else {
-        setError("Не удалось удалить чертёж.")
-      }
-    }
-  }
-
-  const handleRemoveAct = async () => {
-    if (!deal) return
-    try {
-      await dealsApi.updateDeal(deal.id, { actFileId: null })
-      setActFiles([])
-      const updatedResponse = await dealsApi.getDeal(deal.id)
-      setDeal(updatedResponse.data)
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message)
-      } else {
-        setError("Не удалось удалить акт.")
-      }
-    }
-  }
-
-  const handlePreviewFile = async (fileId: string, fileName: string) => {
-    try {
-      const response = await filesApi.getFile(fileId)
-      filePreview.openPreview({
-        fileName,
-        fileUrl: response.data.downloadUrl,
-        mimeType: response.data.file.mimeType || undefined,
-      })
-    } catch (err) {
-      setError("Не удалось загрузить файл для предпросмотра.")
     }
   }
 
@@ -645,8 +529,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
   if (!deal) return null
 
-  const stageColor = deal.stage?.color || "#94a3b8"
-  const isWon = deal.stage?.isWonStage
   const isLost = deal.stage?.isLostStage
 
   const activeTasks = tasks.filter((t) => !["done", "cancelled"].includes(t.status))
@@ -679,12 +561,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
           <div className="min-w-0"><p className="signature-detail-kicker">СДЕЛКА</p>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="signature-heading break-words text-2xl sm:text-3xl">{deal.title}</h1>
-              <Badge variant="outline">
-                <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: stageColor }} />
-                {deal.stage?.name}
-              </Badge>
-              {isWon && <Badge variant="default">Выиграна</Badge>}
-              {isLost && <Badge variant="destructive">Проиграна</Badge>}
             </div>
             <p className="text-sm text-muted-foreground mt-1">
               {deal.number} · {deal.pipeline?.name}
@@ -703,6 +579,14 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
           </Button>
         )}
       </div>
+
+      {/* Линия воронки: единственное место в карточке, где видна и меняется стадия */}
+      <DealStageFunnel
+        stages={stages}
+        currentStageId={deal.stageId}
+        onSelect={handleMoveStage}
+        disabled={movingStage}
+      />
 
       {error && (
         <Card className="border-destructive">
@@ -1019,9 +903,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             onCustomerChange={() => fetchDeal(deal.id)}
           />
 
-          {/* Коммерческие предложения (КП) */}
-          <DealOffersSection dealId={deal.id} />
-
           {/* Лента активности: история стадий + комментарии в одном потоке */}
           <Card>
             <CardHeader>
@@ -1035,166 +916,12 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             </CardContent>
           </Card>
 
-          {/* File Attachments */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <File className="size-4" />
-                Файлы
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Drawing File */}
-              <div>
-                <Label className="text-sm font-medium">Чертёж</Label>
-                <p className="text-xs text-muted-foreground mb-3">Прикрепите файл чертежа к сделке</p>
-
-                {deal.drawingFile ? (
-                  <div className="flex items-center justify-between rounded-lg border bg-card p-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <File className="size-8 text-muted-foreground" />
-                      <div>
-                        <p className="text-sm font-medium">{deal.drawingFile.fileName}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {(deal.drawingFile.size / 1024).toFixed(1)} KB
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => handlePreviewFile(deal.drawingFile!.id, deal.drawingFile!.fileName)}
-                        title="Предпросмотр"
-                      >
-                        <Download className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={handleRemoveDrawing}
-                        disabled={uploadingDrawing}
-                        title="Удалить"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <FileUpload
-                    accept=".pdf,.dwg,.dxf,image/*"
-                    multiple={false}
-                    maxFiles={1}
-                    files={drawingFiles}
-                    onFilesChange={setDrawingFiles}
-                    onUpload={handleUploadDrawing}
-                    disabled={uploadingDrawing}
-                  />
-                )}
-              </div>
-
-              {/* Acceptance Act File */}
-              <div>
-                <Label className="text-sm font-medium">Акт приёма-сдачи</Label>
-                <p className="text-xs text-muted-foreground mb-3">Прикрепите акт приёма-сдачи к сделке</p>
-
-                {deal.actFile ? (
-                  <div className="flex items-center justify-between rounded-lg border bg-card p-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <File className="size-8 text-muted-foreground" />
-                      <div>
-                        <p className="text-sm font-medium">{deal.actFile.fileName}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {(deal.actFile.size / 1024).toFixed(1)} KB
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => handlePreviewFile(deal.actFile!.id, deal.actFile!.fileName)}
-                        title="Предпросмотр"
-                      >
-                        <Download className="size-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={handleRemoveAct}
-                        disabled={uploadingAct}
-                        title="Удалить"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <FileUpload
-                    accept=".pdf,.doc,.docx,image/*"
-                    multiple={false}
-                    maxFiles={1}
-                    files={actFiles}
-                    onFilesChange={setActFiles}
-                    onUpload={handleUploadAct}
-                    disabled={uploadingAct}
-                  />
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          {/* Файлы и документы: КП, договор, акт, проект, чертежи и любые другие файлы */}
+          <DealAttachmentsSection dealId={deal.id} />
         </div>
 
         {/* ===== ПРАВАЯ КОЛОНКА: действия ===== */}
         <div className="min-w-0 space-y-4">
-          {/* Stage Info — inline selector */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Этап</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Select
-                value={deal.stageId}
-                onValueChange={(value) => value && handleMoveStage(value)}
-                disabled={movingStage || stages.length === 0}
-                items={Object.fromEntries(stages.map((s) => [s.id, s.name]))}
-              >
-                <SelectTrigger aria-label="Этап сделки" className="w-full">
-                  <span className="flex items-center gap-2">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: stageColor }}
-                    />
-                    <SelectValue placeholder="Выберите этап" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  {stages.map((stage) => (
-                    <SelectItem key={stage.id} value={stage.id}>
-                      <span className="flex items-center gap-2">
-                        <span
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: stage.color || "#94a3b8" }}
-                        />
-                        {stage.name}
-                        {stage.isWonStage && <Badge variant="secondary" className="ml-1 text-[10px]">выиграно</Badge>}
-                        {stage.isLostStage && <Badge variant="outline" className="ml-1 text-[10px]">потеряно</Badge>}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {deal && deal.stage?.probability != null && deal.stage.probability > 0 && (
-                <p className="text-xs text-center text-muted-foreground">
-                  Вероятность: {Math.round(deal.stage.probability * 100)}%
-                </p>
-              )}
-              {movingStage && (
-                <p className="text-xs text-center text-muted-foreground">Смена этапа…</p>
-              )}
-            </CardContent>
-          </Card>
-
           {/* Диалог причины проигрыша при смене этапа */}
           <Dialog open={!!lossDialog} onOpenChange={(o) => { if (!o) setLossDialog(null) }}>
             <DialogContent>
@@ -1555,14 +1282,6 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         </DialogContent>
       </Dialog>
 
-      {/* File Preview Dialog */}
-      <FilePreview
-        open={filePreview.open}
-        onOpenChange={filePreview.setOpen}
-        fileName={filePreview.file?.fileName}
-        fileUrl={filePreview.file?.fileUrl}
-        mimeType={filePreview.file?.mimeType}
-      />
     </div>
   )
 }

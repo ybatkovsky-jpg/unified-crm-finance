@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { deals } from '@/lib/db/deals'
 import { getSession } from '@/lib/auth/session'
 import { isAdmin,isAdminOrDirector } from '@/lib/auth/permissions'
-import {crmActor,dealScope,canUseContact,canAttachFile} from '@/lib/auth/crm-scope'
+import {crmActor,dealScope,canUseContact} from '@/lib/auth/crm-scope'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -44,8 +44,6 @@ export async function GET(
       Contact: true,
       User: { select: { id: true, name: true, email: true } },
       LeadSource: { select: { id: true, code: true, name: true } },
-      DrawingFile: true,
-      ActFile: true,
       Project: { select: { id: true, endDate: true, externalNumber: true } },
       Contract: { select: { id: true, number: true } },
       DealHistory: {
@@ -70,10 +68,9 @@ export async function GET(
     // Map Prisma PascalCase relations to API lowercase shape.
     // DealHistory items also need inner PascalCase→camelCase mapping for the
     // nested relations (FromStage→fromStage, etc.).
-    const { DealStage, Pipeline, Contact, User, LeadSource, DrawingFile, ActFile, Project, Contract, DealHistory, ...rest } =
+    const { DealStage, Pipeline, Contact, User, LeadSource, Project, Contract, DealHistory, ...rest } =
       deal as Record<string, unknown> & {
         DealStage?: unknown; Pipeline?: unknown; Contact?: unknown; User?: unknown; LeadSource?: unknown;
-        DrawingFile?: unknown; ActFile?: unknown;
         Project?: unknown; Contract?: unknown;
         DealHistory?: Array<Record<string, unknown>>;
       }
@@ -93,8 +90,6 @@ export async function GET(
       contact: Contact ?? null,
       manager: User ?? null,
       source: LeadSource ?? null,
-      drawingFile: DrawingFile ?? null,
-      actFile: ActFile ?? null,
       project: Project ?? null,
       contract: Contract ?? null,
       history,
@@ -141,7 +136,6 @@ export async function PATCH(
 
     if(body.managerId!==undefined&&!isAdminOrDirector(session)&&body.managerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
     if(body.contactId&&body.contactId!==existing.contactId&&!await canUseContact(session,body.contactId))return NextResponse.json({error:'Not found'},{status:404})
-    for(const key of ['drawingFileId','actFileId'] as const)if(body[key]&&body[key]!==existing[key]&&!await canAttachFile(session,body[key]))return NextResponse.json({error:'Not found'},{status:404})
     // Prepare update data (coerce types from form values)
     const updateData: Record<string, unknown> = {}
     if (body.title !== undefined) updateData.title = body.title
@@ -156,8 +150,6 @@ export async function PATCH(
     if (body.objectAddress !== undefined) updateData.objectAddress = body.objectAddress || null
     if (body.contactId !== undefined) updateData.contactId = body.contactId || null
     if (body.managerId !== undefined) updateData.managerId = body.managerId || null
-    if (body.drawingFileId !== undefined) updateData.drawingFileId = body.drawingFileId || null
-    if (body.actFileId !== undefined) updateData.actFileId = body.actFileId || null
 
     // If stageId is provided, use moveStage instead (to record history)
     if (body.stageId && body.stageId !== existing.stageId) {

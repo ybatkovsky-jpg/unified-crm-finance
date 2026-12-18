@@ -6,8 +6,11 @@
  * IDOR-fix: доступ по сессии — директор либо assignee/createdBy задачи.
  */
 
-import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
-import { dealTaskStep } from '@/lib/deal-workflow'
+import {
+  completeDealWorkflowStep,
+  syncDealWorkflowAfterChange,
+} from '@/lib/db/deal-workflow'
+import { dealTaskStep, isDealSalesStep } from '@/lib/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
@@ -37,7 +40,22 @@ export async function PATCH(
       updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null
     }
 
-    const task = await tasks.update(id, updateData,taskAuthorization(session,body.assigneeId),session.id)
+    const step = dealTaskStep(id)
+
+    // Завершение шага воронки: задача закрывается, сделка переходит на
+    // следующую стадию, а sync создаёт задачу уже новой стадии. Проверка прав
+    // выполняется в той же транзакции, что и смена стадии.
+    if (step && isDealSalesStep(step) && body.status === 'done') {
+      await completeDealWorkflowStep(id, session.id, taskAuthorization(session, body.assigneeId))
+      const { status: _completedStatus, ...rest } = updateData
+      const task = Object.keys(rest).length > 0
+        ? await tasks.update(id, rest, taskAuthorization(session, body.assigneeId), session.id)
+        : await tasks.findById(id)
+      if (task?.dealId) await syncDealWorkflowAfterChange({ dealId: task.dealId }, session.id)
+      return NextResponse.json({ data: task })
+    }
+
+    const task = await tasks.update(id, updateData, taskAuthorization(session, body.assigneeId), session.id)
     if (task.dealId && dealTaskStep(task.id)) await syncDealWorkflowAfterChange({ dealId: task.dealId }, session.id)
     return NextResponse.json({ data: task })
   } catch (error) {
