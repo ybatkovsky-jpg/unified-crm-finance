@@ -17,6 +17,8 @@ export interface TaskCreateInput {
   type?: string
   priority?: string
   dueDate?: string
+  durationMinutes?: number | null
+  reminderOffsets?: number[]
   contactId?: string
   projectId?: string
   dealId?: string
@@ -32,6 +34,23 @@ export interface TaskUpdateInput {
   status?: string
   assigneeId?: string
   dueDate?: string | null
+  durationMinutes?: number | null
+  reminderOffsets?: number[]
+}
+
+export interface TaskConflict {
+  source: "google" | "crm"
+  owner: "self" | "assignee"
+  start: string
+  end: string
+}
+
+export interface TaskConflictCheckInput {
+  start: string
+  durationMinutes: number
+  assigneeId?: string
+  projectId?: string
+  excludeTaskId?: string
 }
 
 export interface TaskListParams {
@@ -110,6 +129,19 @@ export async function recreateTask(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  })
+  if (!response.ok) return parseApiError(response)
+  return parseJson(response)
+}
+
+/** Предупреждение о занятости времени: никогда не блокирует создание задачи. */
+export async function checkTaskConflicts(
+  input: TaskConflictCheckInput
+): Promise<{ data: { conflicts: TaskConflict[] } }> {
+  const response = await fetch(`${BASE_URL}/tasks/conflicts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
   })
   if (!response.ok) return parseApiError(response)
   return parseJson(response)

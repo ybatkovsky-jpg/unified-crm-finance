@@ -12,6 +12,7 @@ interface UserRow {
   lastLoginAt: string | null;
   roleCodes: RoleCode[];
   roleNames: string[];
+  googleCalendar: { email: string | null; status: string } | null;
 }
 
 interface UserAssign {
@@ -252,6 +253,10 @@ export default function UsersAdminPage() {
             </label>
           ))}
         </div>
+        <p className="text-xs text-muted-foreground">
+          Google Календарь — необязательное личное подключение: пользователь выполняет его сам
+          в разделе «Календарь» после входа в CRM.
+        </p>
       </form>
 
       {loading ? (
@@ -264,6 +269,7 @@ export default function UsersAdminPage() {
               <th>ФИО</th>
               <th>Роли</th>
               <th>Функции</th>
+              <th>Google Календарь</th>
               <th>Статус</th>
               <th>Действия</th>
             </tr>
@@ -302,6 +308,18 @@ export default function UsersAdminPage() {
                       + Назначить
                     </button>
                   </div>
+                </td>
+                <td className="whitespace-nowrap align-top">
+                  {u.googleCalendar ? (
+                    <span
+                      className={u.googleCalendar.status === "connected" ? "" : "text-destructive"}
+                      title={u.googleCalendar.email ?? undefined}
+                    >
+                      {u.googleCalendar.status === "connected" ? "подключён" : "требуется переподключение"}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">не подключён</span>
+                  )}
                 </td>
                 <td>{u.isActive ? "активен" : "заблокирован"}</td>
                 <td className="space-x-2 whitespace-nowrap">

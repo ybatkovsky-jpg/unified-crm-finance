@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
-import { RefreshCwIcon, CheckIcon, RotateCcwIcon, CalendarClockIcon, ListTodoIcon } from "lucide-react"
+import { RefreshCwIcon, CheckIcon, RotateCcwIcon, CalendarClockIcon, ListTodoIcon, Plus, Pencil } from "lucide-react"
 
 import { ApiClientError, parseJson } from "@/lib/api/shared"
 import {
-  getTasks, updateTask, rescheduleTask, recreateTask,
+  getTasks, createTask, updateTask, rescheduleTask, recreateTask,
   type TaskData,
 } from "@/lib/api/tasks"
 import { useMe } from "@/components/layout/use-me"
@@ -14,6 +14,18 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  EMPTY_TASK_SCHEDULE, TaskScheduleFields, type TaskScheduleValue,
+} from "@/components/tasks/task-schedule-fields"
+import { confirmTaskConflicts, TaskConflictWarning } from "@/components/tasks/task-conflict-warning"
+import {
+  formatTaskDuration, taskStartIso, toLocalDateInput, toLocalTimeInput,
+} from "@/lib/task-scheduling"
 
 const STATUS_LABELS: Record<string, string> = {
   todo: "К выполнению",
@@ -35,6 +47,12 @@ function formatDate(d: string | Date): string {
   return new Date(d).toLocaleDateString("ru-RU")
 }
 
+function formatDateTime(d: string | Date): string {
+  return new Date(d).toLocaleString("ru-RU", {
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  })
+}
+
 function isOverdue(t: TaskData): boolean {
   if (!t.dueDate) return false
   if (["done", "cancelled", "failed"].includes(t.status)) return false
@@ -51,6 +69,18 @@ export default function MyTasksPage() {
   const [rescheduleReason, setRescheduleReason] = useState("")
   const [busy, setBusy] = useState(false)
 
+  // Диалог создания/редактирования задачи.
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<TaskData | null>(null)
+  const [form, setForm] = useState<{
+    title: string
+    description: string
+    priority: string
+    schedule: TaskScheduleValue
+  }>({ title: "", description: "", priority: "medium", schedule: { ...EMPTY_TASK_SCHEDULE } })
+  const [formError, setFormError] = useState<string | null>(null)
+  const [formBusy, setFormBusy] = useState(false)
+
   const fetchTasks = useCallback(async () => {
     if (!me?.id) return
     setLoading(true); setError(null)
@@ -63,6 +93,85 @@ export default function MyTasksPage() {
   }, [me?.id])
 
   useEffect(() => { if (!meLoading) fetchTasks() }, [fetchTasks, meLoading])
+
+  const openCreate = () => {
+    setEditing(null)
+    setForm({ title: "", description: "", priority: "medium", schedule: { ...EMPTY_TASK_SCHEDULE } })
+    setFormError(null)
+    setFormOpen(true)
+  }
+
+  const openEdit = (task: TaskData) => {
+    setEditing(task)
+    setForm({
+      title: task.title,
+      description: task.description ?? "",
+      priority: task.priority,
+      schedule: {
+        dueDate: toLocalDateInput(task.dueDate),
+        dueTime: toLocalTimeInput(task.dueDate),
+        durationMinutes: task.durationMinutes ?? 30,
+        reminderOffsets: [...(task.reminderOffsets ?? [])],
+      },
+    })
+    setFormError(null)
+    setFormOpen(true)
+  }
+
+  const handleSaveTask = async () => {
+    if (!me?.id) return
+    const title = form.title.trim()
+    if (!title) {
+      setFormError("Укажите название задачи.")
+      return
+    }
+    setFormBusy(true)
+    setFormError(null)
+    try {
+      const dueDate = taskStartIso(form.schedule.dueDate, form.schedule.dueTime)
+      if (
+        dueDate &&
+        !(await confirmTaskConflicts(
+          {
+            start: dueDate,
+            durationMinutes: form.schedule.durationMinutes,
+            assigneeId: editing?.assigneeId ?? me.id,
+            excludeTaskId: editing?.id,
+          },
+          editing ? "сохранить изменения" : "создать задачу"
+        ))
+      ) {
+        return
+      }
+      if (editing) {
+        await updateTask(editing.id, {
+          title,
+          description: form.description.trim(),
+          priority: form.priority,
+          dueDate,
+          durationMinutes: form.schedule.durationMinutes,
+          reminderOffsets: form.schedule.reminderOffsets,
+        })
+      } else {
+        await createTask({
+          title,
+          description: form.description.trim() || undefined,
+          type: "general",
+          priority: form.priority,
+          dueDate: dueDate ?? undefined,
+          durationMinutes: form.schedule.durationMinutes,
+          reminderOffsets: form.schedule.reminderOffsets,
+          assigneeId: me.id,
+        })
+      }
+      setFormOpen(false)
+      await fetchTasks()
+    } catch (err) {
+      setFormError(err instanceof ApiClientError ? err.message : "Не удалось сохранить задачу.")
+    } finally {
+      setFormBusy(false)
+    }
+  }
 
   const handleDone = async (id: string) => {
     setBusy(true)
@@ -140,7 +249,13 @@ export default function MyTasksPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><p className="text-xs font-semibold tracking-[.18em] text-primary">РАБОЧЕЕ ПРОСТРАНСТВО</p><h1 className="signature-heading mt-2 flex items-center gap-2 text-3xl sm:text-4xl"><ListTodoIcon className="size-6" /> Мои задачи
         </h1></div>
-        <Badge variant="outline">{active.length} активных</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">{active.length} активных</Badge>
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="size-4" />
+            <span className="ml-1">Новая задача</span>
+          </Button>
+        </div>
       </div>
 
       {/* Активные задачи */}
@@ -163,7 +278,7 @@ export default function MyTasksPage() {
               {active.map((t) => {
                 const overdue = isOverdue(t)
                 return (
-                  <tr key={t.id} className="border-b last:border-0 hover:bg-muted/30">
+                  <tr key={t.id} id={`task-${t.id}`} className="scroll-mt-24 border-b last:border-0 hover:bg-muted/30">
                     <td className="p-3">
                       <div className="font-medium">{t.title}</div>
                       {t.projectId && (
@@ -180,7 +295,13 @@ export default function MyTasksPage() {
                     <td className="p-3">
                       {t.dueDate ? (
                         <span className={overdue ? "text-destructive font-medium" : ""}>
-                          {formatDate(t.dueDate)} {overdue && "⚠ просрочена"}
+                          {formatDateTime(t.dueDate)}
+                          {t.durationMinutes != null && (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {formatTaskDuration(t.durationMinutes)}
+                            </span>
+                          )}
+                          {overdue && " ⚠ просрочена"}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
@@ -188,6 +309,9 @@ export default function MyTasksPage() {
                     </td>
                     <td className="p-3 text-right">
                       <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="sm" disabled={busy || formBusy} onClick={() => openEdit(t)}>
+                          <Pencil className="size-3.5" /> Изменить
+                        </Button>
                         {t.status !== "done" && (
                           <Button variant="ghost" size="sm" disabled={busy} onClick={() => handleDone(t.id)}>
                             <CheckIcon className="size-3.5" /> Готово
@@ -239,6 +363,81 @@ export default function MyTasksPage() {
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={formOpen} onOpenChange={(open) => { if (!formBusy) setFormOpen(open) }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Редактировать задачу" : "Новая задача"}</DialogTitle>
+            <DialogDescription>
+              Время начала, продолжительность и напоминания попадут в Google Календарь,
+              если он подключён у исполнителя.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="my-task-title">Название *</Label>
+              <Input
+                id="my-task-title"
+                placeholder="Например, созвон с клиентом"
+                value={form.title}
+                onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="my-task-description">Описание</Label>
+              <Textarea
+                id="my-task-description"
+                rows={2}
+                placeholder="Детали задачи..."
+                value={form.description}
+                onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+              />
+            </div>
+
+            <TaskScheduleFields
+              idPrefix="my-task"
+              value={form.schedule}
+              onChange={(patch) =>
+                setForm((prev) => ({ ...prev, schedule: { ...prev.schedule, ...patch } }))
+              }
+            />
+
+            <div className="space-y-1.5">
+              <Label htmlFor="my-task-priority">Приоритет</Label>
+              <select
+                id="my-task-priority"
+                className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+                value={form.priority}
+                onChange={(e) => setForm((prev) => ({ ...prev, priority: e.target.value }))}
+              >
+                <option value="low">Низкий</option>
+                <option value="medium">Средний</option>
+                <option value="high">Высокий</option>
+              </select>
+            </div>
+
+            <TaskConflictWarning
+              start={taskStartIso(form.schedule.dueDate, form.schedule.dueTime)}
+              durationMinutes={form.schedule.durationMinutes}
+              assigneeId={editing?.assigneeId ?? me?.id ?? undefined}
+              excludeTaskId={editing?.id}
+            />
+
+            {formError && <p className="text-sm text-destructive">{formError}</p>}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFormOpen(false)} disabled={formBusy}>
+              Отмена
+            </Button>
+            <Button onClick={handleSaveTask} disabled={formBusy || !form.title.trim()}>
+              {formBusy ? "Сохранение..." : editing ? "Сохранить" : "Создать задачу"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

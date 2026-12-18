@@ -12,6 +12,7 @@ import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess } from '@/lib/auth/permissions'
 import {taskAuthorization,taskMutationError} from '@/lib/auth/task-mutation'
+import { scheduleCalendarReconcileForUsers } from '@/lib/google-calendar/schedule'
 
 export async function POST(
   request: NextRequest,
@@ -39,8 +40,10 @@ export async function POST(
       )
     }
 
+    const previous = await tasks.findById(id)
     const newTask = await tasks.recreate(id, new Date(body.dueDate), body.failedReason, body.assigneeId,taskAuthorization(session,body.assigneeId),session.id)
 
+    scheduleCalendarReconcileForUsers([previous?.assigneeId, newTask.assigneeId])
     return NextResponse.json({ data: newTask }, { status: 201 })
   } catch (error) {
     return taskMutationError(error,'recreate task')

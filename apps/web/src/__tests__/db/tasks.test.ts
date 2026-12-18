@@ -46,6 +46,8 @@ function makeTask(overrides: Record<string, unknown> = {}) {
     type: 'general',
     status: 'todo',
     priority: 'medium',
+    durationMinutes: null,
+    reminderOffsets: [],
     dueDate: new Date('2026-07-15'),
     contactId: null,
     projectId: null,
@@ -183,6 +185,26 @@ describe('TaskRepository', () => {
         tasks.create({ title: 'Test', type: 'general', status: 'todo', projectId: 'bad-project', createdBy: 'user-1' })
       ).rejects.toThrow('Project bad-project not found')
     })
+
+    it('валидирует продолжительность и нормализует напоминания', async () => {
+      const task = makeTask()
+      vi.mocked(prisma.task.create).mockResolvedValueOnce(task as any)
+      await tasks.create({
+        title: 'Созвон', type: 'general', status: 'todo', createdBy: 'user-1',
+        durationMinutes: 60, reminderOffsets: [15, 1440, 60],
+      })
+      expect(prisma.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ durationMinutes: 60, reminderOffsets: [1440, 60, 15] }),
+        })
+      )
+      await expect(tasks.create({
+        title: 'Bad', type: 'general', status: 'todo', createdBy: 'user-1', durationMinutes: 0,
+      })).rejects.toMatchObject({ statusCode: 400 })
+      await expect(tasks.create({
+        title: 'Bad', type: 'general', status: 'todo', createdBy: 'user-1', reminderOffsets: [15, 15],
+      })).rejects.toMatchObject({ statusCode: 400 })
+    })
   })
 
   // ── update ───────────────────────────────────────────────────────
@@ -221,6 +243,21 @@ describe('TaskRepository', () => {
           }),
         })
       )
+    })
+
+    it('валидирует продолжительность и нормализует напоминания при редактировании', async () => {
+      const task = makeTask()
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(task as any)
+      const updated = makeTask({ durationMinutes: 120, reminderOffsets: [120, 30] })
+      vi.mocked(prisma.task.update).mockResolvedValueOnce(updated as any)
+      await tasks.update('task-1', { durationMinutes: 120, reminderOffsets: [30, 120] })
+      expect(prisma.task.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ durationMinutes: 120, reminderOffsets: [120, 30] }),
+        })
+      )
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(task as any)
+      await expect(tasks.update('task-1', { durationMinutes: 1441 })).rejects.toMatchObject({ statusCode: 400 })
     })
   })
 
@@ -273,6 +310,21 @@ describe('TaskRepository', () => {
       const result = await tasks.reschedule('old-2', new Date('2026-08-01'))
 
       expect(result.originalTaskId).toBe('root-1')
+    })
+
+    it('переносит продолжительность и напоминания в задачу-преемник', async () => {
+      const old = makeTask({ id: 'old-4', durationMinutes: 90, reminderOffsets: [60, 15] })
+      vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(old as any)
+      vi.mocked(prisma.task.update).mockResolvedValueOnce({ ...old, status: 'failed' } as any)
+      vi.mocked(prisma.task.create).mockResolvedValueOnce(
+        makeTask({ id: 'new-4', durationMinutes: 90, reminderOffsets: [60, 15] }) as any
+      )
+      await tasks.reschedule('old-4', new Date('2026-08-02'))
+      expect(prisma.task.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ durationMinutes: 90, reminderOffsets: [60, 15] }),
+        })
+      )
     })
 
     it('бросает если старая задача не найдена', async () => {

@@ -16,6 +16,7 @@ import { tasks } from '@/lib/db/tasks'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess } from '@/lib/auth/permissions'
 import {taskAuthorization,taskMutationError} from '@/lib/auth/task-mutation'
+import { scheduleCalendarReconcileForUsers } from '@/lib/google-calendar/schedule'
 
 export async function PATCH(
   request: NextRequest,
@@ -39,8 +40,11 @@ export async function PATCH(
     if (body.dueDate !== undefined) {
       updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null
     }
+    if (body.durationMinutes !== undefined) updateData.durationMinutes = body.durationMinutes
+    if (body.reminderOffsets !== undefined) updateData.reminderOffsets = body.reminderOffsets
 
     const step = dealTaskStep(id)
+    const previous = await tasks.findById(id)
 
     // Завершение шага воронки: задача закрывается, сделка переходит на
     // следующую стадию, а sync создаёт задачу уже новой стадии. Проверка прав
@@ -52,11 +56,13 @@ export async function PATCH(
         ? await tasks.update(id, rest, taskAuthorization(session, body.assigneeId), session.id)
         : await tasks.findById(id)
       if (task?.dealId) await syncDealWorkflowAfterChange({ dealId: task.dealId }, session.id)
+      scheduleCalendarReconcileForUsers([previous?.assigneeId, task?.assigneeId])
       return NextResponse.json({ data: task })
     }
 
     const task = await tasks.update(id, updateData, taskAuthorization(session, body.assigneeId), session.id)
     if (task.dealId && dealTaskStep(task.id)) await syncDealWorkflowAfterChange({ dealId: task.dealId }, session.id)
+    scheduleCalendarReconcileForUsers([previous?.assigneeId, task.assigneeId])
     return NextResponse.json({ data: task })
   } catch (error) {
     return taskMutationError(error,'update task')
@@ -74,7 +80,8 @@ export async function DELETE(
 
     const { id } = await params
 
-    await tasks.softDelete(id,taskAuthorization(session,undefined),session.id)
+    const task=await tasks.softDelete(id,taskAuthorization(session,undefined),session.id)
+    scheduleCalendarReconcileForUsers([task.assigneeId])
     return NextResponse.json({ data: { id }, message: 'Task deleted' })
   } catch (error) {
     return taskMutationError(error,'delete task')

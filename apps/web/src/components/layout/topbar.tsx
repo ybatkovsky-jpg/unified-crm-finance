@@ -10,7 +10,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useState, useRef, useEffect } from "react"
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { signatureMotion } from "@/lib/signature-motion"
-import { Menu, LogOut, User as UserIcon } from "lucide-react"
+import { Menu, LogOut, User as UserIcon, CalendarClock } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
@@ -150,6 +150,14 @@ export function Topbar({ onOpenMobile, mobileOpen }: { onOpenMobile: () => void;
                     <p className="truncate text-xs text-muted-foreground">{me.email}</p>
                   )}
                 </div>
+                <Link
+                  href="/calendar"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <CalendarClock className="size-4" />
+                  Google Календарь
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

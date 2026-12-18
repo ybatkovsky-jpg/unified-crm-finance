@@ -15,6 +15,8 @@ import { isAdminOrDirector,requireSectionAccess } from '@/lib/auth/permissions'
 import {validateNewTaskLinks} from '@/lib/auth/task-scope'
 import {budgetId} from '@/lib/db/budget-validation'
 import { prisma } from '@/lib/db/prisma'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { scheduleCalendarReconcileForUsers } from '@/lib/google-calendar/schedule'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -144,6 +146,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       status: 'todo',
       priority: body.priority ?? 'medium',
       dueDate: body.dueDate ? new Date(body.dueDate) : null,
+      durationMinutes: body.durationMinutes ?? null,
+      reminderOffsets: body.reminderOffsets ?? [],
       contactId: body.contactId ?? null,
       projectId: body.projectId ?? null,
       dealId: body.dealId ?? null,
@@ -153,8 +157,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const task = await tasks.create(createData,session.id)
+    scheduleCalendarReconcileForUsers([task.assigneeId])
     return NextResponse.json({ data: task }, { status: 201 })
   } catch (error) {
+    if (error && typeof error === 'object' && typeof (error as { statusCode?: unknown }).statusCode === 'number') {
+      return mapErrorToResponse(error, 'create task')
+    }
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (
       message.includes('Invalid task') ||

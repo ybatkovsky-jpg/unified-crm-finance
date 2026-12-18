@@ -9,6 +9,7 @@ import { getTasks, type TaskData } from "@/lib/api/tasks"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { formatTaskDuration } from "@/lib/task-scheduling"
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -128,7 +129,16 @@ export default function AllTasksPage() {
                     <td className="p-3"><Badge variant="outline">{TYPE_LABELS[t.type] ?? t.type}</Badge></td>
                     <td className="p-3"><Badge variant="secondary">{STATUS_LABELS[t.status] ?? t.status}</Badge></td>
                     <td className={`p-3 ${overdue ? "text-destructive font-medium" : ""}`}>
-                      {t.dueDate ? formatDate(t.dueDate) : "—"}
+                      {t.dueDate
+                        ? new Date(t.dueDate).toLocaleString("ru-RU", {
+                            day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+                          })
+                        : "—"}
+                      {t.dueDate && t.durationMinutes != null && (
+                        <span className="block text-xs text-muted-foreground">
+                          {formatTaskDuration(t.durationMinutes)}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 )

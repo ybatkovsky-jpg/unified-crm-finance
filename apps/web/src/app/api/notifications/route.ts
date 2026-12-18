@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { notifications } from '@/lib/db/notifications'
 import { getSession } from '@/lib/auth/session'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { materializeTaskReminders } from '@/lib/notifications/task-reminders'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -18,6 +19,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // IDOR-fix: всегда используем session.id; userId из query игнорируется.
     const userId = session.id
+    // Ленивые напоминания о задачах: создаём наступившие до выборки уведомлений.
+    try {
+      await materializeTaskReminders(userId)
+    } catch (error) {
+      console.error('[notifications GET] task reminders failed:', error)
+    }
     const searchParams = request.nextUrl.searchParams
     const unreadOnly = searchParams.get('unreadOnly') === 'true'
     const type = searchParams.get('type')

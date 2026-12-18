@@ -16,6 +16,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
+import {
+  EMPTY_TASK_SCHEDULE,
+  TaskScheduleFields,
+  type TaskScheduleValue,
+} from "@/components/tasks/task-schedule-fields"
+import { confirmTaskConflicts, TaskConflictWarning } from "@/components/tasks/task-conflict-warning"
+import { taskStartIso } from "@/lib/task-scheduling"
 
 interface Props {
   projectId: string
@@ -42,7 +49,7 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [description, setDescription] = useState("")
-  const [dueDate, setDueDate] = useState("")
+  const [schedule, setSchedule] = useState<TaskScheduleValue>({ ...EMPTY_TASK_SCHEDULE })
   const [assigneeId, setAssigneeId] = useState<string>("")
 
   const info = LABELS[measurementType]
@@ -51,12 +58,26 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
     setSaving(true)
     setError(null)
     try {
+      const start = taskStartIso(schedule.dueDate, schedule.dueTime)
+      if (
+        start &&
+        !(await confirmTaskConflicts({
+          start,
+          durationMinutes: schedule.durationMinutes,
+          assigneeId: assigneeId || undefined,
+          projectId,
+        }))
+      ) {
+        return
+      }
       await createTask({
         title: `${info.title} — ${projectName}`,
         description: description || `Выезд на объект по проекту «${projectName}». ${info.desc}`,
         type: measurementType,
         priority: "high",
-        dueDate: dueDate || undefined,
+        dueDate: start ?? undefined,
+        durationMinutes: schedule.durationMinutes,
+        reminderOffsets: schedule.reminderOffsets,
         projectId,
         contactId: contactId ?? undefined,
         assigneeId: assigneeId || undefined,
@@ -75,7 +96,7 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
       setSuccess(false)
       setError(null)
       setDescription("")
-      setDueDate("")
+      setSchedule({ ...EMPTY_TASK_SCHEDULE })
       setAssigneeId("")
     }
     setOpen(open)
@@ -132,15 +153,11 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="meas-date">Дата выезда (необязательно)</Label>
-                <Input
-                  id="meas-date"
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                />
-              </div>
+              <TaskScheduleFields
+                idPrefix="meas-task"
+                value={schedule}
+                onChange={(patch) => setSchedule((prev) => ({ ...prev, ...patch }))}
+              />
 
               <div className="space-y-1.5">
                 <Label htmlFor="meas-assignee">Исполнитель</Label>
@@ -152,6 +169,13 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
                   placeholder="Выберите исполнителя"
                 />
               </div>
+
+              <TaskConflictWarning
+                start={taskStartIso(schedule.dueDate, schedule.dueTime)}
+                durationMinutes={schedule.durationMinutes}
+                assigneeId={assigneeId || undefined}
+                projectId={projectId}
+              />
 
               {error && <p className="text-sm text-destructive">{error}</p>}
             </div>

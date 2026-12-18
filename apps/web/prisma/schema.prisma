@@ -1032,6 +1032,10 @@ model Task {
   type                       String    @default("client")
   status                     String    @default("todo")
   priority                   String    @default("medium")
+  /// Продолжительность задачи в минутах (начало — dueDate). null — не задана и не синхронизируется.
+  durationMinutes            Int?
+  /// Напоминания за N минут до начала (15/30/60/120/1440), не более 5. Дублируются в Google Календарь.
+  reminderOffsets            Int[]     @default([])
   dueDate                    DateTime?
   completedAt                DateTime?
   contactId                  String?
@@ -1067,6 +1071,7 @@ model Task {
   OrgFunction                OrgFunction?  @relation(fields: [orgFunctionId], references: [id])
   Other_Task_OriginalTask    Task[]    @relation("TaskLineage")
   Other_Task_ParentTask      Task?    @relation("TaskReschedule")
+  TaskCalendarEvent          TaskCalendarEvent[]
 
   @@index([deletedAt])
   @@index([projectId])
@@ -1082,6 +1087,45 @@ model Task {
   @@unique([parentTaskId], map: "Task_parentTaskId_key")
   @@unique([templateId, plannedDate], map: "Task_templateId_plannedDate_key")
   @@index([orgFunctionId])
+}
+
+/// Связь задачи с событием, созданным в личном Google Календаре исполнителя.
+/// Одна задача — одно событие на пользователя; запись живёт и после отключения
+/// интеграции, чтобы повторное подключение не плодило дубли.
+model TaskCalendarEvent {
+  id            String   @id
+  taskId        String
+  userId        String
+  googleEventId String
+  calendarId    String   @default("primary")
+  eventStart    DateTime
+  eventEnd      DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime
+  Task          Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  User          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([userId])
+  @@index([googleEventId])
+}
+
+/// Необязательное личное подключение Google Календаря (OAuth 2.0, offline).
+/// refreshTokenEnc — AES-256-GCM шифр текстом, ключ производный от AUTH_SECRET.
+/// status: connected | needs_reauth.
+model GoogleCalendarConnection {
+  id              String    @id
+  userId          String    @unique
+  googleEmail     String?
+  refreshTokenEnc String
+  scope           String?
+  calendarId      String    @default("primary")
+  status          String    @default("connected")
+  lastError       String?
+  lastSyncedAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime
+  User            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// PLAT-06: Отдел компании (Продажи, Производство, Закупки/Склад, Финансы...).
@@ -1274,6 +1318,8 @@ model User {
   /// PLAT-06: шаблоны, где пользователь — фиксированный исполнитель.
   TaskTemplate_TaskTemplate_fixedAssigneeToUser     TaskTemplate[]         @relation("TaskTemplate_fixedAssigneeToUser")
   DealAttachment_uploadedByToUser                   DealAttachment[]       @relation("DealAttachment_uploadedByToUser")
+  GoogleCalendarConnection                          GoogleCalendarConnection?
+  TaskCalendarEvent                                 TaskCalendarEvent[]
 
   @@index([deletedAt])
   @@index([isActive])

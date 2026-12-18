@@ -26,6 +26,7 @@ export async function GET() {
       isActive: true,
       lastLoginAt: true,
       UserRole: { select: { Role: { select: { code: true, name: true } } } },
+      GoogleCalendarConnection: { select: { googleEmail: true, status: true } },
     },
     orderBy: { email: 'asc' },
   });
@@ -37,6 +38,9 @@ export async function GET() {
     lastLoginAt: u.lastLoginAt,
     roleCodes: u.UserRole.map((ur) => ur.Role.code).filter(isRoleCode),
     roleNames: u.UserRole.map((ur) => ur.Role.name),
+    googleCalendar: u.GoogleCalendarConnection
+      ? { email: u.GoogleCalendarConnection.googleEmail, status: u.GoogleCalendarConnection.status }
+      : null,
   }));
   return NextResponse.json({ data });
 }

@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto'
 import {auditTask} from './task-audit'
 import { ConflictError,NotFoundError,ValidationError } from './errors'
 import { dealTaskStep,manualDealSteps } from '@/lib/deal-workflow'
+import { normalizeReminderOffsets,validateTaskScheduleFields } from '@/lib/task-scheduling'
 
 export const TASK_TYPES = ['measurement_1', 'measurement_2', 'installation', 'general', 'client', 'org'] as const
 export type TaskType = (typeof TASK_TYPES)[number]
@@ -99,6 +100,11 @@ export class TaskRepository {
     if (data.status && !TASK_STATUSES.includes(data.status as TaskStatus)) {
       throw new Error(`Invalid task status: ${data.status}`)
     }
+    const scheduleError=validateTaskScheduleFields({
+      durationMinutes:data.durationMinutes,
+      reminderOffsets:data.reminderOffsets,
+    })
+    if(scheduleError)throw new ValidationError(scheduleError)
 
     if (data.assigneeId) {
       const u = await prisma.user.findUnique({ where: { id: data.assigneeId }, select: { id: true } })
@@ -112,7 +118,12 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const task=await tx.task.create({
-        data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()},
+        data:{
+          ...data,
+          id:data.id??randomUUID(),
+          reminderOffsets:Array.isArray(data.reminderOffsets)?normalizeReminderOffsets(data.reminderOffsets):data.reminderOffsets,
+          updatedAt:data.updatedAt??new Date(),
+        },
         include:ASSIGNEE_INCLUDE,
       })
       await auditTask(tx,actorId,'create',null,task)
@@ -142,6 +153,14 @@ export class TaskRepository {
       if(data.type&&!TASK_TYPES.includes(data.type as TaskType))throw new ValidationError(`Invalid task type: ${data.type}`)
       if(data.status&&!TASK_STATUSES.includes(data.status as TaskStatus))throw new ValidationError(`Invalid task status: ${data.status}`)
       if(data.dueDate instanceof Date&&!Number.isFinite(data.dueDate.getTime()))throw new ValidationError('Invalid dueDate')
+      const scheduleError=validateTaskScheduleFields({
+        durationMinutes:data.durationMinutes,
+        reminderOffsets:data.reminderOffsets,
+      })
+      if(scheduleError)throw new ValidationError(scheduleError)
+      if(Array.isArray(data.reminderOffsets)){
+        data={...data,reminderOffsets:normalizeReminderOffsets(data.reminderOffsets)}
+      }
       const step=dealTaskStep(id)
       if(step&&data.status!==undefined&&(
         !['todo','in_progress','done'].includes(data.status)||
@@ -176,7 +195,8 @@ export class TaskRepository {
       const predecessor=await tx.task.update({where:{id},data:{status:opts.cancel?'cancelled':'failed',failedReason:opts.failedReason??null,completedAt:null,updatedAt:new Date()}})
       const successor=await tx.task.create({data:{
         id:randomUUID(),title:old.title,description:old.description,type:old.type,status:'todo',priority:old.priority,
-        dueDate:newDueDate,contactId:old.contactId,projectId:old.projectId,dealId:old.dealId,
+        dueDate:newDueDate,durationMinutes:old.durationMinutes,reminderOffsets:old.reminderOffsets,
+        contactId:old.contactId,projectId:old.projectId,dealId:old.dealId,
         orgFunctionId:old.orgFunctionId,assigneeId:opts.assigneeId??old.assigneeId,createdBy:old.createdBy,
         originalTaskId:old.originalTaskId??old.id,parentTaskId:old.id,updatedAt:new Date(),
       },include:ASSIGNEE_INCLUDE})
