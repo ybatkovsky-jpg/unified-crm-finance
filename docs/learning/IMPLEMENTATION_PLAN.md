@@ -33,7 +33,7 @@
 ## Открытые инженерные хвосты (не POLICY_PENDING)
 
 - Нагрузка 100/500/1000 сотрудников, p95 и массовое назначение под нагрузкой — NOT RUN.
-- Реальная конкурентная гонка PostgreSQL (одновременные публикация/назначение/старт/сдача) — NOT RUN; проверен только управляемый rollback.
+- Реальная конкурентная гонка PostgreSQL: ограниченный сценарий PASS — 12× publish (1×200, 11×409), 12× start (один attempt), 12× submit (одна сданная попытка, задача done, без расхождений); см. UAT_REPORT. Нагрузка 100/500/1000 — NOT RUN.
 - Браузерный UAT LMS-08 (ordering/matching UI, save/resume) — NOT RUN.
 - Браузерный UAT новых ролей LMS-06 и негативных веток — NOT RUN; педагогическая приёмка контента — NOT RUN.
 - Accessibility: только автоматический axe-core 4.10.2 — `/learning` под администратором (1440×900, WCAG 2 A/AA) 0 violations; keyboard/screen-reader/employee-состояния и регрессионный UAT всего CRM — NOT RUN.
