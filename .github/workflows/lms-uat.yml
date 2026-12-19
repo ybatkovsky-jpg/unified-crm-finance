@@ -36,12 +36,14 @@ jobs:
       run:
         working-directory: apps/web
     env:
-      DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/lms_ci
       SESSION_COOKIE_SECURE: 'false'
       NEXT_TELEMETRY_DISABLED: '1'
       LMS_TEST_ADMIN_PASSWORD: admin123
-      LMS_SCREENSHOT_DIR: ${{ runner.temp }}/lms-screenshots
     steps:
+      - name: Configure isolated test environment
+        run: |
+          echo "DATABASE_URL=postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/lms_ci" >> "$GITHUB_ENV"
+          echo "LMS_SCREENSHOT_DIR=${{ runner.temp }}/lms-screenshots" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
