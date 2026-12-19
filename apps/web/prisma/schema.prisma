@@ -1071,6 +1071,7 @@ model Task {
   OrgFunction                OrgFunction?  @relation(fields: [orgFunctionId], references: [id])
   Other_Task_OriginalTask    Task[]    @relation("TaskLineage")
   Other_Task_ParentTask      Task?    @relation("TaskReschedule")
+  LearningAssignment        LearningAssignment?
   TaskCalendarEvent          TaskCalendarEvent[]
 
   @@index([deletedAt])
@@ -1319,6 +1320,7 @@ model User {
   TaskTemplate_TaskTemplate_fixedAssigneeToUser     TaskTemplate[]         @relation("TaskTemplate_fixedAssigneeToUser")
   DealAttachment_uploadedByToUser                   DealAttachment[]       @relation("DealAttachment_uploadedByToUser")
   GoogleCalendarConnection                          GoogleCalendarConnection?
+  LearningAssignment                                LearningAssignment[]
   TaskCalendarEvent                                 TaskCalendarEvent[]
 
   @@index([deletedAt])
@@ -1544,4 +1546,61 @@ model WarehouseReservation {
   remaining Float
   createdAt DateTime @default(now())
   @@index([warehouseItemId, bomItemId])
+}
+
+// A published program revision is immutable. Assignments retain the exact revision.
+model LearningProgram {
+  id            String @id @default(uuid())
+  code          String
+  version       Int
+  title         String
+  roleCodes     String[]
+  materials     Json
+  questions     Json
+  passPercent   Int
+  maxAttempts   Int
+  cooldownMin   Int
+  dueDays       Int
+  reminderOffsets Int[] @default([])
+  publishedAt   DateTime?
+  createdAt     DateTime @default(now())
+  createdBy     String
+  assignments   LearningAssignment[]
+
+  @@unique([code, version])
+  @@index([publishedAt])
+}
+
+model LearningAssignment {
+  id            String @id @default(uuid())
+  userId        String
+  programId     String
+  taskId        String @unique
+  acknowledged  String[] @default([])
+  dueAt         DateTime
+  completedAt   DateTime?
+  createdAt     DateTime @default(now())
+  user          User @relation(fields: [userId], references: [id])
+  program       LearningProgram @relation(fields: [programId], references: [id])
+  task          Task @relation(fields: [taskId], references: [id])
+  attempts      LearningAttempt[]
+
+  @@unique([userId, programId])
+  @@index([userId, completedAt])
+  @@index([dueAt])
+}
+
+model LearningAttempt {
+  id           String @id @default(uuid())
+  assignmentId String
+  number       Int
+  questionIds  String[]
+  answers      Json
+  score        Int?
+  passed       Boolean?
+  startedAt    DateTime @default(now())
+  submittedAt  DateTime?
+  assignment   LearningAssignment @relation(fields: [assignmentId], references: [id])
+
+  @@unique([assignmentId, number])
 }

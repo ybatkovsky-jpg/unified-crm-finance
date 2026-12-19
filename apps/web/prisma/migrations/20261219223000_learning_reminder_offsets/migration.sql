@@ -1,0 +1,2 @@
+ALTER TABLE "LearningProgram"
+  ADD COLUMN "reminderOffsets" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[];

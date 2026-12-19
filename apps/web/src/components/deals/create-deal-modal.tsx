@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { ContextHelp } from "@/components/learning/context-help"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -225,6 +226,7 @@ export function CreateDealModal({
           <form onSubmit={handleSubmit}>
             <DialogHeader>
               <DialogTitle>Новая сделка</DialogTitle>
+              <div className="self-start"><ContextHelp contextPath="/deals" /></div>
               <DialogDescription>
                 Создайте новую сделку в воронке продаж.
               </DialogDescription>

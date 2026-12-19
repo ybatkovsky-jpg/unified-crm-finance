@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 import { NotificationBell } from "@/components/notification-bell"
 import { ThemeToggle } from "./theme-toggle"
+import { ContextHelp } from "@/components/learning/context-help"
 import { GlobalSearch } from "./global-search"
 import { getActiveSection, visibleNavSection } from "./nav-config"
 import { useMe } from "./use-me"
@@ -114,6 +115,7 @@ export function Topbar({ onOpenMobile, mobileOpen }: { onOpenMobile: () => void;
 
       {/* Right cluster */}
       <div className="ml-auto flex shrink-0 items-center gap-1 lg:ml-0">
+        <ContextHelp />
         <ThemeToggle />
         <NotificationBell />
 

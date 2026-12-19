@@ -37,6 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DealOffersSection } from "@/components/deals/deal-offers-section"
 import { DealTimeline } from "@/components/deals/deal-timeline"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import { DealContactsSection } from "@/components/deals/deal-contacts-section"
@@ -931,6 +932,8 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             contactId={deal.contactId ?? null}
             onCustomerChange={() => fetchDeal(deal.id)}
           />
+
+          <DealOffersSection dealId={deal.id} />
 
           {/* Лента активности: история стадий + комментарии в одном потоке */}
           <Card>

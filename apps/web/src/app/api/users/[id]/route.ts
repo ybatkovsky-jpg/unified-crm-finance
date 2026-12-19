@@ -3,6 +3,7 @@ import type {Prisma} from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { getSession } from '@/lib/auth/session';
 import { hashPassword } from '@/lib/auth/password';
+import { assignPublishedPrograms } from '@/lib/db/learning';
 import { isRoleCode } from '@/lib/auth/roles';
 import { isAdminOrDirector } from '@/lib/auth/permissions';
 import {lockUserAdministration,hasLiveLeadership,canRemoveLeadership} from '@/lib/auth/user-mutation';
@@ -61,6 +62,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
         await tx.userRole.deleteMany({where:{userId:id}});
         await tx.userRole.createMany({data:newRoles.map(role=>({userId:id,roleId:role.id}))});
       }
+      if ((data.isActive===true || newRoles) && (data.isActive??target.isActive)) await assignPublishedPrograms(tx,id,actor.id);
       return success();
     });
   }catch(e){if((e as {code?:string}).code==='P2002')return error('Пользователь с таким email уже есть',409);throw e;}
