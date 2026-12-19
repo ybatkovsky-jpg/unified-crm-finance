@@ -21,3 +21,26 @@ V2: `apps/web/src/lib/learning/sales-draft-v2.json`, отдельная реда
 ## Дополнение: явный импорт v2 и регрессия
 
 0549999: POST /api/learning action `sales-draft-v2`, только черновик, существующий leadership guard; кнопка v1 не изменена. 6f820c4: два теста состава и сохранения черновика; b27cbf0: четыре теста cooldown, исчерпания, роли и защиты задач; d0e8df4: 11 параметризованных проверок управляющих действий и импорта. Тесты проверены ведущим на 7318a19 (LMS 27/27, full 922/922); моки не доказывают конкурентную работу PostgreSQL. 2041398 восстановил рендер DealOffersSection в карточке сделки; cea3d8e добавил статический тест. На 3298c15 v2-браузерный UAT и CI LMS UAT — PASS. NO-GO сохраняется.
+
+## LMS-06: материалы семи ролей
+
+Пути страниц ниже относительно `apps/web/src/app/(app)/`, API относительно `apps/web/src/app/`, компоненты и lib относительно `apps/web/src/`.
+
+| ID | Операция | Источник | Статус |
+|---|---|---|---|
+| INS-ADMIN-001 | Создание пользователя | settings/users/page.tsx; api/users/route.ts | Черновик |
+| INS-ADMIN-002 | Управление доступом | settings/users/page.tsx; auth/roles.ts | Черновик |
+| INS-DIRECTOR-001 | Контроль назначения обучения | components/learning/learning-center.tsx; api/learning/route.ts | Черновик |
+| INS-DIRECTOR-002 | Контроль финансовых транзакций | finance/transactions/page.tsx; api/transactions/route.ts | Черновик |
+| INS-TECHNOLOGIST-001 | Создание спецификации | components/procurement/bom-section.tsx; api/bom/route.ts | Черновик |
+| INS-TECHNOLOGIST-002 | Редактирование и блокировка BOM | components/procurement/bom-section.tsx; api/bom/[id]/lock/route.ts | Черновик |
+| INS-SUPPLY-001 | Запросы поставщикам | procurement/purchase-requests/page.tsx; api/purchase-requests/route.ts | Черновик |
+| INS-SUPPLY-002 | Регистрация счёта поставщика | components/procurement/invoice-upload-dialog.tsx; api/invoices/route.ts | Черновик |
+| INS-INSTALLER-001 | Просмотр доступных заказов | projects/page.tsx; api/projects/[id]/route.ts | Черновик |
+| INS-INSTALLER-002 | Работа с личными задачами | tasks/page.tsx; lib/db/tasks.ts | Черновик |
+| INS-ACCOUNTANT-001 | Проверка и регистрация транзакций | finance/transactions/page.tsx; api/transactions/route.ts | Черновик |
+| INS-ACCOUNTANT-002 | Просмотр прибылей и убытков | accounting/pnl/page.tsx | Черновик |
+| INS-STOREKEEPER-001 | Проверка складских остатков | procurement/warehouse/page.tsx | Черновик |
+| INS-STOREKEEPER-002 | Складские операции | procurement/warehouse/[id]/page.tsx; api/warehouse/[id]/transactions/route.ts | Черновик |
+
+Ограничения: installer — GET проекта ограничен managerId при одиночной роли, назначение монтажником не гарантирует доступ; supply — не canRecordFinance; storekeeper — нет раздела projects, запись BOM требует отдельного права; отдельное утверждение владельцем в LMS UI не подтверждено. Практика монтажа/акта, полная сверка складских и финансовых операций и регламенты требуют отдельной проверки. Новые программы не импортированы и не опубликованы.
