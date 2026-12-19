@@ -45,6 +45,7 @@ export interface ProgramInput {
   maxAttempts: number
   cooldownMin: number
   dueDays: number
+  reminderOffsets: number[]
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -69,6 +70,11 @@ export function parseProgram(value: unknown): ProgramInput {
     !Array.isArray(value.materials) || value.materials.length === 0 || value.materials.length > 100 ||
     !Array.isArray(value.questions) || value.questions.length === 0 || value.questions.length > 500) {
     throw new ValidationError('Проверьте параметры программы, роли, материалы и вопросы.')
+  }
+  const reminderOffsets = value.reminderOffsets === undefined ? [] : value.reminderOffsets
+  if (!Array.isArray(reminderOffsets) || !reminderOffsets.every(offset => integer(offset, 1, 43200)) ||
+      new Set(reminderOffsets).size !== reminderOffsets.length) {
+    throw new ValidationError('Напоминания: уникальные целые минуты от 1 до 43200.')
   }
   const materials: LearningMaterial[] = value.materials.map(material => {
     if (!record(material) || !nonempty(material.id, 80) || !nonempty(material.title, 200) ||
@@ -110,7 +116,7 @@ export function parseProgram(value: unknown): ProgramInput {
   }
   return { code: value.code, version: value.version, title: value.title, roleCodes: [...new Set(value.roleCodes)],
     materials, questions, passPercent: value.passPercent, maxAttempts: value.maxAttempts,
-    cooldownMin: value.cooldownMin, dueDays: value.dueDays }
+    cooldownMin: value.cooldownMin, dueDays: value.dueDays, reminderOffsets: [...reminderOffsets] }
 }
 
 export function scoreAttempt(questions: LearningQuestion[], answers: unknown, passPercent: number) {
