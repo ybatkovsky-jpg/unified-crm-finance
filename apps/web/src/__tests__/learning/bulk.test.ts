@@ -41,3 +41,56 @@ describe('bulk learning', () => {
     expect(db.learningAssignment.findMany).toHaveBeenLastCalledWith(expect.objectContaining({include:expect.objectContaining({attempts:expect.objectContaining({orderBy:{number:'asc'}})})}))
   })
 })
+
+function assignmentFixture() {
+  const users = ['a', 'b'].map(id => ({ id, name: id.toUpperCase(), isActive: true, deletedAt: null, UserRole: [{ Role: { code: 'admin' } }] }))
+  const program = { id: 'p', code: 'course', version: 1, title: 'Course', roleCodes: ['admin'], dueDays: 7, publishedAt: new Date() }
+  const assignments: { userId: string; programId: string; taskId: string }[] = []
+  const raw = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    user: { findMany: vi.fn().mockResolvedValue(users), findUnique: vi.fn(async ({ where }: { where: { id: string } }) => users.find(u => u.id === where.id)) },
+    learningProgram: { findMany: vi.fn().mockResolvedValue([program]) },
+    learningAssignment: {
+      findMany: vi.fn(async () => [...assignments]),
+      findUnique: vi.fn(async ({ where }: { where: { userId_programId: { userId: string; programId: string } } }) => assignments.find(a => a.userId === where.userId_programId.userId && a.programId === where.userId_programId.programId) ?? null),
+      create: vi.fn(async ({ data }: { data: typeof assignments[number] }) => { assignments.push(data); return data }),
+    },
+    task: { create: vi.fn(async ({ data }: { data: { id: string } }) => data) },
+    notification: { create: vi.fn().mockResolvedValue({}) },
+  }
+  return { raw, assignments, tx: raw as unknown as Prisma.TransactionClient }
+}
+
+describe('bulk assignment writes', () => {
+  it('creates tasks, assignments and notifications for both users and reports counts', async () => {
+    const { raw, tx, assignments } = assignmentFixture()
+    expect(await bulkAssign(tx, ['b', 'a'], 'leader', false)).toEqual({
+      users: [{ userId: 'a', name: 'A', assigned: 1, skipped: 0 }, { userId: 'b', name: 'B', assigned: 1, skipped: 0 }],
+      assigned: 2, skipped: 0, usersWithoutNew: 0,
+    })
+    expect(assignments.map(a => a.userId)).toEqual(['a', 'b'])
+    expect(raw.task.create).toHaveBeenCalledTimes(2)
+    expect(raw.notification.create).toHaveBeenCalledTimes(2)
+    expect(new Set(assignments.map(a => a.taskId)).size).toBe(2)
+    for (const a of assignments) expect(raw.task.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ id: a.taskId, assigneeId: a.userId, createdBy: 'leader' }) }))
+  })
+  it('repeats the same request without creating any additional records', async () => {
+    const { raw, tx, assignments } = assignmentFixture()
+    await bulkAssign(tx, ['a', 'b'], 'leader', false)
+    expect(await bulkAssign(tx, ['a', 'b'], 'leader', false)).toEqual({
+      users: [{ userId: 'a', name: 'A', assigned: 0, skipped: 1 }, { userId: 'b', name: 'B', assigned: 0, skipped: 1 }],
+      assigned: 0, skipped: 2, usersWithoutNew: 2,
+    })
+    expect(assignments).toHaveLength(2)
+    expect(raw.learningAssignment.create).toHaveBeenCalledTimes(2)
+    expect(raw.task.create).toHaveBeenCalledTimes(2)
+    expect(raw.notification.create).toHaveBeenCalledTimes(2)
+  })
+  it('propagates a second-user write failure to the enclosing transaction (not a database rollback test)', async () => {
+    const { raw, tx } = assignmentFixture()
+    raw.notification.create.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('second user failure'))
+    await expect(bulkAssign(tx, ['a', 'b'], 'leader', false)).rejects.toThrow('second user failure')
+    expect(raw.learningAssignment.create).toHaveBeenCalledTimes(2)
+    expect(raw.notification.create).toHaveBeenCalledTimes(2)
+  })
+})
