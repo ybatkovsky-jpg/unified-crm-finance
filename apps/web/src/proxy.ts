@@ -4,7 +4,7 @@ import {SESSION_COOKIE} from '@/lib/auth/cookies';
 import {pathToSection,effectiveSections,hasSection} from '@/lib/auth/roles';
 import {SECTION_HOME} from '@/components/layout/section-home';
 
-const PUBLIC=new Set(['/login','/api/health','/api/auth/login','/api/auth/logout','/signature/interior.webp','/signature/brand.webp','/favicon.ico']);
+const PUBLIC=new Set(['/login','/privacy','/privacy/','/api/health','/api/auth/login','/api/auth/logout','/signature/interior.webp','/signature/brand.webp','/favicon.ico']);
 export async function proxy(request:NextRequest){
   const pathname=request.nextUrl.pathname;
   if(PUBLIC.has(pathname)||pathname.startsWith('/_next/'))return NextResponse.next();

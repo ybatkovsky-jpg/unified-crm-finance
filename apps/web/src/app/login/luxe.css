@@ -33,6 +33,9 @@ body:has(> .luxe-login) { margin:0; }
 .luxe-submit{width:100%;min-height:46px;margin-top:24px;border:1px solid #d6bd8b;border-radius:6px;background:linear-gradient(110deg,#b79a65,#e0c58f 50%,#b79a65);color:#17130d;font-weight:650;cursor:pointer}
 .luxe-submit:hover{filter:brightness(1.06)}.luxe-submit:disabled{opacity:.65;cursor:wait}
 .luxe-error{color:#f2a6a6;background:#702e2e33;padding:10px;border-radius:6px;font-size:13px}
+.luxe-form .luxe-privacy-link{display:block;margin-top:18px;text-align:center;color:#c2b18f;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.luxe-form .luxe-privacy-link:hover{color:#e5cda2}
+.luxe-form .luxe-privacy-link:focus-visible{outline:2px solid #dec69b;outline-offset:3px;border-radius:3px}
 .luxe-controls{position:absolute;z-index:2;top:16px;right:20px;display:flex;align-items:center;gap:10px;font-size:12px;padding:7px 10px;background:#101216e8;border:1px solid #79664a;border-radius:7px}
 .luxe-controls button{border:1px solid #9a8052;border-radius:4px;padding:5px 9px;color:#e5cda2;cursor:pointer}.luxe-controls input{width:80px;accent-color:#bfa16d}.luxe-controls :disabled{opacity:.5}
 @media(max-width:850px){.luxe-login{grid-template-columns:1fr;align-content:center;padding-top:68px}.luxe-brand{padding:16px}.luxe-brand img{width:100px}.luxe-brand h1{font-size:23px}.luxe-form-wrap{padding:18px 16px 30px}.luxe-form{padding:24px}.luxe-controls{top:12px;right:12px}.luxe-login::after{background:#08090b45}}

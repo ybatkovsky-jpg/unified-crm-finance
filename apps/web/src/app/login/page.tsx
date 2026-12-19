@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { SpaceField, SpaceControls } from "./space-field"
 import "./luxe.css"
 
@@ -66,9 +67,9 @@ export default function LoginPage() {
           <label htmlFor="login-password">Пароль</label>
           <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="••••••••"/>
           <button type="submit" className="luxe-submit" disabled={loading}>{loading?"Вход…":"Войти"}</button>
+          <Link href="/privacy" className="luxe-privacy-link">Политика конфиденциальности</Link>
         </form>
       </div>
     </main>
   )
 }
-
