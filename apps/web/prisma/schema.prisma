@@ -1561,6 +1561,7 @@ model LearningProgram {
   maxAttempts   Int
   cooldownMin   Int
   dueDays       Int
+  reminderOffsets Int[] @default([])
   publishedAt   DateTime?
   createdAt     DateTime @default(now())
   createdBy     String
