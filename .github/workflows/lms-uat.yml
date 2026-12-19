@@ -1,0 +1,105 @@
+name: LMS UAT
+on:
+  push:
+    branches: [feature/crm-learning-center]
+    paths:
+      - 'apps/web/**'
+      - '.github/workflows/lms-uat.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lms-uat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lms:
+    if: github.ref == 'refs/heads/feature/crm-learning-center'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: lms_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lms_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/lms_ci
+      SESSION_COOKIE_SECURE: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+      LMS_TEST_ADMIN_PASSWORD: admin123
+      LMS_SCREENSHOT_DIR: ${{ runner.temp }}/lms-screenshots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate ephemeral auth secret
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "AUTH_SECRET=$secret" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx tsx prisma/seed.ts
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Production build
+        run: npx next build --webpack
+      - name: Install browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Start isolated application
+        run: |
+          mkdir -p "$LMS_SCREENSHOT_DIR"
+          npx next start -H 0.0.0.0 -p 3311 > "$RUNNER_TEMP/lms-server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/lms-server.pid"
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3311/login >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/lms-server.log"
+          exit 1
+      - name: HTTP UAT
+        env:
+          LMS_TEST_ORIGIN: http://127.0.0.1:3311
+        run: node scripts/lms-uat.mjs
+      - name: Browser v2 UAT
+        env:
+          LMS_TEST_ORIGIN: http://localhost:3311
+        run: python scripts/lms-browser.py
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lms-uat-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/lms-screenshots/
+            ${{ runner.temp }}/lms-server.log
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Stop application
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/lms-server.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/lms-server.pid")" || true
+          fi
