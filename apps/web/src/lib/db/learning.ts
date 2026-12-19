@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db/prisma'
 import { lockUserAdministration } from '@/lib/auth/user-mutation'
 import { auditTask } from '@/lib/db/task-audit'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
-import { parseProgram, progress, scoreAttempt, type LearningMaterial, type LearningQuestion } from '@/lib/learning/program'
+import { parseProgram, progress, scoreAttempt, validateAnswer, type LearningMaterial, type LearningQuestion } from '@/lib/learning/program'
 
 type Tx = Prisma.TransactionClient
 const materials = (program: LearningProgram) => program.materials as unknown as LearningMaterial[]
@@ -237,7 +237,9 @@ export function startAttempt(id: string, userId: string) {
     }
     const publicQuestions = attempt.questionIds.map(questionId => {
       const question = questions(program).find(q => q.id === questionId)!
-      return { id: question.id, prompt: question.prompt, options: optionOrder(attempt.id, question).map(index => question.options[index]) }
+      return question.type === 'matching'
+        ? { id: question.id, prompt: question.prompt, type: 'matching' as const, options: question.options, right: optionOrder(attempt.id, question).map(index => question.right[index]) }
+        : { id: question.id, prompt: question.prompt, type: question.type ?? 'choice', options: optionOrder(attempt.id, question).map(index => question.options[index]) }
     })
     return { id: attempt.id, number: attempt.number, questions: publicQuestions, answers: attempt.answers }
   })
@@ -253,10 +255,8 @@ export function saveAnswers(id: string, userId: string, attemptId: string, answe
     const selected = questions(assignment.program).filter(question => attempt.questionIds.includes(question.id))
     for (const [questionId, answer] of Object.entries(answers)) {
       const question = selected.find(q => q.id === questionId)
-      if (!question || !Array.isArray(answer) || new Set(answer).size !== answer.length ||
-        !answer.every(index => Number.isInteger(index) && index >= 0 && index < question.options.length)) {
-        throw new ValidationError('Некорректный ответ.')
-      }
+      if (!question) throw new ValidationError('Некорректный ответ.')
+      validateAnswer(question, answer, submit)
     }
     if (!submit) {
       await tx.learningAttempt.update({ where: { id: attemptId }, data: { answers: answers as Prisma.InputJsonValue } })
