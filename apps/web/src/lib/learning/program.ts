@@ -9,7 +9,7 @@ export interface LearningMaterial {
   content: string
 }
 
-export interface LearningQuestion {
+interface QuestionBase {
   id: string
   materialId: string
   prompt: string
@@ -17,6 +17,21 @@ export interface LearningQuestion {
   correct: number[]
   explanation: string
   critical: boolean
+}
+
+export type LearningQuestion = QuestionBase & (
+  { type?: 'choice'; right?: never } |
+  { type: 'ordering'; right?: never } |
+  { type: 'matching'; right: string[] }
+)
+
+export function validateAnswer(question: LearningQuestion, answer: unknown, complete: boolean): asserts answer is number[] {
+  if (!Array.isArray(answer) || answer.length > question.options.length ||
+      (complete && (!answer.length || (question.type !== undefined && question.type !== 'choice' && answer.length !== question.options.length))) ||
+      !answer.every(index => integer(index, 0, question.options.length - 1) || (!complete && question.type === 'matching' && index === -1)) ||
+      new Set(answer.filter(index => index !== -1)).size !== answer.filter(index => index !== -1).length) {
+    throw new ValidationError('Проверьте ответы на вопросы.')
+  }
 }
 
 export interface ProgramInput {
@@ -66,16 +81,28 @@ export function parseProgram(value: unknown): ProgramInput {
   const ids = new Set(materials.map(material => material.id))
   const questions: LearningQuestion[] = value.questions.map(question => {
     if (!record(question) || !nonempty(question.id, 80) || !nonempty(question.materialId, 80) || !ids.has(question.materialId) ||
-      !nonempty(question.prompt, 1000) || !Array.isArray(question.options) ||
-      question.options.length < 2 || question.options.length > 10 || !question.options.every(option => nonempty(option, 1000)) || new Set(question.options).size !== question.options.length ||
+      !nonempty(question.prompt, 1000) || ![undefined, 'choice', 'ordering', 'matching'].includes(question.type as string | undefined) ||
+      Object.keys(question).some(key => !['id','materialId','prompt','options','correct','explanation','critical','type', ...(question.type === 'matching' ? ['right'] : [])].includes(key)) || !Array.isArray(question.options) ||
+      question.options.length < 2 || question.options.length > 10 || !question.options.every(option => nonempty(option, 1000)) || new Set(question.options.map(option => option.trim())).size !== question.options.length ||
       !Array.isArray(question.correct) || question.correct.length === 0 ||
       !question.correct.every(index => integer(index, 0, (question.options as unknown[]).length - 1)) ||
       new Set(question.correct).size !== question.correct.length ||
       !nonempty(question.explanation, 2000) || typeof question.critical !== 'boolean') {
       throw new ValidationError('Некорректный вопрос или ключ ответа.')
     }
-    return { id: question.id, materialId: question.materialId, prompt: question.prompt, options: question.options,
+    const base = { id: question.id, materialId: question.materialId, prompt: question.prompt, options: question.options,
       correct: question.correct, explanation: question.explanation, critical: question.critical }
+    if (question.type === 'ordering' || question.type === 'matching') {
+      if (base.correct.length !== base.options.length) throw new ValidationError('Неполный ключ ответа.')
+      if (question.type === 'matching') {
+        if (!Array.isArray(question.right) || question.right.length !== base.options.length ||
+          !question.right.every(item => nonempty(item, 1000)) || new Set(question.right.map(item => item.trim())).size !== question.right.length)
+          throw new ValidationError('Некорректные элементы сопоставления.')
+        return { ...base, type: 'matching', right: question.right }
+      }
+      return { ...base, type: 'ordering' }
+    }
+    return question.type === 'choice' ? { ...base, type: 'choice' } : base
   })
   if (ids.size !== materials.length || new Set(questions.map(q => q.id)).size !== questions.length ||
     materials.some(material => !questions.some(question => question.materialId === material.id))) {
@@ -92,11 +119,10 @@ export function scoreAttempt(questions: LearningQuestion[], answers: unknown, pa
   }
   const incorrect = questions.filter(question => {
     const answer = answers[question.id]
-    if (!Array.isArray(answer) || !answer.length || new Set(answer).size !== answer.length ||
-      !answer.every(index => integer(index, 0, question.options.length - 1))) {
-      throw new ValidationError('Проверьте ответы на вопросы.')
-    }
-    return answer.length !== question.correct.length || question.correct.some(index => !answer.includes(index))
+    validateAnswer(question, answer, true)
+    return answer.length !== question.correct.length || (question.type === 'ordering' || question.type === 'matching'
+      ? question.correct.some((index, position) => answer[position] !== index)
+      : question.correct.some(index => !answer.includes(index)))
   })
   const score = Math.floor((questions.length - incorrect.length) * 100 / questions.length)
   return { score, passed: score >= passPercent && !incorrect.some(question => question.critical),
