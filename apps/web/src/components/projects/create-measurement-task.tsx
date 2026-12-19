@@ -19,10 +19,11 @@ import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import {
   EMPTY_TASK_SCHEDULE,
   TaskScheduleFields,
+  taskSchedulePayload,
   type TaskScheduleValue,
 } from "@/components/tasks/task-schedule-fields"
 import { confirmTaskConflicts, TaskConflictWarning } from "@/components/tasks/task-conflict-warning"
-import { taskStartIso } from "@/lib/task-scheduling"
+import { taskStartIso, timeAmountToMinutes } from "@/lib/task-scheduling"
 
 interface Props {
   projectId: string
@@ -43,13 +44,21 @@ const LABELS: Record<Props["measurementType"], { title: string; desc: string }> 
   },
 }
 
+function emptyMeasurementSchedule(): TaskScheduleValue {
+  return {
+    ...EMPTY_TASK_SCHEDULE,
+    duration: { ...EMPTY_TASK_SCHEDULE.duration },
+    reminders: [],
+  }
+}
+
 export function CreateMeasurementTask({ projectId, projectName, contactId, measurementType }: Props) {
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [description, setDescription] = useState("")
-  const [schedule, setSchedule] = useState<TaskScheduleValue>({ ...EMPTY_TASK_SCHEDULE })
+  const [schedule, setSchedule] = useState<TaskScheduleValue>(emptyMeasurementSchedule)
   const [assigneeId, setAssigneeId] = useState<string>("")
 
   const info = LABELS[measurementType]
@@ -58,12 +67,17 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
     setSaving(true)
     setError(null)
     try {
+      const scheduleResult = taskSchedulePayload(schedule)
+      if (!scheduleResult.ok) {
+        setError(scheduleResult.error)
+        return
+      }
       const start = taskStartIso(schedule.dueDate, schedule.dueTime)
       if (
         start &&
         !(await confirmTaskConflicts({
           start,
-          durationMinutes: schedule.durationMinutes,
+          durationMinutes: scheduleResult.durationMinutes,
           assigneeId: assigneeId || undefined,
           projectId,
         }))
@@ -76,8 +90,8 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
         type: measurementType,
         priority: "high",
         dueDate: start ?? undefined,
-        durationMinutes: schedule.durationMinutes,
-        reminderOffsets: schedule.reminderOffsets,
+        durationMinutes: scheduleResult.durationMinutes,
+        reminderOffsets: scheduleResult.reminderOffsets,
         projectId,
         contactId: contactId ?? undefined,
         assigneeId: assigneeId || undefined,
@@ -96,7 +110,7 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
       setSuccess(false)
       setError(null)
       setDescription("")
-      setSchedule({ ...EMPTY_TASK_SCHEDULE })
+      setSchedule(emptyMeasurementSchedule())
       setAssigneeId("")
     }
     setOpen(open)
@@ -118,7 +132,7 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
       </Button>
 
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {icon}
@@ -172,7 +186,7 @@ export function CreateMeasurementTask({ projectId, projectName, contactId, measu
 
               <TaskConflictWarning
                 start={taskStartIso(schedule.dueDate, schedule.dueTime)}
-                durationMinutes={schedule.durationMinutes}
+                durationMinutes={timeAmountToMinutes(schedule.duration.amount, schedule.duration.unit) ?? 0}
                 assigneeId={assigneeId || undefined}
                 projectId={projectId}
               />

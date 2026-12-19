@@ -5,30 +5,64 @@
  * Начало задачи — существующее поле Task.dueDate; окончание = dueDate + durationMinutes.
  */
 
-export const TASK_DURATION_MIN_MINUTES = 5
-export const TASK_DURATION_MAX_MINUTES = 24 * 60
+export const TASK_DURATION_MIN_MINUTES = 1
+/** Максимум 10 лет (365-дневных годов) — защита от переполнения и абсурдных значений. */
+export const TASK_DURATION_MAX_MINUTES = 10 * 365 * 24 * 60
+export const TASK_REMINDER_MAX_MINUTES = TASK_DURATION_MAX_MINUTES
 export const DEFAULT_TASK_DURATION_MINUTES = 30
 export const MAX_TASK_REMINDERS = 5
 
-export const TASK_DURATION_OPTIONS = [
-  { minutes: 15, label: "15 минут" },
-  { minutes: 30, label: "30 минут" },
-  { minutes: 45, label: "45 минут" },
-  { minutes: 60, label: "1 час" },
-  { minutes: 90, label: "1 час 30 минут" },
-  { minutes: 120, label: "2 часа" },
-  { minutes: 180, label: "3 часа" },
-  { minutes: 240, label: "4 часа" },
-  { minutes: 480, label: "8 часов" },
+export const TASK_TIME_UNIT_OPTIONS = [
+  { code: "minutes", label: "минуты", minutes: 1 },
+  { code: "hours", label: "часы", minutes: 60 },
+  { code: "days", label: "дни", minutes: 24 * 60 },
+  { code: "weeks", label: "недели", minutes: 7 * 24 * 60 },
+  { code: "months", label: "месяцы", minutes: 30 * 24 * 60 },
+  { code: "years", label: "годы", minutes: 365 * 24 * 60 },
 ] as const
 
-export const TASK_REMINDER_OPTIONS = [
-  { minutes: 1440, label: "За 1 день" },
-  { minutes: 120, label: "За 2 часа" },
-  { minutes: 60, label: "За 1 час" },
-  { minutes: 30, label: "За 30 минут" },
-  { minutes: 15, label: "За 15 минут" },
-] as const
+export type TaskTimeUnit = (typeof TASK_TIME_UNIT_OPTIONS)[number]["code"]
+
+export interface TaskTimeAmountDraft {
+  amount: string
+  unit: TaskTimeUnit
+}
+
+function unitMinutes(unit: TaskTimeUnit): number {
+  return TASK_TIME_UNIT_OPTIONS.find((option) => option.code === unit)?.minutes ?? 0
+}
+
+/**
+ * Переводит «количество + единица» в минуты. Пустая строка и отрицательные
+ * значения дают null. Дробное количество (например, 1.5 часа) округляется до минут.
+ */
+export function timeAmountToMinutes(amount: string | number, unit: TaskTimeUnit): number | null {
+  const raw = typeof amount === "string" ? amount.trim().replace(",", ".") : String(amount)
+  if (raw === "") return null
+  const quantity = Number(raw)
+  if (!Number.isFinite(quantity) || quantity < 0) return null
+  const multiplier = unitMinutes(unit)
+  if (!multiplier) return null
+  const minutes = Math.round(quantity * multiplier)
+  if (!Number.isSafeInteger(minutes) || minutes < 0) return null
+  return minutes
+}
+
+/**
+ * Подбирает наиболее крупную единицу, в которую количество минут делится нацело.
+ * Используется для предзаполнения полей при редактировании существующей задачи.
+ */
+export function splitMinutesToTimeAmount(minutes: number): TaskTimeAmountDraft {
+  if (!Number.isInteger(minutes) || minutes < 0) return { amount: "", unit: "minutes" }
+  if (minutes === 0) return { amount: "0", unit: "minutes" }
+  for (let index = TASK_TIME_UNIT_OPTIONS.length - 1; index >= 0; index--) {
+    const option = TASK_TIME_UNIT_OPTIONS[index]
+    if (minutes % option.minutes === 0) {
+      return { amount: String(minutes / option.minutes), unit: option.code }
+    }
+  }
+  return { amount: String(minutes), unit: "minutes" }
+}
 
 export function isValidTaskDurationMinutes(value: unknown): value is number {
   return (
@@ -44,7 +78,7 @@ export function isValidTaskReminderOffset(value: unknown): value is number {
     typeof value === "number" &&
     Number.isInteger(value) &&
     value >= 0 &&
-    value <= 28 * 24 * 60
+    value <= TASK_REMINDER_MAX_MINUTES
   )
 }
 
@@ -91,6 +125,15 @@ export function normalizeReminderOffsets(offsets: readonly number[] | null | und
 /** Компактная подпись продолжительности для списков задач. */
 export function formatTaskDuration(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined) return "—"
+  if (minutes === 0) return "0 мин"
+  const years = unitMinutes("years")
+  const months = unitMinutes("months")
+  const weeks = unitMinutes("weeks")
+  const days = unitMinutes("days")
+  if (minutes % years === 0) return `${minutes / years} г`
+  if (minutes % months === 0) return `${minutes / months} мес`
+  if (minutes % weeks === 0) return `${minutes / weeks} нед`
+  if (minutes % days === 0) return `${minutes / days} дн`
   if (minutes < 60) return `${minutes} мин`
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60

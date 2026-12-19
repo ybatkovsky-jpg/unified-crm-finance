@@ -42,9 +42,12 @@ import { EntitySearchSelect } from "@/components/ui/entity-search-select"
 import { DealContactsSection } from "@/components/deals/deal-contacts-section"
 import { DealAttachmentsSection } from "@/components/deals/deal-attachments-section"
 import { DealStageFunnel } from "@/components/deals/deal-stage-funnel"
-import { TaskScheduleFields } from "@/components/tasks/task-schedule-fields"
+import {
+  EMPTY_TASK_SCHEDULE, TaskScheduleFields, taskSchedulePayload,
+  type TaskScheduleValue,
+} from "@/components/tasks/task-schedule-fields"
 import { confirmTaskConflicts, TaskConflictWarning } from "@/components/tasks/task-conflict-warning"
-import { formatTaskDuration, taskStartIso } from "@/lib/task-scheduling"
+import { formatTaskDuration, taskStartIso, timeAmountToMinutes } from "@/lib/task-scheduling"
 
 const TASK_STATUS_LABELS: Record<string, string> = {
   todo: "К выполнению",
@@ -66,6 +69,20 @@ const TASK_PRIORITY_LABELS: Record<string, string> = {
   low: "Низкий",
   medium: "Средний",
   high: "Высокий",
+}
+
+function emptyDealTask() {
+  return {
+    title: "",
+    description: "",
+    priority: "medium",
+    assigneeId: "",
+    schedule: {
+      ...EMPTY_TASK_SCHEDULE,
+      duration: { ...EMPTY_TASK_SCHEDULE.duration },
+      reminders: [],
+    } as TaskScheduleValue,
+  }
 }
 
 function formatDate(d: string | Date): string {
@@ -122,16 +139,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
   const [taskDialogOpen, setTaskDialogOpen] = useState(false)
   const [taskSaving, setTaskSaving] = useState(false)
   const [taskBusy, setTaskBusy] = useState(false)
-  const [newTask, setNewTask] = useState({
-    title: "",
-    description: "",
-    dueDate: "",
-    dueTime: "",
-    durationMinutes: 30,
-    reminderOffsets: [] as number[],
-    priority: "medium",
-    assigneeId: "",
-  })
+  const [newTask, setNewTask] = useState(emptyDealTask)
 
   const unwrapParams = useCallback(async () => {
     return await params
@@ -468,15 +476,20 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     setTaskSaving(true)
     setError(null)
     try {
+      const schedule = taskSchedulePayload(newTask.schedule)
+      if (!schedule.ok) {
+        setError(schedule.error)
+        return
+      }
       let dueDateStr: string | undefined = undefined
-      if (newTask.dueDate) {
-        dueDateStr = taskStartIso(newTask.dueDate, newTask.dueTime) ?? undefined
+      if (newTask.schedule.dueDate) {
+        dueDateStr = taskStartIso(newTask.schedule.dueDate, newTask.schedule.dueTime) ?? undefined
       }
       if (
         dueDateStr &&
         !(await confirmTaskConflicts({
           start: dueDateStr,
-          durationMinutes: newTask.durationMinutes,
+          durationMinutes: schedule.durationMinutes,
           assigneeId: newTask.assigneeId || undefined,
         }))
       ) {
@@ -488,13 +501,13 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
         type: "general",
         priority: newTask.priority,
         dueDate: dueDateStr,
-        durationMinutes: newTask.durationMinutes,
-        reminderOffsets: newTask.reminderOffsets,
+        durationMinutes: schedule.durationMinutes,
+        reminderOffsets: schedule.reminderOffsets,
         dealId: deal.id,
         assigneeId: newTask.assigneeId || undefined,
       })
       setTaskDialogOpen(false)
-      setNewTask({ title: "", description: "", dueDate: "", dueTime: "", durationMinutes: 30, reminderOffsets: [], priority: "medium", assigneeId: "" })
+      setNewTask(emptyDealTask())
       await fetchTasks(deal.id)
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось создать задачу")
@@ -1203,7 +1216,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
       {/* Create Task Dialog */}
       <Dialog open={taskDialogOpen} onOpenChange={(open) => {
         if (!open) {
-          setNewTask({ title: "", description: "", dueDate: "", dueTime: "", durationMinutes: 30, reminderOffsets: [], priority: "medium", assigneeId: "" })
+          setNewTask(emptyDealTask())
         }
         setTaskDialogOpen(open)
       }}>
@@ -1242,13 +1255,10 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
 
             <TaskScheduleFields
               idPrefix="deal-task"
-              value={{
-                dueDate: newTask.dueDate,
-                dueTime: newTask.dueTime,
-                durationMinutes: newTask.durationMinutes,
-                reminderOffsets: newTask.reminderOffsets,
-              }}
-              onChange={(patch) => setNewTask((prev) => ({ ...prev, ...patch }))}
+              value={newTask.schedule}
+              onChange={(patch) =>
+                setNewTask((prev) => ({ ...prev, schedule: { ...prev.schedule, ...patch } }))
+              }
             />
 
             <div className="space-y-1.5">
@@ -1280,10 +1290,13 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
             </div>
 
             <TaskConflictWarning
-              start={taskStartIso(newTask.dueDate, newTask.dueTime)}
-              durationMinutes={newTask.durationMinutes}
+              start={taskStartIso(newTask.schedule.dueDate, newTask.schedule.dueTime)}
+              durationMinutes={
+                timeAmountToMinutes(newTask.schedule.duration.amount, newTask.schedule.duration.unit) ?? 0
+              }
               assigneeId={newTask.assigneeId || undefined}
             />
+            {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
 
           <DialogFooter>

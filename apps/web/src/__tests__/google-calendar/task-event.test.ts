@@ -46,6 +46,21 @@ describe('buildGoogleTaskEvent', () => {
     expect(event!.source).toBeUndefined()
   })
 
+  it('sends only Google-supported reminder offsets (up to 4 weeks) as popup overrides', () => {
+    const event = buildGoogleTaskEvent({
+      ...baseTask,
+      reminderOffsets: [43200, 40321, 40320, 10080, 60],
+    })
+    expect(event!.reminders).toEqual({
+      useDefault: false,
+      overrides: [
+        { method: 'popup', minutes: 40320 },
+        { method: 'popup', minutes: 10080 },
+        { method: 'popup', minutes: 60 },
+      ],
+    })
+  })
+
   it('returns null when the task is not a timed event', () => {
     expect(buildGoogleTaskEvent({ ...baseTask, durationMinutes: null })).toBeNull()
     expect(buildGoogleTaskEvent({ ...baseTask, dueDate: null })).toBeNull()

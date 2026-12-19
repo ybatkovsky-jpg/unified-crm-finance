@@ -20,11 +20,12 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import {
-  EMPTY_TASK_SCHEDULE, TaskScheduleFields, type TaskScheduleValue,
+  EMPTY_TASK_SCHEDULE, TaskScheduleFields, taskSchedulePayload, taskScheduleValueFromTask,
+  type TaskScheduleValue,
 } from "@/components/tasks/task-schedule-fields"
 import { confirmTaskConflicts, TaskConflictWarning } from "@/components/tasks/task-conflict-warning"
 import {
-  formatTaskDuration, taskStartIso, toLocalDateInput, toLocalTimeInput,
+  formatTaskDuration, taskStartIso, timeAmountToMinutes,
 } from "@/lib/task-scheduling"
 
 const STATUS_LABELS: Record<string, string> = {
@@ -77,7 +78,14 @@ export default function MyTasksPage() {
     description: string
     priority: string
     schedule: TaskScheduleValue
-  }>({ title: "", description: "", priority: "medium", schedule: { ...EMPTY_TASK_SCHEDULE } })
+  }>({
+    title: "", description: "", priority: "medium",
+    schedule: {
+      ...EMPTY_TASK_SCHEDULE,
+      duration: { ...EMPTY_TASK_SCHEDULE.duration },
+      reminders: [],
+    },
+  })
   const [formError, setFormError] = useState<string | null>(null)
   const [formBusy, setFormBusy] = useState(false)
 
@@ -96,7 +104,14 @@ export default function MyTasksPage() {
 
   const openCreate = () => {
     setEditing(null)
-    setForm({ title: "", description: "", priority: "medium", schedule: { ...EMPTY_TASK_SCHEDULE } })
+    setForm({
+      title: "", description: "", priority: "medium",
+      schedule: {
+        ...EMPTY_TASK_SCHEDULE,
+        duration: { ...EMPTY_TASK_SCHEDULE.duration },
+        reminders: [],
+      },
+    })
     setFormError(null)
     setFormOpen(true)
   }
@@ -107,12 +122,7 @@ export default function MyTasksPage() {
       title: task.title,
       description: task.description ?? "",
       priority: task.priority,
-      schedule: {
-        dueDate: toLocalDateInput(task.dueDate),
-        dueTime: toLocalTimeInput(task.dueDate),
-        durationMinutes: task.durationMinutes ?? 30,
-        reminderOffsets: [...(task.reminderOffsets ?? [])],
-      },
+      schedule: taskScheduleValueFromTask(task),
     })
     setFormError(null)
     setFormOpen(true)
@@ -128,13 +138,18 @@ export default function MyTasksPage() {
     setFormBusy(true)
     setFormError(null)
     try {
+      const schedule = taskSchedulePayload(form.schedule)
+      if (!schedule.ok) {
+        setFormError(schedule.error)
+        return
+      }
       const dueDate = taskStartIso(form.schedule.dueDate, form.schedule.dueTime)
       if (
         dueDate &&
         !(await confirmTaskConflicts(
           {
             start: dueDate,
-            durationMinutes: form.schedule.durationMinutes,
+            durationMinutes: schedule.durationMinutes,
             assigneeId: editing?.assigneeId ?? me.id,
             excludeTaskId: editing?.id,
           },
@@ -149,8 +164,8 @@ export default function MyTasksPage() {
           description: form.description.trim(),
           priority: form.priority,
           dueDate,
-          durationMinutes: form.schedule.durationMinutes,
-          reminderOffsets: form.schedule.reminderOffsets,
+          durationMinutes: schedule.durationMinutes,
+          reminderOffsets: schedule.reminderOffsets,
         })
       } else {
         await createTask({
@@ -159,8 +174,8 @@ export default function MyTasksPage() {
           type: "general",
           priority: form.priority,
           dueDate: dueDate ?? undefined,
-          durationMinutes: form.schedule.durationMinutes,
-          reminderOffsets: form.schedule.reminderOffsets,
+          durationMinutes: schedule.durationMinutes,
+          reminderOffsets: schedule.reminderOffsets,
           assigneeId: me.id,
         })
       }
@@ -420,7 +435,7 @@ export default function MyTasksPage() {
 
             <TaskConflictWarning
               start={taskStartIso(form.schedule.dueDate, form.schedule.dueTime)}
-              durationMinutes={form.schedule.durationMinutes}
+              durationMinutes={timeAmountToMinutes(form.schedule.duration.amount, form.schedule.duration.unit) ?? 0}
               assigneeId={editing?.assigneeId ?? me?.id ?? undefined}
               excludeTaskId={editing?.id}
             />

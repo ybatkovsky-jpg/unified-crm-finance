@@ -33,7 +33,7 @@ export function useTaskConflicts({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!start) {
+    if (!start || !Number.isFinite(durationMinutes) || durationMinutes <= 0) {
       setConflicts([])
       setLoading(false)
       setError(null)

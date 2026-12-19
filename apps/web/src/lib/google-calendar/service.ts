@@ -31,7 +31,7 @@ import {
   patchGoogleCalendarEvent,
 } from "./api"
 import { buildGoogleTaskEvent } from "./task-event"
-import { taskWindow } from "@/lib/task-scheduling"
+import { TASK_DURATION_MAX_MINUTES, taskWindow } from "@/lib/task-scheduling"
 import {
   findCrmConflicts,
   findGoogleBusyConflicts,
@@ -455,7 +455,11 @@ export async function findTaskConflicts(input: ConflictCheckInput): Promise<Conf
         assigneeId: userId,
         deletedAt: null,
         status: { in: ["todo", "in_progress"] },
-        dueDate: { not: null, gte: new Date(input.start.getTime() - 24 * 60 * 60 * 1000), lt: end },
+        dueDate: {
+          not: null,
+          gte: new Date(input.start.getTime() - TASK_DURATION_MAX_MINUTES * 60_000),
+          lt: end,
+        },
       },
       select: { id: true, dueDate: true, durationMinutes: true },
     })

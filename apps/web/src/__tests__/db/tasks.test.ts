@@ -257,7 +257,7 @@ describe('TaskRepository', () => {
         })
       )
       vi.mocked(prisma.task.findUnique).mockResolvedValueOnce(task as any)
-      await expect(tasks.update('task-1', { durationMinutes: 1441 })).rejects.toMatchObject({ statusCode: 400 })
+      await expect(tasks.update('task-1', { durationMinutes: 30.5 })).rejects.toMatchObject({ statusCode: 400 })
     })
   })
 

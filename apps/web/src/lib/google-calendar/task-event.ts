@@ -5,6 +5,9 @@
 
 import { normalizeReminderOffsets, taskWindow } from "@/lib/task-scheduling"
 
+/** Google Calendar API принимает overrides.minutes только в диапазоне 0..40320 (4 недели). */
+export const GOOGLE_CALENDAR_MAX_REMINDER_MINUTES = 40_320
+
 export interface TaskEventSource {
   id: string
   title: string
@@ -62,6 +65,7 @@ export function buildGoogleTaskEvent(
   if (origin) descriptionParts.push(`Задача в CRM: ${origin}/tasks#task-${encodeURIComponent(task.id)}`)
 
   const overrides: GoogleEventReminderOverride[] = normalizeReminderOffsets(task.reminderOffsets)
+    .filter((minutes) => minutes <= GOOGLE_CALENDAR_MAX_REMINDER_MINUTES)
     .slice(0, 5)
     .map((minutes) => ({ method: "popup", minutes }))
 
