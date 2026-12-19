@@ -52,7 +52,7 @@ with sync_playwright() as playwright:
     page.get_by_role("dialog").wait_for()
     form = page.get_by_role("dialog")
     form.get_by_placeholder("Иван", exact=True).fill("Алина")
-    last_name = "Учебная" + uuid.uuid4().hex[:6]
+    last_name = "Учебная" + "".join("абвгдежзийклмноп"[int(c, 16)] for c in uuid.uuid4().hex[:6])
     form.get_by_placeholder("Иванов", exact=True).fill(last_name)
     form.get_by_placeholder("+7 999 123-45-67").fill("+7 900 000-" + uuid.uuid4().hex[:4].replace("a","1").replace("b","2").replace("c","3").replace("d","4").replace("e","5").replace("f","6"))
     form.get_by_role("button", name="Справка по текущему разделу").click()
@@ -73,7 +73,7 @@ with sync_playwright() as playwright:
     form.locator("#amount").fill("245000")
     form.get_by_role("button", name="Добавить контакт").click()
     form.get_by_placeholder("Поиск контакта...").fill(last_name)
-    form.get_by_role("option").filter(has_text=last_name).click()
+    page.get_by_role("option").filter(has_text=last_name).click()
     page.screenshot(path=str(out / "deals-create.png"),full_page=True)
     with page.expect_response(lambda r: r.url.endswith("/api/deals") and r.request.method == "POST") as saved:
         form.get_by_role("button",name="Создать",exact=True).click()
@@ -95,11 +95,14 @@ with sync_playwright() as playwright:
         page.get_by_role("button", name="Создать проект и договор").click()
     assert converted.value.status == 201, converted.value.text()
     order = converted.value.json()["data"]
-    project, contract, updated = order["project"], order["contract"], order["deal"]
+    project, contract = order["project"], order["contract"]
     assert project["externalNumber"] == contract["number"] == order["sharedNumber"]
     assert project["contactId"] == contract["contactId"] == contact["id"]
+    page.wait_for_url(origin + "/projects/" + project["id"])
+    updated = page.request.get(origin + "/api/deals/" + deal["id"]).json()["data"]
     assert updated["projectId"] == project["id"] and updated["contractId"] == contract["id"]
     assert updated["stage"]["code"] == "contract"
+    page.goto(origin + "/deals/" + deal["id"])
     page.get_by_role("link", name="Открыть договор №" + contract["number"]).wait_for()
     page.get_by_role("link", name="Открыть проект №" + project["externalNumber"]).wait_for()
     page.screenshot(path=str(out / "v2-order-linked.png"), full_page=True)
