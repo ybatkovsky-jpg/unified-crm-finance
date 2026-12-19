@@ -61,13 +61,13 @@ jobs:
       - run: npx tsx prisma/seed.ts
       - run: npx tsc --noEmit
       - run: npm test
-      - name: Production build
-        run: npx next build --webpack
       - name: Generate ephemeral auth secret
         run: |
           secret="$(openssl rand -hex 32)"
           echo "::add-mask::$secret"
           echo "AUTH_SECRET=$secret" >> "$GITHUB_ENV"
+      - name: Production build
+        run: npx next build --webpack
       - name: Install browser
         run: |
           python -m pip install playwright
