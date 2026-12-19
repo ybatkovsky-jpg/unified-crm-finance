@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 
 type Overview = Awaited<ReturnType<typeof learningOverview>>
-type Attempt = { id: string; number: number; questions: { id: string; prompt: string; options: string[] }[]; answers: Record<string, number[]> }
+type Attempt = { id: string; number: number; questions: { id: string; prompt: string; options: string[]; type?: 'choice' | 'ordering' | 'matching'; right?: string[] }[]; answers: Record<string, number[]> }
 type Active = { assignmentId: string; attempt: Attempt }
 
 export async function learningRequest(body?: Record<string, unknown>) {
@@ -65,7 +65,12 @@ export function LearningCenter() {
   async function changeAnswer(questionId: string, index: number, checked: boolean) {
     if (!active) return
     const old = active.attempt.answers[questionId] ?? []
-    const answers = { ...active.attempt.answers, [questionId]: checked ? [...old, index] : old.filter(v => v !== index) }
+    await changeSequence(questionId, checked ? [...old, index] : old.filter(v => v !== index))
+  }
+
+  async function changeSequence(questionId: string, sequence: number[]) {
+    if (!active) return
+    const answers = { ...active.attempt.answers, [questionId]: sequence }
     setActive({ ...active, attempt: { ...active.attempt, answers } })
     setBusy(true); setError("")
     try { await learningRequest({ action: "save", id: active.assignmentId, attemptId: active.attempt.id, answers }) }
@@ -111,7 +116,27 @@ export function LearningCenter() {
               <h3 className="font-semibold">Попытка {active.attempt.number}</h3>
               {active.attempt.questions.map(question => <fieldset key={question.id} className="space-y-2 border-b pb-3">
                 <legend className="font-medium mb-2">{question.prompt}</legend>
-                {question.options.map((option, index) => <label key={index} className="flex items-start gap-2 text-sm">
+                {question.type === "ordering" ? (() => {
+                  const order = active.attempt.answers[question.id] ?? []
+                  return <div className="space-y-2">
+                    {order.map((index, position) => <div key={index} className="flex flex-wrap items-center gap-2">
+                      <span>{position + 1}. {question.options[index]}</span>
+                      {[-1, 1].map(delta => <Button key={delta} variant="outline" size="sm" disabled={busy || position + delta < 0 || position + delta >= order.length}
+                        onClick={() => { const next = [...order]; [next[position], next[position + delta]] = [next[position + delta], next[position]]; void changeSequence(question.id, next) }}>{delta === -1 ? "Вверх" : "Вниз"}</Button>)}
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => changeSequence(question.id, order.filter(v => v !== index))}>Убрать</Button>
+                    </div>)}
+                    {question.options.map((option, index) => !order.includes(index) && <Button key={index} variant="outline" size="sm" disabled={busy} onClick={() => changeSequence(question.id, [...order, index])}>{option}</Button>)}
+                  </div>
+                })() : question.type === "matching" ? question.options.map((option, index) => {
+                  const matches = active.attempt.answers[question.id] ?? []
+                  return <label key={index} className="flex flex-wrap gap-2 items-center text-sm">{option}
+                    <select className="max-w-full rounded border bg-background p-2" disabled={busy} value={matches[index] ?? -1}
+                      onChange={event => { const next = question.options.map((_, i) => matches[i] ?? -1); next[index] = Number(event.target.value); void changeSequence(question.id, next) }}>
+                      <option value={-1}>Выберите соответствие</option>
+                      {question.right?.map((right, i) => <option key={i} value={i} disabled={matches.some((v, j) => j !== index && v === i)}>{right}</option>)}
+                    </select>
+                  </label>
+                }) : question.options.map((option, index) => <label key={index} className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-1 accent-primary" checked={active.attempt.answers[question.id]?.includes(index) ?? false}
                     disabled={busy} onChange={event => changeAnswer(question.id, index, event.target.checked)} />{option}
                 </label>)}
