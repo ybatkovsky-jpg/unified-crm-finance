@@ -28,13 +28,15 @@ export interface DueTaskReminder {
   message: string
 }
 
-function remainingText(remainingMs: number): string {
+function remainingText(remainingMs: number, learning: boolean): string {
+  if (learning && remainingMs <= 0) return "срок обучения наступил"
+  const prefix = learning ? "до окончания срока обучения осталось" : "начнётся через"
   if (remainingMs <= 0) return "запланированное время уже наступило"
   const totalMinutes = Math.max(1, Math.ceil(remainingMs / 60_000))
-  if (totalMinutes < 60) return `начнётся через ${totalMinutes} мин`
+  if (totalMinutes < 60) return `${prefix} ${totalMinutes} мин`
   const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
-  return `начнётся через ${hours} ч${minutes ? ` ${minutes} мин` : ""}`
+  return `${prefix} ${hours} ч${minutes ? ` ${minutes} мин` : ""}`
 }
 
 /** Чистая функция: какие напоминания пора показать пользователю в момент now. */
@@ -59,7 +61,7 @@ export function collectDueTaskReminders(
         taskId: task.id,
         offsetMinutes,
         title: "Напоминание о задаче",
-        message: `«${task.title}» ${remainingText(dueMs - nowMs)}`,
+        message: `«${task.title}» ${remainingText(dueMs - nowMs, task.id.startsWith("learning:"))}`,
       })
     }
   }
@@ -100,7 +102,7 @@ export async function materializeTaskReminders(
       title: reminder.title,
       message: reminder.message,
       level: "warning",
-      link: `/tasks#task-${encodeURIComponent(reminder.taskId)}`,
+      link: reminder.taskId.startsWith("learning:") ? "/learning" : `/tasks#task-${encodeURIComponent(reminder.taskId)}`,
       dedupeKey: reminder.dedupeKey,
     })
     created += 1
