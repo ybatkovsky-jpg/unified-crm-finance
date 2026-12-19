@@ -23,7 +23,8 @@ export type Section =
   | 'accounting'
   | 'analytics'
   | 'settings'
-  | 'org';
+  | 'org'
+  | 'learning';
 
 export interface RoleSpec {
   label: string;
@@ -34,42 +35,42 @@ export interface RoleSpec {
 export const ROLE_MATRIX: Record<RoleCode, RoleSpec> = {
   admin: {
     label: 'Админ',
-    sections: ['crm', 'projects', 'tasks', 'org', 'procurement', 'finance', 'accounting', 'analytics', 'settings'],
+    sections: ['crm', 'projects', 'tasks', 'org', 'procurement', 'finance', 'accounting', 'analytics', 'settings', 'learning'],
     viewAllProjects: true,
   },
   director: {
     label: 'Директор',
-    sections: ['crm', 'projects', 'tasks', 'org', 'procurement', 'finance', 'accounting', 'analytics', 'settings'],
+    sections: ['crm', 'projects', 'tasks', 'org', 'procurement', 'finance', 'accounting', 'analytics', 'settings', 'learning'],
     viewAllProjects: true,
   },
   manager_designer: {
     label: 'Менеджер-дизайнер',
-    sections: ['crm', 'projects', 'tasks', 'org', 'procurement', 'finance', 'analytics'],
+    sections: ['crm', 'projects', 'tasks', 'org', 'procurement', 'finance', 'analytics', 'learning'],
     viewAllProjects: false,
   },
   technologist: {
     label: 'Технолог',
-    sections: ['projects', 'tasks', 'org', 'procurement', 'analytics'],
+    sections: ['projects', 'tasks', 'org', 'procurement', 'analytics', 'learning'],
     viewAllProjects: true,
   },
   supply: {
     label: 'Снабженец',
-    sections: ['projects', 'tasks', 'org', 'procurement', 'finance', 'analytics'],
+    sections: ['projects', 'tasks', 'org', 'procurement', 'finance', 'analytics', 'learning'],
     viewAllProjects: true,
   },
   installer: {
     label: 'Монтажник',
-    sections: ['projects', 'tasks', 'org', 'analytics'],
+    sections: ['projects', 'tasks', 'org', 'analytics', 'learning'],
     viewAllProjects: false,
   },
   accountant: {
     label: 'Бухгалтер',
-    sections: ['finance', 'accounting', 'analytics', 'procurement', 'tasks', 'org'],
+    sections: ['finance', 'accounting', 'analytics', 'procurement', 'tasks', 'org', 'learning'],
     viewAllProjects: true,
   },
   storekeeper: {
     label: 'Кладовщик',
-    sections: ['procurement', 'tasks', 'org'],
+    sections: ['procurement', 'tasks', 'org', 'learning'],
     viewAllProjects: false,
   },
 };
@@ -127,6 +128,7 @@ export function pathToSection(pathname: string): Section | null {
   ) {
     return 'crm';
   }
+  if (pathname === '/learning' || pathname.startsWith('/learning/')) return 'learning';
   if (pathname.startsWith('/projects')) return 'projects';
   if (pathname.startsWith('/tasks')) return 'tasks';
   if (pathname.startsWith('/org')) return 'org';

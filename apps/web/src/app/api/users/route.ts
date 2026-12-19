@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
+import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutation';
+import { assignPublishedPrograms } from '@/lib/db/learning';
 import { prisma } from '@/lib/db/prisma';
 import { getSession } from '@/lib/auth/session';
 import { hashPassword } from '@/lib/auth/password';
@@ -46,7 +49,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await requireDirector())) {
+  const actor = await requireDirector();
+  if (!actor) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   const body = await request.json().catch(() => ({} as Record<string, unknown>));
@@ -77,17 +81,26 @@ export async function POST(request: Request) {
   }
 
   const userId = randomUUID();
-  await prisma.user.create({
+  const passwordHash = await hashPassword(password);
+  const created = await prisma.$transaction(async extended => {
+    const tx = extended as unknown as Prisma.TransactionClient;
+    await lockUserAdministration(tx);
+    if (!await hasLiveLeadership(tx, actor.id)) return false;
+    await tx.user.create({
     data: {
       id: userId,
       email,
       name,
-      passwordHash: await hashPassword(password),
+      passwordHash,
       isActive: true,
       updatedAt: new Date(),
       UserRole: { create: roles.map((r) => ({ roleId: r.id })) },
     },
+    });
+    await assignPublishedPrograms(tx, userId, actor.id);
+    return true;
   });
+  if (!created) return NextResponse.json({error: "Forbidden"}, {status: 403});
 
   return NextResponse.json({ user: { id: userId, email, name, roleCodes } }, { status: 201 });
 }

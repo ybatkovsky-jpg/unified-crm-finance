@@ -10,6 +10,7 @@ import type { LucideIcon } from "lucide-react"
 import { hasSection, isRoleCode, pathToSection } from "@/lib/auth/roles"
 import {
   Users,
+  BookOpen,
   ShoppingCart,
   Wallet,
   BarChart3,
@@ -160,6 +161,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Закупки", href: "/analytics/procurement", icon: Boxes },
       { label: "Команда", href: "/analytics/team", icon: TrendingUp },
     ],
+  },
+  {
+    id: "learning",
+    label: "Обучение",
+    matchPrefix: "/learning",
+    icon: BookOpen,
+    children: [{ label: "Моё обучение", href: "/learning", icon: BookOpen }],
   },
   {
     id: "settings",

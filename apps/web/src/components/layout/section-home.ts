@@ -15,4 +15,5 @@ export const SECTION_HOME: Record<string, string> = {
   accounting: '/accounting',
   analytics: '/analytics',
   settings: '/settings',
+  learning: '/learning',
 }

@@ -1,0 +1,235 @@
+import { randomUUID, randomInt, createHash } from 'node:crypto'
+import type { LearningProgram, Prisma } from '@prisma/client'
+import { prisma } from '@/lib/db/prisma'
+import { auditTask } from '@/lib/db/task-audit'
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
+import { parseProgram, progress, scoreAttempt, type LearningMaterial, type LearningQuestion } from '@/lib/learning/program'
+
+type Tx = Prisma.TransactionClient
+const materials = (program: LearningProgram) => program.materials as unknown as LearningMaterial[]
+const questions = (program: LearningProgram) => program.questions as unknown as LearningQuestion[]
+
+async function notify(tx: Tx, userId: string, title: string, message: string, key: string) {
+  await tx.notification.create({ data: {
+    id: randomUUID(), userId, title, message, type: 'learning', link: '/learning', dedupeKey: key,
+  } })
+}
+
+async function createAssignment(tx: Tx, userId: string, actorId: string, program: LearningProgram) {
+  const taskId = 'learning:' + randomUUID()
+  const dueAt = new Date(Date.now() + program.dueDays * 86400000)
+  const task = await tx.task.create({ data: {
+    id: taskId, title: 'Обязательное обучение и аттестация — ' + program.title,
+    description: 'Откройте раздел «База знаний и обучение» (/learning), изучите материалы и сдайте тест.',
+    type: 'general', priority: 'high', assigneeId: userId, createdBy: actorId, dueDate: dueAt, updatedAt: new Date(),
+  } })
+  await auditTask(tx, actorId, "learning_assign", null, task)
+  await tx.learningAssignment.create({ data: { userId, programId: program.id, taskId, dueAt } })
+  await notify(tx, userId, 'Назначено обучение', program.title, taskId)
+}
+
+/** Only the newest published revision of each matching course is assigned. */
+export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: string) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`
+  const user = await tx.user.findUnique({ where: { id: userId }, include: { UserRole: { include: { Role: true } } } })
+  if (!user || !user.isActive || user.deletedAt) return 0
+  const roles = user.UserRole.map(role => role.Role.code)
+  const published = await tx.learningProgram.findMany({
+    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+  })
+  const latest = new Map<string, LearningProgram>()
+  for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
+  let count = 0
+  for (const program of latest.values()) {
+    if (!program.roleCodes.some(role => roles.includes(role))) continue
+    if (await tx.learningAssignment.findUnique({ where: { userId_programId: { userId, programId: program.id } } })) continue
+    await createAssignment(tx, userId, actorId, program)
+    count++
+  }
+  return count
+}
+
+export async function saveProgram(tx: Tx, input: unknown, actorId: string) {
+  const validated = parseProgram(input)
+  const created = await tx.learningProgram.create({ data: {
+    ...validated,
+    materials: validated.materials as unknown as Prisma.InputJsonValue,
+    questions: validated.questions as unknown as Prisma.InputJsonValue,
+    createdBy: actorId,
+  }, select: { id: true, code: true, version: true, title: true } })
+  await tx.auditLog.create({ data: { id: randomUUID(), userId: actorId, entityType: "learning_program", entityId: created.id, action: "create_draft" } })
+  return created
+}
+
+async function candidates(tx: Tx, program: LearningProgram) {
+  return tx.user.findMany({ where: {
+    isActive: true, deletedAt: null, UserRole: { some: { Role: { code: { in: program.roleCodes } } } },
+    LearningAssignment: { none: { programId: program.id } },
+  }, select: { id: true }, orderBy: { id: 'asc' } })
+}
+
+export async function previewPublication(tx: Tx, id: string) {
+  const program = await tx.learningProgram.findUnique({ where: { id } })
+  if (!program) throw new NotFoundError('Редакция не найдена.')
+  return (await candidates(tx, program)).length
+}
+
+export async function publishProgram(tx: Tx, id: string, actorId: string, expectedCount?: number) {
+  const program = await tx.learningProgram.findUnique({ where: { id } })
+  if (!program || program.publishedAt) throw new ConflictError('Редакция уже опубликована или не найдена.')
+  if (await tx.learningProgram.findFirst({ where: { code: program.code, version: { gt: program.version }, publishedAt: { not: null } } })) {
+    throw new ConflictError('Уже опубликована более новая редакция.')
+  }
+  const users = expectedCount === undefined ? [] : await candidates(tx, program)
+  if (expectedCount !== undefined && users.length !== expectedCount) {
+    throw new ConflictError('Число сотрудников изменилось. Повторите предварительный просмотр.')
+  }
+  await tx.learningProgram.update({ where: { id }, data: { publishedAt: new Date() } })
+  for (const user of users) await createAssignment(tx, user.id, actorId, program)
+  await tx.auditLog.create({ data: { id: randomUUID(), userId: actorId, entityType: 'learning_program', entityId: id,
+    action: 'publish', changes: { assignedCount: users.length } } })
+  return users.length
+}
+
+export async function learningOverview(userId: string, roles: string[], leadership: boolean) {
+  const own = await prisma.learningAssignment.findMany({
+    where: { userId }, include: { program: true, attempts: { orderBy: { number: 'asc' } } }, orderBy: { createdAt: 'desc' },
+  })
+  const published = await prisma.learningProgram.findMany({
+    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+  })
+  const latest = new Map<string, LearningProgram>()
+  for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
+  return {
+    catalog: [...latest.values()].filter(program => leadership || program.roleCodes.some(role => roles.includes(role)))
+      .map(program => ({ id: program.id, title: program.title, version: program.version, materials: materials(program) })),
+    assignments: own.map(({ program, attempts, ...assignment }) => ({
+      ...assignment, title: program.title, version: program.version,
+      roleAllowed: program.roleCodes.some(role => roles.includes(role)),
+      materials: program.roleCodes.some(role => roles.includes(role)) ? materials(program) : [],
+      maxAttempts: program.maxAttempts, cooldownMin: program.cooldownMin,
+      progress: progress(materials(program).map(material => material.id), assignment.acknowledged),
+      attempts: attempts.map(({ id, number, score, passed, submittedAt, startedAt }) => ({ id, number, score, passed, submittedAt, startedAt })),
+    })),
+    management: leadership ? {
+      programs: await prisma.learningProgram.findMany({ select: { id: true, code: true, title: true, version: true, roleCodes: true, publishedAt: true } }),
+      users: await prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true, UserRole: { select: { Role: { select: { code: true } } } } } }),
+      results: await prisma.learningAssignment.findMany({ include: { user: { select: { name: true } }, program: { select: { title: true } },
+        attempts: { select: { score: true, passed: true, submittedAt: true } } }, orderBy: { createdAt: 'desc' } }),
+    } : undefined,
+  }
+}
+
+async function ownAssignment(tx: Tx, id: string, userId: string) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`
+  const user = await tx.user.findUnique({ where: { id: userId }, include: { UserRole: { include: { Role: true } } } })
+  await tx.$queryRaw`SELECT id FROM "LearningAssignment" WHERE id=${id} AND "userId"=${userId} FOR UPDATE`
+  const assignment = await tx.learningAssignment.findFirst({ where: { id, userId }, include: { program: true } })
+  if (!assignment || !user?.isActive || user.deletedAt || !user.UserRole.some(role => assignment.program.roleCodes.includes(role.Role.code))) throw new NotFoundError('Назначение не найдено или недоступно текущей роли.')
+  return assignment
+}
+
+function transaction<T>(callback: (tx: Tx) => Promise<T>) {
+  return prisma.$transaction(tx => callback(tx as unknown as Tx))
+}
+
+export function acknowledge(id: string, userId: string, materialId: string) {
+  return transaction(async tx => {
+    const assignment = await ownAssignment(tx, id, userId)
+    if (!materials(assignment.program).some(material => material.id === materialId)) throw new NotFoundError('Материал не найден.')
+    if (!assignment.acknowledged.includes(materialId)) {
+      await tx.learningAssignment.update({ where: { id }, data: { acknowledged: { push: materialId } } })
+      await tx.auditLog.create({ data: { id: randomUUID(), userId, entityType: 'learning_assignment', entityId: id, action: 'acknowledge', changes: { materialId, programId: assignment.program.id, version: assignment.program.version } } })
+    }
+  })
+}
+
+function shuffle<T>(values: T[]): T[] {
+  const copy = [...values]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy
+}
+
+// Stable for the lifetime of an attempt; persisted answers use the displayed indices.
+function optionOrder(attemptId: string, question: LearningQuestion) {
+  return question.options.map((_, index) => ({
+    index, key: createHash('sha256').update(attemptId + ':' + question.id + ':' + index).digest('hex'),
+  })).sort((a, b) => a.key.localeCompare(b.key)).map(item => item.index)
+}
+
+export function startAttempt(id: string, userId: string) {
+  return transaction(async tx => {
+    const assignment = await ownAssignment(tx, id, userId)
+    if (assignment.completedAt) throw new ConflictError('Обучение уже завершено.')
+    const program = assignment.program
+    if (progress(materials(program).map(material => material.id), assignment.acknowledged) !== 100) {
+      throw new ConflictError('Сначала подтвердите ознакомление со всеми материалами.')
+    }
+    const previous = await tx.learningAttempt.findMany({ where: { assignmentId: id }, orderBy: { number: 'desc' } })
+    let attempt = previous[0]
+    if (!attempt || attempt.submittedAt) {
+      if (previous.length >= program.maxAttempts) throw new ConflictError('Попытки исчерпаны. Обратитесь к руководителю.')
+      if (attempt?.submittedAt && Date.now() - attempt.submittedAt.getTime() < program.cooldownMin * 60000) {
+        throw new ConflictError('Перерыв между попытками ещё не истёк.')
+      }
+      attempt = await tx.learningAttempt.create({ data: {
+        assignmentId: id, number: previous.length + 1,
+        questionIds: shuffle(questions(program).map(question => question.id)), answers: {},
+      } })
+    }
+    const publicQuestions = attempt.questionIds.map(questionId => {
+      const question = questions(program).find(q => q.id === questionId)!
+      return { id: question.id, prompt: question.prompt, options: optionOrder(attempt.id, question).map(index => question.options[index]) }
+    })
+    return { id: attempt.id, number: attempt.number, questions: publicQuestions, answers: attempt.answers }
+  })
+}
+
+export function saveAnswers(id: string, userId: string, attemptId: string, answers: unknown, submit: boolean) {
+  return transaction(async tx => {
+    const assignment = await ownAssignment(tx, id, userId)
+    const attempt = await tx.learningAttempt.findFirst({ where: { id: attemptId, assignmentId: id } })
+    if (!attempt) throw new NotFoundError('Попытка не найдена.')
+    if (attempt.submittedAt) return { score: attempt.score, passed: attempt.passed }
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw new ValidationError('Некорректные ответы.')
+    const selected = questions(assignment.program).filter(question => attempt.questionIds.includes(question.id))
+    for (const [questionId, answer] of Object.entries(answers)) {
+      const question = selected.find(q => q.id === questionId)
+      if (!question || !Array.isArray(answer) || new Set(answer).size !== answer.length ||
+        !answer.every(index => Number.isInteger(index) && index >= 0 && index < question.options.length)) {
+        throw new ValidationError('Некорректный ответ.')
+      }
+    }
+    if (!submit) {
+      await tx.learningAttempt.update({ where: { id: attemptId }, data: { answers: answers as Prisma.InputJsonValue } })
+      return { saved: true }
+    }
+    const normalized = Object.fromEntries(Object.entries(answers).map(([questionId, answer]) => {
+      const question = selected.find(q => q.id === questionId)!
+      const order = optionOrder(attempt.id, question)
+      return [questionId, (answer as number[]).map(index => order[index])]
+    }))
+    const result = scoreAttempt(selected, normalized, assignment.program.passPercent)
+    const now = new Date()
+    await tx.learningAttempt.update({ where: { id: attemptId }, data: {
+      answers: answers as Prisma.InputJsonValue, score: result.score, passed: result.passed, submittedAt: now,
+    } })
+    if (result.passed) {
+      await tx.learningAssignment.update({ where: { id }, data: { completedAt: now } })
+      const before = await tx.task.findUniqueOrThrow({ where: { id: assignment.taskId } })
+      const task = await tx.task.update({ where: { id: assignment.taskId }, data: { status: 'done', completedAt: now, updatedAt: now } })
+      await auditTask(tx, userId, 'learning_complete', before, task)
+    }
+    await tx.auditLog.create({data: { id: randomUUID(), userId, entityType: 'learning_attempt', entityId: attemptId, action: 'submit', changes: { score: result.score, passed: result.passed } }})
+    await notify(tx, userId, result.passed ? 'Тест сдан' : 'Тест не сдан', assignment.program.title, attemptId + ":result")
+    if (!result.passed && attempt.number >= assignment.program.maxAttempts) {
+      const leaders = await tx.user.findMany({ where: { isActive: true, deletedAt: null,
+        UserRole: { some: { Role: { code: { in: ['admin', 'director'] } } } } }, select: { id: true } })
+      for (const leader of leaders) await notify(tx, leader.id, 'Исчерпаны попытки обучения', assignment.program.title, attemptId + ":exhausted")
+    }
+    return { ...result, incorrect: result.incorrect.map(item => result.passed || attempt.number >= assignment.program.maxAttempts ? item : { id: item.id, materialId: item.materialId }) }
+  })
+}

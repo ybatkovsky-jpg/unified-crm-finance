@@ -324,6 +324,7 @@ export default function MyTasksPage() {
                     </td>
                     <td className="p-3 text-right">
                       <div className="flex justify-end gap-1">
+                        {t.id.startsWith("learning:") ? <Link className="underline text-primary" href="/learning">Начать обучение</Link> : <>
                         <Button variant="ghost" size="sm" disabled={busy || formBusy} onClick={() => openEdit(t)}>
                           <Pencil className="size-3.5" /> Изменить
                         </Button>
@@ -352,6 +353,7 @@ export default function MyTasksPage() {
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => handleRecreate(t.id)}>
                           <RotateCcwIcon className="size-3.5" /> Пересоздать
                         </Button>
+                        </>}
                       </div>
                     </td>
                   </tr>

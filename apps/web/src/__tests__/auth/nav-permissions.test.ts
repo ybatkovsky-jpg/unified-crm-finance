@@ -21,7 +21,7 @@ describe('shell navigation visibility', () => {
     expect(group?.children.map(c=>c.href)).toEqual(['/projects'])
   })
   it('does not expose forbidden sections to a storekeeper', () => {
-    expect(visibleNavSections(['storekeeper']).map(s=>s.id)).toEqual(['tasks','calendar','org','procurement'])
+    expect(visibleNavSections(['storekeeper']).map(s=>s.id)).toEqual(['tasks','calendar','org','procurement','learning'])
   })
   it('merges permissions for multiple roles and rejects unknown roles', () => {
     expect(canShowNavPath('/analytics/funnel',['installer','manager_designer'])).toBe(true)

@@ -23,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ContextHelp } from "@/components/learning/context-help"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -362,6 +363,7 @@ export function ContactFormModal({
             <UserPlus className="size-4" />
             {isEditing ? "Редактировать контакт" : "Новый контакт"}
           </DialogTitle>
+          <div className="self-start"><ContextHelp contextPath="/crm/contacts" /></div>
           <DialogDescription>
             {isEditing
               ? "Измените данные контакта."

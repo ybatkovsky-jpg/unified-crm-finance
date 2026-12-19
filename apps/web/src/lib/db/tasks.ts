@@ -1,3 +1,4 @@
+import { isLearningTask } from '@/lib/learning/program'
 /**
  * TaskRepository — CRUD + фильтры + lineage переноса/пересоздания. PLAT-01.
  *
@@ -137,6 +138,7 @@ export class TaskRepository {
     const old=await tx.task.findUnique({where:{id}})
     if(!old||old.deletedAt)throw new NotFoundError(`Task ${id} not found`)
     if(authorize)await authorize(old,tx)
+    if(isLearningTask(id))throw new ConflictError('Обязательная задача изменяется только в разделе обучения.')
     return old
   }
 
