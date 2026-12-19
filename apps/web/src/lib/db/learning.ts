@@ -1,6 +1,7 @@
 import { randomUUID, randomInt, createHash } from 'node:crypto'
 import type { LearningProgram, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { lockUserAdministration } from '@/lib/auth/user-mutation'
 import { auditTask } from '@/lib/db/task-audit'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 import { parseProgram, progress, scoreAttempt, type LearningMaterial, type LearningQuestion } from '@/lib/learning/program'
@@ -30,6 +31,7 @@ async function createAssignment(tx: Tx, userId: string, actorId: string, program
 
 /** Only the newest published revision of each matching course is assigned. */
 export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: string) {
+  await lockUserAdministration(tx)
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`
   const user = await tx.user.findUnique({ where: { id: userId }, include: { UserRole: { include: { Role: true } } } })
   if (!user || !user.isActive || user.deletedAt) return 0
@@ -75,6 +77,7 @@ export async function previewPublication(tx: Tx, id: string) {
 }
 
 export async function publishProgram(tx: Tx, id: string, actorId: string, expectedCount?: number) {
+  await lockUserAdministration(tx)
   const program = await tx.learningProgram.findUnique({ where: { id } })
   if (!program || program.publishedAt) throw new ConflictError('Редакция уже опубликована или не найдена.')
   if (await tx.learningProgram.findFirst({ where: { code: program.code, version: { gt: program.version }, publishedAt: { not: null } } })) {
@@ -85,7 +88,15 @@ export async function publishProgram(tx: Tx, id: string, actorId: string, expect
     throw new ConflictError('Число сотрудников изменилось. Повторите предварительный просмотр.')
   }
   await tx.learningProgram.update({ where: { id }, data: { publishedAt: new Date() } })
-  for (const user of users) await createAssignment(tx, user.id, actorId, program)
+  for (const candidate of users) {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id=${candidate.id} FOR UPDATE`
+    const user = await tx.user.findUnique({ where: { id: candidate.id }, include: { UserRole: { include: { Role: true } } } })
+    if (!user || !user.isActive || user.deletedAt || !user.UserRole.some(role => program.roleCodes.includes(role.Role.code)) ||
+      await tx.learningAssignment.findUnique({ where: { userId_programId: { userId: candidate.id, programId: program.id } } })) {
+      throw new ConflictError('Состав сотрудников изменился. Повторите предварительный просмотр.')
+    }
+    await createAssignment(tx, candidate.id, actorId, program)
+  }
   await tx.auditLog.create({ data: { id: randomUUID(), userId: actorId, entityType: 'learning_program', entityId: id,
     action: 'publish', changes: { assignedCount: users.length } } })
   return users.length
