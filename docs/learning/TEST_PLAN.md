@@ -4,42 +4,30 @@
 |---|---|
 | Исходный baseline | npm ci, npx prisma generate, npx tsc --noEmit, npm test |
 | Миграция | отдельный PostgreSQL на 127.0.0.1:55432; npx prisma migrate deploy и синтетический seed |
-| Unit | npm test (learning/program.test.ts, существующие CRM-тесты) |
+| Unit | npm test (learning-тесты и существующие CRM-тесты) |
 | HTTP UAT | LMS_TEST_ORIGIN=http://127.0.0.1:3311, LMS_TEST_ADMIN_PASSWORD из локального сида; node scripts/lms-uat.mjs |
-| Browser | Python Playwright, LMS_TEST_ORIGIN=http://localhost:3311, LMS_SCREENSHOT_DIR, LMS_CHROMIUM_PATH при необходимости; python scripts/lms-browser.py |
-| Нагрузка | сценарии 100/500/1000 сотрудников, p95, запросы БД, одновременные тесты, массовое назначение |
-| Регрессия | существующие scripts/crm-uat*.mjs и проверки CI в условиях их изолированного окружения |
+| Browser v2 | Python Playwright, LMS_TEST_ORIGIN=http://localhost:3311, LMS_SCREENSHOT_DIR, LMS_CHROMIUM_PATH при необходимости; python scripts/lms-browser.py |
+| Нагрузка | сценарии 100/500/1000 сотрудников, p95, запросы БД, одновременные тесты, массовое назначение — NOT RUN |
+| Регрессия | существующие scripts/crm-uat*.mjs и проверки CI в условиях их изолированного окружения — NOT RUN |
 
 Перед запуском убедиться, что DATABASE_URL указывает на изолированный кластер; production и рабочая БД исключены. Нагрузочный тест, полная регрессия браузера, accessibility и UAT остальных модулей требуют отдельного прогона.
 
-Для браузерного сценария на Next 16 dev-сервер нужно открывать через `http://localhost:3311`: origin `127.0.0.1` блокируется `allowedDevOrigins`, dev-ресурсы не загружаются и страница остаётся в состоянии «Загрузка обучения…». HTTP-скрипт `lms-uat.mjs`, наоборот, ожидает `http://127.0.0.1:3311`.
+Для браузерного сценария на Next 16 dev-сервер нужно открывать через `http://localhost:3311`: origin `127.0.0.1` блокируется `allowedDevOrigins`, dev-ресурсы не загружаются, страница остаётся в состоянии «Загрузка обучения…». HTTP-скрипт `lms-uat.mjs`, наоборот, ожидает `http://127.0.0.1:3311`. Для production-сборки это ограничение тоже проверено в CI: сборка и `next start` на 3311 работают.
 
-## LMS-16: GitHub Actions
+## GitHub Actions: LMS UAT
 
-Workflow `.github/workflows/lms-uat.yml`: push в feature/crm-learning-center при изменениях apps/web/** или workflow, либо ручной запуск `gh workflow run lms-uat.yml --ref feature/crm-learning-center`. Просмотр: `gh run list --workflow lms-uat.yml --branch feature/crm-learning-center`, `gh run watch RUN_ID --exit-status`, `gh run download RUN_ID`. Если ручной запуск недоступен до появления workflow в default branch, использовать автоматический push-trigger; main не менять.
+Workflow `.github/workflows/lms-uat.yml`: push в `feature/crm-learning-center` при изменениях `apps/web/**` или workflow, либо ручной запуск `gh workflow run lms-uat.yml --ref feature/crm-learning-center`. Просмотр: `gh run list --workflow lms-uat.yml --branch feature/crm-learning-center`, `gh run watch RUN_ID --exit-status`, `gh run download RUN_ID`.
 
-Одноразовый PostgreSQL 16, Node 22, npm ci, generate/migrate/seed, tsc, полный Vitest, production build/start на 3311, HTTP UAT v1 (127.0.0.1), браузерный UAT v2 (localhost). AUTH_SECRET генерируется на runner после `npm test` и до production build (так `crypto.test` проверяет отсутствие секрета, а Next build получает его для сбора конфигурации); RATE_LIMIT_AUTH_PER_MIN=100, чтобы повторные логины UAT не упирались в лимит; admin123 — существующий синтетический пароль локального seed, не production credential. Артефакт содержит скриншоты и лог сервера, включая частичный результат при падении. Concurrency отменяет устаревшие прогоны. Успешные прогоны: 50483008633 на 3298c15 (2m56s) и 50483652383 на 1c5ef2c (2m44s).
+Одноразовый PostgreSQL 16, Node 22, npm ci, generate/migrate/seed, tsc, полный Vitest, production build/start на 3311, HTTP UAT (127.0.0.1), браузерный UAT v2 (localhost). AUTH_SECRET генерируется на runner после `npm test` и до production build (так `crypto.test` проверяет отсутствие секрета, а Next build получает его для сбора конфигурации); `RATE_LIMIT_AUTH_PER_MIN=100`, чтобы повторные логины UAT не упирались в лимит; `admin123` — синтетический пароль локального seed, не production credential. Артефакт содержит скриншоты и лог сервера, в том числе при падении. Concurrency отменяет устаревшие прогоны.
 
-V2: 5 материалов, 17 вопросов, контакт-заказчик, сделка, КП, договор и проект с общим номером, стадия contract, открытие карточек, сдача и завершение задачи. Скриншоты v2-order-linked.png, v2-projects.png, v2-contracts.png, v2-learning-completed.png получаются только реальным прогоном. После проверки перенести подтверждённые изображения в docs/learning/screenshots отдельным docs-коммитом. Нагрузочный и отдельный конкурентный UAT не входят в workflow.
+Успешные прогоны: 50483008633 (3298c15), 50483652383 (1c5ef2c), 50484321098 (d4070cb), 50484680484 (c5c09d7), 50486334802 (702059a). Последний — LMS-08: 3m8s, 972/972 тестов, HTTP UAT и Browser v2 UAT PASS.
 
+V2-сценарий: 5 материалов, 17 вопросов, контакт-заказчик, сделка, КП, договор и проект с общим номером, стадия contract, открытие карточек, сдача и завершение задачи. Скриншоты `v2-order-linked.png`, `v2-projects.png`, `v2-contracts.png`, `v2-learning-completed.png` получены реальным прогоном CI 50483008633 и лежат в `docs/learning/screenshots/`.
 
-## LMS-07/13 — массовое назначение и сверка (2026-12-19)
+## Дополнительные проверки ведущего (вне workflow)
 
-Базовый LMS-06 принят ведущим: f894302/1c5ef2c, tsc OK, LMS 36/36, full 931/931, CI 50483652383 success; документы d6ff797. Новый срез: e7cb5ef, 43add9c, 7e42d35, eafa981, d4070cb.
+- **Реальный rollback PostgreSQL** на `lms_uat_int`: опубликованная программа без назначений, два активных сотрудника; временный триггер `BEFORE INSERT ON "Notification"` отклонял уведомление второго по сортировке; `assign-bulk` → HTTP 500; после отказа 0 назначений/задач/уведомлений, audit_total не изменился; после удаления триггера — 200 assigned=2, повтор — 200 assigned=0/skipped=2, в БД 2/2/2 строк.
+- **Bulk UI в браузере** (production build): админ открыл `/learning`, выбрал двух storekeeper-пользователей, «Предпросмотр назначения» → «Новых назначений: 2», «Назначить выбранным» → «Создано назначений: 2», после назначения у обоих по 1 назначению, повторный предпросмотр → 0. Скриншоты `bulk-preview.png`, `bulk-assigned.png`.
+- **LMS-08 HTTP-интеграция**: программа с ordering и matching; `start` без утечки `correct`/`explanation`; частичное сохранение + повторный `start` дают тот же attempt/вопросы/ответы; неполная сдача → 400; полная → 200, score 100, passed true; назначение completedAt и задача done.
 
-POST /api/learning: preview-bulk-assign и assign-bulk, userIds — 1–50 уникальных активных неудалённых пользователей. Общий advisory lock, проверка текущего руководителя, одна транзакция с timeout 60s, сортировка ID, существующий assignPublishedPrograms. Ошибка любого назначения откатывает весь запрос; повторный запрос не создаёт дубликаты. При более 50 сотрудниках оператор выбирает группы вручную; каждая группа независима. Предпросмотр информационный, при исполнении состав пересчитывается; skipped — уже назначенные подходящие актуальные редакции, usersWithoutNew — сотрудники без новых назначений. Публикация не выполняется.
-
-Management results: attempts orderBy number asc. Сверка read-only: completedAt против task.status, удалённая/отсутствующая задача — отдельное расхождение. Исторические назначения сохраняются. Автоисправлений нет.
-
-Тесты добавлены для валидации, предпросмотра, существующих назначений, отсутствующего сотрудника, сверки и порядка запроса попыток. Новый tsc/Vitest/CI, браузерный UAT, реальный rollback PostgreSQL, конкурентные транзакции и нагрузка — NOT RUN. Требуется отдельный тест успешного массового назначения, повторного выполнения, RBAC новых действий и rollback при ошибке второго сотрудника. LMS-07/13 PARTIAL, политики владельца не менялись, NO-GO сохраняется.
-
-
-## LMS-08 — типы заданий (инженерный срез)
-
-Baseline по подтверждению ведущего: c5c09d7, tsc OK, LMS 60/60, full 955/955, CI 50484680484 success. Новый код: cc83757 (parse/score), 36d34ab (API/attempt), 999c319 (UI), 702059a (tests).
-
-Формат JSON: общий options:string[], correct:number[], type отсутствует или choice для прежних вопросов; ordering — options содержит элементы, correct содержит полную перестановку индексов; matching — options содержит левые элементы, right содержит правые, correct содержит индекс правого элемента для каждой левой позиции. Обе стороны одинаковой длины, взаимно однозначное сопоставление. Пустые/дублирующиеся элементы, неполные ключи и лишние поля вопроса отклоняются. Старые choice не нормализуются добавлением type в хранимую программу. Миграция БД не нужна.
-
-Ответы по-прежнему Record<string,number[]>: choice — множество отображаемых индексов, ordering — последовательность отображаемых индексов, matching — индекс отображаемой правой позиции для каждой левой. В черновом matching допускается -1 для незаполненных позиций, при сдаче запрещён. Перестановка стабильна по attemptId; matching перемешивает правую сторону, левая остаётся в исходном порядке. startAttempt возвращает только публичные поля, сервер преобразует индексы и оценивает полный ответ; critical veto сохраняется. UI ordering — выбор элементов и кнопки вверх/вниз/убрать; matching — селект на каждую левую позицию.
-
-Добавлены DB-free тесты parse/score/critical, старого choice, публичного ответа и сохранения/возобновления обоих типов, отказа неполной сдачи. Новый tsc/Vitest/CI NOT RUN. Требуется реальный браузерный UAT обоих типов и успешная серверная сдача через HTTP с проверкой завершения задачи, повторного входа и сохранения индексов. Существующие программы и вопросы не изменены, новых утверждённых вопросов нет. LMS-08 PARTIAL, публикация и политики не изменены.
+Нагрузочный UAT, реальные конкурентные транзакции PostgreSQL, accessibility, браузерный UI новых типов LMS-08 и ролевой UAT семи новых ролей LMS-06 не входят в workflow и НЕ ВЫПОЛНЕНЫ.
