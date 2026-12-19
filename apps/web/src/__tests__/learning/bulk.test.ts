@@ -6,7 +6,7 @@ vi.mock('@/lib/db/task-audit', () => ({ auditTask: vi.fn() }))
 import { assignmentDiscrepancy, bulkAssign, learningOverview, parseBulkUserIds } from '@/lib/db/learning'
 
 describe('bulk learning', () => {
-  it.each([null, [], ['a','a'], [' '], [1], Array.from({length:51}, (_,i)=>String(i))])('rejects invalid selection %j', input => {
+  it.each([null, [], ['a','a'], [' '], [1], Array.from({length:51}, (_,i)=>String(i))].map(input => ({ input })))('rejects invalid selection %j', ({ input }) => {
     expect(() => parseBulkUserIds(input)).toThrow()
   })
   it('sorts IDs', () => expect(parseBulkUserIds(['b','a'])).toEqual(['a','b']))
