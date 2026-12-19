@@ -20,7 +20,11 @@ describe('google calendar token encryption', () => {
     const encrypted = encryptSecret('token-value', secret)
     expect(() => decryptSecret(encrypted, 'another-secret')).toThrow()
     const parts = encrypted.split('.')
-    parts[3] = `${parts[3].slice(0, -1)}${parts[3].endsWith('A') ? 'B' : 'A'}`
+    // Меняем реальный байт шифртекста: правка последнего base64url-символа
+    // может не изменить декодированные байты (неиспользуемые биты последнего символа).
+    const bytes = Buffer.from(parts[3], 'base64url')
+    bytes[0] ^= 0xff
+    parts[3] = bytes.toString('base64url')
     expect(() => decryptSecret(parts.join('.'), secret)).toThrow()
     expect(() => decryptSecret('not-a-secret', secret)).toThrow()
   })
