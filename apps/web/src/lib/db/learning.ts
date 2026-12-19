@@ -51,6 +51,50 @@ export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: s
   return count
 }
 
+export const BULK_ASSIGN_LIMIT = 50
+
+export function parseBulkUserIds(input: unknown): string[] {
+  if (!Array.isArray(input) || input.length === 0 || input.length > BULK_ASSIGN_LIMIT ||
+      !input.every(id => typeof id === 'string' && id.length > 0 && id.length <= 128 && id.trim() === id) ||
+      new Set(input).size !== input.length) throw new ValidationError('Выберите от 1 до 50 разных сотрудников.')
+  return [...input].sort()
+}
+
+/** Caller owns a single transaction; no partial commits. */
+export async function bulkAssign(tx: Tx, input: unknown, actorId: string, preview: boolean) {
+  const ids = parseBulkUserIds(input)
+  await lockUserAdministration(tx)
+  const users = await tx.user.findMany({ where: { id: { in: ids }, isActive: true, deletedAt: null },
+    include: { UserRole: { include: { Role: true } } } })
+  if (users.length !== ids.length) throw new ValidationError('Состав сотрудников изменился. Обновите список.')
+  const published = await tx.learningProgram.findMany({
+    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+  })
+  const latest = new Map<string, LearningProgram>()
+  for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
+  const existing = await tx.learningAssignment.findMany({ where: { userId: { in: ids }, programId: { in: [...latest.values()].map(p => p.id) } },
+    select: { userId: true, programId: true } })
+  const rows = []
+  for (const id of ids) {
+    const user = users.find(u => u.id === id)!
+    const eligible = [...latest.values()].filter(p => p.roleCodes.some(role => user.UserRole.some(r => r.Role.code === role)))
+    const pending = eligible.filter(p => !existing.some(a => a.userId === id && a.programId === p.id)).length
+    const assigned = preview ? pending : await assignPublishedPrograms(tx, id, actorId)
+    if (!preview && assigned !== pending) throw new ConflictError('Состав назначений изменился. Повторите просмотр.')
+    rows.push({ userId: id, name: user.name, assigned, skipped: eligible.length - assigned })
+  }
+  return { users: rows, assigned: rows.reduce((sum, row) => sum + row.assigned, 0),
+    skipped: rows.reduce((sum, row) => sum + row.skipped, 0),
+    usersWithoutNew: rows.filter(row => row.assigned === 0).length }
+}
+
+export function assignmentDiscrepancy(completedAt: Date | null, task: { status: string; deletedAt: Date | null } | null) {
+  if (!task || task.deletedAt) return 'task_missing_or_deleted'
+  if (completedAt && task.status !== 'done') return 'completed_task_open'
+  if (!completedAt && task.status === 'done') return 'open_task_done'
+  return null
+}
+
 export async function saveProgram(tx: Tx, input: unknown, actorId: string) {
   const validated = parseProgram(input)
   const created = await tx.learningProgram.create({ data: {
@@ -126,7 +170,7 @@ export async function learningOverview(userId: string, roles: string[], leadersh
       programs: await prisma.learningProgram.findMany({ select: { id: true, code: true, title: true, version: true, roleCodes: true, publishedAt: true } }),
       users: await prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true, UserRole: { select: { Role: { select: { code: true } } } } } }),
       results: await prisma.learningAssignment.findMany({ include: { user: { select: { name: true } }, program: { select: { title: true } },
-        attempts: { select: { score: true, passed: true, submittedAt: true } } }, orderBy: { createdAt: 'desc' } }),
+        task: { select: { status: true, deletedAt: true } }, attempts: { orderBy: { number: 'asc' }, select: { number: true, score: true, passed: true, submittedAt: true } } }, orderBy: { createdAt: 'desc' } }).then(results => results.map(result => ({ ...result, discrepancy: assignmentDiscrepancy(result.completedAt, result.task) }))),
     } : undefined,
   }
 }
