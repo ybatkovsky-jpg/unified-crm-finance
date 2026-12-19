@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import type { learningOverview } from "@/lib/db/learning"
+import type { learningOverview, bulkAssign } from "@/lib/db/learning"
 import type { LearningMaterial } from "@/lib/learning/program"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -40,6 +40,8 @@ export function LearningCenter() {
   const [feedback, setFeedback] = useState("")
   const [draft, setDraft] = useState("")
   const [selectedUser, setSelectedUser] = useState("")
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkPreview, setBulkPreview] = useState<Awaited<ReturnType<typeof bulkAssign>>>()
   const [publication, setPublication] = useState<{ id: string; count: number }>()
 
   async function refresh() {
@@ -160,6 +162,29 @@ export function LearningCenter() {
             {data.management.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
           </select>
           <Button disabled={!selectedUser || busy} onClick={() => action({ action: "assign", userId: selectedUser }, result => setFeedback("Создано назначений: " + result.count))}>Назначить актуальные программы</Button>
+        </CardContent></Card>
+        <Card><CardHeader><CardTitle>Массовое назначение обучения</CardTitle></CardHeader><CardContent className="space-y-3">
+          <p className="text-sm">До 50 сотрудников за одну атомарную операцию. Назначаются только актуальные опубликованные программы.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={busy || data.management.users.length > 50 || !data.management.users.length} onClick={() => { setSelectedIds(data.management!.users.map(user => user.id)); setBulkPreview(undefined) }}>Выбрать всех</Button>
+            <Button variant="outline" disabled={busy} onClick={() => { setSelectedIds([]); setBulkPreview(undefined) }}>Снять выбор</Button>
+          </div>
+          <div className="max-h-64 overflow-auto space-y-2">{data.management.users.map(user => <label key={user.id} className="flex gap-2 items-center text-sm">
+            <input type="checkbox" checked={selectedIds.includes(user.id)} disabled={busy || (selectedIds.length >= 50 && !selectedIds.includes(user.id))}
+              onChange={event => { setSelectedIds(ids => event.target.checked ? [...ids, user.id] : ids.filter(id => id !== user.id)); setBulkPreview(undefined) }} />{user.name}
+          </label>)}</div>
+          <p className="text-sm">Выбрано: {selectedIds.length}</p>
+          <Button variant="outline" disabled={busy || !selectedIds.length} onClick={() => { setBulkPreview(undefined); void action({ action: "preview-bulk-assign", userIds: selectedIds }, setBulkPreview) }}>Предпросмотр назначения</Button>
+          {bulkPreview && <div className="space-y-2">
+            <p>Новых назначений: {bulkPreview.assigned} · Уже назначено: {bulkPreview.skipped} · Без новых: {bulkPreview.usersWithoutNew}</p>
+            {bulkPreview.users.map(user => <p key={user.userId} className="text-sm">{user.name}: новых {user.assigned}, пропущено {user.skipped}</p>)}
+            <Button disabled={busy} onClick={() => { setBulkPreview(undefined); void action({ action: "assign-bulk", userIds: selectedIds }, result => { setBulkPreview(undefined); setSelectedIds([]); setFeedback("Создано назначений: " + result.assigned + " · Уже назначено: " + result.skipped + " · Без новых: " + result.usersWithoutNew) }) }}>Назначить выбранным</Button>
+          </div>}
+        </CardContent></Card>
+        <Card><CardHeader><CardTitle>Сверка назначений и задач</CardTitle></CardHeader><CardContent className="space-y-2">
+          <p className="text-sm">Только просмотр. Автоматические исправления не выполняются.</p>
+          {!data.management.results.some(result => result.discrepancy) && <p>Расхождений не найдено.</p>}
+          {data.management.results.filter(result => result.discrepancy).map(result => <p key={result.id} className="text-sm text-destructive">{result.user.name} · {result.program.title} · {result.taskId}: {result.discrepancy === "task_missing_or_deleted" ? "Задача отсутствует или удалена" : result.discrepancy === "completed_task_open" ? "Обучение завершено, задача не закрыта" : "Задача закрыта, обучение не завершено"}</p>)}
         </CardContent></Card>
         <Card><CardHeader><CardTitle>Результаты сотрудников</CardTitle></CardHeader><CardContent>
           <p className="mb-3 text-sm">Назначено: {data.management.results.length} · Завершено: {data.management.results.filter(result => result.completedAt).length} · Просрочено: {data.management.results.filter(result => !result.completedAt && new Date(result.dueAt) < new Date()).length}</p>
