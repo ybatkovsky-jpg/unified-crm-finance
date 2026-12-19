@@ -7,7 +7,7 @@ import { isAdminOrDirector, requireSectionAccess, requireSectionWrite } from '@/
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutation'
 import { prisma } from '@/lib/db/prisma'
-import { acknowledge, assignPublishedPrograms, learningOverview, previewPublication, publishProgram, saveAnswers, saveProgram, startAttempt } from '@/lib/db/learning'
+import { acknowledge, assignPublishedPrograms, bulkAssign, learningOverview, previewPublication, publishProgram, saveAnswers, saveProgram, startAttempt } from '@/lib/db/learning'
 
 export async function GET() {
   const session = await getSession()
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Некорректный запрос' }, { status: 400 })
   try {
-    if (['create', 'sales-draft', 'sales-draft-v2', 'preview-publication', 'publish', 'assign'].includes(body.action)) {
+    if (['create', 'sales-draft', 'sales-draft-v2', 'preview-publication', 'publish', 'assign', 'preview-bulk-assign', 'assign-bulk'].includes(body.action)) {
       if (!isAdminOrDirector(session)) return NextResponse.json({ error: 'Недостаточно прав' }, { status: 403 })
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Prisma.TransactionClient
@@ -42,6 +42,9 @@ export async function POST(request: Request) {
         if (body.action === 'publish' && typeof body.id === 'string') {
           if (body.expectedCount !== undefined && (!Number.isInteger(body.expectedCount) || body.expectedCount < 0)) return NextResponse.json({ error: 'Некорректное количество' }, { status: 400 })
           return NextResponse.json({ count: await publishProgram(tx, body.id, session.id, body.expectedCount) })
+        }
+        if (body.action === 'preview-bulk-assign' || body.action === 'assign-bulk') {
+          return NextResponse.json(await bulkAssign(tx, body.userIds, session.id, body.action === 'preview-bulk-assign'))
         }
         if (body.action === 'assign' && typeof body.userId === 'string') {
           const count = await assignPublishedPrograms(tx, body.userId, session.id)
