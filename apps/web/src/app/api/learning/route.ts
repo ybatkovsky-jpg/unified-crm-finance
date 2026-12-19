@@ -1,3 +1,4 @@
+import salesDraftV2 from '@/lib/learning/sales-draft-v2.json'
 import salesDraft from '@/lib/learning/sales-draft.json'
 import { NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
@@ -28,13 +29,14 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Некорректный запрос' }, { status: 400 })
   try {
-    if (['create', 'sales-draft', 'preview-publication', 'publish', 'assign'].includes(body.action)) {
+    if (['create', 'sales-draft', 'sales-draft-v2', 'preview-publication', 'publish', 'assign'].includes(body.action)) {
       if (!isAdminOrDirector(session)) return NextResponse.json({ error: 'Недостаточно прав' }, { status: 403 })
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Prisma.TransactionClient
         await lockUserAdministration(tx)
         if (!await hasLiveLeadership(tx, session.id)) return NextResponse.json({ error: 'Недостаточно прав' }, { status: 403 })
         if (body.action === 'sales-draft') return NextResponse.json(await saveProgram(tx, salesDraft, session.id), { status: 201 })
+        if (body.action === 'sales-draft-v2') return NextResponse.json(await saveProgram(tx, salesDraftV2, session.id), { status: 201 })
         if (body.action === 'create') return NextResponse.json(await saveProgram(tx, body.program, session.id), { status: 201 })
         if (body.action === 'preview-publication' && typeof body.id === 'string') return NextResponse.json({ count: await previewPublication(tx, body.id) })
         if (body.action === 'publish' && typeof body.id === 'string') {
