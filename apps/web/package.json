@@ -51,6 +51,7 @@
   },
   "scripts": {
     "dev": "next dev --webpack -p 3000",
+    "learning:sources": "node scripts/lms-sources-check.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   }

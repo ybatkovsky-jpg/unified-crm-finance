@@ -1,7 +1,9 @@
+import { validSourceRefs } from './source-refs.mjs'
 import { ValidationError } from '@/lib/db/errors'
 import { isRoleCode } from '@/lib/auth/roles'
 
 export interface LearningMaterial {
+  sourceRefs?: { path: string; sha256: string | null }[]
   id: string
   title: string
   path: string
@@ -82,7 +84,11 @@ export function parseProgram(value: unknown): ProgramInput {
       !nonempty(material.path, 200) || material.path.startsWith("//") || !/^\/[a-z0-9/-]+$/.test(material.path)) {
       throw new ValidationError('Некорректный материал программы.')
     }
-    return { id: material.id, title: material.title, category: material.category, content: material.content, path: material.path }
+    const { sourceRefs } = material
+    if (sourceRefs !== undefined && !validSourceRefs(sourceRefs)) {
+      throw new ValidationError('Проверьте ссылки на исходный код материала.')
+    }
+    return { ...(sourceRefs === undefined ? {} : { sourceRefs }), id: material.id, title: material.title, category: material.category, content: material.content, path: material.path }
   })
   const ids = new Set(materials.map(material => material.id))
   const questions: LearningQuestion[] = value.questions.map(question => {
