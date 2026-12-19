@@ -39,6 +39,7 @@ jobs:
       SESSION_COOKIE_SECURE: 'false'
       NEXT_TELEMETRY_DISABLED: '1'
       LMS_TEST_ADMIN_PASSWORD: admin123
+      RATE_LIMIT_AUTH_PER_MIN: '100'
     steps:
       - name: Configure isolated test environment
         working-directory: ${{ runner.temp }}
@@ -54,11 +55,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Generate ephemeral auth secret
-        run: |
-          secret="$(openssl rand -hex 32)"
-          echo "::add-mask::$secret"
-          echo "AUTH_SECRET=$secret" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
@@ -67,6 +63,11 @@ jobs:
       - run: npm test
       - name: Production build
         run: npx next build --webpack
+      - name: Generate ephemeral auth secret
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "AUTH_SECRET=$secret" >> "$GITHUB_ENV"
       - name: Install browser
         run: |
           python -m pip install playwright
