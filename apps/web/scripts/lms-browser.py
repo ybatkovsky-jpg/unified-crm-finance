@@ -15,7 +15,8 @@ with sync_playwright() as playwright:
     admin = browser.new_context()
     response = admin.request.post(origin + "/api/auth/login", data={"email":"admin@local","password":os.environ["LMS_TEST_ADMIN_PASSWORD"]})
     assert response.ok
-    sample = json.loads((Path(__file__).parent.parent / "src/lib/learning/sales-draft.json").read_text(encoding="utf-8"))
+    sample = json.loads((Path(__file__).parent.parent / "src/lib/learning/sales-draft-v2.json").read_text(encoding="utf-8"))
+    assert sample["version"] == 2 and len(sample["materials"]) == 5 and len(sample["questions"]) == 17
     sample["code"] = "browser-" + uuid.uuid4().hex[:8]
     sample["cooldownMin"] = 0
     program = admin.request.post(origin + "/api/learning", data={"action":"create","program":sample}).json()
@@ -51,7 +52,8 @@ with sync_playwright() as playwright:
     page.get_by_role("dialog").wait_for()
     form = page.get_by_role("dialog")
     form.get_by_placeholder("Иван", exact=True).fill("Алина")
-    form.get_by_placeholder("Иванов", exact=True).fill("Учебная")
+    last_name = "Учебная" + uuid.uuid4().hex[:6]
+    form.get_by_placeholder("Иванов", exact=True).fill(last_name)
     form.get_by_placeholder("+7 999 123-45-67").fill("+7 900 000-" + uuid.uuid4().hex[:4].replace("a","1").replace("b","2").replace("c","3").replace("d","4").replace("e","5").replace("f","6"))
     form.get_by_role("button", name="Справка по текущему разделу").click()
     page.get_by_role("dialog").last.get_by_role("heading",name="Справка по разделу").wait_for()
@@ -61,6 +63,7 @@ with sync_playwright() as playwright:
     with page.expect_response(lambda r: r.url.endswith("/api/contacts") and r.request.method == "POST") as saved:
         form.get_by_role("button",name="Создать контакт").click()
     assert saved.value.status == 201
+    contact = saved.value.json()["data"]
     print("PASS contact creation and context preserves input")
     page.goto(origin + "/deals")
     page.get_by_role("button",name="Создать сделку").click()
@@ -68,11 +71,15 @@ with sync_playwright() as playwright:
     title = "Кухня — учебный заказ " + uuid.uuid4().hex[:8]
     form.locator("#title").fill(title)
     form.locator("#amount").fill("245000")
+    form.get_by_role("button", name="Добавить контакт").click()
+    form.get_by_placeholder("Поиск контакта...").fill(last_name)
+    form.get_by_role("option").filter(has_text=last_name).click()
     page.screenshot(path=str(out / "deals-create.png"),full_page=True)
     with page.expect_response(lambda r: r.url.endswith("/api/deals") and r.request.method == "POST") as saved:
         form.get_by_role("button",name="Создать",exact=True).click()
     assert saved.value.status == 201
     deal = saved.value.json()["data"]
+    assert deal["contactId"] == contact["id"]
     page.goto(origin + "/deals/" + deal["id"])
     page.get_by_role("button",name="Создать КП").click()
     page.locator("#offer-title").fill("Кухня — стандарт")
@@ -81,10 +88,32 @@ with sync_playwright() as playwright:
     with page.expect_response(lambda r: r.url.endswith("/offers") and r.request.method == "POST") as saved:
         page.get_by_role("button",name="Создать",exact=True).click()
     assert saved.value.status == 201
+    offer = saved.value.json()["data"]
+    page.get_by_role("link", name=offer["number"], exact=True).wait_for()
     print("PASS deal and offer creation")
+    with page.expect_response(lambda r: r.url.endswith("/convert-to-project") and r.request.method == "POST") as converted:
+        page.get_by_role("button", name="Создать проект и договор").click()
+    assert converted.value.status == 201, converted.value.text()
+    order = converted.value.json()["data"]
+    project, contract, updated = order["project"], order["contract"], order["deal"]
+    assert project["externalNumber"] == contract["number"] == order["sharedNumber"]
+    assert project["contactId"] == contract["contactId"] == contact["id"]
+    assert updated["projectId"] == project["id"] and updated["contractId"] == contract["id"]
+    assert updated["stage"]["code"] == "contract"
+    page.get_by_role("link", name="Открыть договор №" + contract["number"]).wait_for()
+    page.get_by_role("link", name="Открыть проект №" + project["externalNumber"]).wait_for()
+    page.screenshot(path=str(out / "v2-order-linked.png"), full_page=True)
+    for kind, entity, number in [("проект", project, project["externalNumber"]), ("договор", contract, contract["number"])]:
+        page.get_by_role("link", name=f"Открыть {kind} №{number}").click()
+        section = "projects" if kind == "проект" else "contracts"
+        page.wait_for_url(origin + "/" + section + "/" + entity["id"])
+        page.get_by_text(number, exact=False).first.wait_for()
+        page.screenshot(path=str(out / f"v2-{section}.png"), full_page=True)
+        page.goto(origin + "/deals/" + deal["id"])
+    print("PASS linked contract and project, shared number and contract stage")
     page.goto(origin + "/learning")
     page.get_by_role("heading",name="Моё обучение").wait_for()
-    assignment = page.locator("[data-slot=card]").filter(has=page.get_by_text(sample["title"] + " · редакция 1", exact=True)).first
+    assignment = page.locator("[data-slot=card]").filter(has=page.get_by_text(sample["title"] + " · редакция 2", exact=True)).first
     assignment.wait_for()
     # Existing synthetic programs may coexist; use first assigned course with the same material set.
     for title in [m["title"] for m in sample["materials"]]:
@@ -92,6 +121,7 @@ with sync_playwright() as playwright:
         assignment.locator("details").filter(has_text=title).get_by_role("button",name="Подтвердить ознакомление").click()
     assignment.get_by_role("button",name="Начать тест").click()
     assignment.get_by_role("heading",name="Попытка 1").wait_for()
+    assert assignment.locator("fieldset").count() == 17
     for question in sample["questions"]:
         group = assignment.locator("fieldset").filter(has_text=question["prompt"])
         for index in question["correct"]:
@@ -99,5 +129,11 @@ with sync_playwright() as playwright:
     page.screenshot(path=str(out / "learning-quiz.png"),full_page=True)
     assignment.get_by_role("button",name="Сдать тест").click()
     page.get_by_text("Тест сдан. Задача завершена.",exact=True).wait_for()
-    print("PASS browser quiz and task completion")
+    page.screenshot(path=str(out / "v2-learning-completed.png"), full_page=True)
+    own = employee.request.get(origin + "/api/learning").json()["assignments"]
+    completed = next(a for a in own if a["programId"] == program["id"])
+    assert completed["completedAt"]
+    tasks = employee.request.get(origin + "/api/tasks").json()["data"]
+    assert next(t for t in tasks if t["id"] == completed["taskId"])["status"] == "done"
+    print("PASS browser v2 quiz and task completion")
     browser.close()
