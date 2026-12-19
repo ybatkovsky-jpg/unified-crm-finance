@@ -37,7 +37,9 @@ for (const draft of drafts) {
       checked++
       let actual
       try {
-        actual = createHash('sha256').update(readFileSync(inside(ref.path))).digest('hex')
+        // Hash normalized LF text so a Windows checkout (autocrlf) matches the
+        // hashes recorded from the repository blobs and checked on Linux CI.
+        actual = createHash('sha256').update(readFileSync(inside(ref.path), 'utf8').replace(/\r\n/g, '\n')).digest('hex')
       } catch {
         problems.push(label + ' / ' + ref.path + ' — исходник недоступен')
         continue
