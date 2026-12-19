@@ -163,7 +163,7 @@ export function LearningCenter() {
         <h2 className="text-lg font-semibold">Управление обучением</h2>
         <Card><CardHeader><CardTitle>Программы и редакции</CardTitle></CardHeader><CardContent className="space-y-3">
           {data.management.programs.map(program => <div key={program.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-            <span>{program.title} — v{program.version} · {program.publishedAt ? "Опубликована" : "Черновик"}</span>
+            <span>{program.title} — v{program.version} · {program.publishedAt ? "Опубликована" : "Черновик"}{program.reminderOffsets.length > 0 && <span className="block text-sm text-muted-foreground">Напоминания: {program.reminderOffsets.map(offset => `за ${offset} мин до срока`).join(", ")}</span>}</span>
             {!program.publishedAt && <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={busy} onClick={() => action({ action: "preview-publication", id: program.id }, result => setPublication({ id: program.id, count: result.count }))}>Предварительный просмотр назначения</Button>
               {publication?.id === program.id && <>
