@@ -41,6 +41,7 @@ jobs:
       LMS_TEST_ADMIN_PASSWORD: admin123
     steps:
       - name: Configure isolated test environment
+        working-directory: ${{ runner.temp }}
         run: |
           echo "DATABASE_URL=postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/lms_ci" >> "$GITHUB_ENV"
           echo "LMS_SCREENSHOT_DIR=${{ runner.temp }}/lms-screenshots" >> "$GITHUB_ENV"
