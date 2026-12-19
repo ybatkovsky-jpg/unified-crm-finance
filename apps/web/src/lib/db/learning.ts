@@ -22,7 +22,7 @@ async function createAssignment(tx: Tx, userId: string, actorId: string, program
   const task = await tx.task.create({ data: {
     id: taskId, title: 'Обязательное обучение и аттестация — ' + program.title,
     description: 'Откройте раздел «База знаний и обучение» (/learning), изучите материалы и сдайте тест.',
-    type: 'general', priority: 'high', assigneeId: userId, createdBy: actorId, dueDate: dueAt, updatedAt: new Date(),
+    type: 'general', priority: 'high', assigneeId: userId, createdBy: actorId, dueDate: dueAt, reminderOffsets: program.reminderOffsets ?? [], updatedAt: new Date(),
   } })
   await auditTask(tx, actorId, "learning_assign", null, task)
   await tx.learningAssignment.create({ data: { userId, programId: program.id, taskId, dueAt } })
@@ -167,7 +167,7 @@ export async function learningOverview(userId: string, roles: string[], leadersh
       attempts: attempts.map(({ id, number, score, passed, submittedAt, startedAt }) => ({ id, number, score, passed, submittedAt, startedAt })),
     })),
     management: leadership ? {
-      programs: await prisma.learningProgram.findMany({ select: { id: true, code: true, title: true, version: true, roleCodes: true, publishedAt: true } }),
+      programs: await prisma.learningProgram.findMany({ select: { id: true, code: true, title: true, version: true, roleCodes: true, publishedAt: true, reminderOffsets: true } }),
       users: await prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true, UserRole: { select: { Role: { select: { code: true } } } } } }),
       results: await prisma.learningAssignment.findMany({ include: { user: { select: { name: true } }, program: { select: { title: true } },
         task: { select: { status: true, deletedAt: true } }, attempts: { orderBy: { number: 'asc' }, select: { number: true, score: true, passed: true, submittedAt: true } } }, orderBy: { createdAt: 'desc' } }).then(results => results.map(result => ({ ...result, discrepancy: assignmentDiscrepancy(result.completedAt, result.task) }))),
