@@ -75,6 +75,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       "[google-calendar] callback exchange failed",
       error instanceof GoogleOAuthError ? error.code : error instanceof Error ? error.message : error
     )
+    if (error instanceof GoogleOAuthError && error.code === "calendar_scope_missing") {
+      return fail("calendar_scope_missing")
+    }
     return fail("exchange_failed")
   }
 

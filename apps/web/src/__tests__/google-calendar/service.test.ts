@@ -81,7 +81,7 @@ const connection = {
   userId: 'user-1',
   googleEmail: 'user@example.com',
   refreshTokenEnc: 'encrypted',
-  scope: null,
+  scope: 'openid email https://www.googleapis.com/auth/calendar.events',
   calendarId: 'primary',
   status: 'connected',
   lastError: null,
@@ -231,6 +231,36 @@ describe('reconcileUserTaskCalendar', () => {
     expect(result.skipped).toBe(true)
     expect(refreshGoogleAccessToken).not.toHaveBeenCalled()
     expect(insertGoogleCalendarEvent).not.toHaveBeenCalled()
+  })
+
+  it('marks a token without the Calendar events scope as needing reconnection', async () => {
+    vi.mocked(prisma.googleCalendarConnection.findUnique).mockResolvedValueOnce({
+      ...connection, scope: 'openid https://www.googleapis.com/auth/userinfo.email',
+    } as any)
+    const result = await reconcileUserTaskCalendar('user-1')
+    expect(result.skipped).toBe(true)
+    expect(prisma.googleCalendarConnection.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user-1' },
+        data: expect.objectContaining({ status: 'needs_reauth' }),
+      })
+    )
+    expect(insertGoogleCalendarEvent).not.toHaveBeenCalled()
+  })
+
+  it('turns a 403 insufficient-scope response into needs_reauth state', async () => {
+    vi.mocked(prisma.taskCalendarEvent.findMany).mockResolvedValue([mapping] as any)
+    vi.mocked(patchGoogleCalendarEvent).mockRejectedValueOnce(
+      new GoogleCalendarApiError('Request had insufficient authentication scopes.', 403)
+    )
+    const result = await reconcileUserTaskCalendar('user-1')
+    expect(result.failed).toBe(1)
+    expect(prisma.googleCalendarConnection.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user-1' },
+        data: expect.objectContaining({ status: 'needs_reauth' }),
+      })
+    )
   })
 })
 

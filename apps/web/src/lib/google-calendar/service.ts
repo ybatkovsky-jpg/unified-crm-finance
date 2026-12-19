@@ -12,7 +12,10 @@
 import { randomUUID } from "node:crypto"
 import { prisma } from "@/lib/db/prisma"
 import { decryptSecret, encryptSecret } from "./crypto"
-import { isGoogleCalendarConfigured } from "./config"
+import {
+  hasGoogleCalendarEventsScope,
+  isGoogleCalendarConfigured,
+} from "./config"
 import {
   GoogleOAuthError,
   exchangeGoogleCode,
@@ -67,11 +70,22 @@ function errorText(error: unknown): string {
 }
 
 function authFailureText(): string {
-  return "Доступ к Google Календарю истёк или отозван. Подключите календарь заново."
+  return "Доступ к Google Календарю отсутствует или отозван. Подключите календарь заново и разрешите доступ к событиям."
 }
 
 function isAuthFailure(error: unknown): boolean {
   return error instanceof GoogleCalendarApiError && error.status === 401
+}
+
+/** 403 «insufficient authentication scopes» тоже требует повторного согласия пользователя. */
+function requiresReauth(error: unknown): boolean {
+  return (
+    isAuthFailure(error) ||
+    (error instanceof GoogleCalendarApiError &&
+      error.status === 403 &&
+      (error.reason === "insufficientPermissions" ||
+        /insufficient authentication scopes/i.test(error.message)))
+  )
 }
 
 async function saveConnectionError(
@@ -96,14 +110,15 @@ async function saveConnectionError(
 export async function getGoogleCalendarStatus(userId: string): Promise<GoogleCalendarStatus> {
   const connection = await prisma.googleCalendarConnection.findUnique({
     where: { userId },
-    select: { googleEmail: true, status: true, lastError: true, lastSyncedAt: true },
+    select: { googleEmail: true, status: true, scope: true, lastError: true, lastSyncedAt: true },
   })
+  const missingScope = Boolean(connection && !hasGoogleCalendarEventsScope(connection.scope))
   return {
     configured: isGoogleCalendarConfigured(),
     connected: Boolean(connection),
     googleEmail: connection?.googleEmail ?? null,
-    status: connection?.status ?? null,
-    lastError: connection?.lastError ?? null,
+    status: missingScope ? "needs_reauth" : connection?.status ?? null,
+    lastError: missingScope ? authFailureText() : connection?.lastError ?? null,
     lastSyncedAt: connection?.lastSyncedAt?.toISOString() ?? null,
   }
 }
@@ -123,6 +138,15 @@ export async function completeGoogleCalendarConnection(input: {
     throw new GoogleOAuthError(
       "refresh_token_missing",
       "Google не выдал refresh token. Повторите подключение, разрешив доступ к календарю."
+    )
+  }
+  if (!hasGoogleCalendarEventsScope(tokens.scope)) {
+    // Пользователь мог снять галочку разрешения на календарь. Не сохраняем
+    // такой токен (и не ломаем существующее рабочее подключение).
+    if (tokens.refresh_token) await revokeGoogleToken(tokens.refresh_token)
+    throw new GoogleOAuthError(
+      "calendar_scope_missing",
+      "Google не выдал разрешение на доступ к событиям календаря.",
     )
   }
   const info = await fetchGoogleUserInfo(tokens.access_token)
@@ -225,6 +249,10 @@ async function reconcileUserTaskCalendarNow(userId: string): Promise<CalendarRec
   if (connection.status === "needs_reauth") {
     return emptyResult(true, "Требуется повторное подключение Google Календаря.")
   }
+  if (!hasGoogleCalendarEventsScope(connection.scope)) {
+    await saveConnectionError(userId, authFailureText(), true)
+    return emptyResult(true, authFailureText())
+  }
 
   let accessToken: string
   try {
@@ -281,7 +309,7 @@ async function reconcileUserTaskCalendarNow(userId: string): Promise<CalendarRec
         await prisma.taskCalendarEvent.deleteMany({ where: { id: mapping.id } })
         removed += 1
       } catch (error) {
-        if (isAuthFailure(error)) {
+        if (requiresReauth(error)) {
           authFailed = true
           lastError = authFailureText()
           break
@@ -307,7 +335,7 @@ async function reconcileUserTaskCalendarNow(userId: string): Promise<CalendarRec
       if (error instanceof GoogleCalendarApiError && (error.status === 404 || error.status === 410)) {
         // Событие удалили в Google вручную — пересоздадим ниже.
         await prisma.taskCalendarEvent.deleteMany({ where: { id: mapping.id } }).catch(() => undefined)
-      } else if (isAuthFailure(error)) {
+      } else if (requiresReauth(error)) {
         authFailed = true
         lastError = authFailureText()
         break
@@ -348,7 +376,7 @@ async function reconcileUserTaskCalendarNow(userId: string): Promise<CalendarRec
         }
         created += 1
       } catch (error) {
-        if (isAuthFailure(error)) {
+        if (requiresReauth(error)) {
           authFailed = true
           lastError = authFailureText()
           break
@@ -380,7 +408,7 @@ async function reconcileUserTaskCalendarNow(userId: string): Promise<CalendarRec
     created,
     updated,
     removed,
-    failed,
+    failed: authFailed ? Math.max(failed, 1) : failed,
     ...(lastError ? { error: lastError } : {}),
   }
 }
@@ -443,9 +471,21 @@ export async function findTaskConflicts(input: ConflictCheckInput): Promise<Conf
     try {
       const connection = await prisma.googleCalendarConnection.findUnique({
         where: { userId },
-        select: { userId: true, refreshTokenEnc: true, status: true, calendarId: true },
+        select: {
+          userId: true,
+          refreshTokenEnc: true,
+          status: true,
+          scope: true,
+          calendarId: true,
+        },
       })
-      if (!connection || connection.status === "needs_reauth") continue
+      if (
+        !connection ||
+        connection.status === "needs_reauth" ||
+        !hasGoogleCalendarEventsScope(connection.scope)
+      ) {
+        continue
+      }
       const accessToken = await getAccessToken(connection)
       const events = await listGoogleCalendarEvents(
         accessToken,
@@ -463,6 +503,7 @@ export async function findTaskConflicts(input: ConflictCheckInput): Promise<Conf
       )
     } catch (error) {
       // Проверка занятости — вспомогательная: сбой Google не должен ломать создание задачи.
+      if (requiresReauth(error)) await saveConnectionError(userId, authFailureText(), true)
       console.warn("[google-calendar] conflict check skipped", { userId, owner }, errorText(error))
     }
   }

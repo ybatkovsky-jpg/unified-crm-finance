@@ -10,11 +10,19 @@
 export const GOOGLE_OAUTH_STATE_COOKIE = "google_oauth_state"
 export const GOOGLE_CALENDAR_CALLBACK_PATH = "/api/integrations/google/callback"
 
+export const GOOGLE_CALENDAR_EVENTS_SCOPE =
+  "https://www.googleapis.com/auth/calendar.events"
+
 export const GOOGLE_CALENDAR_SCOPES = [
   "openid",
   "email",
-  "https://www.googleapis.com/auth/calendar.events",
+  GOOGLE_CALENDAR_EVENTS_SCOPE,
 ] as const
+
+/** Проверяет, что Google реально выдал доступ к событиям календаря. */
+export function hasGoogleCalendarEventsScope(scope: string | null | undefined): boolean {
+  return (scope ?? "").split(/\s+/).includes(GOOGLE_CALENDAR_EVENTS_SCOPE)
+}
 
 export class GoogleCalendarNotConfiguredError extends Error {
   constructor() {
