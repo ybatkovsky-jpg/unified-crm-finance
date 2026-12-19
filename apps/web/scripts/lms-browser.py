@@ -72,8 +72,15 @@ with sync_playwright() as playwright:
     form.locator("#title").fill(title)
     form.locator("#amount").fill("245000")
     form.get_by_role("button", name="Добавить контакт").click()
-    form.get_by_placeholder("Поиск контакта...").fill(last_name)
-    page.get_by_role("option").filter(has_text=last_name).click()
+    contact_search = form.get_by_placeholder("Поиск контакта...")
+    contact_search.click()
+    contact_search.fill(last_name)
+    try:
+        page.get_by_role("option").filter(has_text=last_name).click(timeout=20000)
+    except Exception:
+        page.screenshot(path=str(out / "debug-contact-search.png"), full_page=True)
+        print("CONTACT SEARCH DEBUG:", page.locator("body").inner_text()[:2000])
+        raise
     page.screenshot(path=str(out / "deals-create.png"),full_page=True)
     with page.expect_response(lambda r: r.url.endswith("/api/deals") and r.request.method == "POST") as saved:
         form.get_by_role("button",name="Создать",exact=True).click()
