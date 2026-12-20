@@ -58,6 +58,16 @@ export type TaskTemplateCreateInput = {
   createdBy: string
 }
 
+export function validateTemplateFields(data: { title: string; dtStart: Date; dtEnd?: Date | null; assigneeStrategy?: string; fixedAssigneeId?: string | null; functionId?: string | null; priority?: string }) {
+  if (typeof data.title !== 'string' || !data.title.trim()) throw new ValidationError('Template title is required')
+  if (!(data.dtStart instanceof Date) || !Number.isFinite(data.dtStart.getTime())) throw new ValidationError('Invalid dtStart')
+  if (data.dtEnd && (!Number.isFinite(data.dtEnd.getTime()) || data.dtEnd < data.dtStart)) throw new ValidationError('Invalid dtEnd')
+  const strategy = data.assigneeStrategy ?? 'function_responsible'
+  if (!ASSIGNEE_STRATEGIES.includes(strategy as AssigneeStrategy)) throw new ValidationError('Invalid assignee strategy')
+  if (strategy === 'fixed' && !data.fixedAssigneeId) throw new ValidationError('fixedAssigneeId is required when strategy=fixed')
+  if (data.priority !== undefined && !TEMPLATE_PRIORITIES.includes(data.priority as TemplatePriority)) throw new ValidationError('Invalid priority')
+}
+
 export class TaskTemplateRepository {
   /** Все активные шаблоны (с функцией и исполнителем). */
   async findAll(): Promise<TaskTemplate[]> {
@@ -79,6 +89,7 @@ export class TaskTemplateRepository {
 
   /** Создать шаблон. Валидирует rrule и assignee-стратегию. */
   async create(data: TaskTemplateCreateInput): Promise<TaskTemplate> {
+    validateTemplateFields(data)
     if (!data.title?.trim()) throw new ValidationError('Template title is required')
     if (!data.dtStart) throw new ValidationError('dtStart is required')
 
@@ -103,7 +114,7 @@ export class TaskTemplateRepository {
     }
     if (data.fixedAssigneeId) {
       const u = await prisma.user.findUnique({ where: { id: data.fixedAssigneeId } })
-      if (!u || u.deletedAt) throw new NotFoundError(`User ${data.fixedAssigneeId} not found`)
+      if (!u || u.deletedAt || !u.isActive) throw new NotFoundError(`User ${data.fixedAssigneeId} not found`)
     }
 
     return prisma.taskTemplate.create({
@@ -130,6 +141,12 @@ export class TaskTemplateRepository {
     const t = await prisma.taskTemplate.findUnique({ where: { id } })
     if (!t || t.deletedAt) throw new NotFoundError(`Template ${id} not found`)
 
+    const merged = { ...t, ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) }
+    validateTemplateFields(merged)
+    if (merged.fixedAssigneeId) {
+      const u = await prisma.user.findUnique({ where: { id: merged.fixedAssigneeId } })
+      if (!u || u.deletedAt || !u.isActive) throw new NotFoundError('Assignee not found or inactive')
+    }
     if (data.rrule !== undefined && data.rrule && !isValidRrule(data.rrule)) {
       throw new ValidationError(`Invalid RRULE: ${data.rrule}`)
     }
