@@ -1066,6 +1066,7 @@ model OrgProjectStage {
 }
 
 model Task {
+  processStep OrgProcessStep?
   orgSuccessors OrgProjectDependency[] @relation("OrgDependencyPredecessor")
   orgPredecessors OrgProjectDependency[] @relation("OrgDependencySuccessor")
   orgSubtasks OrgProjectSubtask[] @relation("OrgSubtaskParent")
@@ -1785,4 +1786,53 @@ model OrgProjectDocument {
   author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
   @@index([projectId, createdAt, id])
   @@index([authorId])
+}
+
+model OrgProcessTemplate {
+  id String @id @default(uuid())
+  title String
+  createdBy String
+  createdAt DateTime @default(now())
+  versions OrgProcessVersion[]
+}
+model OrgProcessVersion {
+  id String @id @default(uuid())
+  templateId String
+  number Int
+  definition Json
+  publishedBy String
+  publishedAt DateTime @default(now())
+  template OrgProcessTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  runs OrgProcessRun[]
+  @@unique([templateId, number])
+}
+model OrgProcessRun {
+  id String @id @default(uuid())
+  versionId String
+  launchKey String
+  startedBy String
+  status String @default("active")
+  createdAt DateTime @default(now())
+  version OrgProcessVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  steps OrgProcessStep[]
+  @@unique([startedBy, launchKey])
+  @@index([versionId])
+}
+model OrgProcessStep {
+  id String @id @default(uuid())
+  runId String
+  position Int
+  title String
+  functionId String
+  assigneeId String
+  reviewerId String
+  dueDate DateTime
+  status String @default("pending")
+  taskId String? @unique
+  journal Json @default("[]")
+  run OrgProcessRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  @@unique([runId, position])
+  @@index([assigneeId, status])
+  @@index([reviewerId, status])
 }
