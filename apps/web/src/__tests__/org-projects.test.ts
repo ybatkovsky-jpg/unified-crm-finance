@@ -7,6 +7,8 @@ import { tasks } from '@/lib/db/tasks'
 import { calendarFeed } from '@/lib/google-calendar/service'
 import { GET, POST, PATCH } from '@/app/api/org/projects/route'
 
+import { GET as collaborationGet, POST as collaborationPost } from '@/app/api/org/projects/[id]/collaboration/route'
+
 const session = vi.hoisted(() => ({ id: '', roleCodes: ['director'] }))
 vi.mock('@/lib/auth/session', () => ({ getSession: async () => session }))
 vi.mock('@/lib/google-calendar/schedule', () => ({ scheduleCalendarReconcileForUsers: vi.fn() }))
@@ -77,7 +79,7 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       createdBy: other,
       leadId: lead,
       observers: [viewer],
-      stages: [{ name: 'Зал', tasks: [{ ...draft.stages[0].tasks[0], assigneeId: worker }] }],
+      stages: [{ name: 'Зал', tasks: [{ ...draft.stages[0].tasks[0], assigneeId: worker }, { title: 'Дополнительная', assigneeId: worker, required: false, due: '2030-01-20' }] }],
     }
     const orders = await prisma.project.count()
     const deals = await prisma.deal.count()
@@ -88,7 +90,7 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
     const { id: projectId } = await response.json()
     expect(await prisma.project.count()).toBe(orders)
     expect(await prisma.deal.count()).toBe(deals)
-    const task = await prisma.task.findFirstOrThrow({ where: { orgStage: { projectId } } })
+    const task = await prisma.task.findFirstOrThrow({ where: { orgStage: { projectId }, orgRequired: true } })
     expect(task).toMatchObject({ createdBy: boss, projectId: null, dealId: null, type: 'org' })
     const feed = await calendarFeed(worker, new Date('2030-01-17'), new Date('2030-01-21'))
     expect(feed.events.filter((e) => 'id' in e && e.id === task.id)).toEqual([expect.objectContaining({ sourceKind: 'project' })])
@@ -99,6 +101,28 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       expect(list.projects.length).toBe(user === other ? 0 : 1)
       expect(list.people).toEqual([])
     }
+    const child = await prisma.task.findFirstOrThrow({ where: { orgStage: { projectId }, orgRequired: false } })
+    for (const relation of ['subtask', 'dependency']) {
+      const pair = relation === 'subtask' ? { parentId: task.id, childId: child.id } : { predecessorId: task.id, successorId: child.id }
+      const reverse = relation === 'subtask' ? { parentId: child.id, childId: task.id } : { predecessorId: child.id, successorId: task.id }
+      const payload = { projectId, relation, action: 'add', ...pair }
+      for (const user of [worker, viewer, other]) expect((await PATCH(req(user, 'PATCH', payload))).status).toBe(404)
+      expect((await PATCH(req(lead, 'PATCH', payload))).status).toBe(200)
+      expect((await PATCH(req(lead, 'PATCH', payload))).status).toBe(200)
+      expect((await PATCH(req(lead, 'PATCH', { ...payload, ...reverse }))).status).toBe(409)
+      expect((await PATCH(req(lead, 'PATCH', { ...payload, action: 'remove' }))).status).toBe(200)
+      // Same actor for both requests: session mock is shared.
+      const results = await Promise.all([PATCH(req(lead, 'PATCH', payload)), PATCH(req(lead, 'PATCH', { ...payload, ...reverse }))])
+      expect(results.map(r => r.status).sort()).toEqual([200, 409])
+    }
+    const params = { params: Promise.resolve({ id: projectId }) }
+    expect((await collaborationPost(req(lead, 'POST', { body: 'Проверка' }), params)).status).toBe(201)
+    const discussion = await collaborationGet(req(viewer, 'GET'), params)
+    expect(discussion.status).toBe(200)
+    expect(await discussion.json()).toMatchObject({ write: false, messages: [expect.objectContaining({ body: 'Проверка' })] })
+    expect((await collaborationPost(req(viewer, 'POST', { body: 'Запрещено' }), params)).status).toBe(404)
+    expect((await collaborationGet(req(other, 'GET'), params)).status).toBe(404)
+    expect((await collaborationPost(req(other, 'POST', { body: 'Запрещено' }), params)).status).toBe(404)
     const move = { projectId, taskId: task.id, status: 'in_progress', previous: 'todo' }
     for (const user of [viewer, other]) expect((await PATCH(req(user, 'PATCH', move))).status).toBe(404)
     expect((await PATCH(req(worker, 'PATCH', { ...move, projectId: randomUUID() }))).status).toBe(404)
