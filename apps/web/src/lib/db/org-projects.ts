@@ -84,6 +84,15 @@ export function assertSubtaskAcyclic(edges: { parentId: string; childId: string 
   }
 }
 
+export function assertDependencyAcyclic(edges: { predecessorId: string; successorId: string }[], predecessorId: string, successorId: string) {
+  try {
+    assertSubtaskAcyclic(edges.map(e => ({ parentId: e.predecessorId, childId: e.successorId })), predecessorId, successorId)
+  } catch (error) {
+    if (error instanceof ConflictError) throw new ConflictError('Связь создаёт цикл зависимостей')
+    throw error
+  }
+}
+
 class OrgProjectsRepository {
   async list(actor: SessionUser) {
     const manage = isAdminOrDirector(actor)
@@ -113,6 +122,8 @@ class OrgProjectsRepository {
                 dueDate: true,
                 orgRequired: true,
                 orgStageId: true,
+                orgSuccessors: { where: { successor: { deletedAt: null } }, select: { successorId: true } },
+                orgPredecessors: { where: { predecessor: { deletedAt: null } }, select: { predecessorId: true } },
                 orgSubtasks: { where: { child: { deletedAt: null } }, select: { childId: true } },
                 orgSubtaskParents: { where: { parent: { deletedAt: null } }, select: { parentId: true } },
               },
@@ -198,6 +209,39 @@ class OrgProjectsRepository {
         await tx.orgProjectSubtask.upsert({ where: { parentId_childId: { parentId, childId } }, create: { parentId, childId }, update: {} })
       }
       return { parentId, childId }
+    }, { isolationLevel: 'ReadCommitted' })
+  }
+
+  async dependency(actor: SessionUser, input: unknown) {
+    const body = object(input)
+    const projectId = field(body.projectId)
+    const predecessorId = field(body.predecessorId)
+    const successorId = field(body.successorId)
+    if (predecessorId === successorId) throw new ValidationError('Задача не может зависеть от самой себя')
+    if (body.action !== 'add' && body.action !== 'remove') throw new ValidationError('Недопустимое действие')
+    return prisma.$transaction(async (extended) => {
+      const tx = extended as unknown as Prisma.TransactionClient
+      // Serialize all hierarchy edits for this project before reading edges.
+      await tx.$queryRaw`SELECT id FROM "OrgProject" WHERE id = ${projectId} FOR UPDATE`
+      const project = await tx.orgProject.findFirst({
+        where: { id: projectId, deletedAt: null, ...(isAdminOrDirector(actor) ? {} : { members: { some: { userId: actor.id, role: 'lead' } } }) },
+        select: { id: true },
+      })
+      if (!project) throw new NotFoundError('Проект недоступен')
+      const nodes = await tx.task.findMany({
+        where: { type: 'org', deletedAt: null, orgStage: { projectId } },
+        select: { id: true },
+      })
+      const ids = nodes.map(n => n.id)
+      if (!ids.includes(predecessorId) || !ids.includes(successorId)) throw new NotFoundError('Задача проекта недоступна')
+      if (body.action === 'remove') {
+        await tx.orgProjectDependency.deleteMany({ where: { predecessorId, successorId } })
+      } else {
+        const edges = await tx.orgProjectDependency.findMany({ where: { predecessorId: { in: ids } }, select: { predecessorId: true, successorId: true } })
+        assertDependencyAcyclic(edges, predecessorId, successorId)
+        await tx.orgProjectDependency.upsert({ where: { predecessorId_successorId: { predecessorId, successorId } }, create: { predecessorId, successorId }, update: {} })
+      }
+      return { predecessorId, successorId }
     }, { isolationLevel: 'ReadCommitted' })
   }
 
