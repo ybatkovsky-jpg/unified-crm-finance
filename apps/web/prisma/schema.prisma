@@ -1066,6 +1066,7 @@ model OrgProjectStage {
 }
 
 model Task {
+  weeklyItems OrgWeekItem[]
   graphWork OrgProcessGraphWork?
   processStep OrgProcessStep?
   orgSuccessors OrgProjectDependency[] @relation("OrgDependencyPredecessor")
@@ -1229,6 +1230,8 @@ model FunctionCover {
 }
 
 model OrgFunction {
+  weeklyItems OrgWeekItem[]
+  weeklyReviews OrgWeekReview[]
   processSteps OrgProcessStep[]
   profile FunctionProfile?
   id               String             @id
@@ -1372,6 +1375,8 @@ model ProjectPayment {
 }
 
 model User {
+  weeklyPlans OrgWeekPlan[]
+  weeklyReviews OrgWeekReview[]
   graphRuns OrgProcessGraphRun[] @relation("GraphRunStarter")
   graphAssignments OrgProcessGraphWork[] @relation("GraphWorkAssignee")
   graphReviews OrgProcessGraphWork[] @relation("GraphWorkReviewer")
@@ -1919,4 +1924,43 @@ model OrgProcessGraphTrigger {
  version OrgProcessGraphVersion @relation(fields:[versionId],references:[id],onDelete:Restrict)
  @@index([stageId,enabled])
  @@index([enabled,nextAt])
+}
+
+model OrgWeekPlan {
+ id String @id @default(uuid())
+ ownerId String
+ week DateTime
+ status String @default("draft")
+ journal Json @default("[]")
+ owner User @relation(fields:[ownerId],references:[id],onDelete:Restrict)
+ items OrgWeekItem[]
+ reviews OrgWeekReview[]
+ @@unique([ownerId,week])
+}
+model OrgWeekItem {
+ id String @id @default(uuid())
+ planId String
+ taskId String
+ functionId String?
+ originalDue DateTime?
+ scheduledAt DateTime
+ plannedMinutes Int
+ actualMinutes Int?
+ plan OrgWeekPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
+ task Task @relation(fields:[taskId],references:[id],onDelete:Restrict)
+ function OrgFunction? @relation(fields:[functionId],references:[id],onDelete:Restrict)
+ @@unique([planId,taskId])
+}
+model OrgWeekReview {
+ id String @id @default(uuid())
+ planId String
+ functionId String
+ reviewerId String
+ status String @default("pending")
+ comment String?
+ plan OrgWeekPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
+ function OrgFunction @relation(fields:[functionId],references:[id],onDelete:Restrict)
+ reviewer User @relation(fields:[reviewerId],references:[id],onDelete:Restrict)
+ @@unique([planId,functionId])
+ @@index([reviewerId,status])
 }

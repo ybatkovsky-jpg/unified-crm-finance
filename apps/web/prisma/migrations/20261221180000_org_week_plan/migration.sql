@@ -1,0 +1,7 @@
+CREATE TABLE "OrgWeekPlan" ("id" TEXT PRIMARY KEY,"ownerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"week" TIMESTAMP(3) NOT NULL,"status" TEXT NOT NULL DEFAULT 'draft',"journal" JSONB NOT NULL DEFAULT '[]');
+CREATE UNIQUE INDEX "OrgWeekPlan_ownerId_week_key" ON "OrgWeekPlan"("ownerId","week");
+CREATE TABLE "OrgWeekItem" ("id" TEXT PRIMARY KEY,"planId" TEXT NOT NULL REFERENCES "OrgWeekPlan"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"taskId" TEXT NOT NULL REFERENCES "Task"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"functionId" TEXT REFERENCES "OrgFunction"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"originalDue" TIMESTAMP(3),"scheduledAt" TIMESTAMP(3) NOT NULL,"plannedMinutes" INTEGER NOT NULL CHECK ("plannedMinutes">0),"actualMinutes" INTEGER CHECK ("actualMinutes">=0));
+CREATE UNIQUE INDEX "OrgWeekItem_planId_taskId_key" ON "OrgWeekItem"("planId","taskId");
+CREATE TABLE "OrgWeekReview" ("id" TEXT PRIMARY KEY,"planId" TEXT NOT NULL REFERENCES "OrgWeekPlan"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"functionId" TEXT NOT NULL REFERENCES "OrgFunction"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"reviewerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"status" TEXT NOT NULL DEFAULT 'pending',"comment" TEXT);
+CREATE UNIQUE INDEX "OrgWeekReview_planId_functionId_key" ON "OrgWeekReview"("planId","functionId");
+CREATE INDEX "OrgWeekReview_reviewerId_status_idx" ON "OrgWeekReview"("reviewerId","status");
