@@ -147,7 +147,7 @@ export class TaskRepository {
       throw new ConflictError('У задачи уже есть преемник. Используйте новую задачу.')
   }
 
-  async update(id:string,data:Partial<TaskCreateInput>,authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
+  async update(id:string,data:Partial<TaskCreateInput> & {checkedItems?: number[]},authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
@@ -155,6 +155,11 @@ export class TaskRepository {
       if(data.type&&!TASK_TYPES.includes(data.type as TaskType))throw new ValidationError(`Invalid task type: ${data.type}`)
       if(data.status&&!TASK_STATUSES.includes(data.status as TaskStatus))throw new ValidationError(`Invalid task status: ${data.status}`)
       if(data.dueDate instanceof Date&&!Number.isFinite(data.dueDate.getTime()))throw new ValidationError('Invalid dueDate')
+      if(data.checkedItems!==undefined){
+        if(!Array.isArray(data.checkedItems)||!old.checklist?.length||
+          data.checkedItems.some(i=>!Number.isInteger(i)||i<0||i>=old.checklist.length)||
+          new Set(data.checkedItems).size!==data.checkedItems.length)throw new ValidationError('Invalid checkedItems')
+      }
       const scheduleError=validateTaskScheduleFields({
         durationMinutes:data.durationMinutes,
         reminderOffsets:data.reminderOffsets,
@@ -198,6 +203,7 @@ export class TaskRepository {
       const successor=await tx.task.create({data:{
         id:randomUUID(),title:old.title,description:old.description,type:old.type,status:'todo',priority:old.priority,
         dueDate:newDueDate,durationMinutes:old.durationMinutes,reminderOffsets:old.reminderOffsets,
+        checklist:old.checklist,checkedItems:[],instructionId:old.instructionId,
         contactId:old.contactId,projectId:old.projectId,dealId:old.dealId,
         orgFunctionId:old.orgFunctionId,assigneeId:opts.assigneeId??old.assigneeId,createdBy:old.createdBy,
         originalTaskId:old.originalTaskId??old.id,parentTaskId:old.id,updatedAt:new Date(),
