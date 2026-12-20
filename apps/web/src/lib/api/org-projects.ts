@@ -35,7 +35,15 @@ export type Project = {
   members: { role: string; user: Person }[]
   stages: { id: string; name: string; tasks: ProjectTask[] }[]
 }
-export type Workspace = { actor: string; manage: boolean; people: Person[]; projects: Project[] }
+export type ProjectTemplate = { id: string; title: string; definition: Draft; updatedAt: string }
+export type Workspace = { templates?: ProjectTemplate[]; actor: string; manage: boolean; people: Person[]; projects: Project[] }
+
+export const projectFilters = { all: 'Все', executor: 'Мои', lead: 'Контролирую', observer: 'Наблюдаю' }
+export function projectMatches(project: Project, actor: string, role: keyof typeof projectFilters) {
+  if (role === 'all') return true
+  if (role === 'executor') return project.stages.some(s => s.tasks.some(t => t.assigneeId === actor))
+  return project.members.some(m => m.user.id === actor && m.role === role)
+}
 
 export function progress(tasks: Pick<ProjectTask, 'orgRequired' | 'status'>[]) {
   const required = tasks.filter((t) => t.orgRequired)
@@ -60,6 +68,9 @@ class OrgProjectsClient {
   }
   list() {
     return this.request<Workspace>('GET')
+  }
+  template(action: 'saveTemplate' | 'archiveTemplate', draft?: Draft, target?: ProjectTemplate) {
+    return this.request<ProjectTemplate[]>('POST', { action, draft, id: target?.id, updatedAt: target?.updatedAt })
   }
   create(draft: Draft) {
     return this.request<{ id: string }>('POST', draft)

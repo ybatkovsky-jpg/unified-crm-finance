@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { prisma } from '@/lib/db/prisma'
-import { parseProject } from '@/lib/db/org-projects'
-import { progress } from '@/lib/api/org-projects'
+import { parseProject, projectBlueprint } from '@/lib/db/org-projects'
+import { progress, projectMatches } from '@/lib/api/org-projects'
 import { tasks } from '@/lib/db/tasks'
 import { calendarFeed } from '@/lib/google-calendar/service'
 import { GET, POST, PATCH } from '@/app/api/org/projects/route'
@@ -26,6 +26,14 @@ const draft = {
     },
   ],
 }
+it('copies project structure without carrying people and dates',()=>{
+  const copy=projectBlueprint(draft)
+  expect(copy.leadId).toBe('')
+  expect(copy.observers).toEqual([])
+  expect(copy.stages[0].tasks[0]).toEqual({...draft.stages[0].tasks[0],assigneeId:'',due:''})
+  copy.stages[0].name='Другой'
+  expect(draft.stages[0].name).toBe('Зал')
+})
 it('counts only mandatory work, including reopened tasks', () => {
   const completed = { status: 'done', orgRequired: true } as const
   expect(progress([completed, { status: 'todo', orgRequired: false }]).percent).toBe(100)
@@ -81,6 +89,17 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       observers: [viewer],
       stages: [{ name: 'Зал', tasks: [{ ...draft.stages[0].tasks[0], assigneeId: worker }, { title: 'Дополнительная', assigneeId: worker, required: false, due: '2030-01-20' }] }],
     }
+    const saveTemplate = { action:'saveTemplate',draft:input }
+    expect((await POST(req(worker,'POST',saveTemplate))).status).toBe(403)
+    const saved=await (await POST(req(boss,'POST',saveTemplate))).json()
+    const own=await prisma.orgProjectTemplate.findFirstOrThrow({where:{createdBy:boss}})
+    expect(saved.find((t:{id:string})=>t.id===own.id).definition).toMatchObject({leadId:'',deadline:'',observers:[]})
+    const update={...saveTemplate,id:own.id,updatedAt:own.updatedAt,draft:{...input,title:'Другой шаблон'}}
+    expect((await POST(req(boss,'POST',update))).status).toBe(200)
+    expect((await POST(req(boss,'POST',update))).status).toBe(409)
+    const latest=await prisma.orgProjectTemplate.findUniqueOrThrow({where:{id:own.id}})
+    expect((await POST(req(boss,'POST',{action:'archiveTemplate',id:own.id,updatedAt:latest.updatedAt}))).status).toBe(200)
+    expect((await prisma.orgProjectTemplate.findUniqueOrThrow({where:{id:own.id}})).deletedAt).toBeTruthy()
     const orders = await prisma.project.count()
     const deals = await prisma.deal.count()
     expect((await POST(req(worker, 'POST', input))).status).toBe(403)
@@ -141,6 +160,21 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
     expect((await PATCH(req(lead, 'PATCH', { ...move, status: 'todo', previous: 'done' }))).status).toBe(200)
     const reopened = await (await GET(req(viewer, 'GET'))).json()
     expect(progress(reopened.projects[0].stages[0].tasks).percent).toBe(0)
+    const source = reopened.projects[0]
+    expect(projectMatches(source,worker,'executor')).toBe(true)
+    expect(projectMatches(source,viewer,'observer')).toBe(true)
+    expect(projectMatches(source,lead,'lead')).toBe(true)
+    expect(projectMatches(source,viewer,'lead')).toBe(false)
+    const template = saved.find((t: {id:string}) => t.id===own.id).definition
+    const copy = {...template, leadId:lead, deadline:input.deadline,
+      stages:template.stages.map((s: {name:string;tasks:object[]})=>({...s,tasks:s.tasks.map(t=>({...t,assigneeId:worker}))}))}
+    const copies = await Promise.all([1,2].map(async()=> (await POST(req(boss,'POST',copy))).json()))
+    expect(copies[0].id).toBeTruthy()
+    expect(copies[1].id).toBeTruthy()
+    expect(copies[0].id).not.toBe(copies[1].id)
+    const independent = await prisma.task.findMany({where:{orgStage:{projectId:{in:copies.map(c=>c.id)}}}})
+    expect(independent).toHaveLength(4)
+    await prisma.orgProject.updateMany({where:{id:{in:copies.map(c=>c.id)}},data:{deletedAt:new Date()}})
     await prisma.orgProject.update({ where: { id: projectId }, data: { deletedAt: new Date() } })
     await prisma.user.updateMany({ where: { id: { in: ids } }, data: { isActive: false } })
   },

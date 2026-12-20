@@ -1189,6 +1189,10 @@ model GoogleCalendarConnection {
 /// PLAT-06: Отдел компании (Продажи, Производство, Закупки/Склад, Финансы...).
 /// Верхний уровень орг-иерархии; внутри — OrgFunction.
 model Department {
+  parentId String?
+  parent Department? @relation("DepartmentTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Department[] @relation("DepartmentTree")
+  @@index([parentId])
   id          String      @id
   name        String      @unique
   description String?
@@ -1231,6 +1235,10 @@ model FunctionCover {
 }
 
 model OrgFunction {
+  parentId String?
+  parent OrgFunction? @relation("OrgFunctionTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children OrgFunction[] @relation("OrgFunctionTree")
+  @@index([parentId])
   kpiTargets OrgKpiTarget[]
   weeklyItems OrgWeekItem[]
   weeklyReviews OrgWeekReview[]
@@ -1881,6 +1889,8 @@ model OrgProcessGraphVersion {
 }
 
 model OrgProcessGraphRun {
+  wakeAt DateTime?
+  @@index([wakeAt])
   starter User @relation("GraphRunStarter", fields:[startedBy],references:[id],onDelete:Restrict)
   journal Json @default("[]")
   @@index([startedBy])
@@ -1990,4 +2000,14 @@ model OrgKpiTarget {
  updatedAt DateTime @updatedAt
  function OrgFunction @relation(fields:[functionId],references:[id],onDelete:Restrict)
  @@unique([functionId,metric])
+}
+
+model OrgProjectTemplate {
+  id String @id @default(uuid())
+  title String
+  definition Json
+  createdBy String
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
 }

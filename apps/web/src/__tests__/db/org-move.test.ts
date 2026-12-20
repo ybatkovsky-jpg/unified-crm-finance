@@ -3,8 +3,8 @@ import { org } from '@/lib/db/org'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 
 const tx = vi.hoisted(() => ({
-  $queryRaw: vi.fn(),
-  orgFunction: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  $queryRaw: vi.fn(), $executeRaw: vi.fn(),
+  orgFunction: { findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
   auditLog: { create: vi.fn() },
 }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: { $transaction: (work: (db: typeof tx) => unknown) => work(tx) } }))
@@ -13,13 +13,16 @@ describe('Перенос функции', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     tx.$queryRaw.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
-    tx.orgFunction.findFirst.mockResolvedValue({ name: 'Замер', departmentId: 'a' })
-    tx.orgFunction.findUnique.mockResolvedValue(null)
+    tx.orgFunction.findFirst.mockImplementation(async ({ where }) => where.id ? { name: 'Замер', departmentId: 'a' } : null)
+    tx.orgFunction.findMany.mockResolvedValue([{ id: 'fn', name: 'Замер' }, { id: 'child', parentId: 'fn', name: 'Выезд' }])
   })
   it('сохраняет идентификатор функции и записывает автора', async () => {
     await org.moveFunction('fn', 'a', 'b', 'actor')
     expect(tx.orgFunction.update).toHaveBeenCalledWith({
-      where: { id: 'fn', departmentId: 'a', deletedAt: null },
+      where: { id: 'fn' }, data: { parentId: null, updatedAt: expect.any(Date) },
+    })
+    expect(tx.orgFunction.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['fn','child'] } },
       data: { departmentId: 'b', updatedAt: expect.any(Date) },
     })
     expect(tx.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({
@@ -30,7 +33,7 @@ describe('Перенос функции', () => {
     const move = () => org.moveFunction('fn', 'a', 'b', 'actor')
     tx.$queryRaw.mockResolvedValueOnce([{ id: 'a' }])
     await expect(move()).rejects.toThrow(NotFoundError)
-    tx.orgFunction.findUnique.mockResolvedValueOnce({ id: 'other' })
+    tx.orgFunction.findFirst.mockResolvedValueOnce({ departmentId: "a" }).mockResolvedValueOnce({ id: 'other' })
     await expect(move()).rejects.toThrow(ConflictError)
     tx.orgFunction.findFirst.mockResolvedValueOnce({ departmentId: 'c' })
     await expect(move()).rejects.toThrow(ConflictError)

@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/org"
 import { useMe } from "@/components/layout/use-me"
 import { ROLE_MATRIX, type RoleCode } from "@/lib/auth/roles"
+import { hierarchy } from "@/lib/org/tree"
 import { OrgChart } from "@/components/org/org-chart"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -37,9 +38,7 @@ export default function OrgStructurePage() {
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   const [newDeptName, setNewDeptName] = useState("")
-  const [newFnDept, setNewFnDept] = useState("")
-  const [newFnName, setNewFnName] = useState("")
-  // Инлайн-добавление функции прямо в карточке отдела
+  const [product, setProduct] = useState("")
   const [inlineDeptId, setInlineDeptId] = useState<string | null>(null)
   const [inlineFnName, setInlineFnName] = useState("")
   const [assignDialog, setAssignDialog] = useState<{ functionId: string; functionName: string } | null>(null)
@@ -86,23 +85,12 @@ export default function OrgStructurePage() {
     } finally { setBusy(false) }
   }
 
-  const handleAddFunction = async () => {
-    if (!newFnDept || !newFnName.trim()) return
-    setBusy(true)
-    try {
-      await createFunction({ departmentId: newFnDept, name: newFnName.trim() })
-      setNewFnName("")
-      await fetchAll()
-    } catch (e) {
-      setError(e instanceof ApiClientError ? e.message : "Ошибка")
-    } finally { setBusy(false) }
-  }
-
   const handleInlineAddFunction = async (departmentId: string) => {
     if (!inlineFnName.trim()) return
     setBusy(true)
     try {
-      await createFunction({ departmentId, name: inlineFnName.trim() })
+      await createFunction({ departmentId, name: inlineFnName.trim(), result: product.trim() })
+      setProduct("")
       setInlineFnName("")
       setInlineDeptId(null)
       await fetchAll()
@@ -112,7 +100,7 @@ export default function OrgStructurePage() {
   }
 
   const handleDeleteDept = async (id: string, name: string) => {
-    if (!confirm(`Удалить отдел «${name}» вместе со всеми функциями?`)) return
+    if (!confirm(`Удалить отдел «${name}» (только пустой отдел)?`)) return
     setBusy(true)
     try {
       await deleteDepartment(id)
@@ -242,8 +230,6 @@ export default function OrgStructurePage() {
         </CardContent></Card>
       )}
 
-      <details className="group" open={!departments.length || undefined}>
-        <summary className="w-fit cursor-pointer text-sm font-medium text-primary hover:underline">Добавить отдел</summary>
       <Card className="mt-3">
         <CardContent className="pt-6">
           <div className="flex flex-wrap items-end gap-2">
@@ -259,7 +245,7 @@ export default function OrgStructurePage() {
         </CardContent>
       </Card>
 
-      </details>
+
 
       {/* Дерево: отделы → функции (список) */}
       {view === "list" && departments.length === 0 ? (
@@ -268,8 +254,8 @@ export default function OrgStructurePage() {
         </CardContent></Card>
       ) : view === "list" ? (
         <div className="space-y-4">
-          {departments.map((dept) => {
-            const deptFunctions = functions.filter((f) => f.departmentId === dept.id)
+          {hierarchy(departments).ordered.map((dept) => {
+            const deptFunctions = hierarchy(functions.filter((f) => f.departmentId === dept.id)).ordered
             return (
               <Card key={dept.id}>
                 <CardContent className="pt-6 space-y-3">
@@ -277,10 +263,11 @@ export default function OrgStructurePage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Building2Icon className="size-5 text-primary" />
                       <h3 className="font-semibold text-lg">{dept.name}</h3>
+                      {dept.parentId && <p className="text-sm">Подотдел · {departments.find(d => d.id === dept.parentId)?.name}</p>}
                       <Badge variant="secondary">{deptFunctions.length} функц.</Badge>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button variant="outline" size="sm" onClick={() => { setInlineDeptId(inlineDeptId === dept.id ? null : dept.id); setInlineFnName("") }}>
+                      <Button variant="outline" size="sm" onClick={() => { setInlineDeptId(inlineDeptId === dept.id ? null : dept.id); setInlineFnName(""); setProduct("") }}>
                         <PlusIcon className="size-3.5" /><span className="ml-1">Функция</span>
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => handleDeleteDept(dept.id, dept.name)}>
@@ -296,6 +283,7 @@ export default function OrgStructurePage() {
                           placeholder="Напр. Реклама, Налоги" autoFocus
                           onKeyDown={(e) => e.key === "Enter" && handleInlineAddFunction(dept.id)} />
                       </div>
+                      <Input placeholder="Конечный продукт" aria-label="Конечный продукт" value={product} onChange={e => setProduct(e.target.value)} />
                       <Button onClick={() => handleInlineAddFunction(dept.id)} disabled={busy || !inlineFnName.trim()}>
                         <PlusIcon className="size-4" /><span className="ml-1.5">Добавить</span>
                       </Button>
@@ -313,6 +301,8 @@ export default function OrgStructurePage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <UsersIcon className="size-4 text-muted-foreground" />
                               <span className="font-medium">{fn.name}</span>
+                              {fn.parentId && <p className="text-xs">Подчиняется · {functions.find(f => f.id === fn.parentId)?.name}</p>}
+                              <p className="text-sm">Конечный продукт · {fn.profile?.result || "Продукт не указан"}</p>
                             </div>
                             <div className="flex items-center gap-1">
                               <Button variant="outline" size="sm" onClick={() => {
@@ -369,37 +359,6 @@ export default function OrgStructurePage() {
               assign={(fn, role) => { setAssignRoleSel(role ?? "responsible"); setAssignDialog({ functionId: fn.id, functionName: fn.name }) }} />
           </div>
         )
-      )}
-
-      {/* Добавить функцию (если есть отделы) */}
-      {view === "list" && departments.length > 0 && (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_2fr_auto] gap-2 items-end">
-              <div className="space-y-1.5">
-                <Label>Отдел</Label>
-                <Select
-                  value={newFnDept}
-                  onValueChange={(v) => setNewFnDept(v ?? "")}
-                  items={Object.fromEntries(departments.map((d) => [d.id, d.name]))}
-                >
-                  <SelectTrigger><SelectValue placeholder="Выберите" /></SelectTrigger>
-                  <SelectContent>
-                    {departments.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Новая функция</Label>
-                <Input value={newFnName} onChange={(e) => setNewFnName(e.target.value)}
-                  placeholder="Напр. Реклама, Налоги" onKeyDown={(e) => e.key === "Enter" && handleAddFunction()} />
-              </div>
-              <Button onClick={handleAddFunction} disabled={busy || !newFnDept || !newFnName.trim()}>
-                <PlusIcon className="size-4" /><span className="ml-1.5">Добавить</span>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
       )}
 
       {/* Диалог назначения */}

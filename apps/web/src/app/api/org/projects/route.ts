@@ -21,6 +21,8 @@ async function handle(request: Request) {
           { error: 'Forbidden', message: 'Создавать проекты может руководитель компании или администратор' },
           { status: 403 },
         )
+      if (body?.action === 'saveTemplate' || body?.action === 'archiveTemplate')
+        return NextResponse.json(await orgProjects.template(session, body))
       const { id, assignees } = await orgProjects.create(session, body)
       scheduleCalendarReconcileForUsers(assignees)
       return NextResponse.json({ id }, { status: 201 })

@@ -3,57 +3,66 @@
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { Draft, Workspace } from '@/lib/api/org-projects'
+import { orgProjectsApi, type Draft, type Workspace, type ProjectTemplate } from '@/lib/api/org-projects'
 
-const templates = [
-  {
-    title: 'Открытие салона',
-    outcome: 'Салон готов к приёму первых клиентов',
-    stages: [
-      ['Помещение', 'Подписать договор аренды', 'Утвердить план расстановки'],
-      ['Экспозиция', 'Смонтировать образцы мебели', 'Проверить освещение'],
-      ['Открытие', 'Подготовить команду к первой смене', 'Провести пробную продажу'],
-    ],
-  },
-  {
-    title: 'Запуск коллекции',
-    outcome: 'Новая коллекция доступна для заказа',
-    stages: [
-      ['Подготовка', 'Утвердить эскизы', 'Согласовать материалы'],
-      ['Запуск', 'Подготовить каталог', 'Обучить менеджеров'],
-    ],
-  },
-  { title: '', outcome: '', stages: [['', '']] },
-]
 const input = 'min-w-0 w-full rounded-lg border bg-background px-3 py-2 text-sm'
 export default function ProjectForm({
   workspace,
+  onTemplates,
   busy,
   save,
   close,
 }: {
   workspace: Workspace
+  onTemplates: (templates: ProjectTemplate[]) => void
   busy: boolean
   save: (draft: Draft) => void
   close: () => void
 }) {
-  const { people, actor } = workspace
-  function task(title = '') {
-    return { title, assigneeId: actor, required: true, due: '' }
+  const { people, templates = [] } = workspace
+  function task() {
+    return { title: '', assigneeId: '', required: true, due: '' }
   }
-  function preset(i: number): Draft {
-    const { title, outcome, stages } = templates[i]
-    return {
-      title,
-      outcome,
-      deadline: '',
-      leadId: actor,
-      observers: [],
-      stages: stages.map(([name, ...titles]) => ({ name, tasks: titles.map(task) })),
+  function empty(): Draft {
+    return { title: '', outcome: '', leadId: '', deadline: '', observers: [], stages: [] }
+  }
+  const [draft, set] = useState(empty)
+  const [selected, select] = useState('')
+  const [pending, setPending] = useState(false)
+  const [feedback, notify] = useState('')
+  const target = templates.find((t) => t.id === selected)
+  function apply(id: string) {
+    if (JSON.stringify(draft) !== JSON.stringify(empty()) && !confirm('Заменить текущие поля проекта?'))
+      return
+    select(id)
+    notify('')
+    set(structuredClone(templates.find((t) => t.id === id)?.definition ?? empty()))
+  }
+  async function saveTemplate(archive = false, update = false) {
+    if (archive && !confirm('Архивировать шаблон? Созданные проекты сохранятся.')) return
+    if (update && !confirm('Заменить шаблон для всей компании?')) return
+    setPending(true)
+    try {
+      const rows = await orgProjectsApi.template(
+        archive ? 'archiveTemplate' : 'saveTemplate',
+        draft,
+        archive || update ? target : undefined,
+      )
+      onTemplates(rows)
+      select(
+        archive
+          ? ''
+          : update
+            ? selected
+            : (rows.find((t) => !templates.some((old) => old.id === t.id))?.id ?? ''),
+      )
+      notify(archive ? 'Шаблон архивирован' : 'Шаблон сохранён')
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Не удалось сохранить шаблон')
+    } finally {
+      setPending(false)
     }
   }
-  const [draft, set] = useState(() => preset(0))
-  const [selected, select] = useState(0)
   function change(edit: (next: Draft) => void) {
     const next = structuredClone(draft)
     edit(next)
@@ -78,23 +87,40 @@ export default function ProjectForm({
         save(draft)
       }}
     >
-      <fieldset disabled={busy} className="min-w-0 space-y-5">
+      <fieldset disabled={busy || pending} className="min-w-0 space-y-5">
         <div className="flex flex-wrap gap-2">
-          {templates.map((t, i) => (
-            <Button
-              type="button"
-              key={i}
-              variant={selected === i ? 'default' : 'outline'}
-              onClick={() => {
-                if (i !== selected) {
-                  select(i)
-                  set(preset(i))
-                }
-              }}
+          {!!templates.length && (
+            <select
+              className={input + ' max-w-xs'}
+              value={selected}
+              aria-label="Из шаблона"
+              onChange={(e) => apply(e.target.value)}
             >
-              {t.title || 'С чистого листа'}
-            </Button>
-          ))}
+              <option value="">Из шаблона…</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <Button type="button" variant="outline" onClick={() => void saveTemplate()}>
+            Сохранить как шаблон
+          </Button>
+          {target && (
+            <>
+              <Button type="button" variant="outline" onClick={() => void saveTemplate(false, true)}>
+                Обновить шаблон
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => void saveTemplate(true)}>
+                В архив
+              </Button>
+            </>
+          )}
+          <p className="w-full text-sm text-muted-foreground">
+            Шаблон сохраняет результат, этапы и задачи. Участников и сроки выбирают для каждого проекта.
+          </p>
+          {feedback && <p role="status">{feedback}</p>}
         </div>
         <section className="grid gap-4 rounded-xl border bg-card p-5 text-sm md:grid-cols-2">
           <label className="md:col-span-2">
@@ -125,6 +151,7 @@ export default function ProjectForm({
               value={draft.leadId}
               onChange={(e) => change((d) => (d.leadId = e.target.value))}
             >
+              <option value="">Выберите сотрудника</option>
               {options}
             </select>
           </label>
@@ -210,6 +237,7 @@ export default function ProjectForm({
                   value={t.assigneeId}
                   onChange={(e) => change((d) => (d.stages[i].tasks[j].assigneeId = e.target.value))}
                 >
+                  <option value="">Выберите сотрудника</option>
                   {options}
                 </select>
                 <input
@@ -262,7 +290,16 @@ export default function ProjectForm({
           <Button type="button" variant="ghost" className="ml-auto" onClick={close}>
             Отмена
           </Button>
-          <Button type="submit">Создать проект</Button>
+          <Button
+            type="submit"
+            disabled={
+              !draft.stages.length ||
+              !draft.leadId ||
+              draft.stages.some((s) => s.tasks.some((t) => !t.assigneeId))
+            }
+          >
+            Создать проект
+          </Button>
         </div>
       </fieldset>
     </form>

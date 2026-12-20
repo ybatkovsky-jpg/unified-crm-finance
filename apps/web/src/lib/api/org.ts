@@ -14,6 +14,7 @@ const BASE_URL = '/api/org'
 // ── Типы ──────────────────────────────────────────────────────────────
 
 export interface DepartmentData {
+  parentId?: string | null
   id: string
   name: string
   description: string | null
@@ -21,6 +22,8 @@ export interface DepartmentData {
 }
 
 export interface FunctionData {
+  parentId?: string | null
+  profile?: { result: string } | null
   id: string
   departmentId: string
   name: string
@@ -105,7 +108,7 @@ export async function getDepartments(): Promise<{ data: DepartmentData[]; count:
   return parseJson(response)
 }
 
-export async function createDepartment(body: { name: string; description?: string }): Promise<{ data: DepartmentData }> {
+export async function createDepartment(body: { name: string; description?: string; parentId?: string | null }): Promise<{ data: DepartmentData }> {
   const response = await fetch(`${BASE_URL}/departments`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -115,7 +118,7 @@ export async function createDepartment(body: { name: string; description?: strin
   return parseJson(response)
 }
 
-export async function updateDepartment(id: string, body: { name?: string; description?: string }): Promise<{ data: DepartmentData }> {
+export async function updateDepartment(id: string, body: { name?: string; description?: string; parentId?: string | null }): Promise<{ data: DepartmentData }> {
   const response = await fetch(`${BASE_URL}/departments/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -138,7 +141,7 @@ export async function getFunctions(): Promise<{ data: FunctionData[]; count: num
   return parseJson(response)
 }
 
-export async function createFunction(body: { departmentId: string; name: string; description?: string }): Promise<{ data: FunctionData }> {
+export async function createFunction(body: { departmentId: string; name: string; description?: string; parentId?: string | null; result?: string }): Promise<{ data: FunctionData }> {
   const response = await fetch(`${BASE_URL}/functions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -148,7 +151,7 @@ export async function createFunction(body: { departmentId: string; name: string;
   return parseJson(response)
 }
 
-export async function updateFunction(id: string, body: { name?: string; description?: string } | { fromDepartmentId: string; departmentId: string }): Promise<{ data: FunctionData }> {
+export async function updateFunction(id: string, body: { name?: string; description?: string; parentId?: string | null; result?: string } | { fromDepartmentId: string; departmentId: string }): Promise<{ data: FunctionData }> {
   const response = await fetch(`${BASE_URL}/functions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

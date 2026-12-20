@@ -9,6 +9,7 @@
  * одна функция может иметь 1 head + N responsible.
  */
 
+import { subtree, type Item } from '../org/tree'
 import { prisma } from './prisma'
 import type { Department, OrgFunction, FunctionAssignment, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
@@ -24,7 +25,37 @@ export const ASSIGNMENT_ROLE_LABELS: Record<AssignmentRole, string> = {
 }
 
 /** Include для OrgFunction: отдел + назначения с юзерами. */
+type Fields = { name?: string; description?: string; parentId?: string | null; result?: string }
+
+function fields(data: Fields, creating = false) {
+  if (
+    (creating || data.name !== undefined) &&
+    (typeof data.name !== 'string' || !data.name.trim() || data.name.length > 180)
+  )
+    throw new ValidationError('Укажите название до 180 символов')
+  if (data.description != null && (typeof data.description !== 'string' || data.description.length > 4000))
+    throw new ValidationError('Проверьте описание')
+  return { name: data.name?.trim(), description: data.description, updatedAt: new Date() }
+}
+
+export function checkParent(rows: Item[], id: string, parent?: string | null) {
+  if (parent == null) return
+  if (parent === id || subtree(rows, id).some((r) => r.id === parent))
+    throw new ConflictError('Нельзя перенести ветку внутрь самой себя')
+  if (!rows.some((r) => r.id === parent)) throw new ValidationError('Родитель недоступен. Обновите схему.')
+}
+
+function structure<T>(write: (tx: Prisma.TransactionClient) => Promise<T>) {
+  return prisma.$transaction(async (extended) => {
+    const tx = extended as unknown as Prisma.TransactionClient
+    // Serialize parent checks and mutations, including cross-department moves.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(74123, 1)`
+    return write(tx)
+  })
+}
+
 const FUNCTION_INCLUDE = {
+  profile: { select: { result: true } },
   Department: { select: { id: true, name: true } },
   FunctionAssignment: {
     include: {
@@ -39,9 +70,13 @@ export class OrgRepository {
   // ===== DEPARTMENT =====
 
   /** Все отделы (с функциями), кроме удалённых. */
-  async findDepartments(): Promise<(Department & { OrgFunction: (OrgFunction & {
-    FunctionAssignment: FunctionAssignment[]
-  })[] })[]> {
+  async findDepartments(): Promise<
+    (Department & {
+      OrgFunction: (OrgFunction & {
+        FunctionAssignment: FunctionAssignment[]
+      })[]
+    })[]
+  > {
     return prisma.department.findMany({
       where: { deletedAt: null },
       orderBy: { name: 'asc' },
@@ -59,60 +94,48 @@ export class OrgRepository {
     return prisma.department.findUnique({ where: { id } })
   }
 
-  /** Создать отдел. name уникально (globally). */
-  async createDepartment(data: { name: string; description?: string }): Promise<Department> {
-    if (!data.name?.trim()) throw new ValidationError('Department name is required')
-    const existing = await prisma.department.findUnique({ where: { name: data.name.trim() } })
-    if (existing) throw new ConflictError(`Department "${data.name}" already exists`)
-    return prisma.department.create({
-      data: {
-        id: randomUUID(),
-        name: data.name.trim(),
-        description: data.description ?? null,
-        updatedAt: new Date(),
-      },
+  async saveDepartment(id: string | null, data: Fields) {
+    return structure(async (tx) => {
+      const rows = await tx.department.findMany({
+        where: { deletedAt: null },
+        select: { id: true, parentId: true },
+      })
+      if (id && !rows.some((d) => d.id === id)) throw new NotFoundError('Отдел не найден')
+      checkParent(rows, id ?? '', data.parentId)
+      const changes = { ...fields(data, !id), parentId: data.parentId }
+      if (
+        changes.name &&
+        (await tx.department.findFirst({ where: { name: changes.name, id: { not: id ?? '' } } }))
+      )
+        throw new ConflictError('Отдел с таким названием уже существует')
+      return id
+        ? tx.department.update({ where: { id }, data: changes })
+        : tx.department.create({ data: { ...changes, name: changes.name!, id: randomUUID() } })
     })
   }
 
-  async updateDepartment(id: string, data: { name?: string; description?: string }): Promise<Department> {
-    const dept = await prisma.department.findUnique({ where: { id } })
-    if (!dept || dept.deletedAt) throw new NotFoundError(`Department ${id} not found`)
-
-    if (data.name && data.name.trim() !== dept.name) {
-      const dup = await prisma.department.findUnique({ where: { name: data.name.trim() } })
-      if (dup && dup.id !== id) throw new ConflictError(`Department "${data.name}" already exists`)
-    }
-
-    return prisma.department.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined && { name: data.name.trim() }),
-        ...(data.description !== undefined && { description: data.description }),
-        updatedAt: new Date(),
-      },
+  async deleteDepartment(id: string) {
+    return structure(async (tx) => {
+      const row = await tx.department.findFirst({ where: { id, deletedAt: null } })
+      if (!row) throw new NotFoundError('Отдел не найден')
+      if (
+        (await tx.department.count({ where: { parentId: id, deletedAt: null } })) ||
+        (await tx.orgFunction.count({ where: { departmentId: id, deletedAt: null } }))
+      )
+        throw new ConflictError('Сначала перенесите подотделы и функции')
+      await tx.department.update({ where: { id }, data: { deletedAt: new Date(), updatedAt: new Date() } })
     })
-  }
-
-  async deleteDepartment(id: string): Promise<void> {
-    const dept = await prisma.department.findUnique({ where: { id } })
-    if (!dept || dept.deletedAt) throw new NotFoundError(`Department ${id} not found`)
-    // Мягкое удаление отдела + каскадно функций.
-    await prisma.$transaction([
-      prisma.department.update({ where: { id }, data: { deletedAt: new Date(), updatedAt: new Date() } }),
-      prisma.orgFunction.updateMany({
-        where: { departmentId: id, deletedAt: null },
-        data: { deletedAt: new Date(), updatedAt: new Date() },
-      }),
-    ])
   }
 
   // ===== ORGFUNCTION =====
 
   /** Все функции (с отделом и назначениями), кроме удалённых. */
-  async findFunctions(): Promise<(OrgFunction & {
-    Department: { id: string; name: string }
-    FunctionAssignment: (FunctionAssignment & { User: { id: string; name: string; email: string } })[]
-  })[]> {
+  async findFunctions(): Promise<
+    (OrgFunction & {
+      Department: { id: string; name: string }
+      FunctionAssignment: (FunctionAssignment & { User: { id: string; name: string; email: string } })[]
+    })[]
+  > {
     const args: Prisma.OrgFunctionFindManyArgs = {
       where: { deletedAt: null },
       orderBy: [{ Department: { name: 'asc' } }, { name: 'asc' }],
@@ -129,38 +152,48 @@ export class OrgRepository {
     return prisma.orgFunction.findUnique(args)
   }
 
-  /** Создать функцию в отделе. */
-  async createFunction(data: {
-    departmentId: string
-    name: string
-    description?: string
-  }): Promise<OrgFunction> {
-    if (!data.name?.trim()) throw new ValidationError('Function name is required')
-    const dept = await prisma.department.findUnique({ where: { id: data.departmentId } })
-    if (!dept || dept.deletedAt) throw new NotFoundError(`Department ${data.departmentId} not found`)
-
-    // Уникальность имени в рамках отдела.
-    const dup = await prisma.orgFunction.findUnique({
-      where: { departmentId_name: { departmentId: data.departmentId, name: data.name.trim() } },
-    })
-    if (dup && !dup.deletedAt) {
-      throw new ConflictError(`Function "${data.name}" already exists in department`)
-    }
-
-    return prisma.orgFunction.create({
-      data: {
-        id: randomUUID(),
-        departmentId: data.departmentId,
-        name: data.name.trim(),
-        description: data.description ?? null,
-        updatedAt: new Date(),
-      },
+  async saveFunction(id: string | null, data: Fields, actor: string, department?: string) {
+    return structure(async (tx) => {
+      const fn = id ? await tx.orgFunction.findFirst({ where: { id, deletedAt: null } }) : null
+      if (id && !fn) throw new NotFoundError('Функция не найдена')
+      const departmentId = fn?.departmentId ?? department
+      if (
+        typeof departmentId !== 'string' ||
+        !(await tx.department.findFirst({ where: { id: departmentId, deletedAt: null } }))
+      )
+        throw new ValidationError('Выберите действующий отдел')
+      const rows = await tx.orgFunction.findMany({ where: { departmentId, deletedAt: null } })
+      checkParent(rows, id ?? '', data.parentId)
+      const changes = { ...fields(data, !id), parentId: data.parentId }
+      if (
+        changes.name &&
+        (await tx.orgFunction.findFirst({
+          where: { departmentId, name: changes.name, id: { not: id ?? '' } },
+        }))
+      )
+        throw new ConflictError('В отделе уже есть такая функция')
+      const row = id
+        ? await tx.orgFunction.update({ where: { id }, data: changes })
+        : await tx.orgFunction.create({
+            data: { ...changes, id: randomUUID(), departmentId, name: changes.name! },
+          })
+      if (!id || data.result !== undefined) {
+        if (typeof data.result !== 'string' || !data.result.trim() || data.result.length > 2000)
+          throw new ValidationError('Укажите конечный продукт функции до 2000 символов')
+        const product = { result: data.result.trim(), updatedBy: actor }
+        await tx.functionProfile.upsert({
+          where: { functionId: row.id },
+          update: product,
+          create: { functionId: row.id, ...product, duties: [], programCodes: [] },
+        })
+      }
+      return row
     })
   }
 
   async moveFunction(id: string, from: string, to: string, actor: string) {
     if (!from || !to || from === to) throw new ValidationError('Выберите другой отдел')
-    return prisma.$transaction(async tx => {
+    return structure(async (tx) => {
       // Lock both departments in a stable order before concurrent archiving or moves.
       const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Department"
         WHERE id IN (${from}, ${to}) AND "deletedAt" IS NULL ORDER BY id FOR UPDATE`
@@ -168,48 +201,69 @@ export class OrgRepository {
       const fn = await tx.orgFunction.findFirst({ where: { id, deletedAt: null } })
       if (!fn) throw new NotFoundError('Функция не найдена')
       if (fn.departmentId !== from) throw new ConflictError('Функцию уже перенесли. Обновите схему.')
-      const duplicate = await tx.orgFunction.findUnique({
-        where: { departmentId_name: { departmentId: to, name: fn.name } },
+      const branch = subtree(
+        await tx.orgFunction.findMany({ where: { departmentId: from, deletedAt: null } }),
+        id,
+      )
+      if (
+        await tx.orgFunction.findFirst({
+          where: { departmentId: to, name: { in: branch.map((f) => f.name) } },
+        })
+      )
+        throw new ConflictError('В выбранном отделе одно из названий уже занято. Переименуйте функцию.')
+      await tx.orgFunction.updateMany({
+        where: { id: { in: branch.map((f) => f.id) } },
+        data: { departmentId: to, updatedAt: new Date() },
       })
-      if (duplicate) throw new ConflictError('В выбранном отделе это название уже занято. Переименуйте функцию.')
       const moved = await tx.orgFunction.update({
-        where: { id, departmentId: from, deletedAt: null }, data: { departmentId: to, updatedAt: new Date() },
+        where: { id },
+        data: { parentId: null, updatedAt: new Date() },
       })
-      await tx.auditLog.create({ data: {
-        id: randomUUID(), entityType: 'org_function', entityId: id, userId: actor,
-        action: 'move', changes: { from, to },
-      } })
+      await tx.auditLog.create({
+        data: {
+          id: randomUUID(),
+          entityType: 'org_function',
+          entityId: id,
+          userId: actor,
+          action: 'move',
+          changes: { from, to },
+        },
+      })
       return moved
     })
   }
 
-  async updateFunction(id: string, data: { name?: string; description?: string }): Promise<OrgFunction> {
-    const fn = await prisma.orgFunction.findUnique({ where: { id } })
-    if (!fn || fn.deletedAt) throw new NotFoundError(`Function ${id} not found`)
-
-    if (data.name && data.name.trim() !== fn.name) {
-      const dup = await prisma.orgFunction.findUnique({
-        where: { departmentId_name: { departmentId: fn.departmentId, name: data.name.trim() } },
+  async deleteFunction(id: string) {
+    return structure(async (tx) => {
+      const row = await tx.orgFunction.findFirst({
+        where: { id, deletedAt: null },
+        include: {
+          _count: {
+            select: {
+              children: { where: { deletedAt: null } },
+              FunctionAssignment: true,
+              Task: true,
+              TaskTemplate: true,
+              processSteps: true,
+              weeklyItems: true,
+              weeklyReviews: true,
+              kpiTargets: true,
+            },
+          },
+        },
       })
-      if (dup && dup.id !== id) throw new ConflictError(`Function "${data.name}" already exists in department`)
-    }
-
-    return prisma.orgFunction.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined && { name: data.name.trim() }),
-        ...(data.description !== undefined && { description: data.description }),
-        updatedAt: new Date(),
-      },
-    })
-  }
-
-  async deleteFunction(id: string): Promise<void> {
-    const fn = await prisma.orgFunction.findUnique({ where: { id } })
-    if (!fn || fn.deletedAt) throw new NotFoundError(`Function ${id} not found`)
-    await prisma.orgFunction.update({
-      where: { id },
-      data: { deletedAt: new Date(), updatedAt: new Date() },
+      if (!row) throw new NotFoundError('Функция не найдена')
+      const references = { path: ['nodes'], array_contains: [{ functionId: id }] }
+      if (
+        Object.values(row._count).some(Boolean) ||
+        (await tx.orgProcessGraphVersion.count({ where: { graph: references } })) ||
+        (await tx.orgProcessGraphDraft.count({ where: { graph: references } })) ||
+        (await tx.orgProcessVersion.count({
+          where: { definition: { array_contains: [{ functionId: id }] } },
+        }))
+      )
+        throw new ConflictError('Есть подчинённые функции, назначения или связанные записи')
+      await tx.orgFunction.update({ where: { id }, data: { deletedAt: new Date(), updatedAt: new Date() } })
     })
   }
 

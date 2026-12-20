@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { ApiClientError } from '@/lib/api/shared'
 import {
   orgProjectsApi,
+  projectFilters,
+  projectMatches,
   progress,
   statuses,
   type ProjectTask,
@@ -47,7 +49,11 @@ export default function Projects() {
   useEffect(() => {
     void run()
   }, [])
-  const project = data?.projects.find((p) => p.id === active) ?? data?.projects[0]
+  const [filter, setFilter] = useState<keyof typeof projectFilters>('all')
+  const [query, setQuery] = useState('')
+  const projects = data?.projects.filter(p => projectMatches(p,data.actor,filter) &&
+    [p.title,p.outcome,'ВП-'+p.number].some(s => s.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))) ?? []
+  const project = projects.find((p) => p.id === active) ?? projects[0]
   const lead = project?.members.find((m) => m.role === 'lead')?.user
   const observers = project?.members.filter((m) => m.role === 'observer').map((m) => m.user.name)
   const items = project?.stages.flatMap((s) => s.tasks) ?? []
@@ -174,11 +180,21 @@ export default function Projects() {
           {error}
         </div>
       )}
+      {data && !form && <div className="flex flex-wrap items-center gap-2">
+        {(Object.keys(projectFilters) as (keyof typeof projectFilters)[]).map(key =>
+          <Button key={key} variant={filter === key ? 'default':'outline'} size="sm"
+            aria-pressed={filter === key} onClick={() => setFilter(key)}>
+            {projectFilters[key]} · {data.projects.filter(p => projectMatches(p,data.actor,key)).length}
+          </Button>)}
+        <input type="search" className="min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm"
+          placeholder="Название, результат или номер" aria-label="Поиск проектов" value={query} onChange={e=>setQuery(e.target.value)}/>
+      </div>}
       {!data && !error && <p>Загрузка проектов…</p>}
       {data &&
         (form ? (
           <ProjectForm
             workspace={data}
+            onTemplates={templates => set({ ...data, templates })}
             busy={busy}
             close={() => {
               report('')
@@ -187,17 +203,19 @@ export default function Projects() {
             save={(d) =>
               run(async () => {
                 const created = await orgProjectsApi.create(d)
+                setFilter("all")
+                setQuery("")
                 pick(created.id)
                 open(false)
               })
             }
           />
         ) : !project ? (
-          <p className="rounded-xl border border-dashed p-12 text-center">Пока нет доступных проектов.</p>
+          <p className="rounded-xl border border-dashed p-12 text-center">{data.projects.length ? 'По выбранным условиям проектов нет.' : 'Пока нет доступных проектов.'}</p>
         ) : (
           <div className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
             <aside className="space-y-2">
-              {data.projects.map((p) => {
+              {projects.map((p) => {
                 const { percent } = progress(p.stages.flatMap((s) => s.tasks))
                 return (
                   <button

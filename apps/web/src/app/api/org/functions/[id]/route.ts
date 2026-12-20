@@ -15,13 +15,13 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (!isAdminOrDirector(session)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-    const { id } = await params
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему' }, { status: 401 })
     const denied = requireSectionWrite(session, 'org')
     if (denied) return denied
+    if (!isAdminOrDirector(session)) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Нет прав управления структурой' }, { status: 403 })
+    }
+    const { id } = await params
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Validation failed', message: 'Некорректный запрос' }, { status: 400 })
@@ -37,10 +37,7 @@ export async function PATCH(
         return mapErrorToResponse(error, 'move function')
       }
     }
-    const fn = await org.updateFunction(id, {
-      name: body.name,
-      description: body.description,
-    })
+    const fn = await org.saveFunction(id, body, session.id)
     return NextResponse.json({ data: fn })
   } catch (error: any) {
     if (error.statusCode) {
@@ -57,9 +54,11 @@ export async function DELETE(
 ): Promise<NextResponse> {
   try {
     const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему' }, { status: 401 })
+    const denied = requireSectionWrite(session, 'org')
+    if (denied) return denied
     if (!isAdminOrDirector(session)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ error: 'Forbidden', message: 'Нет прав управления структурой' }, { status: 403 })
     }
     const { id } = await params
     await org.deleteFunction(id)

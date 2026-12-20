@@ -93,7 +93,54 @@ export function assertDependencyAcyclic(edges: { predecessorId: string; successo
   }
 }
 
+// Templates carry the project structure, never calendar dates or particular employees.
+export function projectBlueprint(input: unknown) {
+  const draft = object(input)
+  let count = 0
+  const stages = array(draft.stages, 20).map(value => {
+    const stage = object(value)
+    const tasks = array(stage.tasks, 100).map(task => {
+      const t = object(task)
+      if (++count > 100 || typeof t.required !== 'boolean') throw new ValidationError('Проверьте задачи шаблона, максимум 100')
+      return { title: field(t.title), required: t.required, assigneeId: '', due: '' }
+    })
+    if (!tasks.some(t => t.required)) throw new ValidationError('На каждом этапе нужна обязательная задача')
+    return { name: field(stage.name), tasks }
+  })
+  if (!stages.length) throw new ValidationError('Добавьте этап')
+  return {
+    title: field(draft.title), outcome: field(draft.outcome, 1500),
+    leadId: '', deadline: '', observers: [], stages
+  }
+}
+
+function templates() {
+  return prisma.orgProjectTemplate.findMany({ where: { deletedAt: null },
+    select: { id: true, title: true, definition: true, updatedAt: true }, orderBy: { updatedAt: 'desc' } })
+}
+
 class OrgProjectsRepository {
+  async template(actor: SessionUser, input: unknown) {
+    if (!isAdminOrDirector(actor)) throw new ValidationError('Недостаточно прав')
+    const body = object(input)
+    const archive = body.action === 'archiveTemplate'
+    const definition = archive ? null : projectBlueprint(body.draft)
+    if (body.id === undefined && definition) {
+      await prisma.orgProjectTemplate.create({ data: {
+        definition, title: definition.title, createdBy: actor.id, updatedBy: actor.id
+      } })
+    } else {
+      const updatedAt = new Date(field(body.updatedAt))
+      if (!Number.isFinite(+updatedAt)) throw new ValidationError('Укажите версию шаблона')
+      const result = await prisma.orgProjectTemplate.updateMany({
+        where: { id: field(body.id), deletedAt: null, updatedAt },
+        data: { updatedBy: actor.id, ...(definition ? { definition, title: definition.title } : { deletedAt: new Date() }) }
+      })
+      if (!result.count) throw new ConflictError('Шаблон изменён или архивирован. Обновите страницу.')
+    }
+    return templates()
+  }
+
   async list(actor: SessionUser) {
     const manage = isAdminOrDirector(actor)
     const projects = await prisma.orgProject.findMany({
@@ -137,6 +184,7 @@ class OrgProjectsRepository {
       actor: actor.id,
       manage,
       projects,
+      templates: manage ? await templates() : [],
       people: manage ? await people(prisma as unknown as Prisma.TransactionClient) : [],
     }
   }

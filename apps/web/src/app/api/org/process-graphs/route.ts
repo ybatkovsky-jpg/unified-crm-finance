@@ -10,7 +10,7 @@ export async function GET(){
  const denied=requireSectionAccess(actor,'org')||requireSectionAccess(actor,'tasks')
  if(denied)return denied
  if(!isAdminOrDirector(actor))return NextResponse.json({error:'Forbidden'},{status:403})
- return NextResponse.json({drafts:await prisma.orgProcessGraphDraft.findMany({include:{versions:{orderBy:{number:'desc'}}},orderBy:{updatedAt:'desc'}}),functions:await prisma.orgFunction.findMany({where:{deletedAt:null},select:{id:true,name:true}})})
+ return NextResponse.json({drafts:await prisma.orgProcessGraphDraft.findMany({include:{versions:{include:{_count:{select:{runs:{where:{status:{in:['active','blocked']}}}}}},orderBy:{number:'desc'}}},orderBy:{updatedAt:'desc'}}),functions:await prisma.orgFunction.findMany({where:{deletedAt:null},select:{id:true,name:true}})})
 }
 export async function POST(request:Request){
  const actor=await getSession()
@@ -25,7 +25,7 @@ export async function POST(request:Request){
   if(b.action==='save'){
    if(typeof b.title!=='string'||!b.title.trim()||b.title.length>200||!Array.isArray(b.graph?.nodes)||!Array.isArray(b.graph?.edges)||b.graph.nodes.length>100||b.graph.edges.length>200||JSON.stringify(b.graph).length>200000)return NextResponse.json({error:'Invalid draft'},{status:400})
    const data={title:b.title.trim(),graph:b.graph}
-   if(b.id){const draft=await prisma.orgProcessGraphDraft.updateMany({where:{id:b.id},data});if(!draft.count)return NextResponse.json({error:'Not found'},{status:404});return NextResponse.json({id:b.id})}
+   if(b.id){const draft=await prisma.orgProcessGraphDraft.updateMany({where:{id:b.id,updatedAt:b.expectedUpdatedAt},data});if(!draft.count)return NextResponse.json({error:'Not found'},{status:404});return NextResponse.json({id:b.id})}
    return NextResponse.json(await prisma.orgProcessGraphDraft.create({data:{...data,createdBy:actor.id}}),{status:201})
   }
   if(b.action==='publish'&&typeof b.id==='string'){
@@ -34,6 +34,7 @@ export async function POST(request:Request){
     await tx.$queryRaw`SELECT id FROM "OrgProcessGraphDraft" WHERE id=${b.id} FOR UPDATE`
     const draft=await tx.orgProcessGraphDraft.findUnique({where:{id:b.id}})
     if(!draft)return null
+    if(b.expectedUpdatedAt && draft.updatedAt.toISOString()!==b.expectedUpdatedAt)throw Error('Черновик изменён. Обновите страницу.')
     const graph=validateGraph(draft.graph)
     const ids=[...new Set(graph.nodes.filter(n=>n.kind==='task').map(n=>n.functionId!))]
     if(await tx.orgFunction.count({where:{id:{in:ids},deletedAt:null}})!==ids.length)throw Error('Функция недоступна')

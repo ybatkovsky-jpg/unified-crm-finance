@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { org } from '@/lib/db/org'
 import { getSession } from '@/lib/auth/session'
-import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { isAdminOrDirector, requireSectionWrite, requireSectionAccess } from '@/lib/auth/permissions'
 
 export async function PATCH(
   request: NextRequest,
@@ -14,16 +14,17 @@ export async function PATCH(
 ): Promise<NextResponse> {
   try {
     const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему' }, { status: 401 })
+    const denied = requireSectionWrite(session, 'org')
+    if (denied) return denied
     if (!isAdminOrDirector(session)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ error: 'Forbidden', message: 'Нет прав управления структурой' }, { status: 403 })
     }
     const { id } = await params
-    const body = await request.json()
-    const dept = await org.updateDepartment(id, {
-      name: body.name,
-      description: body.description,
-    })
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      return NextResponse.json({ error: 'Validation failed', message: 'Некорректный запрос' }, { status: 400 })
+    const dept = await org.saveDepartment(id, body)
     return NextResponse.json({ data: dept })
   } catch (error: any) {
     if (error.statusCode) {
@@ -40,9 +41,11 @@ export async function DELETE(
 ): Promise<NextResponse> {
   try {
     const session = await getSession()
-    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!session) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему' }, { status: 401 })
+    const denied = requireSectionWrite(session, 'org')
+    if (denied) return denied
     if (!isAdminOrDirector(session)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      return NextResponse.json({ error: 'Forbidden', message: 'Нет прав управления структурой' }, { status: 403 })
     }
     const { id } = await params
     await org.deleteDepartment(id)
