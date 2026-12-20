@@ -19,7 +19,7 @@ import { prisma } from './prisma'
 import type { TaskTemplate, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import { NotFoundError, ValidationError } from './errors'
-import { occurrencesBetween, isValidRrule } from '@/lib/org/rrule'
+import { occurrencesBetween, isValidRrule, scheduledOccurrences } from '@/lib/org/rrule'
 
 export const TEMPLATE_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export type TemplatePriority = (typeof TEMPLATE_PRIORITIES)[number]
@@ -89,13 +89,6 @@ export function validateTemplateFields(data: { title: string; dtStart: Date; dtE
   if (!ASSIGNEE_STRATEGIES.includes(strategy as AssigneeStrategy)) throw new ValidationError('Invalid assignee strategy')
   if (strategy === 'fixed' && !data.fixedAssigneeId) throw new ValidationError('fixedAssigneeId is required when strategy=fixed')
   if (data.priority !== undefined && !TEMPLATE_PRIORITIES.includes(data.priority as TemplatePriority)) throw new ValidationError('Invalid priority')
-}
-
-function moscowDay(d: Date): string {
-  return new Date(d.getTime() + 3 * 3600000).toISOString().slice(0,10)
-}
-function executionDate(d: Date, clock?: string | null): Date {
-  return clock ? new Date(moscowDay(d) + 'T' + clock + ':00+03:00') : d
 }
 
 export class TaskTemplateRepository {
@@ -297,13 +290,9 @@ export class TaskTemplateRepository {
         }
         dates=occurrencesBetween(t.rrule!,t.dtStart,t.dtStart,upper)
       }
-      // Keep occurrence identity independent of the configured execution clock.
-      dates = dates.filter(d => !(t.excludedDays ?? []).includes(moscowDay(d)) &&
-        !(Array.isArray(t.pauseHistory) ? t.pauseHistory : []).some(p => {
-          if (!p || typeof p !== 'object' || Array.isArray(p)) return false
-          return typeof p.from === 'string' && typeof p.to === 'string' &&
-            d.getTime() >= Date.parse(p.from) && d.getTime() < Date.parse(p.to)
-        }))
+      const scheduled = scheduledOccurrences(dates,t).filter(o => oneTime || o.dueDate <= now)
+      const dueByIdentity = new Map(scheduled.map(o => [o.plannedDate.getTime(),o.dueDate]))
+      dates = scheduled.map(o => o.plannedDate)
       if(!dates.length)return 0
       const existing=await tx.task.findMany({where:{templateId:id,plannedDate:{in:dates}},select:{plannedDate:true}})
       const keys=new Set(existing.map(e=>e.plannedDate?.getTime()))
@@ -324,7 +313,7 @@ export class TaskTemplateRepository {
       // No existing task is updated, including soft-deleted/finished instances.
       const result=await tx.task.createMany({skipDuplicates:true,data:missing.map(d=>({
         id:randomUUID(),title:t.title,description:t.description,type:'org',
-        status:'todo',priority:t.priority,dueDate:executionDate(d,t.startClock),templateId:t.id,plannedDate:d,
+        status:'todo',priority:t.priority,dueDate:dueByIdentity.get(d.getTime())!,templateId:t.id,plannedDate:d,
         durationMinutes:t.durationMinutes,checklist:t.checklist,checkedItems:[],instructionId:t.instructionId,
         orgFunctionId:t.functionId,assigneeId:coveredUser(assigneeId, covers, d),createdBy:t.createdBy,updatedAt:new Date(),
       }))})
