@@ -50,6 +50,8 @@ export default function Projects() {
   const items = project?.stages.flatMap((s) => s.tasks) ?? []
   const summary = progress(items)
 
+  const hierarchyEditable = !!data && (data.manage || data.actor === lead?.id)
+
   function card(task: ProjectTask) {
     if (!project || !data) return null
     const editable = data.manage || data.actor === lead?.id || data.actor === task.assigneeId
@@ -69,6 +71,24 @@ export default function Projects() {
             </div>
           )}
           <p className="font-medium [overflow-wrap:anywhere]">{task.title}</p>
+          {(task.orgSubtaskParents ?? []).map(({ parentId }) => (
+            <p key={parentId} className="text-xs text-muted-foreground">Подзадача: {items.find(t => t.id === parentId)?.title ?? parentId}</p>
+          ))}
+          {(task.orgSubtasks ?? []).map(({ childId }) => (
+            <div key={childId} className="flex items-center gap-2 text-xs">
+              <span>↳ {items.find(t => t.id === childId)?.title ?? childId}</span>
+              {hierarchyEditable && <button type="button" disabled={busy} className="underline" aria-label={'Отвязать подзадачу ' + (items.find(t => t.id === childId)?.title ?? childId)} onClick={() => void run(async () => { await orgProjectsApi.subtask(project.id, task.id, childId, 'remove') })}>Отвязать</button>}
+            </div>
+          ))}
+          {hierarchyEditable && (
+            <select aria-label={'Добавить подзадачу · ' + task.title} className="mt-2 max-w-full rounded border bg-background p-1 text-xs" disabled={busy} value="" onChange={e => {
+              const childId = e.target.value
+              if (childId) void run(async () => { await orgProjectsApi.subtask(project.id, task.id, childId, 'add') })
+            }}>
+              <option value="">Добавить подзадачу…</option>
+              {items.filter(t => t.id !== task.id && !(task.orgSubtasks ?? []).some(link => link.childId === t.id)).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">
             {project.members.find((m) => m.user.id === task.assigneeId)?.user.name}
             {!task.orgRequired && ' · дополнительная'}
