@@ -1,0 +1,3 @@
+CREATE TABLE "OrgProcessGraphDraft" ("id" TEXT PRIMARY KEY,"title" TEXT NOT NULL,"graph" JSONB NOT NULL,"createdBy" TEXT NOT NULL,"updatedAt" TIMESTAMP(3) NOT NULL);
+CREATE TABLE "OrgProcessGraphVersion" ("id" TEXT PRIMARY KEY,"draftId" TEXT NOT NULL REFERENCES "OrgProcessGraphDraft"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"number" INTEGER NOT NULL,"graph" JSONB NOT NULL,"title" TEXT NOT NULL,"publishedBy" TEXT NOT NULL,"publishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE UNIQUE INDEX "OrgProcessGraphVersion_draftId_number_key" ON "OrgProcessGraphVersion"("draftId","number");

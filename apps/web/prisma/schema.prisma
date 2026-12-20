@@ -1843,3 +1843,23 @@ model OrgProcessStep {
   @@index([assigneeId, status])
   @@index([reviewerId, status])
 }
+
+model OrgProcessGraphDraft {
+  id String @id @default(uuid())
+  title String
+  graph Json
+  createdBy String
+  updatedAt DateTime @updatedAt
+  versions OrgProcessGraphVersion[]
+}
+model OrgProcessGraphVersion {
+  id String @id @default(uuid())
+  draftId String
+  number Int
+  graph Json
+  title String
+  publishedBy String
+  publishedAt DateTime @default(now())
+  draft OrgProcessGraphDraft @relation(fields:[draftId],references:[id],onDelete:Restrict)
+  @@unique([draftId,number])
+}
