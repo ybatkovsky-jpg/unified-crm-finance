@@ -1064,6 +1064,8 @@ model OrgProjectStage {
 }
 
 model Task {
+  orgSubtasks OrgProjectSubtask[] @relation("OrgSubtaskParent")
+  orgSubtaskParents OrgProjectSubtask[] @relation("OrgSubtaskChild")
   orgStageId String?
   orgStage   OrgProjectStage? @relation(fields: [orgStageId], references: [id], onDelete: Restrict)
   orgRequired Boolean @default(true)
@@ -1729,4 +1731,15 @@ model TaskControlEvent {
   comment String?
   createdAt DateTime @default(now())
   @@index([taskId, id])
+}
+
+/// Project hierarchy, independent of TaskReschedule lineage.
+model OrgProjectSubtask {
+  parentId String
+  childId String
+  parent Task @relation("OrgSubtaskParent", fields: [parentId], references: [id], onDelete: Cascade)
+  child Task @relation("OrgSubtaskChild", fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, childId])
+  @@index([childId])
 }
