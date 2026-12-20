@@ -4,7 +4,7 @@ const db=vi.hoisted(()=>{
  const tx={
   $queryRaw:vi.fn(),deal:{findFirst:vi.fn(),update:vi.fn(),create:vi.fn()},
   dealStage:{findUnique:vi.fn()},dealHistory:{findFirst:vi.fn(),create:vi.fn()},
-  auditLog:{create:vi.fn()},user:{findFirst:vi.fn()},
+  orgProcessGraphTrigger:{findMany:vi.fn()},auditLog:{create:vi.fn()},user:{findFirst:vi.fn()},
  }
  return {tx,prisma:{...tx,$transaction:vi.fn((run:(t:typeof tx)=>unknown)=>run(tx))}}
 })
@@ -22,6 +22,7 @@ const current=(overrides:Partial<Deal>={})=>({id:'d',title:'Сделка',manage
 const tx=db.tx as unknown as Prisma.TransactionClient
 beforeEach(()=>{
  vi.clearAllMocks()
+ db.tx.orgProcessGraphTrigger.findMany.mockResolvedValue([])
  db.tx.$queryRaw.mockResolvedValue([{id:'d'}])
  db.tx.deal.findFirst.mockResolvedValue(current())
  db.tx.dealStage.findUnique.mockImplementation(async ({where:{id}})=>[open,next,lost,won,foreign].find(s=>s.id===id)??null)
@@ -32,6 +33,7 @@ beforeEach(()=>{
 it('locks before reading, creates one history and audit, notifies real change',async()=>{
  const result=await deals.moveStageWithResult('d','next','actor','comment')
  expect(result.changed).toBe(true)
+ expect(db.tx.orgProcessGraphTrigger.findMany).toHaveBeenCalledWith({where:{stageId:'next',enabled:true},orderBy:{id:'asc'}})
  expect(db.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(db.tx.deal.findFirst.mock.invocationCallOrder[0])
  expect(db.tx.dealHistory.create).toHaveBeenCalledWith({data:expect.objectContaining({fromStageId:'open',toStageId:'next',changedBy:'actor',comment:'comment'})})
  expect(db.tx.auditLog.create).toHaveBeenCalledWith({data:expect.objectContaining({entityId:'d',action:'stage_transition',userId:'actor',metadata:{historyId:result.historyId}})})
@@ -43,6 +45,7 @@ it('same-stage is a true no-op even if caller supplies replacement reason',async
  db.tx.deal.findFirst.mockResolvedValue(old)
  expect(await deals.moveStage('d','lost','actor',undefined,'other')).toEqual(old)
  expect(db.tx.deal.update).not.toHaveBeenCalled();expect(db.tx.dealHistory.create).not.toHaveBeenCalled()
+ expect(db.tx.orgProcessGraphTrigger.findMany).not.toHaveBeenCalled()
  expect(db.tx.auditLog.create).not.toHaveBeenCalled();expect(notifyDealLost).not.toHaveBeenCalled();expect(notifyDealStageChange).not.toHaveBeenCalled()
 })
 it.each(['foreign','missing','',null,42,[],{},'  '])('rejects invalid or foreign stage %j in service',async stage=>{
