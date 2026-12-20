@@ -199,10 +199,11 @@ export function previewDates(
 ): Date[] {
   const rule = makeRule(ruleStr, dtStart)
   if (!rule) return []
-  // Берём с запасом (count * ~370 дней от dtStart, минимум 1 год вперёд).
-  const horizon = new Date(dtStart.getTime() + Math.max(365, count) * 366 * 24 * 3600 * 1000)
-  return rule
-    .between(dtStart, horizon, true)
-    .slice(0, count)
+  if (!Number.isInteger(count) || count < 1 || count > 100) {
+    throw new ValidationError('Preview count must be between 1 and 100')
+  }
+  if (!Number.isFinite(dtStart.getTime())) throw new ValidationError('Invalid dtStart')
+  const horizon = new Date(dtStart.getTime() + 5 * 366 * 24 * 3600 * 1000)
+  return rule.between(dtStart, horizon, true, (_date, index) => index < count)
     .map((d) => new Date(d))
 }
