@@ -7,7 +7,7 @@ import { isAdminOrDirector, requireSectionAccess, requireSectionWrite } from '@/
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutation'
 import { prisma } from '@/lib/db/prisma'
-import { acknowledge, assignPublishedPrograms, bulkAssign, learningOverview, previewPublication, publishProgram, saveAnswers, saveProgram, startAttempt } from '@/lib/db/learning'
+import { acknowledge, assignPublishedPrograms, bulkAssign, learningOverview, previewPublication, publishProgram, saveAnswers, saveProgram, startAttempt, retireProgram, acknowledgeRetirement } from '@/lib/db/learning'
 
 export async function GET() {
   const session = await getSession()
@@ -29,6 +29,15 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Некорректный запрос' }, { status: 400 })
   try {
+    if(body.action==='retire'&&typeof body.id==='string'){
+      if(!isAdminOrDirector(session))return NextResponse.json({error:'Недостаточно прав'},{status:403})
+      await retireProgram(body.id,session.id,body.reason)
+      return NextResponse.json({ok:true})
+    }
+    if(body.action==='acknowledge-retirement'&&typeof body.id==='string'){
+      await acknowledgeRetirement(body.id,session.id)
+      return NextResponse.json({ok:true})
+    }
     if (['create', 'sales-draft', 'sales-draft-v2', 'preview-publication', 'publish', 'assign', 'preview-bulk-assign', 'assign-bulk'].includes(body.action)) {
       if (!isAdminOrDirector(session)) return NextResponse.json({ error: 'Недостаточно прав' }, { status: 403 })
       return await prisma.$transaction(async extended => {
