@@ -48,6 +48,11 @@ export default function OrgTemplatesPage() {
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   // Состояние формы.
+  const [startClock,setStartClock]=useState("")
+  const [duration,setDuration]=useState("")
+  const [excluded,setExcluded]=useState("")
+  const [checklist,setChecklist]=useState("")
+  const [instruction,setInstruction]=useState("")
   const [editId, setEditId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState("")
@@ -78,6 +83,7 @@ export default function OrgTemplatesPage() {
   useEffect(() => { if (!meLoading) fetchData() }, [fetchData, meLoading])
 
   const resetForm = () => {
+    setStartClock("");setDuration("");setExcluded("");setChecklist("");setInstruction("")
     setEditId(null); setTitle(""); setDescription(""); setPriority("medium")
     setFunctionId(""); setRrule(null); setDtStart(new Date().toISOString().slice(0, 10))
     setUntil(null); setStrategy("function_responsible"); setFixedAssigneeId("")
@@ -89,6 +95,8 @@ export default function OrgTemplatesPage() {
   }
 
   const openEdit = (t: TemplateData) => {
+    setStartClock(t.startClock??"");setDuration(t.durationMinutes==null?"":String(t.durationMinutes))
+    setExcluded((t.excludedDays??[]).join("\n"));setChecklist((t.checklist??[]).join("\n"));setInstruction(t.instructionId??"")
     setEditId(t.id); setTitle(t.title); setDescription(t.description ?? "")
     setPriority(t.priority); setFunctionId(t.functionId ?? "")
     setRrule(t.rrule); setDtStart(new Date(t.dtStart).toISOString().slice(0, 10))
@@ -102,6 +110,11 @@ export default function OrgTemplatesPage() {
     setBusy(true)
     try {
       const body = {
+        startClock:startClock||null,
+        durationMinutes:duration?Number(duration):null,
+        excludedDays:excluded.split(/\s+/).filter(Boolean),
+        checklist:checklist.split("\n").map(s=>s.trim()).filter(Boolean),
+        instructionId:instruction.trim()||null,
         title: title.trim(),
         description: description.trim() || undefined,
         priority,
@@ -211,7 +224,7 @@ export default function OrgTemplatesPage() {
                       {t.title}
                     </h4>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Button variant="ghost" size="sm" onClick={() => handleToggleActive(t)} title={t.isActive ? "Остановить" : "Запустить"}>
+                      <Button variant="ghost" size="sm" onClick={() => handleToggleActive(t)} disabled={busy} aria-label={t.isActive ? "Приостановить" : "Возобновить"} title={t.isActive ? "Приостановить" : "Возобновить"}>
                         <PowerIcon className={`size-4 ${t.isActive ? "text-success" : "text-muted-foreground"}`} />
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => handleDelete(t)}>
@@ -219,6 +232,8 @@ export default function OrgTemplatesPage() {
                       </Button>
                     </div>
                   </div>
+                  {t.pausedAt && <p className="text-sm">Пауза с {new Date(t.pausedAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} МСК</p>}
+                  {!!t.pauseHistory?.length && <details className="text-sm"><summary>История пауз</summary>{t.pauseHistory.map((p,i)=><p key={i}>{new Date(p.from).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} — {new Date(p.to).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} МСК</p>)}</details>}
                   {t.description && <p className="text-sm text-muted-foreground line-clamp-2">{t.description}</p>}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge variant={PRIORITY_VARIANTS[t.priority] ?? "secondary"}>
@@ -307,6 +322,13 @@ export default function OrgTemplatesPage() {
               </div>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Label htmlFor="t-clock">Время (МСК)</Label><Input id="t-clock" type="time" value={startClock} onChange={e=>setStartClock(e.target.value)}/></div>
+              <div><Label htmlFor="t-duration">Длительность, мин.</Label><Input id="t-duration" type="number" min={1} step={1} value={duration} onChange={e=>setDuration(e.target.value)}/></div>
+              <div><Label htmlFor="t-excluded">Исключения (ГГГГ-ММ-ДД)</Label><Textarea id="t-excluded" value={excluded} onChange={e=>setExcluded(e.target.value)}/></div>
+              <div><Label htmlFor="t-checklist">Чек-лист (пункт на строку)</Label><Textarea id="t-checklist" value={checklist} onChange={e=>setChecklist(e.target.value)}/></div>
+              <div><Label htmlFor="t-instruction">Инструкция (ID или ссылка)</Label><Input id="t-instruction" value={instruction} onChange={e=>setInstruction(e.target.value)}/></div>
+            </div>
             <RruleBuilder
               value={rrule}
               onChange={setRrule}
