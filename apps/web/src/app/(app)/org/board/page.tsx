@@ -1,5 +1,7 @@
 "use client"
 
+import { TaskChecklist } from "@/components/task-checklist"
+
 import { useState, useEffect, useMemo, useCallback } from "react"
 import { RefreshCwIcon, CheckIcon, FilterIcon, CalendarClockIcon } from "lucide-react"
 import { ApiClientError } from "@/lib/api/shared"
@@ -257,6 +259,7 @@ export default function OrgBoardPage() {
                             )}
                           </div>
 
+                          <TaskChecklist task={t}/>
                           {t.description && (
                             <p className="text-sm text-muted-foreground line-clamp-2">{t.description}</p>
                           )}
