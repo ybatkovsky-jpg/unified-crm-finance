@@ -32,7 +32,7 @@ export default function OrgStructurePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [view, setView] = useState<"list" | "chart">("list")
+  const [view, setView] = useState<"list" | "chart">("chart")
 
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
@@ -182,7 +182,7 @@ export default function OrgStructurePage() {
     } finally { setNuBusy(false) }
   }
 
-  if (meLoading || loading) {
+  if (meLoading || (loading && !departments.length)) {
     return (
       <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
@@ -242,8 +242,9 @@ export default function OrgStructurePage() {
         </CardContent></Card>
       )}
 
-      {/* Добавить отдел */}
-      <Card>
+      <details className="group" open={!departments.length || undefined}>
+        <summary className="w-fit cursor-pointer text-sm font-medium text-primary hover:underline">Добавить отдел</summary>
+      <Card className="mt-3">
         <CardContent className="pt-6">
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-0 flex-1 space-y-1.5">
@@ -257,6 +258,8 @@ export default function OrgStructurePage() {
           </div>
         </CardContent>
       </Card>
+
+      </details>
 
       {/* Дерево: отделы → функции (список) */}
       {view === "list" && departments.length === 0 ? (
@@ -361,9 +364,10 @@ export default function OrgStructurePage() {
             <p className="text-center text-muted-foreground py-8">Нет отделов. Создайте первый.</p>
           </CardContent></Card>
         ) : (
-          <Card><CardContent className="pt-6">
-            <OrgChart departments={departments} functions={functions} />
-          </CardContent></Card>
+          <div className="min-w-0">
+            <OrgChart departments={departments} functions={functions} refresh={fetchAll}
+              assign={(fn, role) => { setAssignRoleSel(role ?? "responsible"); setAssignDialog({ functionId: fn.id, functionName: fn.name }) }} />
+          </div>
         )
       )}
 

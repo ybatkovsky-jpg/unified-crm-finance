@@ -195,14 +195,44 @@ function parseRruleSafe(ruleStr: string): ParsedRrule {
 export function previewDates(
   ruleStr: string,
   dtStart: Date,
-  count = 5
+  count = 5,
+  details: OccurrenceDetails & { dtEnd?: Date | null } = {}
 ): Date[] {
+  if (!Number.isInteger(count) || count < 1 || count > 100) {
+    throw new ValidationError('Preview count must be between 1 and 100')
+  }
+  if (!Number.isFinite(dtStart.getTime())) throw new ValidationError('Invalid dtStart')
+  if (details.dtEnd && (!Number.isFinite(details.dtEnd.getTime()) || details.dtEnd < dtStart)) throw new ValidationError('Invalid dtEnd')
   const rule = makeRule(ruleStr, dtStart)
-  if (!rule) return []
-  // Берём с запасом (count * ~370 дней от dtStart, минимум 1 год вперёд).
-  const horizon = new Date(dtStart.getTime() + Math.max(365, count) * 366 * 24 * 3600 * 1000)
-  return rule
-    .between(dtStart, horizon, true)
-    .slice(0, count)
-    .map((d) => new Date(d))
+  if (!rule || details.pausedAt) return []
+  const horizon = new Date(Math.min(dtStart.getTime() + 5 * 366 * 24 * 3600 * 1000, details.dtEnd?.getTime() ?? Infinity))
+  const result: Date[] = []
+  rule.between(dtStart, horizon, true, date => {
+    const occurrence = scheduledOccurrences([date], details)[0]
+    if (occurrence) result.push(occurrence.dueDate)
+    return result.length < count
+  })
+  return result
+}
+
+export interface OccurrenceDetails {
+  excludedDays?: readonly string[]
+  startClock?: string | null
+  pausedAt?: Date | null
+  pauseHistory?: unknown
+}
+export function scheduledOccurrences(dates: readonly Date[], details: OccurrenceDetails) {
+  if (details.pausedAt) return []
+  if (details.startClock != null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(details.startClock)) {
+    throw new ValidationError('Invalid startClock')
+  }
+  const excluded = new Set(details.excludedDays ?? [])
+  const pauses = Array.isArray(details.pauseHistory) ? details.pauseHistory : []
+  return dates.flatMap(plannedDate => {
+    const day = new Date(plannedDate.getTime() + 3 * 3600000).toISOString().slice(0,10)
+    const dueDate = details.startClock ? new Date(day + 'T' + details.startClock + ':00+03:00') : plannedDate
+    if (excluded.has(day) || pauses.some(p => p && typeof p.from === 'string' && typeof p.to === 'string' &&
+      dueDate.getTime() >= Date.parse(p.from) && dueDate.getTime() < Date.parse(p.to))) return []
+    return [{plannedDate, dueDate}]
+  })
 }

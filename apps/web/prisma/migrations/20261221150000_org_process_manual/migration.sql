@@ -1,0 +1,11 @@
+CREATE TABLE "OrgProcessTemplate" ("id" TEXT PRIMARY KEY, "title" TEXT NOT NULL, "createdBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE "OrgProcessVersion" ("id" TEXT PRIMARY KEY, "templateId" TEXT NOT NULL REFERENCES "OrgProcessTemplate"("id") ON DELETE RESTRICT ON UPDATE CASCADE, "number" INTEGER NOT NULL, "definition" JSONB NOT NULL, "publishedBy" TEXT NOT NULL, "publishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE UNIQUE INDEX "OrgProcessVersion_templateId_number_key" ON "OrgProcessVersion"("templateId","number");
+CREATE TABLE "OrgProcessRun" ("id" TEXT PRIMARY KEY, "versionId" TEXT NOT NULL REFERENCES "OrgProcessVersion"("id") ON DELETE RESTRICT ON UPDATE CASCADE, "launchKey" TEXT NOT NULL, "startedBy" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'active', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE UNIQUE INDEX "OrgProcessRun_startedBy_launchKey_key" ON "OrgProcessRun"("startedBy","launchKey");
+CREATE INDEX "OrgProcessRun_versionId_idx" ON "OrgProcessRun"("versionId");
+CREATE TABLE "OrgProcessStep" ("id" TEXT PRIMARY KEY, "runId" TEXT NOT NULL REFERENCES "OrgProcessRun"("id") ON DELETE RESTRICT ON UPDATE CASCADE, "position" INTEGER NOT NULL, "title" TEXT NOT NULL, "functionId" TEXT NOT NULL, "assigneeId" TEXT NOT NULL, "reviewerId" TEXT NOT NULL, "dueDate" TIMESTAMP(3) NOT NULL, "status" TEXT NOT NULL DEFAULT 'pending', "taskId" TEXT REFERENCES "Task"("id") ON DELETE RESTRICT ON UPDATE CASCADE, "journal" JSONB NOT NULL DEFAULT '[]');
+CREATE UNIQUE INDEX "OrgProcessStep_taskId_key" ON "OrgProcessStep"("taskId");
+CREATE UNIQUE INDEX "OrgProcessStep_runId_position_key" ON "OrgProcessStep"("runId","position");
+CREATE INDEX "OrgProcessStep_assigneeId_status_idx" ON "OrgProcessStep"("assigneeId","status");
+CREATE INDEX "OrgProcessStep_reviewerId_status_idx" ON "OrgProcessStep"("reviewerId","status");

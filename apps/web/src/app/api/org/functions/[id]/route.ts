@@ -6,7 +6,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { org } from '@/lib/db/org'
 import { getSession } from '@/lib/auth/session'
-import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions'
 
 export async function PATCH(
   request: NextRequest,
@@ -19,7 +20,23 @@ export async function PATCH(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     const { id } = await params
-    const body = await request.json()
+    const denied = requireSectionWrite(session, 'org')
+    if (denied) return denied
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Validation failed', message: 'Некорректный запрос' }, { status: 400 })
+    }
+    if ('departmentId' in body || 'fromDepartmentId' in body) {
+      if (typeof body.departmentId !== 'string' || typeof body.fromDepartmentId !== 'string') {
+        return NextResponse.json({ error: 'Validation failed', message: 'Укажите исходный и новый отделы' }, { status: 400 })
+      }
+      try {
+        const data = await org.moveFunction(id, body.fromDepartmentId, body.departmentId, session.id)
+        return NextResponse.json({ data })
+      } catch (error) {
+        return mapErrorToResponse(error, 'move function')
+      }
+    }
     const fn = await org.updateFunction(id, {
       name: body.name,
       description: body.description,

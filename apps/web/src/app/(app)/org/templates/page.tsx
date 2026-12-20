@@ -36,6 +36,43 @@ const STRATEGY_LABELS: Record<string, string> = {
 
 interface UserOption { id: string; name: string; email: string }
 
+function TemplateForecast({id,active}:{id:string;active:boolean}){
+ const [rows,setRows]=useState<{plannedDate:string;dueDate:string;exists:boolean}[]>([])
+ const [selected,setSelected]=useState<string[]>([])
+ const [period,setPeriod]=useState(7)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState("")
+ const [loaded,setLoaded]=useState(false)
+ const [message,setMessage]=useState("")
+ const [window,setWindow]=useState<{from:string;to:string}|null>(null)
+ useEffect(()=>{setRows([]);setSelected([]);setLoaded(false);setWindow(null)},[id,active])
+ async function post(endpoint:string,body:object){
+  const r=await fetch('/api/org/templates/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({templateId:id,...body})})
+  const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||"Ошибка");return data
+ }
+ async function load(range:{from:string;to:string}){
+  const result=await post('forecast',range);setRows(result.data);setSelected([]);setLoaded(true);setWindow(range)
+ }
+ async function forecast(days:number){
+  setBusy(true);setError("");setMessage("");setPeriod(days);setRows([]);setSelected([]);setLoaded(false)
+  const day=new Date(Date.now()+3*3600000).toISOString().slice(0,10)
+  const from=new Date(day+'T00:00:00+03:00')
+  try{await load({from:from.toISOString(),to:new Date(from.getTime()+days*86400000-1).toISOString()})}catch(e){setError(String(e))}finally{setBusy(false)}
+ }
+ async function importSelected(){
+  if(!window||!selected.length)return
+  setBusy(true);setError("");setMessage("")
+  try{const result=await post('import',{plannedDates:selected});setMessage('Создано задач: '+result.created);await load(window)}catch(e){setError(String(e))}finally{setBusy(false)}
+ }
+ return <div className="space-y-2 border-t pt-2">
+  <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy||!active} onClick={()=>void forecast(7)}>Прогноз 7 дней</Button><Button size="sm" variant="outline" disabled={busy||!active} onClick={()=>void forecast(31)}>Прогноз 31 день</Button></div>
+  {loaded&&<p className="text-xs">Следующие {period} дней, МСК. {rows.length===0?"Нет повторений":""}</p>}
+  {rows.map(row=><label key={row.plannedDate} className="flex gap-2 text-sm"><input type="checkbox" disabled={busy||row.exists||!active} checked={selected.includes(row.plannedDate)} onChange={e=>setSelected(prev=>e.target.checked?[...prev,row.plannedDate]:prev.filter(x=>x!==row.plannedDate))}/>{new Date(row.dueDate).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})}{row.exists?" — уже создана":""}</label>)}
+  {loaded&&<Button size="sm" disabled={busy||!active||!selected.length} onClick={()=>void importSelected()}>Импортировать ({selected.length})</Button>}
+  {message&&<p role="status">{message}</p>}{error&&<p role="alert" className="text-destructive">{error}</p>}
+ </div>
+}
+
 export default function OrgTemplatesPage() {
   const { me, loading: meLoading } = useMe()
   const [templates, setTemplates] = useState<TemplateData[]>([])
@@ -48,6 +85,11 @@ export default function OrgTemplatesPage() {
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   // Состояние формы.
+  const [startClock,setStartClock]=useState("")
+  const [duration,setDuration]=useState("")
+  const [excluded,setExcluded]=useState("")
+  const [checklist,setChecklist]=useState("")
+  const [instruction,setInstruction]=useState("")
   const [editId, setEditId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState("")
@@ -78,6 +120,7 @@ export default function OrgTemplatesPage() {
   useEffect(() => { if (!meLoading) fetchData() }, [fetchData, meLoading])
 
   const resetForm = () => {
+    setStartClock("");setDuration("");setExcluded("");setChecklist("");setInstruction("")
     setEditId(null); setTitle(""); setDescription(""); setPriority("medium")
     setFunctionId(""); setRrule(null); setDtStart(new Date().toISOString().slice(0, 10))
     setUntil(null); setStrategy("function_responsible"); setFixedAssigneeId("")
@@ -89,6 +132,8 @@ export default function OrgTemplatesPage() {
   }
 
   const openEdit = (t: TemplateData) => {
+    setStartClock(t.startClock??"");setDuration(t.durationMinutes==null?"":String(t.durationMinutes))
+    setExcluded((t.excludedDays??[]).join("\n"));setChecklist((t.checklist??[]).join("\n"));setInstruction(t.instructionId??"")
     setEditId(t.id); setTitle(t.title); setDescription(t.description ?? "")
     setPriority(t.priority); setFunctionId(t.functionId ?? "")
     setRrule(t.rrule); setDtStart(new Date(t.dtStart).toISOString().slice(0, 10))
@@ -102,6 +147,11 @@ export default function OrgTemplatesPage() {
     setBusy(true)
     try {
       const body = {
+        startClock:startClock||null,
+        durationMinutes:duration?Number(duration):null,
+        excludedDays:excluded.split(/\s+/).filter(Boolean),
+        checklist:checklist.split("\n").map(s=>s.trim()).filter(Boolean),
+        instructionId:instruction.trim()||null,
         title: title.trim(),
         description: description.trim() || undefined,
         priority,
@@ -174,7 +224,7 @@ export default function OrgTemplatesPage() {
         <div>
           <p className="text-xs font-semibold tracking-[.18em] text-primary">ОРГАНИЗАЦИЯ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Шаблоны задач</h1>
           <p className="text-sm text-muted-foreground">
-            Разовые и повторяющиеся задачи функций. Инстансы создаются автоматически по наступлению срока.
+            Разовые и повторяющиеся задачи функций. Выберите будущие даты в прогнозе или дождитесь срока.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -211,7 +261,7 @@ export default function OrgTemplatesPage() {
                       {t.title}
                     </h4>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Button variant="ghost" size="sm" onClick={() => handleToggleActive(t)} title={t.isActive ? "Остановить" : "Запустить"}>
+                      <Button variant="ghost" size="sm" onClick={() => handleToggleActive(t)} disabled={busy} aria-label={t.isActive ? "Приостановить" : "Возобновить"} title={t.isActive ? "Приостановить" : "Возобновить"}>
                         <PowerIcon className={`size-4 ${t.isActive ? "text-success" : "text-muted-foreground"}`} />
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => handleDelete(t)}>
@@ -219,6 +269,8 @@ export default function OrgTemplatesPage() {
                       </Button>
                     </div>
                   </div>
+                  {t.pausedAt && <p className="text-sm">Пауза с {new Date(t.pausedAt).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} МСК</p>}
+                  {!!t.pauseHistory?.length && <details className="text-sm"><summary>История пауз</summary>{t.pauseHistory.map((p,i)=><p key={i}>{new Date(p.from).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} — {new Date(p.to).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})} МСК</p>)}</details>}
                   {t.description && <p className="text-sm text-muted-foreground line-clamp-2">{t.description}</p>}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge variant={PRIORITY_VARIANTS[t.priority] ?? "secondary"}>
@@ -241,6 +293,7 @@ export default function OrgTemplatesPage() {
                       <span>→ {t.User_TaskTemplate_fixedAssigneeToUser.name}</span>
                     )}
                   </div>
+                  {t.rrule && <TemplateForecast id={t.id} active={t.isActive}/>}
                 </CardContent>
               </Card>
             )
@@ -307,7 +360,17 @@ export default function OrgTemplatesPage() {
               </div>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Label htmlFor="t-clock">Время (МСК)</Label><Input id="t-clock" type="time" value={startClock} onChange={e=>setStartClock(e.target.value)}/></div>
+              <div><Label htmlFor="t-duration">Длительность, мин.</Label><Input id="t-duration" type="number" min={1} step={1} value={duration} onChange={e=>setDuration(e.target.value)}/></div>
+              <div><Label htmlFor="t-excluded">Исключения (ГГГГ-ММ-ДД)</Label><Textarea id="t-excluded" value={excluded} onChange={e=>setExcluded(e.target.value)}/></div>
+              <div><Label htmlFor="t-checklist">Чек-лист (пункт на строку)</Label><Textarea id="t-checklist" value={checklist} onChange={e=>setChecklist(e.target.value)}/></div>
+              <div><Label htmlFor="t-instruction">Инструкция (ID или ссылка)</Label><Input id="t-instruction" value={instruction} onChange={e=>setInstruction(e.target.value)}/></div>
+            </div>
             <RruleBuilder
+              templateId={editId ?? undefined}
+              startClock={startClock}
+              excluded={excluded}
               value={rrule}
               onChange={setRrule}
               dtStart={dtStart ? new Date(dtStart).toISOString() : new Date().toISOString()}

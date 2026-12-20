@@ -41,6 +41,7 @@ export async function PATCH(
       updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null
     }
     if (body.durationMinutes !== undefined) updateData.durationMinutes = body.durationMinutes
+    if (body.checkedItems !== undefined) updateData.checkedItems = body.checkedItems
     if (body.reminderOffsets !== undefined) updateData.reminderOffsets = body.reminderOffsets
 
     const step = dealTaskStep(id)
@@ -50,6 +51,7 @@ export async function PATCH(
     // следующую стадию, а sync создаёт задачу уже новой стадии. Проверка прав
     // выполняется в той же транзакции, что и смена стадии.
     if (step && isDealSalesStep(step) && body.status === 'done') {
+      if (body.checkedItems !== undefined) return NextResponse.json({error:'Update checklist separately before completing deal step'},{status:400})
       await completeDealWorkflowStep(id, session.id, taskAuthorization(session, body.assigneeId))
       const { status: _completedStatus, ...rest } = updateData
       const task = Object.keys(rest).length > 0

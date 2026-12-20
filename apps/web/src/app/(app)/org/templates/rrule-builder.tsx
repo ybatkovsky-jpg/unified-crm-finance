@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import { CalendarClockIcon } from "lucide-react"
 import { ApiClientError } from "@/lib/api/shared"
 import { previewRrule } from "@/lib/api/org"
@@ -17,6 +17,9 @@ interface RruleBuilderProps {
   /** Колбэк с новой RFC-строкой (или null для разовой задачи). */
   onChange: (rrule: string | null) => void
   /** Дата начала отсчёта (ISO). */
+  templateId?: string
+  excluded: string
+  startClock: string
   dtStart: string
   /** until (ISO), опционально. */
   until?: string
@@ -49,7 +52,7 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
  * Расширенный: прямое редактирование RFC-строки.
  * Живой предпросмотр следующих 5 дат через /api/org/templates/preview.
  */
-export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }: RruleBuilderProps) {
+export function RruleBuilder({ value, onChange, dtStart, until, excluded, templateId, startClock, onUntilChange }: RruleBuilderProps) {
   const [advanced, setAdvanced] = useState(false)
   const [preview, setPreview] = useState<string[]>([])
   const [previewError, setPreviewError] = useState<string | null>(null)
@@ -71,19 +74,26 @@ export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }:
   const [rawText, setRawText] = useState(value ?? "")
 
   // Предпросмотр дат.
-  const fetchPreview = useCallback(async () => {
-    if (!value || !dtStart) { setPreview([]); setPreviewError(null); return }
-    try {
-      const { dates } = await previewRrule({ rrule: value, dtStart, count: 5 })
-      setPreview(dates.map((d) => new Date(d).toLocaleDateString("ru-RU")))
-      setPreviewError(null)
-    } catch (e) {
-      setPreview([])
-      setPreviewError(e instanceof ApiClientError ? e.message : "Невалидное правило")
-    }
-  }, [value, dtStart])
-
-  useEffect(() => { fetchPreview() }, [fetchPreview])
+  useEffect(() => {
+    let current = true
+    setPreview([])
+    setPreviewError(null)
+    if (!value || !dtStart) return
+    const timer = setTimeout(async () => {
+      try {
+        const { dates } = await previewRrule({
+          rrule: value, dtStart, dtEnd: until, templateId, startClock: startClock || null,
+          excludedDays: excluded.split(/\s+/).filter(Boolean), count: 5,
+        })
+        if (current) setPreview(dates.map(d => new Date(d).toLocaleString("ru-RU", {
+          timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short",
+        })))
+      } catch (e) {
+        if (current) setPreviewError(e instanceof ApiClientError ? e.message : "Неверное правило")
+      }
+    }, 180)
+    return () => { current = false; clearTimeout(timer) }
+  }, [value, dtStart, until, excluded, templateId, startClock])
 
   const rebuild = (overrides: Partial<{ freq: RruleFreq; interval: number; byDay: WeekdayCode[]; byMonthDay: number[] }>) => {
     const next = { freq, interval, byDay, byMonthDay, ...overrides }
@@ -93,7 +103,7 @@ export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }:
         interval: next.interval > 1 ? next.interval : undefined,
         byDay: next.freq === "WEEKLY" && next.byDay.length > 0 ? next.byDay : undefined,
         byMonthDay: next.freq === "MONTHLY" && next.byMonthDay.length > 0 ? next.byMonthDay : undefined,
-        until: until ? new Date(until) : null,
+        until: null,
       })
       onChange(str)
       setRawText(str)
@@ -162,7 +172,7 @@ export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }:
 
       {isOneTime ? (
         <p className="text-sm text-muted-foreground">
-          Разовая задача создаст один инстанс на дату начала.
+          Задача будет создана один раз на дату начала.
         </p>
       ) : advanced ? (
         <div className="space-y-2">
@@ -247,8 +257,7 @@ export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }:
                 value={until ? until.slice(0, 10) : ""}
                 onChange={(e) => {
                   onUntilChange(e.target.value ? new Date(e.target.value).toISOString() : null)
-                  // Пересобрать с новым until.
-                  setTimeout(() => rebuild({}), 0)
+                  if (value) onChange(value.replace(/;UNTIL=[^;]+/i, ""))
                 }}
               />
             </div>
@@ -260,7 +269,7 @@ export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }:
       {!isOneTime && (
         <div className="space-y-1.5 pt-2 border-t">
           <div className="flex items-center gap-1.5 text-sm font-medium">
-            <CalendarClockIcon className="size-4" /> Ближайшие даты:
+            <CalendarClockIcon className="size-4" /> Ближайшие даты по Москве
           </div>
           {previewError ? (
             <p className="text-sm text-destructive">{previewError}</p>
@@ -269,7 +278,7 @@ export function RruleBuilder({ value, onChange, dtStart, until, onUntilChange }:
               {preview.map((d, i) => <Badge key={i} variant="outline">{d}</Badge>)}
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">Введите правило, чтобы увидеть даты.</p>
+            <p className="text-xs text-muted-foreground">Нет повторений в выбранном периоде.</p>
           )}
         </div>
       )}

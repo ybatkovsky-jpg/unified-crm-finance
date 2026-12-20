@@ -31,7 +31,7 @@ export function MaterialContent({ material }: { material: LearningMaterial }) {
   </article>
 }
 
-export function LearningCenter() {
+export function LearningCenter({ programId }: { programId?: string }) {
   const [data, setData] = useState<Overview>()
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
@@ -39,6 +39,7 @@ export function LearningCenter() {
   const [active, setActive] = useState<Active>()
   const [feedback, setFeedback] = useState("")
   const [draft, setDraft] = useState("")
+  const [retireReason,setRetireReason]=useState<Record<string,string>>({})
   const [selectedUser, setSelectedUser] = useState("")
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [bulkPreview, setBulkPreview] = useState<Awaited<ReturnType<typeof bulkAssign>>>()
@@ -79,7 +80,7 @@ export function LearningCenter() {
   }
 
   const search = query.trim().toLocaleLowerCase("ru")
-  const catalog = data?.catalog.flatMap(program => program.materials.map(material => ({ ...material, version: program.version, programId: program.id })))
+  const catalog = data?.catalog.filter(p => !programId || p.id === programId).flatMap(program => program.materials.map(material => ({ ...material, version: program.version, programId: program.id })))
     .filter(material => [material.title, material.category, material.content, material.path].join(" ").toLocaleLowerCase("ru").includes(search)) ?? []
 
   return <div className="mx-auto max-w-6xl space-y-6 p-2 sm:p-4">
@@ -97,22 +98,23 @@ export function LearningCenter() {
         {data.assignments.map(assignment => <Card key={assignment.id}>
           <CardHeader><CardTitle>{assignment.title} · редакция {assignment.version}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
+            {assignment.retiredAt && <div className="rounded border p-3"><p>Редакция отменена: {assignment.retiredReason}. Прежние результаты сохранены.</p>{assignment.retirementAcknowledgedAt?<p>Отмена подтверждена</p>:<Button disabled={busy} onClick={()=>action({action:"acknowledge-retirement",id:assignment.id})}>Подтвердить отмену редакции</Button>}</div>}
             <p className="text-sm">Материалы: {assignment.acknowledged.length} из {assignment.materials.length} · {assignment.progress}% · срок {new Date(assignment.dueAt).toLocaleDateString("ru-RU")}</p>
             <progress className="w-full accent-primary" value={assignment.progress} max={100} aria-label="Прогресс ознакомления" />
             <p className="text-sm">{assignment.completedAt ? "Аттестация пройдена" : new Date(assignment.dueAt) < new Date() ? "Обучение просрочено" : assignment.attempts.some(a => a.passed === false) ? "Тестирование не пройдено" : assignment.progress === 100 ? "Ожидает тестирования" : assignment.progress > 0 ? "Обучается" : "Ожидает начала"} · Попытки {assignment.attempts.filter(a => a.submittedAt).length} из {assignment.maxAttempts}</p>
             {assignment.materials.map(material => <details className="rounded border p-3" key={material.id}>
               <summary className="cursor-pointer font-medium">{material.title} {assignment.acknowledged.includes(material.id) ? "✓" : ""}</summary>
               <div className="mt-4"><MaterialContent material={material} /></div>
-              <Button className="mt-3" variant="outline" disabled={busy || assignment.acknowledged.includes(material.id)}
+              <Button className="mt-3" variant="outline" disabled={busy || Boolean(assignment.retiredAt) || assignment.acknowledged.includes(material.id)}
                 onClick={() => action({ action: "acknowledge", id: assignment.id, materialId: material.id })}>Подтвердить ознакомление</Button>
             </details>)}
             {assignment.attempts.filter(a => a.submittedAt).map(attempt => <p className="text-sm" key={attempt.id}>Попытка {attempt.number}: {attempt.score}% — {attempt.passed ? "сдано" : "не сдано"}</p>)}
             {!assignment.roleAllowed && <p className="text-sm text-muted-foreground">Материалы недоступны для текущей роли. История сохранена.</p>}
-            {assignment.roleAllowed && !assignment.completedAt && <Button disabled={busy || assignment.progress !== 100 || Boolean(active)}
+            {assignment.roleAllowed && !assignment.retiredAt && !assignment.completedAt && <Button disabled={busy || assignment.progress !== 100 || Boolean(active)}
               onClick={() => action({ action: "start", id: assignment.id }, attempt => setActive({ assignmentId: assignment.id, attempt }))}>
               {assignment.attempts.some(a => !a.submittedAt) ? "Продолжить тест" : "Начать тест"}
             </Button>}
-            {active?.assignmentId === assignment.id && <div className="space-y-4 rounded-lg border p-4">
+            {!assignment.retiredAt && active?.assignmentId === assignment.id && <div className="space-y-4 rounded-lg border p-4">
               <h3 className="font-semibold">Попытка {active.attempt.number}</h3>
               {active.attempt.questions.map(question => <fieldset key={question.id} className="space-y-2 border-b pb-3">
                 <legend className="font-medium mb-2">{question.prompt}</legend>
@@ -150,8 +152,9 @@ export function LearningCenter() {
           </CardContent>
         </Card>)}
       </section>
-      <section className="space-y-3">
+      <section id="knowledge" className="space-y-3 scroll-mt-24">
         <h2 className="text-lg font-semibold">База знаний</h2>
+        {programId && <a className="text-sm underline" href="/learning#knowledge">Все материалы</a>}
         <Input aria-label="Поиск по базе знаний" placeholder="Поиск по названию, содержанию и категории" value={query} onChange={event => setQuery(event.target.value)} />
         {!catalog.length && <p className="text-muted-foreground">Нет доступных материалов по запросу.</p>}
         {catalog.map(material => <Card key={material.programId + material.id}><CardContent className="pt-4">
@@ -163,7 +166,8 @@ export function LearningCenter() {
         <h2 className="text-lg font-semibold">Управление обучением</h2>
         <Card><CardHeader><CardTitle>Программы и редакции</CardTitle></CardHeader><CardContent className="space-y-3">
           {data.management.programs.map(program => <div key={program.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-            <span>{program.title} — v{program.version} · {program.publishedAt ? "Опубликована" : "Черновик"}{program.reminderOffsets.length > 0 && <span className="block text-sm text-muted-foreground">Напоминания: {program.reminderOffsets.map(offset => `за ${offset} мин до срока`).join(", ")}</span>}</span>
+            <span>{program.title} — v{program.version} · {program.retiredAt ? "Отменена" : program.publishedAt ? "Опубликована" : "Черновик"}{program.reminderOffsets.length > 0 && <span className="block text-sm text-muted-foreground">Напоминания: {program.reminderOffsets.map(offset => `за ${offset} мин до срока`).join(", ")}</span>}</span>
+            {program.publishedAt&&!program.retiredAt&&<div><Input aria-label="Причина отмены редакции" value={retireReason[program.id]??""} onChange={e=>setRetireReason({...retireReason,[program.id]:e.target.value})}/><Button variant="outline" disabled={busy||!retireReason[program.id]?.trim()} onClick={()=>action({action:"retire",id:program.id,reason:retireReason[program.id]})}>Отменить редакцию</Button></div>}
             {!program.publishedAt && <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={busy} onClick={() => action({ action: "preview-publication", id: program.id }, result => setPublication({ id: program.id, count: result.count }))}>Предварительный просмотр назначения</Button>
               {publication?.id === program.id && <>
@@ -214,7 +218,7 @@ export function LearningCenter() {
         <Card><CardHeader><CardTitle>Результаты сотрудников</CardTitle></CardHeader><CardContent>
           <p className="mb-3 text-sm">Назначено: {data.management.results.length} · Завершено: {data.management.results.filter(result => result.completedAt).length} · Просрочено: {data.management.results.filter(result => !result.completedAt && new Date(result.dueAt) < new Date()).length}</p>
           <div className="overflow-auto"><table className="min-w-[570px] w-full text-sm text-left"><thead><tr className="border-b"><th className="p-2">Сотрудник</th><th className="p-2">Курс</th><th className="p-2">Материалов</th><th className="p-2">Балл</th><th className="p-2">Срок</th><th className="p-2">Статус</th></tr></thead>
-          <tbody>{data.management.results.map(result => <tr key={result.id} className="border-b"><td className="p-2">{result.user.name}</td><td className="p-2">{result.program.title}</td><td className="p-2">{result.acknowledged.length}</td><td className="p-2">{result.attempts.at(-1)?.score ?? "—"}</td><td className="p-2">{new Date(result.dueAt).toLocaleDateString("ru-RU")}</td><td className="p-2">{result.completedAt ? "Пройдено" : "Открыто"}</td></tr>)}</tbody></table></div>
+          <tbody>{data.management.results.map(result => <tr key={result.id} className="border-b"><td className="p-2">{result.user.name}</td><td className="p-2">{result.program.title}</td><td className="p-2">{result.acknowledged.length}</td><td className="p-2">{result.attempts.at(-1)?.score ?? "—"}</td><td className="p-2">{new Date(result.dueAt).toLocaleDateString("ru-RU")}</td><td className="p-2">{result.program.retiredAt ? (result.retirementAcknowledgedAt?"Отмена подтверждена":"Ожидает подтверждения отмены") : result.completedAt ? "Пройдено" : "Открыто"}</td></tr>)}</tbody></table></div>
         </CardContent></Card>
       </section>}
     </>}

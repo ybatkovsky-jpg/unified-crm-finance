@@ -158,6 +158,31 @@ export class OrgRepository {
     })
   }
 
+  async moveFunction(id: string, from: string, to: string, actor: string) {
+    if (!from || !to || from === to) throw new ValidationError('Выберите другой отдел')
+    return prisma.$transaction(async tx => {
+      // Lock both departments in a stable order before concurrent archiving or moves.
+      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Department"
+        WHERE id IN (${from}, ${to}) AND "deletedAt" IS NULL ORDER BY id FOR UPDATE`
+      if (rows.length !== 2) throw new NotFoundError('Отдел больше недоступен. Обновите схему.')
+      const fn = await tx.orgFunction.findFirst({ where: { id, deletedAt: null } })
+      if (!fn) throw new NotFoundError('Функция не найдена')
+      if (fn.departmentId !== from) throw new ConflictError('Функцию уже перенесли. Обновите схему.')
+      const duplicate = await tx.orgFunction.findUnique({
+        where: { departmentId_name: { departmentId: to, name: fn.name } },
+      })
+      if (duplicate) throw new ConflictError('В выбранном отделе это название уже занято. Переименуйте функцию.')
+      const moved = await tx.orgFunction.update({
+        where: { id, departmentId: from, deletedAt: null }, data: { departmentId: to, updatedAt: new Date() },
+      })
+      await tx.auditLog.create({ data: {
+        id: randomUUID(), entityType: 'org_function', entityId: id, userId: actor,
+        action: 'move', changes: { from, to },
+      } })
+      return moved
+    })
+  }
+
   async updateFunction(id: string, data: { name?: string; description?: string }): Promise<OrgFunction> {
     const fn = await prisma.orgFunction.findUnique({ where: { id } })
     if (!fn || fn.deletedAt) throw new NotFoundError(`Function ${id} not found`)

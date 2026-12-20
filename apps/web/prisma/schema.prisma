@@ -890,6 +890,7 @@ model ProductionStage {
 }
 
 model Installation {
+  deadlineHistory InstallationDeadline[]
   id                 String               @id
   projectId          String
   number             Int
@@ -1025,7 +1026,62 @@ model Setting {
 /// type: measurement_1 | measurement_2 | installation | general | client.
 /// Перенос/пересоздание при неудаче: originalTaskId (корень цепочки),
 /// parentTaskId (предыдущая задача при переносе), failedReason.
+model OrgProject {
+  messages OrgProjectMessage[]
+  documents OrgProjectDocument[]
+  id          String @id @default(uuid())
+  number      Int @unique @default(autoincrement())
+  title       String
+  outcome     String
+  deadline    DateTime
+  createdBy   String
+  createdAt   DateTime @default(now())
+  deletedAt   DateTime?
+  creator     User @relation("OrgProjectCreator", fields: [createdBy], references: [id])
+  members     OrgProjectMember[]
+  stages      OrgProjectStage[]
+
+  @@index([deletedAt, deadline])
+}
+
+model OrgProjectMember {
+  projectId String
+  userId    String
+  role      String
+  project   OrgProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id])
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model OrgProjectStage {
+  id        String @id @default(uuid())
+  projectId String
+  name      String
+  position  Int
+  project   OrgProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@unique([projectId, position])
+}
+
 model Task {
+  weeklyItems OrgWeekItem[]
+  graphWork OrgProcessGraphWork?
+  processStep OrgProcessStep?
+  orgSuccessors OrgProjectDependency[] @relation("OrgDependencyPredecessor")
+  orgPredecessors OrgProjectDependency[] @relation("OrgDependencySuccessor")
+  orgSubtasks OrgProjectSubtask[] @relation("OrgSubtaskParent")
+  orgSubtaskParents OrgProjectSubtask[] @relation("OrgSubtaskChild")
+  orgStageId String?
+  orgStage   OrgProjectStage? @relation(fields: [orgStageId], references: [id], onDelete: Restrict)
+  orgRequired Boolean @default(true)
+  control TaskControl?
+  observers TaskObserver[]
+  checklist                  String[]  @default([])
+  checkedItems               Int[]     @default([])
+  instructionId              String?
   id                         String    @id
   title                      String
   description                String?
@@ -1088,6 +1144,7 @@ model Task {
   @@unique([parentTaskId], map: "Task_parentTaskId_key")
   @@unique([templateId, plannedDate], map: "Task_templateId_plannedDate_key")
   @@index([orgFunctionId])
+  @@index([orgStageId])
 }
 
 /// Связь задачи с событием, созданным в личном Google Календаре исполнителя.
@@ -1146,7 +1203,39 @@ model Department {
 /// PLAT-06: Функция компании (реклама, налоги, аренда, инвентаризация...).
 /// Принадлежит отделу; на функцию назначаются люди (FunctionAssignment),
 /// у функции есть задачи/шаблоны (TaskTemplate, Task).
+model FunctionProfile {
+  functionId String @id
+  result String
+  duties String[]
+  programCodes String[]
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  function OrgFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+}
+
+model FunctionCover {
+  id String @id @default(uuid())
+  assignmentId String
+  substituteId String
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  createdBy String
+  createdAt DateTime @default(now())
+  cancelledAt DateTime?
+  cancelledBy String?
+  assignment FunctionAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  substitute User @relation(fields: [substituteId], references: [id])
+
+  @@index([assignmentId, startsOn, endsOn])
+  @@index([substituteId])
+}
+
 model OrgFunction {
+  kpiTargets OrgKpiTarget[]
+  weeklyItems OrgWeekItem[]
+  weeklyReviews OrgWeekReview[]
+  processSteps OrgProcessStep[]
+  profile FunctionProfile?
   id               String             @id
   departmentId     String
   name             String
@@ -1168,6 +1257,7 @@ model OrgFunction {
 /// role: 'head' (руководитель функции, видит все задачи функции) | 'responsible' (исполнитель).
 /// Один человек может иметь несколько функций (несколько строк).
 model FunctionAssignment {
+  covers FunctionCover[]
   id         String     @id
   functionId String
   userId     String
@@ -1185,6 +1275,13 @@ model FunctionAssignment {
 /// PLAT-06: Шаблон задачи функции — разовой (rrule = null) или повторяющейся (RFC-5545 rrule).
 /// Из шаблона материализуются инстансы Task при наступлении срока (лениво).
 model TaskTemplate {
+  startClock        String?
+  durationMinutes   Int?
+  excludedDays      String[] @default([])
+  checklist         String[] @default([])
+  instructionId     String?
+  pausedAt          DateTime?
+  pauseHistory      Json     @default("[]")
   id                String   @id
   /// null = общая задача без привязки к функции.
   functionId        String?
@@ -1280,6 +1377,22 @@ model ProjectPayment {
 }
 
 model User {
+  weeklyPlans OrgWeekPlan[]
+  weeklyReviews OrgWeekReview[]
+  graphRuns OrgProcessGraphRun[] @relation("GraphRunStarter")
+  graphAssignments OrgProcessGraphWork[] @relation("GraphWorkAssignee")
+  graphReviews OrgProcessGraphWork[] @relation("GraphWorkReviewer")
+  processAssignments OrgProcessStep[] @relation("ProcessAssignee")
+  processReviews OrgProcessStep[] @relation("ProcessReviewer")
+  orgProjectMessages OrgProjectMessage[]
+  orgProjectDocuments OrgProjectDocument[]
+  orgProjectsCreated OrgProject[] @relation("OrgProjectCreator")
+  orgProjectMemberships OrgProjectMember[]
+  observedTasks TaskObserver[]
+  reviews TaskControl[] @relation("TaskReviewer")
+  acceptances TaskControl[] @relation("TaskAcceptor")
+  taskEvents TaskControlEvent[]
+  functionCovers FunctionCover[]
   id                                                String                 @id
   email                                             String                 @unique
   name                                              String
@@ -1550,6 +1663,8 @@ model WarehouseReservation {
 
 // A published program revision is immutable. Assignments retain the exact revision.
 model LearningProgram {
+  retiredAt DateTime?
+  retiredReason String?
   id            String @id @default(uuid())
   code          String
   version       Int
@@ -1572,6 +1687,7 @@ model LearningProgram {
 }
 
 model LearningAssignment {
+  retirementAcknowledgedAt DateTime?
   id            String @id @default(uuid())
   userId        String
   programId     String
@@ -1603,4 +1719,275 @@ model LearningAttempt {
   assignment   LearningAssignment @relation(fields: [assignmentId], references: [id])
 
   @@unique([assignmentId, number])
+}
+
+model TaskControl {
+  taskId String @id
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  requiresAcceptance Boolean @default(false)
+  requiresReview Boolean @default(false)
+  reviewerId String?
+  reviewer User? @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  acceptedBy String?
+  acceptor User? @relation("TaskAcceptor", fields: [acceptedBy], references: [id], onDelete: Restrict)
+  acceptedAt DateTime?
+  phase String @default("pending")
+  events TaskControlEvent[]
+  @@index([reviewerId])
+}
+
+model TaskObserver {
+  taskId String
+  userId String
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([taskId, userId])
+  @@index([userId])
+}
+
+model TaskControlEvent {
+  id Int @id @default(autoincrement())
+  taskId String
+  control TaskControl @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
+  actorId String
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action String
+  comment String?
+  createdAt DateTime @default(now())
+  @@index([taskId, id])
+}
+
+/// Project hierarchy, independent of TaskReschedule lineage.
+model OrgProjectSubtask {
+  parentId String
+  childId String
+  parent Task @relation("OrgSubtaskParent", fields: [parentId], references: [id], onDelete: Cascade)
+  child Task @relation("OrgSubtaskChild", fields: [childId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, childId])
+  @@index([childId])
+}
+
+model OrgProjectDependency {
+  predecessorId String
+  successorId String
+  predecessor Task @relation("OrgDependencyPredecessor", fields: [predecessorId], references: [id], onDelete: Cascade)
+  successor Task @relation("OrgDependencySuccessor", fields: [successorId], references: [id], onDelete: Cascade)
+
+  @@id([predecessorId, successorId])
+  @@index([successorId])
+}
+
+model OrgProjectMessage {
+  id String @id @default(uuid())
+  projectId String
+  authorId String
+  body String
+  createdAt DateTime @default(now())
+  project OrgProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  @@index([projectId, createdAt, id])
+  @@index([authorId])
+}
+
+model OrgProjectDocument {
+  id String @id @default(uuid())
+  projectId String
+  authorId String
+  name String
+  storageKey String @unique
+  bucket String
+  size Int
+  createdAt DateTime @default(now())
+  project OrgProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  @@index([projectId, createdAt, id])
+  @@index([authorId])
+}
+
+model OrgProcessTemplate {
+  id String @id @default(uuid())
+  title String
+  createdBy String
+  createdAt DateTime @default(now())
+  versions OrgProcessVersion[]
+}
+model OrgProcessVersion {
+  id String @id @default(uuid())
+  templateId String
+  number Int
+  definition Json
+  publishedBy String
+  publishedAt DateTime @default(now())
+  template OrgProcessTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  runs OrgProcessRun[]
+  @@unique([templateId, number])
+}
+model OrgProcessRun {
+  id String @id @default(uuid())
+  versionId String
+  launchKey String
+  startedBy String
+  status String @default("active")
+  createdAt DateTime @default(now())
+  version OrgProcessVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  steps OrgProcessStep[]
+  @@unique([startedBy, launchKey])
+  @@index([versionId])
+}
+model OrgProcessStep {
+  function OrgFunction @relation(fields: [functionId], references: [id], onDelete: Restrict)
+  assignee User @relation("ProcessAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  reviewer User @relation("ProcessReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  @@index([functionId])
+  id String @id @default(uuid())
+  runId String
+  position Int
+  title String
+  functionId String
+  assigneeId String
+  reviewerId String
+  dueDate DateTime
+  status String @default("pending")
+  taskId String? @unique
+  journal Json @default("[]")
+  run OrgProcessRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  @@unique([runId, position])
+  @@index([assigneeId, status])
+  @@index([reviewerId, status])
+}
+
+model OrgProcessGraphDraft {
+  id String @id @default(uuid())
+  title String
+  graph Json
+  createdBy String
+  updatedAt DateTime @updatedAt
+  versions OrgProcessGraphVersion[]
+}
+model OrgProcessGraphVersion {
+  triggers OrgProcessGraphTrigger[]
+  runs OrgProcessGraphRun[]
+  id String @id @default(uuid())
+  draftId String
+  number Int
+  graph Json
+  title String
+  publishedBy String
+  publishedAt DateTime @default(now())
+  draft OrgProcessGraphDraft @relation(fields:[draftId],references:[id],onDelete:Restrict)
+  @@unique([draftId,number])
+}
+
+model OrgProcessGraphRun {
+  starter User @relation("GraphRunStarter", fields:[startedBy],references:[id],onDelete:Restrict)
+  journal Json @default("[]")
+  @@index([startedBy])
+  id String @id @default(uuid())
+  versionId String
+  eventKey String @unique
+  startedBy String
+  state Json
+  status String @default("active")
+  reason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  version OrgProcessGraphVersion @relation(fields:[versionId],references:[id],onDelete:Restrict)
+  work OrgProcessGraphWork[]
+  @@index([versionId])
+  @@index([status])
+}
+model OrgProcessGraphWork {
+  assignee User @relation("GraphWorkAssignee",fields:[assigneeId],references:[id],onDelete:Restrict)
+  reviewer User @relation("GraphWorkReviewer",fields:[reviewerId],references:[id],onDelete:Restrict)
+  id String @id @default(uuid())
+  runId String
+  nodeId String
+  taskId String? @unique
+  assigneeId String
+  reviewerId String
+  status String @default("working")
+  journal Json @default("[]")
+  dueDate DateTime
+  run OrgProcessGraphRun @relation(fields:[runId],references:[id],onDelete:Restrict)
+  task Task? @relation(fields:[taskId],references:[id],onDelete:Restrict)
+  @@unique([runId,nodeId])
+  @@index([assigneeId,status])
+  @@index([reviewerId,status])
+  @@index([status,dueDate])
+}
+
+model OrgProcessGraphTrigger {
+ id String @id @default(uuid())
+ versionId String
+ stageId String?
+ actorId String
+ enabled Boolean @default(true)
+ nextAt DateTime?
+ intervalMinutes Int?
+ version OrgProcessGraphVersion @relation(fields:[versionId],references:[id],onDelete:Restrict)
+ @@index([stageId,enabled])
+ @@index([enabled,nextAt])
+}
+
+model OrgWeekPlan {
+ id String @id @default(uuid())
+ ownerId String
+ week DateTime
+ status String @default("draft")
+ journal Json @default("[]")
+ owner User @relation(fields:[ownerId],references:[id],onDelete:Restrict)
+ items OrgWeekItem[]
+ reviews OrgWeekReview[]
+ @@unique([ownerId,week])
+}
+model OrgWeekItem {
+ id String @id @default(uuid())
+ planId String
+ taskId String
+ functionId String?
+ originalDue DateTime?
+ scheduledAt DateTime
+ plannedMinutes Int
+ actualMinutes Int?
+ plan OrgWeekPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
+ task Task @relation(fields:[taskId],references:[id],onDelete:Restrict)
+ function OrgFunction? @relation(fields:[functionId],references:[id],onDelete:Restrict)
+ @@unique([planId,taskId])
+}
+model OrgWeekReview {
+ id String @id @default(uuid())
+ planId String
+ functionId String
+ reviewerId String
+ status String @default("pending")
+ comment String?
+ plan OrgWeekPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
+ function OrgFunction @relation(fields:[functionId],references:[id],onDelete:Restrict)
+ reviewer User @relation(fields:[reviewerId],references:[id],onDelete:Restrict)
+ @@unique([planId,functionId])
+ @@index([reviewerId,status])
+}
+
+model InstallationDeadline {
+ id String @id @default(uuid())
+ installationId String
+ agreedDue DateTime
+ recordedAt DateTime @default(now())
+ actorId String
+ reason String
+ installation Installation @relation(fields:[installationId],references:[id],onDelete:Restrict)
+ @@index([installationId,recordedAt])
+}
+model OrgKpiTarget {
+ id String @id @default(uuid())
+ functionId String
+ metric String
+ target Int
+ minimum Int
+ updatedBy String
+ updatedAt DateTime @updatedAt
+ function OrgFunction @relation(fields:[functionId],references:[id],onDelete:Restrict)
+ @@unique([functionId,metric])
 }

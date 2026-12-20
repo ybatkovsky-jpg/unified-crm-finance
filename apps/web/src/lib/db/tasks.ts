@@ -1,3 +1,4 @@
+import {assertControlledPatch,participantsInclude,participation,participantView} from './task-control'
 import { isLearningTask } from '@/lib/learning/program'
 /**
  * TaskRepository — CRUD + фильтры + lineage переноса/пересоздания. PLAT-01.
@@ -40,6 +41,7 @@ export type TaskCreateInput = Omit<
   Partial<Pick<Prisma.TaskUncheckedCreateInput, 'id' | 'updatedAt'>>
 
 export interface TaskFilters {
+  participant?: {id:string;lead:boolean}
   projectId?: string
   dealId?: string
   assigneeId?: string
@@ -52,6 +54,12 @@ export interface TaskFilters {
 const ASSIGNEE_INCLUDE = {
   User_Task_assigneeIdToUser: { select: { id: true, name: true, email: true } },
 } as const
+
+async function checkProjectDate(tx:Prisma.TransactionClient,id:string,date:unknown) {
+  const {project} = await tx.orgProjectStage.findUniqueOrThrow({where:{id},select:{project:{select:{deadline:true}}}})
+  if(!(date instanceof Date) || !Number.isFinite(+date) || date > project.deadline)
+    throw new ValidationError('Срок задачи должен быть в пределах проекта')
+}
 
 export type TaskAuthorization=(task:Task,tx:Prisma.TransactionClient)=>Promise<void>
 
@@ -73,7 +81,10 @@ export class TaskRepository {
 
     if (filters.projectId) where.projectId = filters.projectId
     if (filters.dealId) where.dealId = filters.dealId
-    if (filters.assigneeId) where.assigneeId = filters.assigneeId
+    if (filters.participant) {
+      const id=filters.participant.id
+      where.OR=[{assigneeId:id},...participation(id)]
+    } else if (filters.assigneeId) where.assigneeId = filters.assigneeId
     if (filters.status) where.status = filters.status
     if (filters.type) where.type = filters.type
 
@@ -85,6 +96,11 @@ export class TaskRepository {
       where.dueDate = { lte: new Date(filters.dueBefore) }
     }
 
+    if(filters.participant){
+      const {id,lead}=filters.participant
+      const rows=await prisma.task.findMany({where,include:{...ASSIGNEE_INCLUDE,...participantsInclude},orderBy:[{dueDate:'asc'},{createdAt:'desc'}]})
+      return rows.map(row=>participantView(row,id,lead)) as Task[]
+    }
     const args: Prisma.TaskFindManyArgs = {
       where,
       include: ASSIGNEE_INCLUDE,
@@ -133,9 +149,9 @@ export class TaskRepository {
   }
 
   // Authorization callback runs against the same freshly locked row and transaction.
-  private async lockedTask(tx:Prisma.TransactionClient,id:string,authorize?:TaskAuthorization):Promise<Task>{
+  private async lockedTask(tx:Prisma.TransactionClient,id:string,authorize?:TaskAuthorization){
     await tx.$queryRaw`SELECT id FROM "Task" WHERE id=${id} FOR UPDATE`
-    const old=await tx.task.findUnique({where:{id}})
+    const old=await tx.task.findUnique({where:{id},include:{control:true,observers:true}})
     if(!old||old.deletedAt)throw new NotFoundError(`Task ${id} not found`)
     if(authorize)await authorize(old,tx)
     if(isLearningTask(id))throw new ConflictError('Обязательная задача изменяется только в разделе обучения.')
@@ -147,14 +163,27 @@ export class TaskRepository {
       throw new ConflictError('У задачи уже есть преемник. Используйте новую задачу.')
   }
 
-  async update(id:string,data:Partial<TaskCreateInput>,authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
+  async update(id:string,data:Partial<TaskCreateInput> & {checkedItems?: number[]},authorize?:TaskAuthorization,actorId?:string):Promise<Task>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
+      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})||await tx.orgProcessGraphWork.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
       await this.assertLeaf(tx,id)
+      if(data.orgStageId!==undefined || data.orgRequired!==undefined) throw new ConflictError('Состав этапа фиксируется при создании проекта')
+      if(old.orgStageId) {
+        if ((data.assigneeId!==undefined && data.assigneeId!==old.assigneeId) ||
+            (data.status!==undefined && !['todo','in_progress','done'].includes(data.status)) ||
+            (data.type!==undefined && data.type!=='org') || data.projectId || data.dealId || data.contactId)
+          throw new ConflictError('Нельзя изменить состав проекта или отменить задачу этапа')
+        if(data.dueDate!==undefined) await checkProjectDate(tx,old.orgStageId,data.dueDate)
+      }
+      if(old.observers?.length && ((data.type!==undefined && data.type!=='org') || old.observers.some(o=>o.userId===data.assigneeId)))
+        throw new ConflictError('Сначала удалите наблюдателя или измените состав участников')
+      assertControlledPatch(old.control,data,actorId===old.assigneeId)
       if(data.type&&!TASK_TYPES.includes(data.type as TaskType))throw new ValidationError(`Invalid task type: ${data.type}`)
       if(data.status&&!TASK_STATUSES.includes(data.status as TaskStatus))throw new ValidationError(`Invalid task status: ${data.status}`)
       if(data.dueDate instanceof Date&&!Number.isFinite(data.dueDate.getTime()))throw new ValidationError('Invalid dueDate')
+      if(data.checkedItems!==undefined) validateCheckedItems(old.checklist,data.checkedItems)
       const scheduleError=validateTaskScheduleFields({
         durationMinutes:data.durationMinutes,
         reminderOffsets:data.reminderOffsets,
@@ -185,7 +214,16 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
+      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})||await tx.orgProcessGraphWork.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
       await this.assertLeaf(tx,id)
+      if(old.orgStageId) await checkProjectDate(tx,old.orgStageId,newDueDate)
+      if(old.orgStageId||old.control||old.observers?.length){
+        if(action==='recreate'||opts.cancel||opts.assigneeId!==undefined&&opts.assigneeId!==old.assigneeId||!['todo','in_progress'].includes(old.status)||old.control?.phase==='review')
+          throw new ConflictError('Можно только перенести дату активного поручения')
+        const moved=await tx.task.update({where:{id},data:{dueDate:newDueDate,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+        await auditTask(tx,actorId,action,old,moved,undefined,opts.failedReason)
+        return moved
+      }
       if(old.status==='done')throw new ConflictError('Завершённую задачу нельзя перенести.')
       if(dealTaskStep(id)){
         if(opts.cancel)throw new ConflictError('Автоматическую задачу можно перенести без отмены.')
@@ -198,6 +236,7 @@ export class TaskRepository {
       const successor=await tx.task.create({data:{
         id:randomUUID(),title:old.title,description:old.description,type:old.type,status:'todo',priority:old.priority,
         dueDate:newDueDate,durationMinutes:old.durationMinutes,reminderOffsets:old.reminderOffsets,
+        checklist:old.checklist,checkedItems:[],instructionId:old.instructionId,
         contactId:old.contactId,projectId:old.projectId,dealId:old.dealId,
         orgFunctionId:old.orgFunctionId,assigneeId:opts.assigneeId??old.assigneeId,createdBy:old.createdBy,
         originalTaskId:old.originalTaskId??old.id,parentTaskId:old.id,updatedAt:new Date(),
@@ -222,6 +261,7 @@ export class TaskRepository {
   async findOrgTasks(opts: {
     userId: string
     isDirector?: boolean
+    participants?:boolean
     headFunctionIds?: string[]
     filters?: { status?: string; functionId?: string; assigneeId?: string }
   }): Promise<Task[]> {
@@ -237,18 +277,20 @@ export class TaskRepository {
       const headClause: Prisma.TaskWhereInput = headFunctionIds.length
         ? { orgFunctionId: { in: headFunctionIds } }
         : { id: '__none__' } // невозможное условие если нет head-функций
-      where.OR = [{ assigneeId: userId }, headClause]
+      where.OR = [{ assigneeId: userId }, headClause,...(opts.participants?participation(userId):[])]
     }
 
-    const args: Prisma.TaskFindManyArgs = {
+    const args = {
       where,
       include: {
+        ...(opts.participants?participantsInclude:{}),
         ...ASSIGNEE_INCLUDE,
         OrgFunction: { select: { id: true, name: true, Department: { select: { id: true, name: true } } } },
       },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
-    }
-    return prisma.task.findMany(args)
+    } satisfies Prisma.TaskFindManyArgs
+    const rows=await prisma.task.findMany(args)
+    return opts.participants?rows.map(row=>participantView(row,userId,isDirector)) as Task[]:rows
   }
 
   /** Мягкое удаление. */
@@ -256,6 +298,9 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
+      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})||await tx.orgProcessGraphWork.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
+      if(old.orgStageId)throw new ConflictError('Нельзя удалять задачи этапа проекта')
+      if(old.control)throw new ConflictError('Нельзя удалить контролируемое поручение')
       if(dealTaskStep(id))throw new ConflictError('Автоматическая задача закрывается вместе с этапом сделки.')
       const task=await tx.task.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}})
       await auditTask(tx,actorId,'soft_delete',old,task)
@@ -267,3 +312,7 @@ export class TaskRepository {
 /** Singleton instance */
 export const tasks = new TaskRepository()
 export default tasks
+
+export function validateCheckedItems(checklist: string[] | undefined, items: unknown): void {
+ if(!Array.isArray(items)||!checklist?.length||items.some(i=>!Number.isInteger(i)||i<0||i>=checklist.length)||new Set(items).size!==items.length)throw new ValidationError('Invalid checkedItems')
+}

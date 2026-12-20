@@ -515,3 +515,45 @@ export async function findTaskConflicts(input: ConflictCheckInput): Promise<Conf
   conflicts.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
   return { conflicts }
 }
+
+/** Display only the current user's own tasks and primary Google calendar. */
+export async function calendarFeed(userId: string, start: Date, end: Date) {
+  const tasks = await prisma.task.findMany({
+    where: {
+      assigneeId: userId, deletedAt: null, status: { in: ["todo", "in_progress"] },
+      dueDate: { gte: new Date(start.getTime() - TASK_DURATION_MAX_MINUTES * 60000), lt: end },
+    },
+    select: { id: true, title: true, type: true, dueDate: true, durationMinutes: true, orgStageId: true },
+  })
+  const local = tasks.flatMap(task => {
+    if (!task.dueDate) return []
+    const finish = new Date(task.dueDate.getTime() + (task.durationMinutes ?? 0) * 60000)
+    if (task.dueDate < start && finish <= start) return []
+    return [{
+      id: task.id, title: task.title, start: task.dueDate.toISOString(),
+      end: task.durationMinutes ? finish.toISOString() : undefined,
+      sourceKind: task.orgStageId ? "project" : task.type === "org" ? "org" : "crm",
+    }]
+  })
+  const connection = await prisma.googleCalendarConnection.findUnique({ where: { userId } })
+  if (!connection || connection.status === "needs_reauth" || !hasGoogleCalendarEventsScope(connection.scope)) {
+    return { events: local, unavailable: Boolean(connection) }
+  }
+  try {
+    const token = await getAccessToken(connection)
+    const external = await listGoogleCalendarEvents(token, start, end, connection.calendarId)
+    const ids = new Set(local.map(task => task.id))
+    const google = external.flatMap(event => {
+      const from = event.start?.dateTime ?? event.start?.date
+      const linked = event.extendedProperties?.private?.crmTaskId
+      if (!from || event.status === "cancelled" || (linked && ids.has(linked))) return []
+      return [{
+        title: event.summary || "Занято", start: from, end: event.end?.dateTime ?? event.end?.date,
+        allDay: Boolean(event.start?.date), sourceKind: "google",
+      }]
+    })
+    return { events: [...local, ...google], unavailable: false }
+  } catch {
+    return { events: local, unavailable: true }
+  }
+}

@@ -1,3 +1,4 @@
+import { initialControl } from '@/lib/db/task-control'
 /**
  * Tasks API — PLAT-01.
  *
@@ -72,6 +73,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       projectId,
       dealId: sp.get('dealId') ?? undefined,
       assigneeId: effectiveAssignee,
+      ...(sp.get('participating')==='1'&&!projectId&&!dealId&&requestedAssignee===session.id
+        ? {participant:{id:session.id,lead:isDirector}}:{}),
       status: sp.get('status') ?? undefined,
       type: sp.get('type') ?? undefined,
       dueBefore: sp.get('dueBefore') ?? undefined,
@@ -139,7 +142,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if(['projectId','dealId','contactId','assigneeId'].some(k=>body[k]!=null&&!budgetId(body[k])))return NextResponse.json({error:'Validation failed'},{status:400})
     const assigneeId=body.assigneeId??(isAdminOrDirector(session)?null:session.id)
     const invalid=await validateNewTaskLinks(session,{projectId:body.projectId,dealId:body.dealId,contactId:body.contactId,assigneeId});if(invalid)return invalid
+    const control=initialControl(body,assigneeId,session.id)
+    if(control?.reviewerId){
+      if(!isAdminOrDirector(session)&&control.reviewerId!==session.id)return NextResponse.json({error:'Forbidden'},{status:403})
+      if(!await prisma.user.findFirst({where:{id:control.reviewerId,isActive:true,deletedAt:null},select:{id:true}}))
+        return NextResponse.json({error:'Проверяющий недоступен'},{status:400})
+    }
+    const checklist=body.type==='org'?body.checklist:undefined
+    if(checklist!==undefined&&(!Array.isArray(checklist)||checklist.length>100||checklist.some(s=>typeof s!=='string'||!s.trim()||s.length>1000)))
+      return NextResponse.json({error:'Некорректный чек-лист'},{status:400})
     const createData = {
+      ...(checklist!==undefined?{checklist}:{}),
+      ...(control?{control:{create:{...control,events:{create:{action:'create',actorId:session.id}}}}}:{}),
       title: body.title,
       description: body.description ?? null,
       type: body.type ?? 'general',

@@ -1,0 +1,3 @@
+CREATE TABLE "OrgProcessGraphTrigger" ("id" TEXT PRIMARY KEY,"versionId" TEXT NOT NULL REFERENCES "OrgProcessGraphVersion"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"stageId" TEXT,"actorId" TEXT NOT NULL,"enabled" BOOLEAN NOT NULL DEFAULT true,"nextAt" TIMESTAMP(3),"intervalMinutes" INTEGER, CHECK (("stageId" IS NOT NULL AND "nextAt" IS NULL AND "intervalMinutes" IS NULL) OR ("stageId" IS NULL AND "nextAt" IS NOT NULL AND "intervalMinutes">=1)));
+CREATE INDEX "OrgProcessGraphTrigger_stageId_enabled_idx" ON "OrgProcessGraphTrigger"("stageId","enabled");
+CREATE INDEX "OrgProcessGraphTrigger_enabled_nextAt_idx" ON "OrgProcessGraphTrigger"("enabled","nextAt");

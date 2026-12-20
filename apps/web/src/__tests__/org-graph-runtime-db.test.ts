@@ -1,0 +1,70 @@
+import {randomUUID} from 'node:crypto'
+import {it,expect} from 'vitest'
+import {prisma} from '@/lib/db/prisma'
+import {launchGraph,actGraph,stopGraph} from '@/lib/db/org-graph-runtime'
+import {enqueueStageGraphRuns} from '@/lib/db/org-graph-triggers'
+import {tick} from '@/lib/db/org-graph-tick'
+import type {Prisma} from '@prisma/client'
+it.runIf(process.env.ORG_CONTROL_TEST_DB==='1')('parallel approval, immutable versions, blocked retry and duplicate trigger/tick',async()=>{
+ const [boss,worker,reviewer,departmentId,functionId,stageId]=Array.from({length:6},()=>randomUUID())
+ const users=[boss,worker,reviewer]
+ await prisma.user.createMany({data:users.map(id=>({id,name:id,email:id+'@example.invalid',passwordHash:'disabled',updatedAt:new Date()}))})
+ await prisma.department.create({data:{id:departmentId,name:departmentId,updatedAt:new Date()}})
+ await prisma.orgFunction.create({data:{id:functionId,departmentId,name:'Graph test',updatedAt:new Date()}})
+ const graph={nodes:['start','fork','task','task','join','decision','end','end'].map((kind,i)=>({id:String(i),kind,title:String(i),x:0,y:i,...(kind==='task'?{functionId,hours:1}:{})})),edges:[[0,1],[1,2],[1,3],[2,4],[3,4],[4,5],[5,6],[5,7]].map(([source,target],i)=>({id:String(i),source:String(source),target:String(target),...(i===6?{branch:'yes'}:i===7?{branch:'no'}:{})}))}
+ const draft=await prisma.orgProcessGraphDraft.create({data:{title:'Test',graph,createdBy:boss}})
+ const v=await prisma.orgProcessGraphVersion.create({data:{draftId:draft.id,title:'Test',number:1,graph,publishedBy:boss}})
+ const key=randomUUID()
+ try{
+ const blocked=await launchGraph(v.id,key,boss)
+ expect(blocked.status).toBe('blocked')
+ expect(blocked.work).toHaveLength(0)
+ await prisma.functionAssignment.createMany({data:[{id:randomUUID(),functionId,userId:worker,role:'responsible'},{id:randomUUID(),functionId,userId:reviewer,role:'head'}]})
+ const run=await actGraph(blocked.id,'','retry',boss,true)
+ expect(run.work).toHaveLength(2)
+ expect((await launchGraph(v.id,key,boss)).id).toBe(run.id)
+ await prisma.orgProcessGraphVersion.create({data:{draftId:draft.id,title:'New',number:2,graph:{...graph,nodes:graph.nodes.map(n=>({...n,title:'new'}))},publishedBy:boss}})
+ expect((await launchGraph(v.id,key,boss)).version.number).toBe(1)
+ await expect(actGraph(run.id,'2','approve',worker,false)).rejects.toThrow()
+ await actGraph(run.id,'2','submit',worker,false)
+ await actGraph(run.id,'2','return',reviewer,false,'fix')
+ await actGraph(run.id,'2','submit',worker,false)
+ const first=await actGraph(run.id,'2','approve',reviewer,false)
+ expect(first.state).toMatchObject({nodes:{'4':'pending','5':'pending'}})
+ await actGraph(run.id,'3','submit',worker,false)
+ const joined=await actGraph(run.id,'3','approve',reviewer,false)
+ expect(joined.state).toMatchObject({nodes:{'4':'done','5':'active'}})
+ expect((await actGraph(run.id,'5','decide',boss,true,undefined,'no')).status).toBe('done')
+ const stopKey=randomUUID()
+ const stopping=await launchGraph(v.id,stopKey,boss)
+ await actGraph(stopping.id,'2','submit',worker,false)
+ await actGraph(stopping.id,'2','approve',reviewer,false)
+ await expect(stopGraph(stopping.id,worker,false,'unauthorized')).rejects.toThrow()
+ await expect(stopGraph(stopping.id,boss,true,'')).rejects.toThrow()
+ const stopped=await stopGraph(stopping.id,boss,true,'Остановлено владельцем')
+ expect(stopped.status).toBe('stopped')
+ expect(stopped.work.find(w=>w.nodeId==='2')?.status).toBe('done')
+ const cancelled=stopped.work.find(w=>w.nodeId==='3')!
+ expect(cancelled.status).toBe('cancelled')
+ expect(await prisma.task.findUniqueOrThrow({where:{id:cancelled.taskId!}})).toMatchObject({status:'cancelled'})
+ expect((await stopGraph(stopping.id,boss,true,'repeat')).journal).toEqual(stopped.journal)
+ await expect(actGraph(stopping.id,'3','submit',worker,false)).rejects.toThrow()
+ await expect(actGraph(stopping.id,'','retry',boss,true)).rejects.toThrow()
+ expect((await launchGraph(v.id,stopKey,boss)).status).toBe('stopped')
+ expect(await prisma.orgProcessGraphWork.count({where:{runId:stopping.id}})).toBe(2)
+ const rule=await prisma.orgProcessGraphTrigger.create({data:{versionId:v.id,stageId,actorId:boss}})
+ const historyId=randomUUID()
+ for(let i=0;i<2;i++)await prisma.$transaction(tx=>enqueueStageGraphRuns(tx as unknown as Prisma.TransactionClient,stageId,historyId))
+ expect(await prisma.orgProcessGraphRun.count({where:{eventKey:'stage:'+rule.id+':'+historyId}})).toBe(1)
+ const now=new Date(),due=new Date(+now-60000)
+ const schedule=await prisma.orgProcessGraphTrigger.create({data:{versionId:v.id,actorId:boss,nextAt:due,intervalMinutes:60}})
+ await prisma.orgProcessGraphWork.updateMany({where:{run:{eventKey:'stage:'+rule.id+':'+historyId}},data:{dueDate:due}})
+ await tick(now);await tick(now)
+ expect(await prisma.orgProcessGraphRun.count({where:{eventKey:'schedule:'+schedule.id+':'+due.toISOString()}})).toBe(1)
+ const overdue=await prisma.orgProcessGraphWork.findMany({where:{run:{eventKey:'stage:'+rule.id+':'+historyId}}})
+ for(const w of overdue)expect((w.journal as {action:string}[]).filter(e=>e.action==='overdue')).toHaveLength(1)
+ }finally{
+ await prisma.orgProcessGraphTrigger.updateMany({where:{actorId:boss},data:{enabled:false}})
+ await prisma.user.updateMany({where:{id:{in:users}},data:{isActive:false}})
+ }
+},60000)

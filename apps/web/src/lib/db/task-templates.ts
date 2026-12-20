@@ -14,11 +14,12 @@
  *   unassigned           → без исполнителя.
  */
 
+import { coveredUser } from '@/lib/org/cover'
 import { prisma } from './prisma'
 import type { TaskTemplate, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import { NotFoundError, ValidationError } from './errors'
-import { occurrencesBetween, isValidRrule } from '@/lib/org/rrule'
+import { occurrencesBetween, isValidRrule, scheduledOccurrences } from '@/lib/org/rrule'
 
 export const TEMPLATE_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export type TemplatePriority = (typeof TEMPLATE_PRIORITIES)[number]
@@ -44,7 +45,30 @@ const TEMPLATE_INCLUDE = {
   User_TaskTemplate_fixedAssigneeToUser: { select: { id: true, name: true } },
 } as const
 
-export type TaskTemplateCreateInput = {
+export type TemplateDetails = {
+  startClock?: string | null
+  durationMinutes?: number | null
+  excludedDays?: string[]
+  checklist?: string[]
+  instructionId?: string | null
+}
+export function validateTemplateDetails(data: TemplateDetails) {
+  if (data.startClock != null && (typeof data.startClock !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(data.startClock))) throw new ValidationError('Invalid startClock')
+  if (data.durationMinutes != null && (!Number.isInteger(data.durationMinutes) || data.durationMinutes <= 0 || data.durationMinutes > 2147483647)) throw new ValidationError('Invalid durationMinutes')
+  if (data.excludedDays !== undefined && (!Array.isArray(data.excludedDays) || data.excludedDays.some(d => typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(Date.parse(d)) || new Date(d).toISOString().slice(0,10) !== d))) throw new ValidationError('Invalid excludedDays')
+  if (data.checklist !== undefined && (!Array.isArray(data.checklist) || data.checklist.some(s => typeof s !== 'string' || !s.trim()))) throw new ValidationError('Invalid checklist')
+  if (data.instructionId != null && (typeof data.instructionId !== 'string' || !data.instructionId.trim())) throw new ValidationError('Invalid instructionId')
+}
+function templateDetails(data: TemplateDetails) {
+  return {
+    ...(data.startClock !== undefined && {startClock:data.startClock}),
+    ...(data.durationMinutes !== undefined && {durationMinutes:data.durationMinutes}),
+    ...(data.excludedDays !== undefined && {excludedDays:data.excludedDays}),
+    ...(data.checklist !== undefined && {checklist:data.checklist}),
+    ...(data.instructionId !== undefined && {instructionId:data.instructionId}),
+  }
+}
+export type TaskTemplateCreateInput = TemplateDetails & {
   functionId?: string | null
   title: string
   description?: string | null
@@ -55,6 +79,16 @@ export type TaskTemplateCreateInput = {
   assigneeStrategy?: AssigneeStrategy
   fixedAssigneeId?: string | null
   createdBy: string
+}
+
+export function validateTemplateFields(data: { title: string; dtStart: Date; dtEnd?: Date | null; assigneeStrategy?: string; fixedAssigneeId?: string | null; functionId?: string | null; priority?: string }) {
+  if (typeof data.title !== 'string' || !data.title.trim()) throw new ValidationError('Template title is required')
+  if (!(data.dtStart instanceof Date) || !Number.isFinite(data.dtStart.getTime())) throw new ValidationError('Invalid dtStart')
+  if (data.dtEnd && (!Number.isFinite(data.dtEnd.getTime()) || data.dtEnd < data.dtStart)) throw new ValidationError('Invalid dtEnd')
+  const strategy = data.assigneeStrategy ?? 'function_responsible'
+  if (!ASSIGNEE_STRATEGIES.includes(strategy as AssigneeStrategy)) throw new ValidationError('Invalid assignee strategy')
+  if (strategy === 'fixed' && !data.fixedAssigneeId) throw new ValidationError('fixedAssigneeId is required when strategy=fixed')
+  if (data.priority !== undefined && !TEMPLATE_PRIORITIES.includes(data.priority as TemplatePriority)) throw new ValidationError('Invalid priority')
 }
 
 export class TaskTemplateRepository {
@@ -78,6 +112,8 @@ export class TaskTemplateRepository {
 
   /** Создать шаблон. Валидирует rrule и assignee-стратегию. */
   async create(data: TaskTemplateCreateInput): Promise<TaskTemplate> {
+    validateTemplateFields(data)
+    validateTemplateDetails(data)
     if (!data.title?.trim()) throw new ValidationError('Template title is required')
     if (!data.dtStart) throw new ValidationError('dtStart is required')
 
@@ -102,11 +138,12 @@ export class TaskTemplateRepository {
     }
     if (data.fixedAssigneeId) {
       const u = await prisma.user.findUnique({ where: { id: data.fixedAssigneeId } })
-      if (!u || u.deletedAt) throw new NotFoundError(`User ${data.fixedAssigneeId} not found`)
+      if (!u || u.deletedAt || !u.isActive) throw new NotFoundError(`User ${data.fixedAssigneeId} not found`)
     }
 
     return prisma.taskTemplate.create({
       data: {
+        ...templateDetails(data),
         id: randomUUID(),
         functionId: data.functionId ?? null,
         title: data.title.trim(),
@@ -129,6 +166,13 @@ export class TaskTemplateRepository {
     const t = await prisma.taskTemplate.findUnique({ where: { id } })
     if (!t || t.deletedAt) throw new NotFoundError(`Template ${id} not found`)
 
+    const merged = { ...t, ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) }
+    validateTemplateFields(merged)
+    validateTemplateDetails(merged)
+    if (merged.fixedAssigneeId) {
+      const u = await prisma.user.findUnique({ where: { id: merged.fixedAssigneeId } })
+      if (!u || u.deletedAt || !u.isActive) throw new NotFoundError('Assignee not found or inactive')
+    }
     if (data.rrule !== undefined && data.rrule && !isValidRrule(data.rrule)) {
       throw new ValidationError(`Invalid RRULE: ${data.rrule}`)
     }
@@ -137,9 +181,18 @@ export class TaskTemplateRepository {
       if (!fn || fn.deletedAt) throw new NotFoundError(`Function ${data.functionId} not found`)
     }
 
+    if (data.isActive !== undefined && typeof data.isActive !== 'boolean') throw new ValidationError('Invalid isActive')
+    const now = new Date()
+    const pauseChange = data.isActive === false && t.isActive
+      ? { pausedAt: now }
+      : data.isActive === true && !t.isActive
+        ? { pausedAt: null, pauseHistory: [...(Array.isArray(t.pauseHistory) ? t.pauseHistory : []), ...(t.pausedAt ? [{from:t.pausedAt.toISOString(),to:now.toISOString()}] : [])] }
+        : {}
     return prisma.taskTemplate.update({
       where: { id },
       data: {
+        ...templateDetails(data),
+        ...pauseChange,
         ...(data.functionId !== undefined && { functionId: data.functionId }),
         ...(data.title !== undefined && { title: data.title.trim() }),
         ...(data.description !== undefined && { description: data.description }),
@@ -183,8 +236,8 @@ export class TaskTemplateRepository {
         if (!template.functionId) return null
         const wantRole = template.assigneeStrategy === 'function_head' ? 'head' : 'responsible'
         const a = await db.functionAssignment.findFirst({
-          where: { functionId: template.functionId, role: wantRole },
-          orderBy: { createdAt: 'asc' },
+          where: { functionId: template.functionId, role: wantRole, User: { isActive: true, deletedAt: null } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         })
         return a?.userId ?? null
       }
@@ -216,14 +269,40 @@ export class TaskTemplateRepository {
     return created
   }
 
-  private async materializeTemplate(id: string, now: Date, oneTime: boolean): Promise<number> {
+  async forecast(id: string, from: Date, to: Date) {
+    if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || to < from || to.getTime()-from.getTime()>31*86400000) throw new ValidationError('Invalid forecast window')
+    const t = await prisma.taskTemplate.findUnique({where:{id}})
+    if (!t || t.deletedAt) throw new NotFoundError('Template not found')
+    if (!t.isActive || t.pausedAt || !t.rrule) return []
+    const upper = t.dtEnd && t.dtEnd < to ? t.dtEnd : to
+    if (upper < from || upper < t.dtStart) return []
+    const occurrences = scheduledOccurrences(occurrencesBetween(t.rrule,t.dtStart,from,upper),t)
+    const existing = await prisma.task.findMany({where:{templateId:id,plannedDate:{in:occurrences.map(o=>o.plannedDate)}},select:{plannedDate:true}})
+    const keys = new Set(existing.map(e=>e.plannedDate?.getTime()))
+    return occurrences.map(o=>({...o,exists:keys.has(o.plannedDate.getTime())}))
+  }
+
+  async importOccurrences(id: string, selected: Date[]): Promise<number> {
+    if (!Array.isArray(selected) || !selected.length || selected.length > 100 || selected.some(d=>!Number.isFinite(d.getTime()))) throw new ValidationError('Invalid selected dates')
+    return this.materializeTemplate(id,new Date(),false,selected)
+  }
+
+  private async materializeTemplate(id: string, now: Date, oneTime: boolean, selected?: Date[]): Promise<number> {
     return prisma.$transaction(async extended => {
       const tx=extended as unknown as Prisma.TransactionClient
       await tx.$queryRaw`SELECT id FROM "TaskTemplate" WHERE id=${id} FOR UPDATE`
       const t=await tx.taskTemplate.findUnique({where:{id}})
-      if(!t||t.deletedAt||!t.isActive||Boolean(t.rrule)===oneTime)return 0
+      if(!t||t.deletedAt||!t.isActive||t.pausedAt||Boolean(t.rrule)===oneTime) {
+        if(selected) throw new ValidationError('Template unavailable for import')
+        return 0
+      }
       let dates: Date[]
-      if(oneTime){
+      if(selected){
+        const horizon = now.getTime()+5*366*86400000
+        dates = [...new Set(selected.map(d=>d.getTime()))].map(ms=>new Date(ms))
+        if(dates.some(d=>d<t.dtStart || d.getTime()>horizon || (t.dtEnd && d>t.dtEnd) ||
+          !occurrencesBetween(t.rrule!,t.dtStart,d,d).some(o=>o.getTime()===d.getTime()))) throw new ValidationError('Invalid occurrence')
+      }else if(oneTime){
         // A one-time template is materialized immediately, even for a future due date.
         dates=[t.dtStart]
       }else{
@@ -237,18 +316,33 @@ export class TaskTemplateRepository {
         }
         dates=occurrencesBetween(t.rrule!,t.dtStart,t.dtStart,upper)
       }
+      const scheduled = scheduledOccurrences(dates,t).filter(o => selected || oneTime || o.dueDate <= now)
+      if(selected && scheduled.length !== dates.length) throw new ValidationError('Excluded or paused occurrence')
+      const dueByIdentity = new Map(scheduled.map(o => [o.plannedDate.getTime(),o.dueDate]))
+      dates = scheduled.map(o => o.plannedDate)
       if(!dates.length)return 0
       const existing=await tx.task.findMany({where:{templateId:id,plannedDate:{in:dates}},select:{plannedDate:true}})
       const keys=new Set(existing.map(e=>e.plannedDate?.getTime()))
       const missing=dates.filter(d=>!keys.has(d.getTime()))
       if(!missing.length)return 0
-      const assigneeId=await this.resolveAssignee(t,tx)
+      const assigneeId = await this.resolveAssignee(t, tx)
+      const covers = assigneeId && t.functionId && t.assigneeStrategy.startsWith('function_')
+        ? await tx.functionCover.findMany({
+            where: {
+              assignment: { functionId: t.functionId, userId: assigneeId,
+                role: t.assigneeStrategy === 'function_head' ? 'head' : 'responsible' },
+              cancelledAt: null, substitute: { isActive: true, deletedAt: null },
+            },
+            select: { startsOn: true, endsOn: true, substituteId: true },
+          })
+        : []
       // Unique occurrence index also protects against writers not using this helper.
       // No existing task is updated, including soft-deleted/finished instances.
       const result=await tx.task.createMany({skipDuplicates:true,data:missing.map(d=>({
         id:randomUUID(),title:t.title,description:t.description,type:'org',
-        status:'todo',priority:t.priority,dueDate:d,templateId:t.id,plannedDate:d,
-        orgFunctionId:t.functionId,assigneeId,createdBy:t.createdBy,updatedAt:new Date(),
+        status:'todo',priority:t.priority,dueDate:dueByIdentity.get(d.getTime())!,templateId:t.id,plannedDate:d,
+        durationMinutes:t.durationMinutes,checklist:t.checklist,checkedItems:[],instructionId:t.instructionId,
+        orgFunctionId:t.functionId,assigneeId:coveredUser(assigneeId, covers, d),createdBy:t.createdBy,updatedAt:new Date(),
       }))})
       return result.count
     },{isolationLevel:'ReadCommitted'})

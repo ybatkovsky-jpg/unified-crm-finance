@@ -1,3 +1,4 @@
+import type {Participation} from '@/components/tasks/task-control'
 /**
  * Tasks API Client — PLAT-01.
  *
@@ -12,6 +13,10 @@ export { ApiClientError } from './shared'
 const BASE_URL = '/api'
 
 export interface TaskCreateInput {
+  checklist?: string[]
+  requiresAcceptance?: boolean
+  requiresReview?: boolean
+  reviewerId?: string
   title: string
   description?: string
   type?: string
@@ -54,6 +59,7 @@ export interface TaskConflictCheckInput {
 }
 
 export interface TaskListParams {
+  participating?: boolean
   projectId?: string
   dealId?: string
   assigneeId?: string
@@ -63,7 +69,7 @@ export interface TaskListParams {
   overdue?: boolean
 }
 
-export type TaskData = Task & {
+export type TaskData = Task & Participation & {
   User_Task_assigneeIdToUser?: { id: string; name: string | null; email: string } | null
 }
 
@@ -85,6 +91,7 @@ export async function createTask(data: TaskCreateInput): Promise<{ data: TaskDat
 
 export async function getTasks(params: TaskListParams = {}): Promise<{ data: TaskData[]; count: number }> {
   const sp = new URLSearchParams()
+  if (params.participating) sp.set('participating','1')
   if (params.projectId) sp.set('projectId', params.projectId)
   if (params.dealId) sp.set('dealId', params.dealId)
   if (params.assigneeId) sp.set('assigneeId', params.assigneeId)

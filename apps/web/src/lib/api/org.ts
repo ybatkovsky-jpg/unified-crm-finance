@@ -1,3 +1,4 @@
+import type {Participation} from '@/components/tasks/task-control'
 /**
  * Org API Client — PLAT-06. Орг-платформа задач.
  *
@@ -37,6 +38,13 @@ export interface AssignmentData {
 }
 
 export interface TemplateData {
+  startClock?: string | null
+  durationMinutes?: number | null
+  excludedDays?: string[]
+  checklist?: string[]
+  instructionId?: string | null
+  pausedAt?: string | null
+  pauseHistory?: {from:string;to:string}[]
   id: string
   functionId: string | null
   title: string
@@ -52,7 +60,28 @@ export interface TemplateData {
   User_TaskTemplate_fixedAssigneeToUser?: { id: string; name: string | null } | null
 }
 
-export interface OrgTaskData {
+export type Reassignment = {
+  id: string; version: string; title: string; due: string | null; planned: string
+  functionName: string; from: string | null; to: string; oldName: string; newName: string; reason: string
+}
+
+export async function listReassignments(): Promise<{ data: Reassignment[] }> {
+  const response = await fetch(BASE_URL + '/tasks/reassign', { cache: 'no-store' })
+  if (!response.ok) return parseApiError(response)
+  return parseJson(response)
+}
+
+export async function confirmReassignments(rows: Reassignment[]): Promise<{ count: number }> {
+  const selected = rows.map(({ id, version, from, to }) => ({ id, version, from, to }))
+  const response = await fetch(BASE_URL + '/tasks/reassign', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ selected }),
+  })
+  if (!response.ok) return parseApiError(response)
+  return parseJson(response)
+}
+
+export interface OrgTaskData extends Participation {
+  createdBy?: string
   id: string
   title: string
   description: string | null
@@ -119,7 +148,7 @@ export async function createFunction(body: { departmentId: string; name: string;
   return parseJson(response)
 }
 
-export async function updateFunction(id: string, body: { name?: string; description?: string }): Promise<{ data: FunctionData }> {
+export async function updateFunction(id: string, body: { name?: string; description?: string } | { fromDepartmentId: string; departmentId: string }): Promise<{ data: FunctionData }> {
   const response = await fetch(`${BASE_URL}/functions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -198,7 +227,7 @@ export async function deleteTemplate(id: string): Promise<void> {
 
 // ── Предпросмотр RRULE ────────────────────────────────────────────────
 
-export async function previewRrule(body: { rrule: string; dtStart: string; count?: number }): Promise<{ dates: string[] }> {
+export async function previewRrule(body: { rrule: string; dtStart: string; count?: number; templateId?: string; startClock?: string | null; excludedDays?: string[]; dtEnd?: string }): Promise<{ dates: string[] }> {
   const response = await fetch(`${BASE_URL}/templates/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

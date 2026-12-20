@@ -21,6 +21,11 @@ export async function PATCH(
     const { id } = await params
     const body = await request.json()
     const template = await taskTemplates.update(id, {
+      startClock: body.startClock,
+      durationMinutes: body.durationMinutes,
+      excludedDays: body.excludedDays,
+      checklist: body.checklist,
+      instructionId: body.instructionId,
       functionId: body.functionId,
       title: body.title,
       description: body.description,

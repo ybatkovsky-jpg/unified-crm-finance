@@ -23,6 +23,8 @@ vi.mock('../../lib/db/prisma', () => {
 
   const mockPrisma = {
     task: mockTask,
+    orgProcessGraphWork: { findUnique: vi.fn().mockResolvedValue(null) },
+    orgProcessStep: { findUnique: vi.fn().mockResolvedValue(null) },
     auditLog:{create:vi.fn()},
     $queryRaw: vi.fn(),
     user: mockUser,
@@ -71,6 +73,7 @@ function makeTask(overrides: Record<string, unknown> = {}) {
 describe('TaskRepository', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.orgProcessStep.findUnique).mockResolvedValue(null)
     vi.mocked(prisma.task.findFirst).mockResolvedValue(null)
   })
 

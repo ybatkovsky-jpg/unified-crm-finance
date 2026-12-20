@@ -1,355 +1,129 @@
 "use client"
 
-/**
- * Личная настройка Google Календаря.
- * Доступна любому авторизованному пользователю (раздел не входит в RBAC:
- * каждый управляет только своим подключением).
- */
-
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import {
-  AlertTriangle,
-  CalendarClock,
-  CheckCircle2,
-  Loader2,
-  RefreshCw,
-} from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import FullCalendar from "@fullcalendar/react"
+import dayGrid from "@fullcalendar/daygrid"
+import timeGrid from "@fullcalendar/timegrid"
+import list from "@fullcalendar/list"
+import ru from "@fullcalendar/core/locales/ru"
+import type { EventApi, EventInput } from "@fullcalendar/core"
+import { ChevronLeft, ChevronRight, RefreshCw, Settings2 } from "lucide-react"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import "./calendar.css"
 
-interface GoogleCalendarStatus {
-  configured: boolean
-  connected: boolean
-  googleEmail: string | null
-  status: string | null
-  lastError: string | null
-  lastSyncedAt: string | null
-}
+const plugins = [dayGrid, timeGrid, list]
+const views = { dayGridMonth: "Месяц", timeGridWeek: "Неделя", timeGridDay: "День", listWeek: "Повестка" }
+const sources = { crm: "Задачи CRM", org: "Орг-задачи", project: "Внутренние проекты", google: "Google" }
+type Source = keyof typeof sources
+type Status = { configured: boolean; connected: boolean; status: string | null }
 
-interface ReconcileResult {
-  skipped: boolean
-  created: number
-  updated: number
-  removed: number
-  failed: number
-  error?: string
-}
+export default function CalendarPage() {
+  const calendar = useRef<FullCalendar>(null)
+  const [status, setStatus] = useState<Status>()
+  const [statusError, setStatusError] = useState(false)
+  const [warning, setWarning] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [selected, setSelected] = useState<EventApi>()
+  const [title, setTitle] = useState("")
+  const [view, setView] = useState("")
+  const [hidden, setHidden] = useState<Source[]>([])
 
-type Notice = { level: "success" | "error" | "info"; text: string }
-
-const ERROR_REASONS: Record<string, string> = {
-  access_denied: "Доступ к Google Календарю не предоставлен. Подключение не выполнено.",
-  consent_required: "Google запросил подтверждение доступа. Попробуйте подключить календарь ещё раз.",
-  not_configured: "Интеграция Google Календаря не настроена администратором.",
-  state_mismatch: "Срок или проверка безопасности подключения истекли. Нажмите «Подключить» ещё раз.",
-  missing_code: "Google не вернул код авторизации. Попробуйте ещё раз.",
-  exchange_failed: "Не удалось подтвердить доступ у Google. Попробуйте подключить календарь ещё раз.",
-  calendar_scope_missing:
-    "Доступ к событиям Google Календаря не предоставлен. Нажмите «Подключить» снова и оставьте включённым разрешение на просмотр и редактирование событий.",
-  connect_failed: "Не удалось начать подключение Google Календаря.",
-  oauth_error: "Google отклонил запрос авторизации. Попробуйте ещё раз.",
-}
-
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString("ru-RU", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  })
-}
-
-export default function GoogleCalendarSettingsPage() {
-  const [status, setStatus] = useState<GoogleCalendarStatus | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [busy, setBusy] = useState<"sync" | "disconnect" | null>(null)
-  const [origin, setOrigin] = useState("")
-
-  const loadStatus = useCallback(async () => {
-    setLoadError(null)
-    try {
-      const res = await fetch("/api/integrations/google", { cache: "no-store" })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
-      setStatus(json.data as GoogleCalendarStatus)
-    } catch {
-      setLoadError("Не удалось загрузить статус подключения Google Календаря.")
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
-    setOrigin(window.location.origin)
-    void loadStatus()
-    const params = new URLSearchParams(window.location.search)
-    const google = params.get("google")
-    if (google === "connected") {
-      setNotice({ level: "success", text: "Google Календарь подключён. Задачи синхронизированы." })
-    } else if (google === "error") {
-      const reason = params.get("reason") ?? ""
-      setNotice({
-        level: "error",
-        text: ERROR_REASONS[reason] ?? ERROR_REASONS.oauth_error,
+    setStatusError(false)
+    const controller = new AbortController()
+    fetch("/api/integrations/google", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        setStatus((await response.json()).data)
       })
-    }
-    if (google) {
-      params.delete("google")
-      params.delete("reason")
-      const query = params.toString()
-      window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`)
-    }
-  }, [loadStatus])
+      .catch(() => { if (!controller.signal.aborted) setStatusError(true) })
+    return () => controller.abort()
+  }, [revision])
 
-  const connect = () => {
-    window.location.href = "/api/integrations/google/connect"
-  }
-
-  const syncNow = async () => {
-    setBusy("sync")
-    setNotice(null)
-    try {
-      const res = await fetch("/api/integrations/google", { method: "POST" })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setNotice({ level: "error", text: json.message || "Не удалось запустить синхронизацию." })
-        return
+  const [period, setPeriod] = useState("")
+  const [items, setItems] = useState<(EventInput & { sourceKind: Source })[]>([])
+  useEffect(() => {
+    if (!period) return
+    const controller = new AbortController()
+    async function load() {
+      setLoading(true)
+      setWarning("")
+      setItems([])
+      try {
+        const response = await fetch("/api/integrations/google?" + period, { cache: "no-store", signal: controller.signal })
+        if (!response.ok) throw new Error()
+        const data = await response.json()
+        if (controller.signal.aborted) return
+        setItems(data.events)
+        if (data.unavailable) setWarning("События Google недоступны. Проверьте подключение.")
+      } catch {
+        if (!controller.signal.aborted) setWarning("Не удалось загрузить календарь. Нажмите «Обновить».")
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
       }
-      setStatus(json.data as GoogleCalendarStatus)
-      const result = json.result as ReconcileResult | undefined
-      if (result && result.failed > 0) {
-        setNotice({
-          level: "error",
-          text: `Синхронизация завершилась с ошибками (${result.failed}). ${result.error ?? "Попробуйте позже."}`,
-        })
-      } else if (result) {
-        setNotice({
-          level: "success",
-          text: `Синхронизация завершена: создано ${result.created}, обновлено ${result.updated}, удалено ${result.removed}.`,
-        })
-      } else {
-        setNotice({ level: "success", text: "Синхронизация завершена." })
-      }
-    } catch {
-      setNotice({ level: "error", text: "Не удалось выполнить синхронизацию. Попробуйте позже." })
-    } finally {
-      setBusy(null)
     }
-  }
+    void load()
+    return () => controller.abort()
+  }, [period, revision])
 
-  const disconnect = async () => {
-    if (!window.confirm("Отключить Google Календарь? Уже созданные в Google события останутся в календаре.")) return
-    setBusy("disconnect")
-    setNotice(null)
-    try {
-      const res = await fetch("/api/integrations/google", { method: "DELETE" })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setNotice({ level: "error", text: json.message || "Не удалось отключить Google Календарь." })
-        return
-      }
-      setStatus(json.data as GoogleCalendarStatus)
-      setNotice({
-        level: "info",
-        text: "Google Календарь отключён. Задачи больше не синхронизируются; созданные ранее события остались в Google.",
-      })
-    } catch {
-      setNotice({ level: "error", text: "Не удалось отключить Google Календарь. Попробуйте позже." })
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="container mx-auto min-w-0 p-3 sm:p-6">
-        <div className="flex items-center gap-2 py-12 text-muted-foreground">
-          <Loader2 className="size-5 animate-spin" />
-          Загрузка…
-        </div>
-      </div>
-    )
-  }
-
-  if (loadError || !status) {
-    return (
-      <div className="container mx-auto min-w-0 p-3 sm:p-6">
-        <Card>
-          <CardContent className="space-y-3 pt-6">
-            <p className="text-destructive">{loadError ?? "Не удалось загрузить статус."}</p>
-            <Button variant="outline" onClick={() => { setLoading(true); void loadStatus() }}>
-              <RefreshCw className="size-4" />
-              <span className="ml-1.5">Повторить</span>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  const needsReauth = status.connected && status.status === "needs_reauth"
-
-  return (
-    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-6 p-3 sm:p-6">
-      <div>
-        <p className="text-xs font-semibold tracking-[.18em] text-primary">ЛИЧНЫЕ НАСТРОЙКИ</p>
-        <h1 className="signature-heading mt-2 flex items-center gap-2 text-3xl sm:text-4xl">
-          <CalendarClock className="size-6" />
-          Google Календарь
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Необязательное личное подключение. Каждый сотрудник подключает свой календарь сам.
-        </p>
-      </div>
-
-      {notice && (
-        <div
-          role="status"
-          className={`flex items-start gap-2 rounded-md border p-3 text-sm ${
-            notice.level === "error"
-              ? "border-destructive/50 bg-destructive/10 text-destructive"
-              : notice.level === "success"
-                ? "border-success/40 bg-success/10 text-success"
-                : "border-border bg-muted/50"
-          }`}
-        >
-          {notice.level === "error" ? (
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          ) : notice.level === "success" ? (
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-          ) : null}
-          <span>{notice.text}</span>
-        </div>
-      )}
-
-      {!status.configured && (
-        <Card className="border-amber-500/50">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-amber-600" />
-              Интеграция ещё не настроена администратором
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>
-              Чтобы сотрудники могли подключать личные календари, в окружении приложения нужно задать
-              <code className="mx-1 rounded bg-muted px-1">GOOGLE_CLIENT_ID</code> и
-              <code className="mx-1 rounded bg-muted px-1">GOOGLE_CLIENT_SECRET</code> OAuth 2.0 Web-клиента
-              Google Cloud.
-            </p>
-            <p>
-              Разрешённый Redirect URI:{" "}
-              <code className="break-all rounded bg-muted px-1">
-                {origin}/api/integrations/google/callback
-              </code>
-            </p>
-            <p>Для подключения нужен доступ к Google Calendar API (scope calendar.events).</p>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-            <span>Статус подключения</span>
-            {status.connected ? (
-              <Badge variant={needsReauth ? "destructive" : "default"}>
-                {needsReauth ? "Требуется переподключение" : "Подключён"}
-              </Badge>
-            ) : (
-              <Badge variant="outline">Не подключён</Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {status.connected ? (
-            <>
-              <div className="text-sm">
-                <p>
-                  Аккаунт Google:{" "}
-                  <span className="font-medium">{status.googleEmail ?? "неизвестен"}</span>
-                </p>
-                {status.lastSyncedAt && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Последняя успешная синхронизация: {formatDateTime(status.lastSyncedAt)}
-                  </p>
-                )}
-              </div>
-
-              {status.lastError && (
-                <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                  <span>{status.lastError}</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                {needsReauth ? (
-                  <Button onClick={connect}>Подключить заново</Button>
-                ) : (
-                  <Button onClick={syncNow} disabled={busy !== null}>
-                    {busy === "sync" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <RefreshCw className="size-4" />
-                    )}
-                    <span className="ml-1.5">{busy === "sync" ? "Синхронизация…" : "Синхронизировать сейчас"}</span>
-                  </Button>
-                )}
-                <Button variant="outline" onClick={disconnect} disabled={busy !== null}>
-                  Отключить Google Календарь
-                </Button>
-              </div>
-            </>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Подключите свой Google Календарь, чтобы задачи с датой, временем и продолжительностью,
-                назначенные на вас, автоматически появлялись в нём вместе с напоминаниями.
-                Без подключения CRM продолжает работать как обычно.
-              </p>
-              <Button onClick={connect} disabled={!status.configured}>
-                <CalendarClock className="size-4" />
-                <span className="ml-1.5">Подключить Google Календарь</span>
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Как это работает</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm text-muted-foreground">
-          <ul className="list-disc space-y-1.5 pl-5">
-            <li>
-              В Google Календарь попадают назначенные на вас активные задачи, у которых указаны дата,
-              время начала и продолжительность. Длительность события равна продолжительности задачи.
-            </li>
-            <li>
-              Напоминания, отмеченные в задаче (за день, 2 часа, час, 30 или 15 минут), создаются
-              одновременно в CRM и как уведомления Google Календаря.
-            </li>
-            <li>
-              При изменении задачи её событие обновляется. Если задача выполнена, отменена или удалена,
-              событие удаляется из Google Календаря.
-            </li>
-            <li>
-              При создании или переносе задачи CRM предупредит, если на это время у вас или у исполнителя
-              уже есть события в Google Календаре или активные задачи в CRM. Предупреждение не запрещает
-              сохранить задачу.
-            </li>
-            <li>События из Google Календаря в CRM не импортируются — синхронизация односторонняя (CRM → Google).</li>
-          </ul>
-          <p className="pt-1">
-            <Link href="/tasks" className="text-primary underline">
-              Перейти к моим задачам
-            </Link>
-          </p>
-        </CardContent>
-      </Card>
+  const source = selected?.extendedProps.sourceKind as Source | undefined
+  return <section className="work-calendar min-w-0 space-y-4 p-3 sm:p-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="signature-heading text-3xl">Мой календарь</h1>
+      <Link href="/calendar/sync" className={buttonVariants({ variant: "outline" })}><Settings2 />Синхронизация</Link>
     </div>
-  )
+    {status && (!status.connected || status.status === "needs_reauth") && (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 text-sm">
+        <p>{status.connected ? "Обновите доступ к событиям Google." : "Подключите Google, чтобы видеть личные события рядом с задачами."}</p>
+        <a className={buttonVariants()} href={status.configured ? "/api/integrations/google/connect" : "/calendar/sync"}>
+          {status.configured ? "Подключить Google Календарь" : "Настройки подключения"}
+        </a>
+      </div>
+    )}
+    {(warning || statusError) && <p role="alert">{warning || "Не удалось проверить подключение Google."}</p>}
+    <div className="rounded-xl border bg-card p-2 shadow-sm sm:p-4">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={() => calendar.current?.getApi().today()}>Сегодня</Button>
+        <Button variant="ghost" size="icon" aria-label="Назад" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft /></Button>
+        <Button variant="ghost" size="icon" aria-label="Вперёд" onClick={() => calendar.current?.getApi().next()}><ChevronRight /></Button>
+        <h2 className="mr-auto text-lg font-semibold first-letter:uppercase">{title}</h2>
+        <select className="rounded-lg border bg-background p-2 text-sm" aria-label="Вид календаря" value={view} onChange={e => calendar.current?.getApi().changeView(e.target.value)}>
+          {Object.entries(views).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+        <Button variant="ghost" size="icon" aria-label="Обновить" onClick={() => setRevision(value => value + 1)}><RefreshCw className={loading ? "animate-spin" : ""} /></Button>
+      </div>
+      <div className="mb-4 flex flex-wrap gap-3 text-sm">
+        {Object.entries(sources).map(([key, label]) => {
+          const kind = key as Source
+          return <button key={key} aria-pressed={!hidden.includes(kind)} className="flex items-center gap-2 aria-[pressed=false]:opacity-50 aria-[pressed=false]:line-through"
+            onClick={() => setHidden(old => old.includes(kind) ? old.filter(k => k !== kind) : [...old, kind])}>
+            <span className={"size-2.5 rounded-full source-" + key} />{label}
+          </button>
+        })}
+      </div>
+      <FullCalendar ref={calendar} plugins={plugins} locale={ru} headerToolbar={false}
+        initialView={typeof window !== "undefined" && window.innerWidth < 640 ? "listWeek" : "dayGridMonth"}
+        datesSet={({ view, startStr, endStr }) => {
+          setTitle(view.title)
+          setView(view.type)
+          setPeriod(new URLSearchParams({ start: startStr, end: endStr }).toString())
+        }}
+        events={items.filter(item => !hidden.includes(item.sourceKind))} height="auto" dayMaxEvents={3}
+        nowIndicator navLinks eventInteractive displayEventEnd={false}
+        eventClassNames={({ event }) => ["source-" + event.extendedProps.sourceKind]}
+        eventClick={({ event }) => setSelected(event)}
+      />
+    </div>
+    <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open) setSelected(undefined) }}>
+      <DialogContent>
+        <DialogTitle className="break-words pr-6">{selected?.title}</DialogTitle>
+        <p>{source && sources[source]} · {selected?.start?.toLocaleString("ru-RU", selected.allDay ? { dateStyle: "long" } : { dateStyle: "medium", timeStyle: "short" })}</p>
+        {selected?.end && !selected.allDay && <p>До {selected.end.toLocaleString("ru-RU")}</p>}
+        {selected && source !== "google" && <Link className="underline" href={"/tasks#task-" + selected.id}>Открыть задачу</Link>}
+      </DialogContent>
+    </Dialog>
+  </section>
 }

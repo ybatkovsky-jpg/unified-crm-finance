@@ -10,6 +10,7 @@
 import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth/session"
 import {
+  calendarFeed,
   disconnectGoogleCalendar,
   getGoogleCalendarStatus,
   reconcileUserTaskCalendar,
@@ -17,9 +18,19 @@ import {
 
 export const dynamic = "force-dynamic"
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const params = new URL(request.url).searchParams
+  if (params.has("start") || params.has("end")) {
+    const start = new Date(params.get("start") ?? "")
+    const end = new Date(params.get("end") ?? "")
+    const span = end.getTime() - start.getTime()
+    if (!(span > 0 && span <= 45 * 86400000)) {
+      return NextResponse.json({ error: "Validation failed", message: "Недопустимый период календаря." }, { status: 400 })
+    }
+    return NextResponse.json(await calendarFeed(session.id, start, end), { headers: { "Cache-Control": "private, no-store" } })
+  }
   return NextResponse.json({ data: await getGoogleCalendarStatus(session.id) })
 }
 

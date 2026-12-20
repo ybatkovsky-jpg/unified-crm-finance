@@ -1,0 +1,11 @@
+CREATE TABLE "OrgProjectMessage" ("id" TEXT NOT NULL, "projectId" TEXT NOT NULL, "authorId" TEXT NOT NULL, "body" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "OrgProjectMessage_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "OrgProjectMessage_projectId_createdAt_id_idx" ON "OrgProjectMessage"("projectId","createdAt","id");
+CREATE INDEX "OrgProjectMessage_authorId_idx" ON "OrgProjectMessage"("authorId");
+ALTER TABLE "OrgProjectMessage" ADD CONSTRAINT "OrgProjectMessage_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "OrgProject"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "OrgProjectMessage" ADD CONSTRAINT "OrgProjectMessage_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE TABLE "OrgProjectDocument" ("id" TEXT NOT NULL, "projectId" TEXT NOT NULL, "authorId" TEXT NOT NULL, "name" TEXT NOT NULL, "storageKey" TEXT NOT NULL, "bucket" TEXT NOT NULL, "size" INTEGER NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "OrgProjectDocument_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "OrgProjectDocument_projectId_createdAt_id_idx" ON "OrgProjectDocument"("projectId","createdAt","id");
+CREATE INDEX "OrgProjectDocument_authorId_idx" ON "OrgProjectDocument"("authorId");
+ALTER TABLE "OrgProjectDocument" ADD CONSTRAINT "OrgProjectDocument_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "OrgProject"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "OrgProjectDocument" ADD CONSTRAINT "OrgProjectDocument_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE UNIQUE INDEX "OrgProjectDocument_storageKey_key" ON "OrgProjectDocument"("storageKey");
