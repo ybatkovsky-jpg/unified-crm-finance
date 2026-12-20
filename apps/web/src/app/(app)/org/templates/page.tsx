@@ -224,7 +224,7 @@ export default function OrgTemplatesPage() {
         <div>
           <p className="text-xs font-semibold tracking-[.18em] text-primary">ОРГАНИЗАЦИЯ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Шаблоны задач</h1>
           <p className="text-sm text-muted-foreground">
-            Разовые и повторяющиеся задачи функций. Инстансы создаются автоматически по наступлению срока.
+            Разовые и повторяющиеся задачи функций. Выберите будущие даты в прогнозе или дождитесь срока.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -368,6 +368,9 @@ export default function OrgTemplatesPage() {
               <div><Label htmlFor="t-instruction">Инструкция (ID или ссылка)</Label><Input id="t-instruction" value={instruction} onChange={e=>setInstruction(e.target.value)}/></div>
             </div>
             <RruleBuilder
+              templateId={editId ?? undefined}
+              startClock={startClock}
+              excluded={excluded}
               value={rrule}
               onChange={setRrule}
               dtStart={dtStart ? new Date(dtStart).toISOString() : new Date().toISOString()}
