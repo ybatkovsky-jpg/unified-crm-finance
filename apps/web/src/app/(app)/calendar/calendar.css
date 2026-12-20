@@ -1,0 +1,20 @@
+.work-calendar {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: var(--card);
+  --fc-neutral-bg-color: var(--muted);
+  --fc-list-event-hover-bg-color: var(--muted);
+  --fc-today-bg-color: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.work-calendar .source-crm { --tone: #236657; }
+.work-calendar .source-org { --tone: #905629; }
+.work-calendar .source-google { --tone: #325faa; }
+.work-calendar span[class*="source-"], .work-calendar .fc-event:not(.fc-list-event) {
+  background: var(--tone);
+  border: none;
+  border-radius: 5px;
+  color: white;
+}
+.work-calendar .fc-event { cursor: pointer; --fc-event-border-color: var(--tone); }
+.work-calendar .fc-daygrid-event { padding: 2px 4px; }
+.work-calendar .fc { font-size: .85rem; }
+.work-calendar .fc-col-header-cell { padding: .5rem 0; }

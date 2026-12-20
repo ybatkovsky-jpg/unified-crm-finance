@@ -48,7 +48,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const fail = (reason: string): NextResponse =>
     clearState(
       NextResponse.redirect(
-        new URL(`/calendar?google=error&reason=${encodeURIComponent(reason)}`, origin)
+        new URL(`/calendar/sync?google=error&reason=${encodeURIComponent(reason)}`, origin)
       )
     )
 

@@ -70,10 +70,16 @@ export async function listGoogleCalendarEvents(
   url.searchParams.set("timeMax", timeMax.toISOString())
   url.searchParams.set("singleEvents", "true")
   url.searchParams.set("orderBy", "startTime")
-  url.searchParams.set("maxResults", "100")
-  const response = await googleFetch(accessToken, url.toString())
-  const json = (await response.json().catch(() => ({}))) as { items?: GoogleCalendarEventResource[] }
-  return Array.isArray(json.items) ? json.items : []
+  url.searchParams.set("maxResults", "2500")
+  const events: GoogleCalendarEventResource[] = []
+  do {
+    const response = await googleFetch(accessToken, url.toString())
+    const page: { items?: GoogleCalendarEventResource[]; nextPageToken?: string } = await response.json()
+    events.push(...(page.items ?? []))
+    if (!page.nextPageToken) return events
+    url.searchParams.set("pageToken", page.nextPageToken)
+  } while (true)
+
 }
 
 export async function insertGoogleCalendarEvent(

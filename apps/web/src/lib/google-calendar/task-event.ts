@@ -27,6 +27,7 @@ export interface GoogleCalendarEventDateTime {
 export interface GoogleCalendarEventResource {
   id?: string
   status?: string
+  summary?: string
   transparency?: string
   start?: GoogleCalendarEventDateTime
   end?: GoogleCalendarEventDateTime

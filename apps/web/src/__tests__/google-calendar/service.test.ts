@@ -72,6 +72,7 @@ import {
   patchGoogleCalendarEvent,
 } from '@/lib/google-calendar/api'
 import {
+  calendarFeed,
   findTaskConflicts,
   reconcileUserTaskCalendar,
 } from '@/lib/google-calendar/service'
@@ -126,6 +127,32 @@ describe('reconcileUserTaskCalendar', () => {
     vi.mocked(insertGoogleCalendarEvent).mockResolvedValue('event-new')
     vi.mocked(patchGoogleCalendarEvent).mockResolvedValue(undefined)
     vi.mocked(deleteGoogleCalendarEvent).mockResolvedValue(undefined)
+  })
+
+  const feed = () => calendarFeed(connection.userId, new Date('2026-12-20'), new Date('2026-12-21'))
+
+  it('limits disconnected feeds to assigned local tasks', async () => {
+    vi.mocked(prisma.googleCalendarConnection.findUnique).mockResolvedValueOnce(null)
+    vi.mocked(prisma.task.findMany).mockResolvedValueOnce([{ ...task, type: 'org' }] as any)
+    expect((await feed()).events).toMatchObject([{ sourceKind: 'org', end: '2026-12-20T10:00:00.000Z' }])
+    expect(prisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ assigneeId: connection.userId, deletedAt: null }),
+    }))
+  })
+
+  it('skips mirrored events and keeps all-day entries', async () => {
+    vi.mocked(prisma.task.findMany).mockResolvedValueOnce([task] as any)
+    vi.mocked(listGoogleCalendarEvents).mockResolvedValueOnce([
+      { start: { dateTime: task.dueDate.toISOString() }, extendedProperties: { private: { crmTaskId: task.id } } },
+      { start: { date: '2026-12-20' } },
+    ] as any)
+    expect((await feed()).events).toMatchObject([{ id: task.id }, { sourceKind: 'google', allDay: true }])
+  })
+
+  it('retains local tasks during a Google outage', async () => {
+    vi.mocked(prisma.task.findMany).mockResolvedValueOnce([task] as any)
+    vi.mocked(listGoogleCalendarEvents).mockRejectedValueOnce(new Error('offline'))
+    expect(await feed()).toMatchObject({ unavailable: true, events: [{ id: task.id }] })
   })
 
   it('creates a Google event and mapping for a new timed task', async () => {

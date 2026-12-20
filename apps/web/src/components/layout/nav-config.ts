@@ -94,7 +94,8 @@ export const NAV_SECTIONS: NavSection[] = [
     matchPrefix: "/calendar",
     icon: CalendarClock,
     children: [
-      { label: "Google Календарь", href: "/calendar", icon: CalendarClock },
+      { label: "Мой календарь", href: "/calendar", icon: CalendarClock },
+      { label: "Синхронизация", href: "/calendar/sync", icon: Settings },
     ],
   },
   {
@@ -219,7 +220,7 @@ export function getActiveSection(pathname: string): NavSection {
 export function canShowNavPath(href: string, roleCodes: readonly string[]): boolean {
   const roles = roleCodes.filter(isRoleCode)
   // Личные настройки Google Календаря доступны каждому пользователю с ролью.
-  if (href === "/calendar") return roles.length > 0
+  if (href === "/calendar" || href === "/calendar/sync") return roles.length > 0
   const section = pathToSection(href)
   if (!section || !hasSection(roles, section)) return false
   switch (href) {
