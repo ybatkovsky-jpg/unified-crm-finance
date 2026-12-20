@@ -32,6 +32,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const body = await request.json()
     const template = await taskTemplates.create({
+      startClock: body.startClock,
+      durationMinutes: body.durationMinutes,
+      excludedDays: body.excludedDays,
+      checklist: body.checklist,
+      instructionId: body.instructionId,
       functionId: body.functionId ?? null,
       title: body.title,
       description: body.description ?? null,
