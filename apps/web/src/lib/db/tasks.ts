@@ -155,11 +155,7 @@ export class TaskRepository {
       if(data.type&&!TASK_TYPES.includes(data.type as TaskType))throw new ValidationError(`Invalid task type: ${data.type}`)
       if(data.status&&!TASK_STATUSES.includes(data.status as TaskStatus))throw new ValidationError(`Invalid task status: ${data.status}`)
       if(data.dueDate instanceof Date&&!Number.isFinite(data.dueDate.getTime()))throw new ValidationError('Invalid dueDate')
-      if(data.checkedItems!==undefined){
-        if(!Array.isArray(data.checkedItems)||!old.checklist?.length||
-          data.checkedItems.some(i=>!Number.isInteger(i)||i<0||i>=old.checklist.length)||
-          new Set(data.checkedItems).size!==data.checkedItems.length)throw new ValidationError('Invalid checkedItems')
-      }
+      if(data.checkedItems!==undefined) validateCheckedItems(old.checklist,data.checkedItems)
       const scheduleError=validateTaskScheduleFields({
         durationMinutes:data.durationMinutes,
         reminderOffsets:data.reminderOffsets,
@@ -273,3 +269,7 @@ export class TaskRepository {
 /** Singleton instance */
 export const tasks = new TaskRepository()
 export default tasks
+
+export function validateCheckedItems(checklist: string[] | undefined, items: unknown): void {
+ if(!Array.isArray(items)||!checklist?.length||items.some(i=>!Number.isInteger(i)||i<0||i>=checklist.length)||new Set(items).size!==items.length)throw new ValidationError('Invalid checkedItems')
+}
