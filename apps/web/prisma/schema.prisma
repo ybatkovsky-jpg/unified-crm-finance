@@ -1026,6 +1026,9 @@ model Setting {
 /// Перенос/пересоздание при неудаче: originalTaskId (корень цепочки),
 /// parentTaskId (предыдущая задача при переносе), failedReason.
 model Task {
+  checklist                  String[]  @default([])
+  checkedItems               Int[]     @default([])
+  instructionId              String?
   id                         String    @id
   title                      String
   description                String?
@@ -1214,6 +1217,13 @@ model FunctionAssignment {
 /// PLAT-06: Шаблон задачи функции — разовой (rrule = null) или повторяющейся (RFC-5545 rrule).
 /// Из шаблона материализуются инстансы Task при наступлении срока (лениво).
 model TaskTemplate {
+  startClock        String?
+  durationMinutes   Int?
+  excludedDays      String[] @default([])
+  checklist         String[] @default([])
+  instructionId     String?
+  pausedAt          DateTime?
+  pauseHistory      Json     @default("[]")
   id                String   @id
   /// null = общая задача без привязки к функции.
   functionId        String?
