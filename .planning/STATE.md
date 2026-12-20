@@ -243,3 +243,7 @@ ORG-03A, ORG-03B, ORG-03C ACCEPTED; этап 3 технически CLOSED. Ре
 ### ORG-05B — техническая приёмка
 
 Принят Львом (технический супервизор) на `0e17b70`: миграция применена, tsc 0, full 1152 passed/4 skipped, next build OK. API: preview обеих ветвей, пауза на решении, missing Нет 400, без изменения tasks/runs; save и publish v1/v2. UI React Flow четыре узла, выбор черновика, предпросмотр Нет до завершения, ссылка из ручных процессов. ORG-05C OPEN; этап 5 OPEN; merge/deploy — владелец.
+
+### ORG-05C — техническая приёмка
+
+Принят Львом (технический супервизор) на `abd384c`: tsc 0, full 1170 passed/5 skipped, gated org-graph-runtime-db 1/1, next build OK. API правил GET 200, schedule create 201, toggle off 200, interval 0 → 400, worker GET → 403; UI автоматизации открыт. Внешний cron не установлен; точность не гарантируется, лимиты 100/100, эскалация журналом, см. ORG-05C-SCHEDULER.md. ORG-05D OPEN: остановка запуска и финальная регрессия. Этап 5 OPEN; merge/deploy — владелец.
