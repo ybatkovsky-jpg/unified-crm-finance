@@ -32,9 +32,10 @@ export async function actWeek(actorId:string,planId:string,b:Record<string,unkno
   if(!Number.isFinite(+scheduledAt)||+scheduledAt<+plan.week||+scheduledAt+b.plannedMinutes*60000>+plan.week+604800000)throw new ValidationError('Время вне недели')
   const task=await tx.task.findFirst({where:{id:b.taskId,assigneeId:actorId,deletedAt:null,status:{notIn:['done','cancelled']}}})
   if(!task)throw new NotFoundError('Задача недоступна')
-  const learning=await tx.learningAssignment.findUnique({where:{taskId:task.id},select:{userId:true}})
+  const learning=await tx.learningAssignment.findUnique({where:{taskId:task.id},select:{userId:true,program:{select:{retiredAt:true}}}})
   let functionId=task.orgFunctionId
   if(learning){
+   if(learning.program.retiredAt)throw new ValidationError('Редакция отменена')
    if(learning.userId!==actorId)throw new NotFoundError('Обучение недоступно')
    if(typeof b.functionId==='string'){
     const assignment=await tx.functionAssignment.findFirst({where:{functionId:b.functionId,userId:actorId,OrgFunction:{deletedAt:null}}})
@@ -46,6 +47,8 @@ export async function actWeek(actorId:string,planId:string,b:Record<string,unkno
   await tx.orgWeekItem.upsert({where:{planId_taskId:{planId,taskId:task.id}},create:{planId,taskId:task.id,functionId,originalDue:previous?previous.originalDue:task.dueDate,scheduledAt,plannedMinutes:b.plannedMinutes},update:{}})
  }else if(b.action==='submit'){
   if(!owner||!editable||!plan.items.length)throw new ConflictError('Отправка недоступна')
+  const retired=await tx.learningAssignment.count({where:{taskId:{in:plan.items.map(i=>i.taskId)},program:{retiredAt:{not:null}}}})
+  if(retired)throw new ValidationError('В плане есть отменённая редакция обучения')
   const functions=[...new Set(plan.items.map(i=>i.functionId))]
   if(functions.some(f=>!f))throw new ValidationError('У задачи не определена функция')
   const reviewers=[]
