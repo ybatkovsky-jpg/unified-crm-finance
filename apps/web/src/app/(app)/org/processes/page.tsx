@@ -19,6 +19,7 @@ export default function ProcessesPage(){
   useEffect(()=>{void load().catch(e=>setError(e.message))},[])
   async function send(body:object){setBusy(true);setError('');try{const r=await fetch('/api/org/processes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error((await r.json()).message||'Операция недоступна');await load()}catch(e){setError(e instanceof Error?e.message:'Ошибка')}finally{setBusy(false)}}
   return <main className="space-y-4 p-4"><h1 className="text-xl font-semibold">Бизнес-процессы</h1>{error&&<p role="alert">{error}</p>}
+  {data?.manage&&<a href="/org/processes/graph">Визуальный конструктор</a>}
   {data?.manage&&<section className="space-y-3 rounded border p-3"><h2>Конструктор последовательных шагов</h2>
   <select aria-label="Шаблон для новой версии" value={templateId} onChange={e=>{setTemplateId(e.target.value);const t=data.templates.find(t=>t.id===e.target.value);if(t){setTitle(t.title);setDraft(t.versions[0]?.definition??[])}}}><option value="">Новый шаблон</option>{data.templates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select>
   <input aria-label="Название процесса" value={title} onChange={e=>setTitle(e.target.value)} className="block rounded border bg-background p-2"/>
