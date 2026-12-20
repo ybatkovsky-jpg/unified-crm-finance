@@ -1857,6 +1857,7 @@ model OrgProcessGraphDraft {
   versions OrgProcessGraphVersion[]
 }
 model OrgProcessGraphVersion {
+  triggers OrgProcessGraphTrigger[]
   runs OrgProcessGraphRun[]
   id String @id @default(uuid())
   draftId String
@@ -1905,4 +1906,17 @@ model OrgProcessGraphWork {
   @@index([assigneeId,status])
   @@index([reviewerId,status])
   @@index([status,dueDate])
+}
+
+model OrgProcessGraphTrigger {
+ id String @id @default(uuid())
+ versionId String
+ stageId String?
+ actorId String
+ enabled Boolean @default(true)
+ nextAt DateTime?
+ intervalMinutes Int?
+ version OrgProcessGraphVersion @relation(fields:[versionId],references:[id],onDelete:Restrict)
+ @@index([stageId,enabled])
+ @@index([enabled,nextAt])
 }

@@ -1,3 +1,4 @@
+import {enqueueStageGraphRuns} from './org-graph-triggers'
 /**
  * DealRepository - CRUD operations for Deal model
  *
@@ -183,7 +184,9 @@ export class DealRepository {
     const result=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const current=await lockDealForTransition(tx,dealId,scope)
-      return transitionLockedDeal(tx,current,toStageId,changedBy,comment,lossReason)
+      const transition=await transitionLockedDeal(tx,current,toStageId,changedBy,comment,lossReason)
+      if(transition.changed&&transition.historyId)await enqueueStageGraphRuns(tx,transition.toStage.id,transition.historyId)
+      return transition
     },{isolationLevel:'ReadCommitted'})
     // Only the committing real transition emits a notification. Await delivery
     // attempt after commit; the existing best-effort notification policy remains.
