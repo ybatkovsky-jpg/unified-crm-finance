@@ -23,6 +23,7 @@ vi.mock('../../lib/db/prisma', () => {
 
   const mockPrisma = {
     task: mockTask,
+    orgProcessGraphWork: { findUnique: vi.fn().mockResolvedValue(null) },
     orgProcessStep: { findUnique: vi.fn().mockResolvedValue(null) },
     auditLog:{create:vi.fn()},
     $queryRaw: vi.fn(),
