@@ -236,8 +236,8 @@ export class TaskTemplateRepository {
         if (!template.functionId) return null
         const wantRole = template.assigneeStrategy === 'function_head' ? 'head' : 'responsible'
         const a = await db.functionAssignment.findFirst({
-          where: { functionId: template.functionId, role: wantRole },
-          orderBy: { createdAt: 'asc' },
+          where: { functionId: template.functionId, role: wantRole, User: { isActive: true, deletedAt: null } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         })
         return a?.userId ?? null
       }

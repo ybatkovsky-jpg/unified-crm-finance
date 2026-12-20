@@ -18,7 +18,7 @@ describe('E06-01 occurrence identity',()=>{
   expect(await repo.materializeInstances(new Date('2026-01-05'))).toBe(3)
   expect(m.tx.$queryRaw.mock.calls[0][0].join('')).toContain('FROM "TaskTemplate"')
   expect(m.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(m.tx.taskTemplate.findUnique.mock.invocationCallOrder[0])
-  expect(m.tx.functionAssignment.findFirst).toHaveBeenCalledWith({where:{functionId:'f',role:'head'},orderBy:{createdAt:'asc'}})
+  expect(m.tx.functionAssignment.findFirst).toHaveBeenCalledWith({where:{functionId:'f',role:'head',User:{isActive:true,deletedAt:null}},orderBy:[{createdAt:'asc'},{id:'asc'}]})
   const arg=m.tx.task.createMany.mock.calls[0][0]
   expect(arg.skipDuplicates).toBe(true)
   expect(arg.data.map((x:any)=>x.plannedDate)).toEqual([start,new Date('2026-01-02T12:00:00Z'),end])

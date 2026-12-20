@@ -60,6 +60,26 @@ export interface TemplateData {
   User_TaskTemplate_fixedAssigneeToUser?: { id: string; name: string | null } | null
 }
 
+export type Reassignment = {
+  id: string; version: string; title: string; due: string | null; planned: string
+  functionName: string; from: string | null; to: string; oldName: string; newName: string; reason: string
+}
+
+export async function listReassignments(): Promise<{ data: Reassignment[] }> {
+  const response = await fetch(BASE_URL + '/tasks/reassign', { cache: 'no-store' })
+  if (!response.ok) return parseApiError(response)
+  return parseJson(response)
+}
+
+export async function confirmReassignments(rows: Reassignment[]): Promise<{ count: number }> {
+  const selected = rows.map(({ id, version, from, to }) => ({ id, version, from, to }))
+  const response = await fetch(BASE_URL + '/tasks/reassign', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ selected }),
+  })
+  if (!response.ok) return parseApiError(response)
+  return parseJson(response)
+}
+
 export interface OrgTaskData extends Participation {
   createdBy?: string
   id: string
@@ -207,7 +227,7 @@ export async function deleteTemplate(id: string): Promise<void> {
 
 // ── Предпросмотр RRULE ────────────────────────────────────────────────
 
-export async function previewRrule(body: { rrule: string; dtStart: string; count?: number }): Promise<{ dates: string[] }> {
+export async function previewRrule(body: { rrule: string; dtStart: string; count?: number; templateId?: string; startClock?: string | null; excludedDays?: string[]; dtEnd?: string }): Promise<{ dates: string[] }> {
   const response = await fetch(`${BASE_URL}/templates/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

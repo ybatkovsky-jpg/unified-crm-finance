@@ -105,7 +105,7 @@ function FunctionDetails({ fn, data, manage, saved }: {
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <section className="space-y-4 rounded-2xl border bg-card p-5">
       <h3 className="flex items-center gap-2 font-semibold"><Users size={18}/>{manage ? 'Назначения и замещения' : 'Моя роль'}</h3>
-      {manage && <p className="text-sm text-muted-foreground">Замещение действует по датам новых задач функции включительно, по Москве. Уже созданные задачи и права доступа сохраняются.</p>}
+      {manage && <p className="text-sm text-muted-foreground">Замещение действует по датам новых задач функции включительно, по Москве. Права доступа сохраняются. Чтобы передать уже созданные задачи, откройте <Link className="underline" href="/org/board">доску задач</Link> и нажмите «Сверить исполнителей».</p>}
       {manage && ['head','responsible'].map(role => !fn.assignments.some(a => a.role === role) &&
         <Link key={role} href="/org/structure" className="block text-sm underline">{role === 'head' ? 'Назначить руководителя' : 'Назначить исполнителя'}</Link>)}
       {fn.assignments.map(a => <div key={a.id} className="space-y-3 border-t pt-3">

@@ -1,5 +1,6 @@
 "use client"
 
+import { ReassignmentDialog } from "@/components/org/reassignment-dialog"
 import {TaskControlPanel,useEmployees} from "@/components/tasks/task-control"
 import { TaskChecklist } from "@/components/task-checklist"
 
@@ -101,13 +102,22 @@ export default function OrgBoardPage() {
     return [...map.entries()].map(([id, name]) => ({ id, name }))
   }, [tasks])
 
+  const [attention, setAttention] = useState<"all" | "late" | "unassigned" | "pending" | "review">("all")
+  const buckets = {
+    all: tasks,
+    late: tasks.filter(t => t.templateId && (isOverdue(t) || t.status === "failed")),
+    unassigned: tasks.filter(t => t.assigneeId === null && ["todo", "in_progress"].includes(t.status)),
+    pending: tasks.filter(t => t.control?.phase === "pending"),
+    review: tasks.filter(t => t.control?.phase === "review"),
+  }
+  const visible = buckets[attention]
   const grouped = useMemo(() => {
     const groups: Record<string, OrgTaskData[]> = { todo: [], in_progress: [], done: [], failed: [], cancelled: [] }
-    for (const t of tasks) {
+    for (const t of visible) {
       if (groups[t.status]) groups[t.status].push(t)
     }
     return groups
-  }, [tasks])
+  }, [visible])
 
   const handleDone = async (id: string) => {
     setBusyId(id)
@@ -128,7 +138,7 @@ export default function OrgBoardPage() {
     } finally { setBusyId(null) }
   }
 
-  if (meLoading || loading) {
+  if (meLoading || (loading && !tasks.length)) {
     return (
       <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <div className="flex justify-center py-12">
@@ -226,8 +236,14 @@ export default function OrgBoardPage() {
         </Select>
       </div>
 
-      {/* Список задач */}
-      {tasks.length === 0 ? (
+      <div className="flex flex-wrap gap-2">
+        {([["all", "Все"], ["late", "Пропущены по шаблону"], ["unassigned", "Без исполнителя"],
+          ["pending", "Ждут принятия"], ["review", "На проверке"]] as const).map(([key, title]) =>
+          <Button key={key} aria-pressed={attention === key} variant={attention === key ? "default" : "outline"}
+            onClick={() => setAttention(key)}>{title} · {buckets[key].length}</Button>)}
+        {isDirector && <ReassignmentDialog refresh={fetchData} />}
+      </div>
+      {visible.length === 0 ? (
         <Card>
           <CardContent className="pt-6">
             <p className="text-center text-muted-foreground py-8">
@@ -285,6 +301,7 @@ export default function OrgBoardPage() {
                                 {formatDate(t.dueDate)}
                               </span>
                             </span>
+                            {t.assigneeId === null && <Badge variant="outline">Без исполнителя</Badge>}
                             {t.User_Task_assigneeIdToUser && (
                               <span>👤 {t.User_Task_assigneeIdToUser.name}</span>
                             )}
