@@ -1,4 +1,4 @@
-export type GraphNode = { id:string; kind:'start'|'task'|'decision'|'end'; title:string; x:number; y:number; functionId?:string; hours?:number }
+export type GraphNode = { id:string; kind:'start'|'task'|'decision'|'end'|'fork'|'join'; title:string; x:number; y:number; functionId?:string; hours?:number }
 export type GraphEdge = { id:string; source:string; target:string; branch?:'yes'|'no' }
 export type ProcessGraph = { nodes:GraphNode[]; edges:GraphEdge[] }
 export function validateGraph(raw:unknown): ProcessGraph {
@@ -6,7 +6,7 @@ export function validateGraph(raw:unknown): ProcessGraph {
   if(!g || !Array.isArray(g.nodes)||!Array.isArray(g.edges)||g.nodes.length<2||g.nodes.length>100||g.edges.length>200) throw Error('Некорректный граф')
   const ids=new Set<string>(), edgeIds=new Set<string>()
   for(const n of g.nodes){
-    if(!n||typeof n.id!=='string'||!n.id||ids.has(n.id)||!['start','task','decision','end'].includes(n.kind)||typeof n.title!=='string'||!n.title.trim()||n.title.length>200||!Number.isFinite(n.x)||!Number.isFinite(n.y))throw Error('Некорректный блок')
+    if(!n||typeof n.id!=='string'||!n.id||ids.has(n.id)||!['start','task','decision','end','fork','join'].includes(n.kind)||typeof n.title!=='string'||!n.title.trim()||n.title.length>200||!Number.isFinite(n.x)||!Number.isFinite(n.y))throw Error('Некорректный блок')
     if(n.kind==='task'&& (typeof n.functionId!=='string'||!n.functionId.trim()||!Number.isInteger(n.hours)||n.hours!<1||n.hours!>720))throw Error('Укажите функцию и срок поручения')
     ids.add(n.id)
   }
@@ -21,6 +21,8 @@ export function validateGraph(raw:unknown): ProcessGraph {
     if(n.kind==='start'&&g.edges.some(e=>e.target===n.id))throw Error('Старт не имеет входов')
     if(n.kind==='decision'){
       if(out.length!==2||!out.some(e=>e.branch==='yes')||!out.some(e=>e.branch==='no'))throw Error('Решение требует выходы Да и Нет')
+    }else if(n.kind==='fork'){
+      if(out.length<2||out.some(e=>e.branch!==undefined))throw Error('Разветвление требует минимум два выхода')
     }else if(out.length!==(n.kind==='end'?0:1)||out.some(e=>e.branch!==undefined))throw Error('Некорректное число выходов')
   }
   const visited=new Set<string>(),active=new Set<string>()
@@ -37,6 +39,7 @@ export function validateGraph(raw:unknown): ProcessGraph {
 }
 export function previewGraph(raw:unknown,choices:Record<string,'yes'|'no'>={}){
   const g=validateGraph(raw)
+  if(g.nodes.some(n=>n.kind==='fork'||n.kind==='join'))throw Error('Для параллельного графа используйте runtime preview')
   let current=g.nodes.find(n=>n.kind==='start')!
   const path:GraphNode[]=[]
   while(true){
