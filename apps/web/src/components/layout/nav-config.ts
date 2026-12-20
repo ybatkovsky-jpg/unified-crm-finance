@@ -105,6 +105,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: Network,
     children: [
       { label: "Мои обязанности", href: "/org/duties", icon: Network },
+      { label: "Бизнес-процессы", href: "/org/processes", icon: Network },
       { label: "Внутренние проекты", href: "/org/projects", icon: FolderKanban },
       { label: "Доска задач", href: "/org/board", icon: ListTodo },
       { label: "Шаблоны задач", href: "/org/templates", icon: CalendarClock },
