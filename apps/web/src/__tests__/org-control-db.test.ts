@@ -104,9 +104,8 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       login(watcher)
       expect(await list()).toBeUndefined()
     } finally {
-      await prisma.auditLog.deleteMany({ where: { entityId: id } })
+      // AuditLog is append-only. Keep its users and cascade only task-owned records.
       await prisma.task.delete({ where: { id } })
-      await prisma.user.deleteMany({ where: { id: { in: users } } })
     }
   },
 )
