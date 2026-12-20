@@ -32,7 +32,7 @@ export default function OrgStructurePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [view, setView] = useState<"list" | "chart">("list")
+  const [view, setView] = useState<"list" | "chart">("chart")
 
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
@@ -362,7 +362,8 @@ export default function OrgStructurePage() {
           </CardContent></Card>
         ) : (
           <Card><CardContent className="pt-6">
-            <OrgChart departments={departments} functions={functions} />
+            <OrgChart departments={departments} functions={functions} refresh={fetchAll}
+              assign={fn => setAssignDialog({ functionId: fn.id, functionName: fn.name })} />
           </CardContent></Card>
         )
       )}
