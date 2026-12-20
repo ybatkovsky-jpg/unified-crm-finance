@@ -1,0 +1,4 @@
+CREATE TABLE "InstallationDeadline" ("id" TEXT PRIMARY KEY,"installationId" TEXT NOT NULL REFERENCES "Installation"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"agreedDue" TIMESTAMP(3) NOT NULL,"recordedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"actorId" TEXT NOT NULL,"reason" TEXT NOT NULL);
+CREATE INDEX "InstallationDeadline_installationId_recordedAt_idx" ON "InstallationDeadline"("installationId","recordedAt");
+CREATE TABLE "OrgKpiTarget" ("id" TEXT PRIMARY KEY,"functionId" TEXT NOT NULL REFERENCES "OrgFunction"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"metric" TEXT NOT NULL,"target" INTEGER NOT NULL,"minimum" INTEGER NOT NULL,"updatedBy" TEXT NOT NULL,"updatedAt" TIMESTAMP(3) NOT NULL,CHECK ("minimum">=0 AND "target">="minimum" AND "target"<=100));
+CREATE UNIQUE INDEX "OrgKpiTarget_functionId_metric_key" ON "OrgKpiTarget"("functionId","metric");

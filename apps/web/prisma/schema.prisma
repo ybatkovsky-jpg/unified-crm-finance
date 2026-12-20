@@ -890,6 +890,7 @@ model ProductionStage {
 }
 
 model Installation {
+  deadlineHistory InstallationDeadline[]
   id                 String               @id
   projectId          String
   number             Int
@@ -1230,6 +1231,7 @@ model FunctionCover {
 }
 
 model OrgFunction {
+  kpiTargets OrgKpiTarget[]
   weeklyItems OrgWeekItem[]
   weeklyReviews OrgWeekReview[]
   processSteps OrgProcessStep[]
@@ -1966,4 +1968,26 @@ model OrgWeekReview {
  reviewer User @relation(fields:[reviewerId],references:[id],onDelete:Restrict)
  @@unique([planId,functionId])
  @@index([reviewerId,status])
+}
+
+model InstallationDeadline {
+ id String @id @default(uuid())
+ installationId String
+ agreedDue DateTime
+ recordedAt DateTime @default(now())
+ actorId String
+ reason String
+ installation Installation @relation(fields:[installationId],references:[id],onDelete:Restrict)
+ @@index([installationId,recordedAt])
+}
+model OrgKpiTarget {
+ id String @id @default(uuid())
+ functionId String
+ metric String
+ target Int
+ minimum Int
+ updatedBy String
+ updatedAt DateTime @updatedAt
+ function OrgFunction @relation(fields:[functionId],references:[id],onDelete:Restrict)
+ @@unique([functionId,metric])
 }
