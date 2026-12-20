@@ -5,8 +5,8 @@ import {prisma} from '@/lib/db/prisma'
 import {launchGraph,actGraph,stopGraph} from '@/lib/db/org-graph-runtime'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
 import {scheduleCalendarReconcileForUsers} from '@/lib/google-calendar/schedule'
-export async function GET(request?:Request){
- const query=new URLSearchParams(request ? new URL(request.url).search : '')
+export async function GET(request:Request){
+ const query=new URL(request.url).searchParams
  const draft=query.get('draft')
  const actor=await getSession()
  if(!actor)return NextResponse.json({error:'Unauthorized'},{status:401})
