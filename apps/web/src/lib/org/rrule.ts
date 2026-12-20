@@ -195,17 +195,24 @@ function parseRruleSafe(ruleStr: string): ParsedRrule {
 export function previewDates(
   ruleStr: string,
   dtStart: Date,
-  count = 5
+  count = 5,
+  details: OccurrenceDetails & { dtEnd?: Date | null } = {}
 ): Date[] {
-  const rule = makeRule(ruleStr, dtStart)
-  if (!rule) return []
   if (!Number.isInteger(count) || count < 1 || count > 100) {
     throw new ValidationError('Preview count must be between 1 and 100')
   }
   if (!Number.isFinite(dtStart.getTime())) throw new ValidationError('Invalid dtStart')
-  const horizon = new Date(dtStart.getTime() + 5 * 366 * 24 * 3600 * 1000)
-  return rule.between(dtStart, horizon, true, (_date, index) => index < count)
-    .map((d) => new Date(d))
+  if (details.dtEnd && (!Number.isFinite(details.dtEnd.getTime()) || details.dtEnd < dtStart)) throw new ValidationError('Invalid dtEnd')
+  const rule = makeRule(ruleStr, dtStart)
+  if (!rule || details.pausedAt) return []
+  const horizon = new Date(Math.min(dtStart.getTime() + 5 * 366 * 24 * 3600 * 1000, details.dtEnd?.getTime() ?? Infinity))
+  const result: Date[] = []
+  rule.between(dtStart, horizon, true, date => {
+    const occurrence = scheduledOccurrences([date], details)[0]
+    if (occurrence) result.push(occurrence.dueDate)
+    return result.length < count
+  })
+  return result
 }
 
 export interface OccurrenceDetails {
