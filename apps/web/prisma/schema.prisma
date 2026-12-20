@@ -1025,7 +1025,48 @@ model Setting {
 /// type: measurement_1 | measurement_2 | installation | general | client.
 /// Перенос/пересоздание при неудаче: originalTaskId (корень цепочки),
 /// parentTaskId (предыдущая задача при переносе), failedReason.
+model OrgProject {
+  id          String @id @default(uuid())
+  number      Int @unique @default(autoincrement())
+  title       String
+  outcome     String
+  deadline    DateTime
+  createdBy   String
+  createdAt   DateTime @default(now())
+  deletedAt   DateTime?
+  creator     User @relation("OrgProjectCreator", fields: [createdBy], references: [id])
+  members     OrgProjectMember[]
+  stages      OrgProjectStage[]
+
+  @@index([deletedAt, deadline])
+}
+
+model OrgProjectMember {
+  projectId String
+  userId    String
+  role      String
+  project   OrgProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id])
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model OrgProjectStage {
+  id        String @id @default(uuid())
+  projectId String
+  name      String
+  position  Int
+  project   OrgProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+
+  @@unique([projectId, position])
+}
+
 model Task {
+  orgStageId String?
+  orgStage   OrgProjectStage? @relation(fields: [orgStageId], references: [id], onDelete: Restrict)
+  orgRequired Boolean @default(true)
   control TaskControl?
   observers TaskObserver[]
   checklist                  String[]  @default([])
@@ -1093,6 +1134,7 @@ model Task {
   @@unique([parentTaskId], map: "Task_parentTaskId_key")
   @@unique([templateId, plannedDate], map: "Task_templateId_plannedDate_key")
   @@index([orgFunctionId])
+  @@index([orgStageId])
 }
 
 /// Связь задачи с событием, созданным в личном Google Календаре исполнителя.
@@ -1321,6 +1363,8 @@ model ProjectPayment {
 }
 
 model User {
+  orgProjectsCreated OrgProject[] @relation("OrgProjectCreator")
+  orgProjectMemberships OrgProjectMember[]
   observedTasks TaskObserver[]
   reviews TaskControl[] @relation("TaskReviewer")
   acceptances TaskControl[] @relation("TaskAcceptor")

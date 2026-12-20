@@ -1,0 +1,71 @@
+import { bindMethods, parseJson, parseApiError } from './shared'
+
+export const statuses = { todo: 'К выполнению', in_progress: 'В работе', done: 'Готово' }
+export type Status = keyof typeof statuses
+type Person = { id: string; name: string }
+export type DraftTask = { title: string; assigneeId: string; required: boolean; due: string }
+export type Draft = {
+  title: string
+  outcome: string
+  deadline: string
+  leadId: string
+  observers: string[]
+  stages: { name: string; tasks: DraftTask[] }[]
+}
+export type ProjectTask = {
+  id: string
+  title: string
+  assigneeId: string
+  status: Status
+  dueDate: string
+  orgRequired: boolean
+  orgStageId: string
+}
+export type Project = {
+  id: string
+  number: number
+  title: string
+  outcome: string
+  deadline: string
+  members: { role: string; user: Person }[]
+  stages: { id: string; name: string; tasks: ProjectTask[] }[]
+}
+export type Workspace = { actor: string; manage: boolean; people: Person[]; projects: Project[] }
+
+export function progress(tasks: Pick<ProjectTask, 'orgRequired' | 'status'>[]) {
+  const required = tasks.filter((t) => t.orgRequired)
+  const done = required.filter((t) => t.status === 'done').length
+  return {
+    done,
+    total: required.length,
+    percent: required.length ? Math.floor((done * 100) / required.length) : 0,
+  }
+}
+
+class OrgProjectsClient {
+  constructor(private fetchFn: typeof fetch = (...args) => fetch(...args)) {}
+  private async request<T>(method: string, data?: unknown) {
+    const response = await this.fetchFn('/api/org/projects', {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    if (!response.ok) return parseApiError(response)
+    return parseJson<T>(response)
+  }
+  list() {
+    return this.request<Workspace>('GET')
+  }
+  create(draft: Draft) {
+    return this.request<{ id: string }>('POST', draft)
+  }
+  move(projectId: string, task: ProjectTask, status: Status) {
+    return this.request<{ id: string }>('PATCH', {
+      projectId,
+      taskId: task.id,
+      previous: task.status,
+      status,
+    })
+  }
+}
+export const orgProjectsApi = bindMethods(new OrgProjectsClient())

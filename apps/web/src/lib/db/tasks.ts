@@ -55,6 +55,12 @@ const ASSIGNEE_INCLUDE = {
   User_Task_assigneeIdToUser: { select: { id: true, name: true, email: true } },
 } as const
 
+async function checkProjectDate(tx:Prisma.TransactionClient,id:string,date:unknown) {
+  const {project} = await tx.orgProjectStage.findUniqueOrThrow({where:{id},select:{project:{select:{deadline:true}}}})
+  if(!(date instanceof Date) || !Number.isFinite(+date) || date > project.deadline)
+    throw new ValidationError('Срок задачи должен быть в пределах проекта')
+}
+
 export type TaskAuthorization=(task:Task,tx:Prisma.TransactionClient)=>Promise<void>
 
 export class TaskRepository {
@@ -162,6 +168,14 @@ export class TaskRepository {
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
       await this.assertLeaf(tx,id)
+      if(data.orgStageId!==undefined || data.orgRequired!==undefined) throw new ConflictError('Состав этапа фиксируется при создании проекта')
+      if(old.orgStageId) {
+        if ((data.assigneeId!==undefined && data.assigneeId!==old.assigneeId) ||
+            (data.status!==undefined && !['todo','in_progress','done'].includes(data.status)) ||
+            (data.type!==undefined && data.type!=='org') || data.projectId || data.dealId || data.contactId)
+          throw new ConflictError('Нельзя изменить состав проекта или отменить задачу этапа')
+        if(data.dueDate!==undefined) await checkProjectDate(tx,old.orgStageId,data.dueDate)
+      }
       if(old.observers?.length && ((data.type!==undefined && data.type!=='org') || old.observers.some(o=>o.userId===data.assigneeId)))
         throw new ConflictError('Сначала удалите наблюдателя или измените состав участников')
       assertControlledPatch(old.control,data,actorId===old.assigneeId)
@@ -200,7 +214,8 @@ export class TaskRepository {
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
       await this.assertLeaf(tx,id)
-      if(old.control||old.observers?.length){
+      if(old.orgStageId) await checkProjectDate(tx,old.orgStageId,newDueDate)
+      if(old.orgStageId||old.control||old.observers?.length){
         if(action==='recreate'||opts.cancel||opts.assigneeId!==undefined&&opts.assigneeId!==old.assigneeId||!['todo','in_progress'].includes(old.status)||old.control?.phase==='review')
           throw new ConflictError('Можно только перенести дату активного поручения')
         const moved=await tx.task.update({where:{id},data:{dueDate:newDueDate,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
@@ -281,6 +296,7 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
+      if(old.orgStageId)throw new ConflictError('Нельзя удалять задачи этапа проекта')
       if(old.control)throw new ConflictError('Нельзя удалить контролируемое поручение')
       if(dealTaskStep(id))throw new ConflictError('Автоматическая задача закрывается вместе с этапом сделки.')
       const task=await tx.task.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}})
