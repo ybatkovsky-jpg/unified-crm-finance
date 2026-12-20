@@ -1064,6 +1064,8 @@ model OrgProjectStage {
 }
 
 model Task {
+  orgSuccessors OrgProjectDependency[] @relation("OrgDependencyPredecessor")
+  orgPredecessors OrgProjectDependency[] @relation("OrgDependencySuccessor")
   orgSubtasks OrgProjectSubtask[] @relation("OrgSubtaskParent")
   orgSubtaskParents OrgProjectSubtask[] @relation("OrgSubtaskChild")
   orgStageId String?
@@ -1742,4 +1744,14 @@ model OrgProjectSubtask {
 
   @@id([parentId, childId])
   @@index([childId])
+}
+
+model OrgProjectDependency {
+  predecessorId String
+  successorId String
+  predecessor Task @relation("OrgDependencyPredecessor", fields: [predecessorId], references: [id], onDelete: Cascade)
+  successor Task @relation("OrgDependencySuccessor", fields: [successorId], references: [id], onDelete: Cascade)
+
+  @@id([predecessorId, successorId])
+  @@index([successorId])
 }
