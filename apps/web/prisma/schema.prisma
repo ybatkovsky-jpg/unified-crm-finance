@@ -1372,6 +1372,9 @@ model ProjectPayment {
 }
 
 model User {
+  graphRuns OrgProcessGraphRun[] @relation("GraphRunStarter")
+  graphAssignments OrgProcessGraphWork[] @relation("GraphWorkAssignee")
+  graphReviews OrgProcessGraphWork[] @relation("GraphWorkReviewer")
   processAssignments OrgProcessStep[] @relation("ProcessAssignee")
   processReviews OrgProcessStep[] @relation("ProcessReviewer")
   orgProjectMessages OrgProjectMessage[]
@@ -1867,6 +1870,9 @@ model OrgProcessGraphVersion {
 }
 
 model OrgProcessGraphRun {
+  starter User @relation("GraphRunStarter", fields:[startedBy],references:[id],onDelete:Restrict)
+  journal Json @default("[]")
+  @@index([startedBy])
   id String @id @default(uuid())
   versionId String
   eventKey String @unique
@@ -1882,6 +1888,8 @@ model OrgProcessGraphRun {
   @@index([status])
 }
 model OrgProcessGraphWork {
+  assignee User @relation("GraphWorkAssignee",fields:[assigneeId],references:[id],onDelete:Restrict)
+  reviewer User @relation("GraphWorkReviewer",fields:[reviewerId],references:[id],onDelete:Restrict)
   id String @id @default(uuid())
   runId String
   nodeId String
