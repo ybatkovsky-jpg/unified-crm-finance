@@ -1228,6 +1228,7 @@ model FunctionCover {
 }
 
 model OrgFunction {
+  processSteps OrgProcessStep[]
   profile FunctionProfile?
   id               String             @id
   departmentId     String
@@ -1370,6 +1371,8 @@ model ProjectPayment {
 }
 
 model User {
+  processAssignments OrgProcessStep[] @relation("ProcessAssignee")
+  processReviews OrgProcessStep[] @relation("ProcessReviewer")
   orgProjectMessages OrgProjectMessage[]
   orgProjectDocuments OrgProjectDocument[]
   orgProjectsCreated OrgProject[] @relation("OrgProjectCreator")
@@ -1819,6 +1822,10 @@ model OrgProcessRun {
   @@index([versionId])
 }
 model OrgProcessStep {
+  function OrgFunction @relation(fields: [functionId], references: [id], onDelete: Restrict)
+  assignee User @relation("ProcessAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  reviewer User @relation("ProcessReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  @@index([functionId])
   id String @id @default(uuid())
   runId String
   position Int
