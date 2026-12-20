@@ -119,7 +119,7 @@ export async function createFunction(body: { departmentId: string; name: string;
   return parseJson(response)
 }
 
-export async function updateFunction(id: string, body: { name?: string; description?: string }): Promise<{ data: FunctionData }> {
+export async function updateFunction(id: string, body: { name?: string; description?: string } | { fromDepartmentId: string; departmentId: string }): Promise<{ data: FunctionData }> {
   const response = await fetch(`${BASE_URL}/functions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
