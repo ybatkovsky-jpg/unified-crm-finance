@@ -167,7 +167,7 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
-      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
+      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})||await tx.orgProcessGraphWork.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
       await this.assertLeaf(tx,id)
       if(data.orgStageId!==undefined || data.orgRequired!==undefined) throw new ConflictError('Состав этапа фиксируется при создании проекта')
       if(old.orgStageId) {
@@ -214,7 +214,7 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
-      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
+      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})||await tx.orgProcessGraphWork.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
       await this.assertLeaf(tx,id)
       if(old.orgStageId) await checkProjectDate(tx,old.orgStageId,newDueDate)
       if(old.orgStageId||old.control||old.observers?.length){
@@ -298,7 +298,7 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
-      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
+      if(await tx.orgProcessStep.findUnique({where:{taskId:id},select:{id:true}})||await tx.orgProcessGraphWork.findUnique({where:{taskId:id},select:{id:true}})) throw new ConflictError('Управляйте задачей через бизнес-процесс')
       if(old.orgStageId)throw new ConflictError('Нельзя удалять задачи этапа проекта')
       if(old.control)throw new ConflictError('Нельзя удалить контролируемое поручение')
       if(dealTaskStep(id))throw new ConflictError('Автоматическая задача закрывается вместе с этапом сделки.')
