@@ -207,3 +207,25 @@ export function previewDates(
   return rule.between(dtStart, horizon, true, (_date, index) => index < count)
     .map((d) => new Date(d))
 }
+
+export interface OccurrenceDetails {
+  excludedDays?: readonly string[]
+  startClock?: string | null
+  pausedAt?: Date | null
+  pauseHistory?: unknown
+}
+export function scheduledOccurrences(dates: readonly Date[], details: OccurrenceDetails) {
+  if (details.pausedAt) return []
+  if (details.startClock != null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(details.startClock)) {
+    throw new ValidationError('Invalid startClock')
+  }
+  const excluded = new Set(details.excludedDays ?? [])
+  const pauses = Array.isArray(details.pauseHistory) ? details.pauseHistory : []
+  return dates.flatMap(plannedDate => {
+    const day = new Date(plannedDate.getTime() + 3 * 3600000).toISOString().slice(0,10)
+    const dueDate = details.startClock ? new Date(day + 'T' + details.startClock + ':00+03:00') : plannedDate
+    if (excluded.has(day) || pauses.some(p => p && typeof p.from === 'string' && typeof p.to === 'string' &&
+      dueDate.getTime() >= Date.parse(p.from) && dueDate.getTime() < Date.parse(p.to))) return []
+    return [{plannedDate, dueDate}]
+  })
+}
