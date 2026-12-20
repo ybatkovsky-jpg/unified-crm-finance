@@ -255,3 +255,7 @@ ORG-03A, ORG-03B, ORG-03C ACCEPTED; этап 3 технически CLOSED. Ре
 ### ORG-06A / этап 6 — техническая приёмка
 
 Принят Львом на `399f98f`: миграция применена, tsc 0, full 1177 passed/6 skipped, gated 1/1, build OK, UI открыт. Проверены идемпотентность, нагрузка, назначения, раздельные согласования, возврат, факт и перенос без изменения dueDate. Этап 6 технически CLOSED; прямой импорт повторяющихся шаблонов не подключён. Merge/deploy — владелец. ORG-07A OPEN: интеграция существующего LMS.
+
+### ORG-07A / этап 7 — техническая приёмка
+
+Принят Львом на `4de5075`: learning_retirement применена, tsc 0, full 1177 passed/7 skipped, gated org-week-learning-db 1/1, build OK. LMS identity, attempts preservation, own idempotent acknowledgement, mixed week 3/180, deadline preservation, reopen idempotency, retired allocation rejection подтверждены. Этап 7 технически CLOSED; полный API retirement/notification отдельно не подтверждён. Merge/deploy — владелец. ORG-08A OPEN: KPI монтажа.
