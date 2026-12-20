@@ -15,7 +15,7 @@ import "./calendar.css"
 
 const plugins = [dayGrid, timeGrid, list]
 const views = { dayGridMonth: "Месяц", timeGridWeek: "Неделя", timeGridDay: "День", listWeek: "Повестка" }
-const sources = { crm: "Задачи CRM", org: "Орг-задачи", google: "Google" }
+const sources = { crm: "Задачи CRM", org: "Орг-задачи", project: "Внутренние проекты", google: "Google" }
 type Source = keyof typeof sources
 type Status = { configured: boolean; connected: boolean; status: string | null }
 

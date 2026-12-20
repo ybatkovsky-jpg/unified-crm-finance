@@ -523,7 +523,7 @@ export async function calendarFeed(userId: string, start: Date, end: Date) {
       assigneeId: userId, deletedAt: null, status: { in: ["todo", "in_progress"] },
       dueDate: { gte: new Date(start.getTime() - TASK_DURATION_MAX_MINUTES * 60000), lt: end },
     },
-    select: { id: true, title: true, type: true, dueDate: true, durationMinutes: true },
+    select: { id: true, title: true, type: true, dueDate: true, durationMinutes: true, orgStageId: true },
   })
   const local = tasks.flatMap(task => {
     if (!task.dueDate) return []
@@ -532,7 +532,7 @@ export async function calendarFeed(userId: string, start: Date, end: Date) {
     return [{
       id: task.id, title: task.title, start: task.dueDate.toISOString(),
       end: task.durationMinutes ? finish.toISOString() : undefined,
-      sourceKind: task.type === "org" ? "org" : "crm",
+      sourceKind: task.orgStageId ? "project" : task.type === "org" ? "org" : "crm",
     }]
   })
   const connection = await prisma.googleCalendarConnection.findUnique({ where: { userId } })

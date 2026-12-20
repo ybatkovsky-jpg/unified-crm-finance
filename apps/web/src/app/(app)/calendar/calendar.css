@@ -18,3 +18,5 @@
 .work-calendar .fc-daygrid-event { padding: 2px 4px; }
 .work-calendar .fc { font-size: .85rem; }
 .work-calendar .fc-col-header-cell { padding: .5rem 0; }
+
+.work-calendar .source-project { --tone: #7353a6; }
