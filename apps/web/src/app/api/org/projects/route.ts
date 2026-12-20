@@ -25,6 +25,7 @@ async function handle(request: Request) {
       scheduleCalendarReconcileForUsers(assignees)
       return NextResponse.json({ id }, { status: 201 })
     }
+    if (body?.action === 'add' || body?.action === 'remove') return NextResponse.json(await orgProjects.subtask(session, body))
     const task = await orgProjects.move(session, body)
     scheduleCalendarReconcileForUsers([task.assigneeId])
     return NextResponse.json({ id: task.id })

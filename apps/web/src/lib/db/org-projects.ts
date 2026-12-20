@@ -72,6 +72,18 @@ async function people(db: Pick<Prisma.TransactionClient, 'user'>, ids?: string[]
     .map(({ id, name }) => ({ id, name }))
 }
 
+export function assertSubtaskAcyclic(edges: { parentId: string; childId: string }[], parentId: string, childId: string) {
+  const pending = [childId]
+  const seen = new Set<string>()
+  while (pending.length) {
+    const id = pending.pop()!
+    if (id === parentId) throw new ConflictError('Связь создаёт цикл подзадач')
+    if (seen.has(id)) continue
+    seen.add(id)
+    for (const edge of edges) if (edge.parentId === id) pending.push(edge.childId)
+  }
+}
+
 class OrgProjectsRepository {
   async list(actor: SessionUser) {
     const manage = isAdminOrDirector(actor)
@@ -101,6 +113,8 @@ class OrgProjectsRepository {
                 dueDate: true,
                 orgRequired: true,
                 orgStageId: true,
+                orgSubtasks: { where: { child: { deletedAt: null } }, select: { childId: true } },
+                orgSubtaskParents: { where: { parent: { deletedAt: null } }, select: { parentId: true } },
               },
             },
           },
@@ -152,6 +166,39 @@ class OrgProjectsRepository {
       },
       { timeout: 15000 },
     )
+  }
+
+  async subtask(actor: SessionUser, input: unknown) {
+    const body = object(input)
+    const projectId = field(body.projectId)
+    const parentId = field(body.parentId)
+    const childId = field(body.childId)
+    if (parentId === childId) throw new ValidationError('Задача не может быть собственной подзадачей')
+    if (body.action !== 'add' && body.action !== 'remove') throw new ValidationError('Недопустимое действие')
+    return prisma.$transaction(async (extended) => {
+      const tx = extended as unknown as Prisma.TransactionClient
+      // Serialize all hierarchy edits for this project before reading edges.
+      await tx.$queryRaw`SELECT id FROM "OrgProject" WHERE id = ${projectId} FOR UPDATE`
+      const project = await tx.orgProject.findFirst({
+        where: { id: projectId, deletedAt: null, ...(isAdminOrDirector(actor) ? {} : { members: { some: { userId: actor.id, role: 'lead' } } }) },
+        select: { id: true },
+      })
+      if (!project) throw new NotFoundError('Проект недоступен')
+      const nodes = await tx.task.findMany({
+        where: { type: 'org', deletedAt: null, orgStage: { projectId } },
+        select: { id: true },
+      })
+      const ids = nodes.map(n => n.id)
+      if (!ids.includes(parentId) || !ids.includes(childId)) throw new NotFoundError('Задача проекта недоступна')
+      if (body.action === 'remove') {
+        await tx.orgProjectSubtask.deleteMany({ where: { parentId, childId } })
+      } else {
+        const edges = await tx.orgProjectSubtask.findMany({ where: { parentId: { in: ids } }, select: { parentId: true, childId: true } })
+        assertSubtaskAcyclic(edges, parentId, childId)
+        await tx.orgProjectSubtask.upsert({ where: { parentId_childId: { parentId, childId } }, create: { parentId, childId }, update: {} })
+      }
+      return { parentId, childId }
+    }, { isolationLevel: 'ReadCommitted' })
   }
 
   async move(actor: SessionUser, input: unknown) {

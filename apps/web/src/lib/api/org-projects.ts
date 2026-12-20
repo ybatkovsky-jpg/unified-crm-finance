@@ -20,6 +20,8 @@ export type ProjectTask = {
   dueDate: string
   orgRequired: boolean
   orgStageId: string
+  orgSubtasks?: { childId: string }[]
+  orgSubtaskParents?: { parentId: string }[]
 }
 export type Project = {
   id: string
@@ -58,6 +60,9 @@ class OrgProjectsClient {
   }
   create(draft: Draft) {
     return this.request<{ id: string }>('POST', draft)
+  }
+  subtask(projectId: string, parentId: string, childId: string, action: 'add' | 'remove') {
+    return this.request<{ parentId: string; childId: string }>('PATCH', { projectId, parentId, childId, action })
   }
   move(projectId: string, task: ProjectTask, status: Status) {
     return this.request<{ id: string }>('PATCH', {
