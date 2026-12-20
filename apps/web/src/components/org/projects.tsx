@@ -71,6 +71,24 @@ export default function Projects() {
             </div>
           )}
           <p className="font-medium [overflow-wrap:anywhere]">{task.title}</p>
+          {(task.orgPredecessors ?? []).map(({ predecessorId }) => (
+            <div key={predecessorId} className="flex items-center gap-2 text-xs">
+              <span>Зависит от: {items.find(t => t.id === predecessorId)?.title ?? predecessorId}</span>
+              {hierarchyEditable && <button type="button" disabled={busy} className="underline" aria-label={'Удалить зависимость ' + predecessorId} onClick={() => void run(async () => { await orgProjectsApi.dependency(project.id, predecessorId, task.id, 'remove') })}>Удалить</button>}
+            </div>
+          ))}
+          {(task.orgSuccessors ?? []).map(({ successorId }) => (
+            <p key={successorId} className="text-xs text-muted-foreground">Предшествует: {items.find(t => t.id === successorId)?.title ?? successorId}</p>
+          ))}
+          {hierarchyEditable && (
+            <select aria-label={'Добавить зависимость · ' + task.title} className="mt-2 max-w-full rounded border bg-background p-1 text-xs" disabled={busy} value="" onChange={e => {
+              const predecessorId = e.target.value
+              if (predecessorId) void run(async () => { await orgProjectsApi.dependency(project.id, predecessorId, task.id, 'add') })
+            }}>
+              <option value="">Добавить предшественника…</option>
+              {items.filter(t => t.id !== task.id && !(task.orgPredecessors ?? []).some(link => link.predecessorId === t.id)).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+          )}
           {(task.orgSubtaskParents ?? []).map(({ parentId }) => (
             <p key={parentId} className="text-xs text-muted-foreground">Подзадача: {items.find(t => t.id === parentId)?.title ?? parentId}</p>
           ))}
