@@ -1,3 +1,4 @@
+import {initialize,completeNode,isComplete} from './process-graph-runtime'
 export type GraphNode = { id:string; kind:'start'|'task'|'decision'|'end'|'fork'|'join'; title:string; x:number; y:number; functionId?:string; hours?:number }
 export type GraphEdge = { id:string; source:string; target:string; branch?:'yes'|'no' }
 export type ProcessGraph = { nodes:GraphNode[]; edges:GraphEdge[] }
@@ -39,7 +40,18 @@ export function validateGraph(raw:unknown): ProcessGraph {
 }
 export function previewGraph(raw:unknown,choices:Record<string,'yes'|'no'>={}){
   const g=validateGraph(raw)
-  if(g.nodes.some(n=>n.kind==='fork'||n.kind==='join'))throw Error('Для параллельного графа используйте runtime preview')
+  if(g.nodes.some(n=>n.kind==='fork'||n.kind==='join')){
+    let state=initialize(g)
+    while(true){
+      const next=g.nodes.find(n=>state.nodes[n.id]==='active'&&(n.kind==='task'||(n.kind==='decision'&&choices[n.id])))
+      if(!next)break
+      state=completeNode(g,state,next.id,next.kind==='decision'?choices[next.id]:undefined)
+    }
+    const path=g.nodes.filter(n=>state.nodes[n.id]==='done')
+    const decision=g.nodes.find(n=>state.nodes[n.id]==='active'&&n.kind==='decision')
+    if(decision)path.push(decision)
+    return {path,complete:isComplete(state),state}
+  }
   let current=g.nodes.find(n=>n.kind==='start')!
   const path:GraphNode[]=[]
   while(true){
