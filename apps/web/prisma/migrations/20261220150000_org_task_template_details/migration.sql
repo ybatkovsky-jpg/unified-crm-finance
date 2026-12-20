@@ -1,0 +1,12 @@
+ALTER TABLE "TaskTemplate"
+  ADD COLUMN "startClock" TEXT,
+  ADD COLUMN "durationMinutes" INTEGER,
+  ADD COLUMN "excludedDays" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "checklist" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "instructionId" TEXT,
+  ADD COLUMN "pausedAt" TIMESTAMP(3),
+  ADD COLUMN "pauseHistory" JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE "Task"
+  ADD COLUMN "checklist" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "checkedItems" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[],
+  ADD COLUMN "instructionId" TEXT;
