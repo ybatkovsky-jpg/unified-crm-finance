@@ -36,6 +36,43 @@ const STRATEGY_LABELS: Record<string, string> = {
 
 interface UserOption { id: string; name: string; email: string }
 
+function TemplateForecast({id,active}:{id:string;active:boolean}){
+ const [rows,setRows]=useState<{plannedDate:string;dueDate:string;exists:boolean}[]>([])
+ const [selected,setSelected]=useState<string[]>([])
+ const [period,setPeriod]=useState(7)
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState("")
+ const [loaded,setLoaded]=useState(false)
+ const [message,setMessage]=useState("")
+ const [window,setWindow]=useState<{from:string;to:string}|null>(null)
+ useEffect(()=>{setRows([]);setSelected([]);setLoaded(false);setWindow(null)},[id,active])
+ async function post(endpoint:string,body:object){
+  const r=await fetch('/api/org/templates/'+endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({templateId:id,...body})})
+  const data=await r.json();if(!r.ok)throw new Error(data.message||data.error||"Ошибка");return data
+ }
+ async function load(range:{from:string;to:string}){
+  const result=await post('forecast',range);setRows(result.data);setSelected([]);setLoaded(true);setWindow(range)
+ }
+ async function forecast(days:number){
+  setBusy(true);setError("");setMessage("");setPeriod(days);setRows([]);setSelected([]);setLoaded(false)
+  const day=new Date(Date.now()+3*3600000).toISOString().slice(0,10)
+  const from=new Date(day+'T00:00:00+03:00')
+  try{await load({from:from.toISOString(),to:new Date(from.getTime()+days*86400000-1).toISOString()})}catch(e){setError(String(e))}finally{setBusy(false)}
+ }
+ async function importSelected(){
+  if(!window||!selected.length)return
+  setBusy(true);setError("");setMessage("")
+  try{const result=await post('import',{plannedDates:selected});setMessage('Создано задач: '+result.created);await load(window)}catch(e){setError(String(e))}finally{setBusy(false)}
+ }
+ return <div className="space-y-2 border-t pt-2">
+  <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy||!active} onClick={()=>void forecast(7)}>Прогноз 7 дней</Button><Button size="sm" variant="outline" disabled={busy||!active} onClick={()=>void forecast(31)}>Прогноз 31 день</Button></div>
+  {loaded&&<p className="text-xs">Следующие {period} дней, МСК. {rows.length===0?"Нет повторений":""}</p>}
+  {rows.map(row=><label key={row.plannedDate} className="flex gap-2 text-sm"><input type="checkbox" disabled={busy||row.exists||!active} checked={selected.includes(row.plannedDate)} onChange={e=>setSelected(prev=>e.target.checked?[...prev,row.plannedDate]:prev.filter(x=>x!==row.plannedDate))}/>{new Date(row.dueDate).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})}{row.exists?" — уже создана":""}</label>)}
+  {loaded&&<Button size="sm" disabled={busy||!active||!selected.length} onClick={()=>void importSelected()}>Импортировать ({selected.length})</Button>}
+  {message&&<p role="status">{message}</p>}{error&&<p role="alert" className="text-destructive">{error}</p>}
+ </div>
+}
+
 export default function OrgTemplatesPage() {
   const { me, loading: meLoading } = useMe()
   const [templates, setTemplates] = useState<TemplateData[]>([])
@@ -256,6 +293,7 @@ export default function OrgTemplatesPage() {
                       <span>→ {t.User_TaskTemplate_fixedAssigneeToUser.name}</span>
                     )}
                   </div>
+                  {t.rrule && <TemplateForecast id={t.id} active={t.isActive}/>}
                 </CardContent>
               </Card>
             )
