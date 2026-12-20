@@ -6,7 +6,7 @@
  * Используется RRULE-конструктором в UI для живого предпросмотра.
  */
 import { NextRequest, NextResponse } from 'next/server'
-import { previewDates } from '@/lib/org/rrule'
+import { previewDates, scheduledOccurrences } from '@/lib/org/rrule'
 import { getSession } from '@/lib/auth/session'
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -30,7 +30,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         (end && (!Number.isFinite(end.getTime()) || end < start))) {
       return NextResponse.json({ error: 'Invalid preview range or count' }, { status: 400 })
     }
-    const dates = previewDates(body.rrule, start, count).filter(d => !end || d <= end)
+    const dates = scheduledOccurrences(previewDates(body.rrule, start, count).filter(d => !end || d <= end), {
+      excludedDays: body.excludedDays,
+      startClock: body.startClock,
+    }).map(o => o.dueDate)
     return NextResponse.json({
       dates: dates.map((d) => d.toISOString()),
     })
