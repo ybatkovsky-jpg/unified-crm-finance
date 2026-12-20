@@ -1,7 +1,7 @@
 import { randomUUID, randomInt, createHash } from 'node:crypto'
 import type { LearningProgram, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
-import { lockUserAdministration } from '@/lib/auth/user-mutation'
+import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutation'
 import { auditTask } from '@/lib/db/task-audit'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 import { parseProgram, progress, scoreAttempt, validateAnswer, type LearningMaterial, type LearningQuestion } from '@/lib/learning/program'
@@ -37,13 +37,13 @@ export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: s
   if (!user || !user.isActive || user.deletedAt) return 0
   const roles = user.UserRole.map(role => role.Role.code)
   const published = await tx.learningProgram.findMany({
-    where: { publishedAt: { not: null }, retiredAt: null }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
   })
   const latest = new Map<string, LearningProgram>()
   for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
   let count = 0
   for (const program of latest.values()) {
-    if (!program.roleCodes.some(role => roles.includes(role))) continue
+    if (program.retiredAt || !program.roleCodes.some(role => roles.includes(role))) continue
     if (await tx.learningAssignment.findUnique({ where: { userId_programId: { userId, programId: program.id } } })) continue
     await createAssignment(tx, userId, actorId, program)
     count++
@@ -68,7 +68,7 @@ export async function bulkAssign(tx: Tx, input: unknown, actorId: string, previe
     include: { UserRole: { include: { Role: true } } } })
   if (users.length !== ids.length) throw new ValidationError('Состав сотрудников изменился. Обновите список.')
   const published = await tx.learningProgram.findMany({
-    where: { publishedAt: { not: null }, retiredAt: null }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
   })
   const latest = new Map<string, LearningProgram>()
   for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
@@ -77,7 +77,7 @@ export async function bulkAssign(tx: Tx, input: unknown, actorId: string, previe
   const rows = []
   for (const id of ids) {
     const user = users.find(u => u.id === id)!
-    const eligible = [...latest.values()].filter(p => p.roleCodes.some(role => user.UserRole.some(r => r.Role.code === role)))
+    const eligible = [...latest.values()].filter(p => !p.retiredAt && p.roleCodes.some(role => user.UserRole.some(r => r.Role.code === role)))
     const pending = eligible.filter(p => !existing.some(a => a.userId === id && a.programId === p.id)).length
     const assigned = preview ? pending : await assignPublishedPrograms(tx, id, actorId)
     if (!preview && assigned !== pending) throw new ConflictError('Состав назначений изменился. Повторите просмотр.')
@@ -151,12 +151,12 @@ export async function learningOverview(userId: string, roles: string[], leadersh
     where: { userId }, include: { program: true, attempts: { orderBy: { number: 'asc' } } }, orderBy: { createdAt: 'desc' },
   })
   const published = await prisma.learningProgram.findMany({
-    where: { publishedAt: { not: null }, retiredAt: null }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
   })
   const latest = new Map<string, LearningProgram>()
   for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
   return {
-    catalog: [...latest.values()].filter(program => leadership || program.roleCodes.some(role => roles.includes(role)))
+    catalog: [...latest.values()].filter(program => !program.retiredAt && (leadership || program.roleCodes.some(role => roles.includes(role))))
       .map(program => ({ id: program.id, title: program.title, version: program.version, materials: materials(program) })),
     assignments: own.map(({ program, attempts, ...assignment }) => ({
       ...assignment, title: program.title, version: program.version, retiredAt: program.retiredAt, retiredReason: program.retiredReason,
@@ -167,9 +167,9 @@ export async function learningOverview(userId: string, roles: string[], leadersh
       attempts: attempts.map(({ id, number, score, passed, submittedAt, startedAt }) => ({ id, number, score, passed, submittedAt, startedAt })),
     })),
     management: leadership ? {
-      programs: await prisma.learningProgram.findMany({ select: { id: true, code: true, title: true, version: true, roleCodes: true, publishedAt: true, reminderOffsets: true } }),
+      programs: await prisma.learningProgram.findMany({ select: { id: true, code: true, title: true, version: true, roleCodes: true, publishedAt: true, retiredAt: true, retiredReason: true, reminderOffsets: true } }),
       users: await prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true, UserRole: { select: { Role: { select: { code: true } } } } } }),
-      results: await prisma.learningAssignment.findMany({ include: { user: { select: { name: true } }, program: { select: { title: true } },
+      results: await prisma.learningAssignment.findMany({ include: { user: { select: { name: true } }, program: { select: { title: true, retiredAt: true, version: true } },
         task: { select: { status: true, deletedAt: true } }, attempts: { orderBy: { number: 'asc' }, select: { number: true, score: true, passed: true, submittedAt: true } } }, orderBy: { createdAt: 'desc' } }).then(results => results.map(result => ({ ...result, discrepancy: assignmentDiscrepancy(result.completedAt, result.task) }))),
     } : undefined,
   }
@@ -293,6 +293,7 @@ export async function retireProgram(id:string,actorId:string,reason:string){
  if(typeof reason!=='string'||!reason.trim()||reason.length>4000)throw new ValidationError('Укажите причину отмены редакции')
  return transaction(async tx=>{
  await lockUserAdministration(tx)
+ if(!await hasLiveLeadership(tx,actorId))throw new NotFoundError('Редакция недоступна')
  await tx.$queryRaw`SELECT id FROM "LearningProgram" WHERE id=${id} FOR UPDATE`
  const program=await tx.learningProgram.findUnique({where:{id}})
  if(!program?.publishedAt)throw new NotFoundError('Редакция не найдена')
