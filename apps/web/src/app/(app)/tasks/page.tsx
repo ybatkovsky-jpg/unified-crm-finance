@@ -67,6 +67,7 @@ export default function MyTasksPage() {
   const { me, loading: meLoading } = useMe()
   const people=useEmployees(!!me?.roleCodes?.some(role=>role==='admin'||role==='director'))
   const [order,setOrder]=useState(emptyOrder)
+  const [participation, setParticipation] = useState<"all" | "mine" | "control" | "watch">("all")
   const [tasks, setTasks] = useState<TaskData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -263,8 +264,14 @@ export default function MyTasksPage() {
     )
   }
 
-  const active = tasks.filter((t) => !["done", "cancelled"].includes(t.status))
-  const done = tasks.filter((t) => t.status === "done")
+  const buckets = {
+    all: tasks,
+    mine: tasks.filter(t => t.assigneeId === me?.id || t.permissions?.executor),
+    control: tasks.filter(t => t.control && (t.control.reviewerId === me?.id || t.createdBy === me?.id)),
+    watch: tasks.filter(t => t.permissions?.watching),
+  }
+  const active = buckets[participation].filter(t => !["done", "cancelled"].includes(t.status))
+  const done = buckets[participation].filter(t => t.status === "done")
 
   return (
     <div className="container mx-auto min-w-0 p-3 sm:p-6 space-y-6">
@@ -278,6 +285,12 @@ export default function MyTasksPage() {
             <span className="ml-1">Новая задача</span>
           </Button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Участие в задачах">
+        {([["all", "Все"], ["mine", "Исполняю"], ["control", "Контролирую"], ["watch", "Наблюдаю"]] as const).map(([key, title]) =>
+          <Button key={key} aria-pressed={participation === key} variant={participation === key ? "default" : "outline"}
+            onClick={() => setParticipation(key)}>{title} · {buckets[key].filter(t => !["done", "cancelled"].includes(t.status)).length}</Button>)}
       </div>
 
       {/* Активные задачи */}

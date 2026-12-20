@@ -136,6 +136,7 @@ const labels: Record<string, string> = {
 }
 const verbs: Record<string, string> = {
   create: 'Создано',
+  enableReview: 'Включены принятие и проверка результата',
   accept: 'Принято в работу',
   submit: 'Результат',
   approve: 'Результат принят',
@@ -147,7 +148,7 @@ export function TaskControlPanel({
   refresh,
   people,
 }: {
-  task: Participation & { id: string; type: string; assigneeId?: string | null; createdBy?: string }
+  task: Participation & { id: string; type: string; status: string; templateId?: string | null; checkedItems?: number[]; assigneeId?: string | null; createdBy?: string }
   refresh: () => Promise<void>
   people: Employee[]
 }) {
@@ -167,7 +168,9 @@ export function TaskControlPanel({
         body: JSON.stringify(
           action === 'observers'
             ? { action, userIds: ids }
-            : { action, comment, eventId: c?.events.at(-1)?.id },
+            : action === 'enableReview'
+              ? { action, expectedAssigneeId: task.assigneeId }
+              : { action, comment, eventId: c?.events.at(-1)?.id },
         ),
       })
       if (!res.ok) {
@@ -197,6 +200,12 @@ export function TaskControlPanel({
   const last = c?.events.filter((e) => e.comment).slice(-1)[0]
   return (
     <div className="grid gap-1 my-1 text-xs break-words">
+      {!c && p.manage && !p.executor && task.templateId && task.assigneeId && task.status === 'todo' && !task.checkedItems?.length &&
+        <details>
+          <summary className="cursor-pointer font-medium text-primary">Взять на контроль</summary>
+          <p className="my-2">Исполнитель должен принять эту задачу и отправить вам результат. Остальные повторения не изменятся.</p>
+          {button('enableReview', 'Включить проверку')}
+        </details>}
       {p.watching && <span>Наблюдаю · только чтение</span>}
       {c && (
         <>

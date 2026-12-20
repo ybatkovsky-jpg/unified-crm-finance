@@ -109,3 +109,42 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
     }
   },
 )
+
+it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
+  'enables review once on an assigned template occurrence without changing its siblings',
+  async () => {
+    const [boss, worker] = [randomUUID(), randomUUID()]
+    const [templateId, first, second] = [randomUUID(), randomUUID(), randomUUID()]
+    await prisma.user.createMany({ data: [boss, worker].map(id => ({
+      id, name: id, email: id + '@example.invalid', updatedAt: new Date(), passwordHash: 'disabled',
+    })) })
+    await prisma.taskTemplate.create({ data: {
+      id: templateId, title: 'Пилот проверки', dtStart: new Date(), createdBy: boss, updatedAt: new Date(),
+      assigneeStrategy: 'fixed', fixedAssigneeId: worker, rrule: 'FREQ=DAILY',
+    } })
+    await prisma.task.createMany({ data: [first, second].map((id, i) => ({
+      id, createdBy: boss, assigneeId: worker, templateId, type: 'org', title: 'Проверка', updatedAt: new Date(),
+      plannedDate: new Date(Date.UTC(2030, 0, i + 1)),
+    })) })
+    const enable = (expectedAssigneeId: string) => action(new NextRequest('http://localhost/api/tasks/' + first + '/control', {
+      method: 'POST', body: JSON.stringify({ action: 'enableReview', expectedAssigneeId, reviewerId: worker }),
+    }), { params: Promise.resolve({ id: first }) })
+    try {
+      session.id = worker
+      session.roleCodes = ['installer']
+      expect((await enable(worker)).status).toBe(403)
+      session.id = boss
+      session.roleCodes = ['director']
+      expect((await enable(boss)).status).toBe(409)
+      const responses = await Promise.all([enable(worker), enable(worker)])
+      expect(responses.map(r => r.status).sort()).toEqual([200, 409])
+      expect(await prisma.taskControl.findUnique({ where: { taskId: first } })).toMatchObject({
+        phase: 'pending', reviewerId: boss, requiresAcceptance: true, requiresReview: true,
+      })
+      expect(await prisma.taskControl.findUnique({ where: { taskId: second } })).toBeNull()
+    } finally {
+      await prisma.task.deleteMany({ where: { id: { in: [first, second] } } })
+      await prisma.taskTemplate.delete({ where: { id: templateId } })
+    }
+  },
+)

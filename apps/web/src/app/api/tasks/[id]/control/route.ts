@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { getSession } from '@/lib/auth/session'
-import { isAdminOrDirector, requireSectionAccess } from '@/lib/auth/permissions'
+import { isAdminOrDirector, requireSectionWrite } from '@/lib/auth/permissions'
 import { taskMutationError } from '@/lib/auth/task-mutation'
 import { prisma } from '@/lib/db/prisma'
 import { auditTask } from '@/lib/db/task-audit'
@@ -15,7 +15,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     const actor = await getSession()
     if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const denied = requireSectionAccess(actor, 'tasks')
+    const denied = requireSectionWrite(actor, 'tasks')
     if (denied) return denied
     const { id } = await params
     const body = await request.json().catch(() => null)
@@ -32,6 +32,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         if (!task || task.deletedAt || task.type !== 'org' || isLearningTask(id) || dealTaskStep(id))
           throw new NotFoundError('Поручение не найдено')
         const c = task.control
+        if (body.action === 'enableReview') {
+          if (!lead || requireSectionWrite(actor, 'org')) throw new ControlDenied()
+          if (c || !task.templateId || task.dealId || task.projectId || task.contactId || task.status !== 'todo' ||
+              !task.assigneeId || task.assigneeId !== body.expectedAssigneeId || task.assigneeId === actor.id ||
+              task.completedAt || task.checkedItems.length) {
+            throw new ConflictError('Нужна новая задача из шаблона с другим исполнителем. Обновите список.')
+          }
+          await tx.taskControl.create({ data: {
+            taskId: id, requiresAcceptance: true, requiresReview: true, reviewerId: actor.id, phase: 'pending',
+            events: { create: { actorId: actor.id, action: 'enableReview' } },
+          } })
+          await tx.task.update({ where: { id }, data: { updatedAt: new Date() } })
+          return { status: task.status, assigneeId: task.assigneeId }
+        }
         if (body.action === 'observers') {
           if (!lead) throw new ControlDenied()
           const ids: unknown = body.userIds
