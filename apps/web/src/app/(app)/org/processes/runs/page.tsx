@@ -15,7 +15,7 @@ export default function RunsPage(){
  const run=data?.runs.find(r=>r.id===id)??data?.runs[0]
  const colors={pending:'#94a3b8',active:'#2563eb',done:'#15803d',skipped:'#64748b'}
  const act=(action:string,nodeId:string,choice?:'yes'|'no')=>void send({action,runId:run?.id,nodeId,choice,reason})
- return <main className="space-y-4 p-4"><Link href="/org/processes">Бизнес-процессы</Link><h1>Исполнение графов</h1>{error&&<p role="alert">{error}</p>}
+ return <main className="space-y-4 p-4"><Link href="/org/processes">Бизнес-процессы</Link><h1>Исполнение графов</h1>{data?.manage&&<Link href="/org/processes/triggers">Настроить автоматизацию</Link>}{error&&<p role="alert">{error}</p>}
  {data?.manage&&<section><select aria-label="Версия" value={version} onChange={e=>setVersion(e.target.value)}><option value="">Выберите версию</option>{data.versions.map(v=><option key={v.id} value={v.id}>{v.title} v{v.number}</option>)}</select><input aria-label="Ключ запуска" value={key} onChange={e=>setKey(e.target.value)}/><button onClick={()=>setKey(crypto.randomUUID())}>Новый ключ</button><button disabled={busy||!version||!key} onClick={()=>void send({action:'launch',versionId:version,eventKey:key})}>Запустить</button></section>}
  <select aria-label="Запуск" value={run?.id??''} onChange={e=>setId(e.target.value)}>{data?.runs.map(r=><option key={r.id} value={r.id}>{r.version.title} · {r.status} · {r.id.slice(0,8)}</option>)}</select><button onClick={()=>void load().catch(e=>setError(e.message))}>Обновить</button>
  {run&&<><p>{run.status} {run.reason}</p>{run.status==='blocked'&&data?.manage&&<button disabled={busy} onClick={()=>act('retry','')}>Повторить назначение</button>}
