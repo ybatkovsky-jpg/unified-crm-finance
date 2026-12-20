@@ -1066,6 +1066,7 @@ model OrgProjectStage {
 }
 
 model Task {
+  graphWork OrgProcessGraphWork?
   processStep OrgProcessStep?
   orgSuccessors OrgProjectDependency[] @relation("OrgDependencyPredecessor")
   orgPredecessors OrgProjectDependency[] @relation("OrgDependencySuccessor")
@@ -1853,6 +1854,7 @@ model OrgProcessGraphDraft {
   versions OrgProcessGraphVersion[]
 }
 model OrgProcessGraphVersion {
+  runs OrgProcessGraphRun[]
   id String @id @default(uuid())
   draftId String
   number Int
@@ -1862,4 +1864,37 @@ model OrgProcessGraphVersion {
   publishedAt DateTime @default(now())
   draft OrgProcessGraphDraft @relation(fields:[draftId],references:[id],onDelete:Restrict)
   @@unique([draftId,number])
+}
+
+model OrgProcessGraphRun {
+  id String @id @default(uuid())
+  versionId String
+  eventKey String @unique
+  startedBy String
+  state Json
+  status String @default("active")
+  reason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  version OrgProcessGraphVersion @relation(fields:[versionId],references:[id],onDelete:Restrict)
+  work OrgProcessGraphWork[]
+  @@index([versionId])
+  @@index([status])
+}
+model OrgProcessGraphWork {
+  id String @id @default(uuid())
+  runId String
+  nodeId String
+  taskId String? @unique
+  assigneeId String
+  reviewerId String
+  status String @default("working")
+  journal Json @default("[]")
+  dueDate DateTime
+  run OrgProcessGraphRun @relation(fields:[runId],references:[id],onDelete:Restrict)
+  task Task? @relation(fields:[taskId],references:[id],onDelete:Restrict)
+  @@unique([runId,nodeId])
+  @@index([assigneeId,status])
+  @@index([reviewerId,status])
+  @@index([status,dueDate])
 }

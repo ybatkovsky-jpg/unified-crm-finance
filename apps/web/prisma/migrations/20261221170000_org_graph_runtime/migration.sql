@@ -1,0 +1,7 @@
+CREATE TABLE "OrgProcessGraphRun" ("id" TEXT PRIMARY KEY,"versionId" TEXT NOT NULL REFERENCES "OrgProcessGraphVersion"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"eventKey" TEXT NOT NULL UNIQUE,"startedBy" TEXT NOT NULL,"state" JSONB NOT NULL,"status" TEXT NOT NULL DEFAULT 'active',"reason" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL);
+CREATE INDEX "OrgProcessGraphRun_versionId_idx" ON "OrgProcessGraphRun"("versionId");
+CREATE INDEX "OrgProcessGraphRun_status_idx" ON "OrgProcessGraphRun"("status");
+CREATE TABLE "OrgProcessGraphWork" ("id" TEXT PRIMARY KEY,"runId" TEXT NOT NULL REFERENCES "OrgProcessGraphRun"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"nodeId" TEXT NOT NULL,"taskId" TEXT UNIQUE REFERENCES "Task"("id") ON DELETE RESTRICT ON UPDATE CASCADE,"assigneeId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE RESTRICT,"reviewerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE RESTRICT,"status" TEXT NOT NULL DEFAULT 'working',"journal" JSONB NOT NULL DEFAULT '[]',"dueDate" TIMESTAMP(3) NOT NULL, UNIQUE("runId","nodeId"),CHECK("assigneeId"<>"reviewerId"));
+CREATE INDEX "OrgProcessGraphWork_assigneeId_status_idx" ON "OrgProcessGraphWork"("assigneeId","status");
+CREATE INDEX "OrgProcessGraphWork_reviewerId_status_idx" ON "OrgProcessGraphWork"("reviewerId","status");
+CREATE INDEX "OrgProcessGraphWork_status_dueDate_idx" ON "OrgProcessGraphWork"("status","dueDate");
