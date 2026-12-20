@@ -45,7 +45,30 @@ const TEMPLATE_INCLUDE = {
   User_TaskTemplate_fixedAssigneeToUser: { select: { id: true, name: true } },
 } as const
 
-export type TaskTemplateCreateInput = {
+export type TemplateDetails = {
+  startClock?: string | null
+  durationMinutes?: number | null
+  excludedDays?: string[]
+  checklist?: string[]
+  instructionId?: string | null
+}
+export function validateTemplateDetails(data: TemplateDetails) {
+  if (data.startClock != null && (typeof data.startClock !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(data.startClock))) throw new ValidationError('Invalid startClock')
+  if (data.durationMinutes != null && (!Number.isInteger(data.durationMinutes) || data.durationMinutes <= 0 || data.durationMinutes > 2147483647)) throw new ValidationError('Invalid durationMinutes')
+  if (data.excludedDays !== undefined && (!Array.isArray(data.excludedDays) || data.excludedDays.some(d => typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(Date.parse(d)) || new Date(d).toISOString().slice(0,10) !== d))) throw new ValidationError('Invalid excludedDays')
+  if (data.checklist !== undefined && (!Array.isArray(data.checklist) || data.checklist.some(s => typeof s !== 'string' || !s.trim()))) throw new ValidationError('Invalid checklist')
+  if (data.instructionId != null && (typeof data.instructionId !== 'string' || !data.instructionId.trim())) throw new ValidationError('Invalid instructionId')
+}
+function templateDetails(data: TemplateDetails) {
+  return {
+    ...(data.startClock !== undefined && {startClock:data.startClock}),
+    ...(data.durationMinutes !== undefined && {durationMinutes:data.durationMinutes}),
+    ...(data.excludedDays !== undefined && {excludedDays:data.excludedDays}),
+    ...(data.checklist !== undefined && {checklist:data.checklist}),
+    ...(data.instructionId !== undefined && {instructionId:data.instructionId}),
+  }
+}
+export type TaskTemplateCreateInput = TemplateDetails & {
   functionId?: string | null
   title: string
   description?: string | null
@@ -90,6 +113,7 @@ export class TaskTemplateRepository {
   /** Создать шаблон. Валидирует rrule и assignee-стратегию. */
   async create(data: TaskTemplateCreateInput): Promise<TaskTemplate> {
     validateTemplateFields(data)
+    validateTemplateDetails(data)
     if (!data.title?.trim()) throw new ValidationError('Template title is required')
     if (!data.dtStart) throw new ValidationError('dtStart is required')
 
@@ -119,6 +143,7 @@ export class TaskTemplateRepository {
 
     return prisma.taskTemplate.create({
       data: {
+        ...templateDetails(data),
         id: randomUUID(),
         functionId: data.functionId ?? null,
         title: data.title.trim(),
@@ -143,6 +168,7 @@ export class TaskTemplateRepository {
 
     const merged = { ...t, ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) }
     validateTemplateFields(merged)
+    validateTemplateDetails(merged)
     if (merged.fixedAssigneeId) {
       const u = await prisma.user.findUnique({ where: { id: merged.fixedAssigneeId } })
       if (!u || u.deletedAt || !u.isActive) throw new NotFoundError('Assignee not found or inactive')
@@ -158,6 +184,7 @@ export class TaskTemplateRepository {
     return prisma.taskTemplate.update({
       where: { id },
       data: {
+        ...templateDetails(data),
         ...(data.functionId !== undefined && { functionId: data.functionId }),
         ...(data.title !== undefined && { title: data.title.trim() }),
         ...(data.description !== undefined && { description: data.description }),
@@ -276,6 +303,7 @@ export class TaskTemplateRepository {
       const result=await tx.task.createMany({skipDuplicates:true,data:missing.map(d=>({
         id:randomUUID(),title:t.title,description:t.description,type:'org',
         status:'todo',priority:t.priority,dueDate:d,templateId:t.id,plannedDate:d,
+        durationMinutes:t.durationMinutes,checklist:t.checklist,checkedItems:[],instructionId:t.instructionId,
         orgFunctionId:t.functionId,assigneeId:coveredUser(assigneeId, covers, d),createdBy:t.createdBy,updatedAt:new Date(),
       }))})
       return result.count
