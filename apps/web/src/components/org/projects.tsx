@@ -13,6 +13,7 @@ import {
   type Workspace,
 } from '@/lib/api/org-projects'
 import ProjectForm from './project-form'
+import ProjectGantt from './project-gantt'
 
 const date = (value: string) =>
   new Date(value).toLocaleDateString('ru-RU', {
@@ -27,6 +28,7 @@ export default function Projects() {
   const [active, pick] = useState('')
   const [form, open] = useState(false)
   const [board, toggle] = useState(false)
+  const [gantt, setGantt] = useState(false)
   const [error, report] = useState('')
   const [busy, lock] = useState(false)
   async function run(action?: () => Promise<void>) {
@@ -243,16 +245,17 @@ export default function Projects() {
                 )}
               </section>
               <div className="flex gap-2">
-                <Button variant={board ? 'outline' : 'default'} onClick={() => toggle(false)}>
+                <Button variant={board || gantt ? 'outline' : 'default'} onClick={() => { toggle(false); setGantt(false) }}>
                   <List />
                   По этапам
                 </Button>
-                <Button variant={board ? 'default' : 'outline'} onClick={() => toggle(true)}>
+                <Button variant={board && !gantt ? 'default' : 'outline'} onClick={() => { toggle(true); setGantt(false) }}>
                   <Columns3 />
                   Канбан
                 </Button>
+                <Button variant={gantt ? "default" : "outline"} onClick={() => setGantt(true)}>Гант</Button>
               </div>
-              {board ? (
+              {gantt ? <ProjectGantt project={project} /> : board ? (
                 <div className="grid gap-3 xl:grid-cols-3">
                   {Object.entries(statuses).map(([key, title]) => {
                     const rows = items.filter((t) => t.status === key)
