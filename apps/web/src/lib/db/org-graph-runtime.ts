@@ -8,16 +8,19 @@ type Tx=Prisma.TransactionClient
 const json=(s:RuntimeState)=>s as unknown as Prisma.InputJsonValue
 async function sync(tx:Tx,runId:string,graph:ProcessGraph,state:RuntimeState,actorId:string){
  let reason:string|null=null
+ const run=await tx.orgProcessGraphRun.findUniqueOrThrow({where:{id:runId}})
+ const journal=Array.isArray(run.journal)?[...run.journal]:[]
  for(const n of graph.nodes.filter(n=>state.nodes[n.id]==='active'&&n.kind==='task')){
   if(await tx.orgProcessGraphWork.findUnique({where:{runId_nodeId:{runId,nodeId:n.id}}}))continue
   const rows=await tx.functionAssignment.findMany({where:{functionId:n.functionId,OrgFunction:{deletedAt:null},User:{isActive:true,deletedAt:null}},orderBy:[{createdAt:'asc'},{id:'asc'}]})
   const worker=rows.find(r=>r.role==='responsible'),reviewer=rows.find(r=>r.role==='head'&&r.userId!==worker?.userId)
   if(!worker||!reviewer){reason='Нет исполнителя или согласующего: '+n.title;continue}
+  journal.push({action:'assign',nodeId:n.id,assigneeId:worker.userId,reviewerId:reviewer.userId,actorId,at:new Date().toISOString()})
   const dueDate=new Date(Date.now()+n.hours!*3600000)
   const task=await tx.task.create({data:{id:randomUUID(),title:n.title,type:'org',status:'todo',orgFunctionId:n.functionId,assigneeId:worker.userId,createdBy:actorId,dueDate,updatedAt:new Date()}})
   await tx.orgProcessGraphWork.create({data:{runId,nodeId:n.id,taskId:task.id,assigneeId:worker.userId,reviewerId:reviewer.userId,dueDate,journal:[{action:'activate',actorId,at:new Date().toISOString()}]}})
  }
- return tx.orgProcessGraphRun.update({where:{id:runId},data:{state:json(state),reason,status:reason?'blocked':isComplete(state)?'done':'active'},include:{work:true,version:true}})
+ return tx.orgProcessGraphRun.update({where:{id:runId},data:{state:json(state),journal,reason,status:reason?'blocked':isComplete(state)?'done':'active'},include:{work:true,version:true}})
 }
 export async function launchGraphTx(tx:Tx,versionId:string,eventKey:string,actorId:string){
  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${eventKey}))::text`
@@ -45,6 +48,7 @@ export async function actGraph(runId:string,nodeId:string,action:string,actorId:
  if(node?.kind==='decision'){
   if(!manage&&run.startedBy!==actorId)throw new NotFoundError('Решение недоступно')
   if(action!=='decide'||!['yes','no'].includes(choice??''))throw new ValidationError('Выберите Да или Нет')
+  await tx.orgProcessGraphRun.update({where:{id:runId},data:{journal:[...(Array.isArray(run.journal)?run.journal:[]),{action:'decide',nodeId,choice:choice!,actorId,at:new Date().toISOString()}]}})
   return sync(tx,runId,graph,completeNode(graph,state,nodeId,choice),actorId)
  }
  const work=run.work.find(w=>w.nodeId===nodeId)
