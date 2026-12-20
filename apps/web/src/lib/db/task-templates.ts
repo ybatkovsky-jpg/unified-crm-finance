@@ -91,6 +91,13 @@ export function validateTemplateFields(data: { title: string; dtStart: Date; dtE
   if (data.priority !== undefined && !TEMPLATE_PRIORITIES.includes(data.priority as TemplatePriority)) throw new ValidationError('Invalid priority')
 }
 
+function moscowDay(d: Date): string {
+  return new Date(d.getTime() + 3 * 3600000).toISOString().slice(0,10)
+}
+function executionDate(d: Date, clock?: string | null): Date {
+  return clock ? new Date(moscowDay(d) + 'T' + clock + ':00+03:00') : d
+}
+
 export class TaskTemplateRepository {
   /** Все активные шаблоны (с функцией и исполнителем). */
   async findAll(): Promise<TaskTemplate[]> {
@@ -181,10 +188,18 @@ export class TaskTemplateRepository {
       if (!fn || fn.deletedAt) throw new NotFoundError(`Function ${data.functionId} not found`)
     }
 
+    if (data.isActive !== undefined && typeof data.isActive !== 'boolean') throw new ValidationError('Invalid isActive')
+    const now = new Date()
+    const pauseChange = data.isActive === false && t.isActive
+      ? { pausedAt: now }
+      : data.isActive === true && !t.isActive
+        ? { pausedAt: null, pauseHistory: [...(Array.isArray(t.pauseHistory) ? t.pauseHistory : []), ...(t.pausedAt ? [{from:t.pausedAt.toISOString(),to:now.toISOString()}] : [])] }
+        : {}
     return prisma.taskTemplate.update({
       where: { id },
       data: {
         ...templateDetails(data),
+        ...pauseChange,
         ...(data.functionId !== undefined && { functionId: data.functionId }),
         ...(data.title !== undefined && { title: data.title.trim() }),
         ...(data.description !== undefined && { description: data.description }),
@@ -266,7 +281,7 @@ export class TaskTemplateRepository {
       const tx=extended as unknown as Prisma.TransactionClient
       await tx.$queryRaw`SELECT id FROM "TaskTemplate" WHERE id=${id} FOR UPDATE`
       const t=await tx.taskTemplate.findUnique({where:{id}})
-      if(!t||t.deletedAt||!t.isActive||Boolean(t.rrule)===oneTime)return 0
+      if(!t||t.deletedAt||!t.isActive||t.pausedAt||Boolean(t.rrule)===oneTime)return 0
       let dates: Date[]
       if(oneTime){
         // A one-time template is materialized immediately, even for a future due date.
@@ -282,6 +297,13 @@ export class TaskTemplateRepository {
         }
         dates=occurrencesBetween(t.rrule!,t.dtStart,t.dtStart,upper)
       }
+      // Keep occurrence identity independent of the configured execution clock.
+      dates = dates.filter(d => !(t.excludedDays ?? []).includes(moscowDay(d)) &&
+        !(Array.isArray(t.pauseHistory) ? t.pauseHistory : []).some(p => {
+          if (!p || typeof p !== 'object' || Array.isArray(p)) return false
+          return typeof p.from === 'string' && typeof p.to === 'string' &&
+            d.getTime() >= Date.parse(p.from) && d.getTime() < Date.parse(p.to)
+        }))
       if(!dates.length)return 0
       const existing=await tx.task.findMany({where:{templateId:id,plannedDate:{in:dates}},select:{plannedDate:true}})
       const keys=new Set(existing.map(e=>e.plannedDate?.getTime()))
@@ -302,7 +324,7 @@ export class TaskTemplateRepository {
       // No existing task is updated, including soft-deleted/finished instances.
       const result=await tx.task.createMany({skipDuplicates:true,data:missing.map(d=>({
         id:randomUUID(),title:t.title,description:t.description,type:'org',
-        status:'todo',priority:t.priority,dueDate:d,templateId:t.id,plannedDate:d,
+        status:'todo',priority:t.priority,dueDate:executionDate(d,t.startClock),templateId:t.id,plannedDate:d,
         durationMinutes:t.durationMinutes,checklist:t.checklist,checkedItems:[],instructionId:t.instructionId,
         orgFunctionId:t.functionId,assigneeId:coveredUser(assigneeId, covers, d),createdBy:t.createdBy,updatedAt:new Date(),
       }))})
