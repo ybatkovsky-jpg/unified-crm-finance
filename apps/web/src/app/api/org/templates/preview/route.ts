@@ -22,8 +22,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'dtStart is required' }, { status: 400 })
     }
 
-    const count = typeof body.count === 'number' && body.count > 0 ? body.count : 5
-    const dates = previewDates(body.rrule, new Date(body.dtStart), count)
+    const count = body.count ?? 5
+    const start = new Date(body.dtStart)
+    const end = body.dtEnd == null ? null : new Date(body.dtEnd)
+    if (!Number.isInteger(count) || count < 1 || count > 100 ||
+        !Number.isFinite(start.getTime()) ||
+        (end && (!Number.isFinite(end.getTime()) || end < start))) {
+      return NextResponse.json({ error: 'Invalid preview range or count' }, { status: 400 })
+    }
+    const dates = previewDates(body.rrule, start, count).filter(d => !end || d <= end)
     return NextResponse.json({
       dates: dates.map((d) => d.toISOString()),
     })
