@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {it,expect} from 'vitest'
 import {prisma} from '@/lib/db/prisma'
-import {launchGraph,actGraph} from '@/lib/db/org-graph-runtime'
+import {launchGraph,actGraph,stopGraph} from '@/lib/db/org-graph-runtime'
 import {enqueueStageGraphRuns} from '@/lib/db/org-graph-triggers'
 import {tick} from '@/lib/db/org-graph-tick'
 import type {Prisma} from '@prisma/client'
@@ -35,6 +35,23 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB==='1')('parallel approval, immutable ve
  const joined=await actGraph(run.id,'3','approve',reviewer,false)
  expect(joined.state).toMatchObject({nodes:{'4':'done','5':'active'}})
  expect((await actGraph(run.id,'5','decide',boss,true,undefined,'no')).status).toBe('done')
+ const stopKey=randomUUID()
+ const stopping=await launchGraph(v.id,stopKey,boss)
+ await actGraph(stopping.id,'2','submit',worker,false)
+ await actGraph(stopping.id,'2','approve',reviewer,false)
+ await expect(stopGraph(stopping.id,worker,false,'unauthorized')).rejects.toThrow()
+ await expect(stopGraph(stopping.id,boss,true,'')).rejects.toThrow()
+ const stopped=await stopGraph(stopping.id,boss,true,'Остановлено владельцем')
+ expect(stopped.status).toBe('stopped')
+ expect(stopped.work.find(w=>w.nodeId==='2')?.status).toBe('done')
+ const cancelled=stopped.work.find(w=>w.nodeId==='3')!
+ expect(cancelled.status).toBe('cancelled')
+ expect(await prisma.task.findUniqueOrThrow({where:{id:cancelled.taskId!}})).toMatchObject({status:'cancelled'})
+ expect((await stopGraph(stopping.id,boss,true,'repeat')).journal).toEqual(stopped.journal)
+ await expect(actGraph(stopping.id,'3','submit',worker,false)).rejects.toThrow()
+ await expect(actGraph(stopping.id,'','retry',boss,true)).rejects.toThrow()
+ expect((await launchGraph(v.id,stopKey,boss)).status).toBe('stopped')
+ expect(await prisma.orgProcessGraphWork.count({where:{runId:stopping.id}})).toBe(2)
  const rule=await prisma.orgProcessGraphTrigger.create({data:{versionId:v.id,stageId,actorId:boss}})
  const historyId=randomUUID()
  for(let i=0;i<2;i++)await prisma.$transaction(tx=>enqueueStageGraphRuns(tx as unknown as Prisma.TransactionClient,stageId,historyId))
