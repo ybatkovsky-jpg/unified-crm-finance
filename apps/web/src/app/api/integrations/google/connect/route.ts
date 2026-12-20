@@ -44,6 +44,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const origin = getPublicOrigin(request)
     const reason =
       error instanceof GoogleCalendarNotConfiguredError ? "not_configured" : "connect_failed"
-    return NextResponse.redirect(new URL(`/calendar?google=error&reason=${reason}`, origin))
+    return NextResponse.redirect(new URL(`/calendar/sync?google=error&reason=${reason}`, origin))
   }
 }

@@ -30,7 +30,9 @@ export default function CalendarPage() {
   const [view, setView] = useState("")
   const [hidden, setHidden] = useState<Source[]>([])
 
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
+    setStatusError(false)
     const controller = new AbortController()
     fetch("/api/integrations/google", { signal: controller.signal, cache: "no-store" })
       .then(async response => {
@@ -39,11 +41,10 @@ export default function CalendarPage() {
       })
       .catch(() => { if (!controller.signal.aborted) setStatusError(true) })
     return () => controller.abort()
-  }, [])
+  }, [revision])
 
   const [period, setPeriod] = useState("")
   const [items, setItems] = useState<(EventInput & { sourceKind: Source })[]>([])
-  const [revision, setRevision] = useState(0)
   useEffect(() => {
     if (!period) return
     const controller = new AbortController()
