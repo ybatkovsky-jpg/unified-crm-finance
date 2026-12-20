@@ -1026,6 +1026,8 @@ model Setting {
 /// Перенос/пересоздание при неудаче: originalTaskId (корень цепочки),
 /// parentTaskId (предыдущая задача при переносе), failedReason.
 model OrgProject {
+  messages OrgProjectMessage[]
+  documents OrgProjectDocument[]
   id          String @id @default(uuid())
   number      Int @unique @default(autoincrement())
   title       String
@@ -1367,6 +1369,8 @@ model ProjectPayment {
 }
 
 model User {
+  orgProjectMessages OrgProjectMessage[]
+  orgProjectDocuments OrgProjectDocument[]
   orgProjectsCreated OrgProject[] @relation("OrgProjectCreator")
   orgProjectMemberships OrgProjectMember[]
   observedTasks TaskObserver[]
@@ -1754,4 +1758,31 @@ model OrgProjectDependency {
 
   @@id([predecessorId, successorId])
   @@index([successorId])
+}
+
+model OrgProjectMessage {
+  id String @id @default(uuid())
+  projectId String
+  authorId String
+  body String
+  createdAt DateTime @default(now())
+  project OrgProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  @@index([projectId, createdAt, id])
+  @@index([authorId])
+}
+
+model OrgProjectDocument {
+  id String @id @default(uuid())
+  projectId String
+  authorId String
+  name String
+  storageKey String @unique
+  bucket String
+  size Int
+  createdAt DateTime @default(now())
+  project OrgProject @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  @@index([projectId, createdAt, id])
+  @@index([authorId])
 }
