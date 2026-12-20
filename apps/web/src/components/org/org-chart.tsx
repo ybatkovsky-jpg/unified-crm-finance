@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { Background, Controls, Handle, Position, ReactFlow, type Node, type NodeProps } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
@@ -38,6 +39,7 @@ function DepartmentCard({ data }: NodeProps<Branch>) {
             onClick={() => edit({ kind: "function", id: fn.id, name: fn.name, description: fn.description ?? "" })}>{fn.name}</button>
           <button className="nodrag rounded-md p-2 text-muted-foreground hover:bg-muted" aria-label={"Назначить сотрудника — " + fn.name} onClick={() => assign(fn)}><UserPlus className="size-4" /></button>
         </div>
+        <Link className="nodrag text-xs font-medium text-primary underline-offset-4 hover:underline" href={"/org/duties?edit=" + encodeURIComponent(fn.id)}>Обязанности и замещения →</Link>
         {fn.description && <p className="break-words text-xs text-muted-foreground">{fn.description}</p>}
         {fn.FunctionAssignment?.length ? fn.FunctionAssignment.map(a =>
           <div className="flex items-center gap-2 text-xs" key={a.id}>

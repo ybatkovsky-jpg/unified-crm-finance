@@ -31,7 +31,7 @@ export function MaterialContent({ material }: { material: LearningMaterial }) {
   </article>
 }
 
-export function LearningCenter() {
+export function LearningCenter({ programId }: { programId?: string }) {
   const [data, setData] = useState<Overview>()
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
@@ -79,7 +79,7 @@ export function LearningCenter() {
   }
 
   const search = query.trim().toLocaleLowerCase("ru")
-  const catalog = data?.catalog.flatMap(program => program.materials.map(material => ({ ...material, version: program.version, programId: program.id })))
+  const catalog = data?.catalog.filter(p => !programId || p.id === programId).flatMap(program => program.materials.map(material => ({ ...material, version: program.version, programId: program.id })))
     .filter(material => [material.title, material.category, material.content, material.path].join(" ").toLocaleLowerCase("ru").includes(search)) ?? []
 
   return <div className="mx-auto max-w-6xl space-y-6 p-2 sm:p-4">
@@ -150,8 +150,9 @@ export function LearningCenter() {
           </CardContent>
         </Card>)}
       </section>
-      <section className="space-y-3">
+      <section id="knowledge" className="space-y-3 scroll-mt-24">
         <h2 className="text-lg font-semibold">База знаний</h2>
+        {programId && <a className="text-sm underline" href="/learning#knowledge">Все материалы</a>}
         <Input aria-label="Поиск по базе знаний" placeholder="Поиск по названию, содержанию и категории" value={query} onChange={event => setQuery(event.target.value)} />
         {!catalog.length && <p className="text-muted-foreground">Нет доступных материалов по запросу.</p>}
         {catalog.map(material => <Card key={material.programId + material.id}><CardContent className="pt-4">

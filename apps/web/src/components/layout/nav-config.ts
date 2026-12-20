@@ -104,6 +104,7 @@ export const NAV_SECTIONS: NavSection[] = [
     matchPrefix: "/org",
     icon: Network,
     children: [
+      { label: "Мои обязанности", href: "/org/duties", icon: Network },
       { label: "Доска задач", href: "/org/board", icon: ListTodo },
       { label: "Шаблоны задач", href: "/org/templates", icon: CalendarClock },
       { label: "Структура", href: "/org/structure", icon: Network },

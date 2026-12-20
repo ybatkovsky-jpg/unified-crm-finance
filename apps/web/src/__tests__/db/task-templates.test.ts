@@ -1,6 +1,6 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 const m=vi.hoisted(()=>{
- const tx={$queryRaw:vi.fn(),taskTemplate:{findUnique:vi.fn()},task:{findMany:vi.fn(),createMany:vi.fn()},functionAssignment:{findFirst:vi.fn()}}
+ const tx={functionCover:{findMany:vi.fn().mockResolvedValue([])},$queryRaw:vi.fn(),taskTemplate:{findUnique:vi.fn()},task:{findMany:vi.fn(),createMany:vi.fn()},functionAssignment:{findFirst:vi.fn()}}
  return {tx,list:vi.fn(),transaction:vi.fn((fn:any)=>fn(tx))}
 })
 vi.mock('@/lib/db/prisma',()=>({prisma:{taskTemplate:{findMany:m.list},$transaction:m.transaction}}))
@@ -40,6 +40,12 @@ describe('E06-01 occurrence identity',()=>{
  it('skips invalid historical rules, inactive templates and future windows',async()=>{
   for(const changes of [{rrule:'FREQ=INVALID'},{isActive:false},{deletedAt:new Date()},{dtStart:new Date('2099-01-01')}]){m.tx.taskTemplate.findUnique.mockResolvedValue({...fixture,...changes});expect(await repo.materializeInstances(end)).toBe(0)}
   expect(m.tx.task.createMany).not.toHaveBeenCalled()
+ })
+ it('assigns each occurrence independently across a temporary cover', async () => {
+  const date = new Date('2026-01-02')
+  m.tx.functionCover.findMany.mockResolvedValueOnce([{startsOn:date,endsOn:date,substituteId:'backup'}])
+  await repo.materializeInstances(end)
+  expect(m.tx.task.createMany.mock.calls[0][0].data.map((t:{assigneeId:string})=>t.assigneeId)).toEqual(['head','backup','head'])
  })
  it('propagates actual insert failure',async()=>{
   m.tx.task.createMany.mockRejectedValueOnce(new Error('database unavailable'))

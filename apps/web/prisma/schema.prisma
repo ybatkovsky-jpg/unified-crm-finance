@@ -1146,7 +1146,35 @@ model Department {
 /// PLAT-06: Функция компании (реклама, налоги, аренда, инвентаризация...).
 /// Принадлежит отделу; на функцию назначаются люди (FunctionAssignment),
 /// у функции есть задачи/шаблоны (TaskTemplate, Task).
+model FunctionProfile {
+  functionId String @id
+  result String
+  duties String[]
+  programCodes String[]
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  function OrgFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+}
+
+model FunctionCover {
+  id String @id @default(uuid())
+  assignmentId String
+  substituteId String
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  createdBy String
+  createdAt DateTime @default(now())
+  cancelledAt DateTime?
+  cancelledBy String?
+  assignment FunctionAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  substitute User @relation(fields: [substituteId], references: [id])
+
+  @@index([assignmentId, startsOn, endsOn])
+  @@index([substituteId])
+}
+
 model OrgFunction {
+  profile FunctionProfile?
   id               String             @id
   departmentId     String
   name             String
@@ -1168,6 +1196,7 @@ model OrgFunction {
 /// role: 'head' (руководитель функции, видит все задачи функции) | 'responsible' (исполнитель).
 /// Один человек может иметь несколько функций (несколько строк).
 model FunctionAssignment {
+  covers FunctionCover[]
   id         String     @id
   functionId String
   userId     String
@@ -1280,6 +1309,7 @@ model ProjectPayment {
 }
 
 model User {
+  functionCovers FunctionCover[]
   id                                                String                 @id
   email                                             String                 @unique
   name                                              String

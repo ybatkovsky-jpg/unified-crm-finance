@@ -14,6 +14,7 @@
  *   unassigned           → без исполнителя.
  */
 
+import { coveredUser } from '@/lib/org/cover'
 import { prisma } from './prisma'
 import type { TaskTemplate, Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
@@ -242,13 +243,23 @@ export class TaskTemplateRepository {
       const keys=new Set(existing.map(e=>e.plannedDate?.getTime()))
       const missing=dates.filter(d=>!keys.has(d.getTime()))
       if(!missing.length)return 0
-      const assigneeId=await this.resolveAssignee(t,tx)
+      const assigneeId = await this.resolveAssignee(t, tx)
+      const covers = assigneeId && t.functionId && t.assigneeStrategy.startsWith('function_')
+        ? await tx.functionCover.findMany({
+            where: {
+              assignment: { functionId: t.functionId, userId: assigneeId,
+                role: t.assigneeStrategy === 'function_head' ? 'head' : 'responsible' },
+              cancelledAt: null, substitute: { isActive: true, deletedAt: null },
+            },
+            select: { startsOn: true, endsOn: true, substituteId: true },
+          })
+        : []
       // Unique occurrence index also protects against writers not using this helper.
       // No existing task is updated, including soft-deleted/finished instances.
       const result=await tx.task.createMany({skipDuplicates:true,data:missing.map(d=>({
         id:randomUUID(),title:t.title,description:t.description,type:'org',
         status:'todo',priority:t.priority,dueDate:d,templateId:t.id,plannedDate:d,
-        orgFunctionId:t.functionId,assigneeId,createdBy:t.createdBy,updatedAt:new Date(),
+        orgFunctionId:t.functionId,assigneeId:coveredUser(assigneeId, covers, d),createdBy:t.createdBy,updatedAt:new Date(),
       }))})
       return result.count
     },{isolationLevel:'ReadCommitted'})
