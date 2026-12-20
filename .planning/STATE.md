@@ -251,3 +251,7 @@ ORG-03A, ORG-03B, ORG-03C ACCEPTED; этап 3 технически CLOSED. Ре
 ### ORG-05D / этап 5 — техническая приёмка
 
 Принят Львом (технический супервизор) на `bc6b202`: tsc 0, full 1170 passed/5 skipped, gated org-graph-runtime-db и org-processes-db 2/2 (stop authorization, cancellation, done preservation, stop/replay, post-stop guard), next build OK. ORG-05A/B/C/D ACCEPTED; этап 5 технически CLOSED. Внешний cron не установлен, точность не гарантируется, эскалация только overdue-журналом. Merge/deploy — владелец. ORG-06A OPEN: недельное планирование.
+
+### ORG-06A / этап 6 — техническая приёмка
+
+Принят Львом на `399f98f`: миграция применена, tsc 0, full 1177 passed/6 skipped, gated 1/1, build OK, UI открыт. Проверены идемпотентность, нагрузка, назначения, раздельные согласования, возврат, факт и перенос без изменения dueDate. Этап 6 технически CLOSED; прямой импорт повторяющихся шаблонов не подключён. Merge/deploy — владелец. ORG-07A OPEN: интеграция существующего LMS.
