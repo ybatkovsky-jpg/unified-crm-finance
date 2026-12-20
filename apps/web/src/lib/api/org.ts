@@ -37,6 +37,13 @@ export interface AssignmentData {
 }
 
 export interface TemplateData {
+  startClock?: string | null
+  durationMinutes?: number | null
+  excludedDays?: string[]
+  checklist?: string[]
+  instructionId?: string | null
+  pausedAt?: string | null
+  pauseHistory?: {from:string;to:string}[]
   id: string
   functionId: string | null
   title: string
