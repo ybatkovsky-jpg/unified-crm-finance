@@ -80,16 +80,20 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       stages: [{ name: 'Зал', tasks: [{ ...draft.stages[0].tasks[0], assigneeId: worker }] }],
     }
     const orders = await prisma.project.count()
+    const deals = await prisma.deal.count()
     expect((await POST(req(worker, 'POST', input))).status).toBe(403)
     expect((await POST(req(boss, 'POST', { ...input, leadId: randomUUID() }))).status).toBe(400)
     const response = await POST(req(boss, 'POST', input))
     expect(response.status).toBe(201)
     const { id: projectId } = await response.json()
     expect(await prisma.project.count()).toBe(orders)
+    expect(await prisma.deal.count()).toBe(deals)
     const task = await prisma.task.findFirstOrThrow({ where: { orgStage: { projectId } } })
     expect(task).toMatchObject({ createdBy: boss, projectId: null, dealId: null, type: 'org' })
     const feed = await calendarFeed(worker, new Date('2030-01-17'), new Date('2030-01-21'))
-    expect(feed.events.filter((e) => 'id' in e && e.id === task.id)).toHaveLength(1)
+    expect(feed.events.filter((e) => 'id' in e && e.id === task.id)).toEqual([expect.objectContaining({ sourceKind: 'project' })])
+    const again = await calendarFeed(worker, new Date('2030-01-17'), new Date('2030-01-21'))
+    expect(again.events.filter((e) => 'id' in e && e.id === task.id)).toHaveLength(1)
     for (const user of [lead, worker, viewer, other]) {
       const list = await (await GET(req(user, 'GET'))).json()
       expect(list.projects.length).toBe(user === other ? 0 : 1)
@@ -108,6 +112,11 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
     expect(
       (await PATCH(req(lead, 'PATCH', { ...move, status: 'done', previous: 'in_progress' }))).status,
     ).toBe(200)
+    const completed = await (await GET(req(viewer, 'GET'))).json()
+    expect(progress(completed.projects[0].stages[0].tasks).percent).toBe(100)
+    expect((await PATCH(req(lead, 'PATCH', { ...move, status: 'todo', previous: 'done' }))).status).toBe(200)
+    const reopened = await (await GET(req(viewer, 'GET'))).json()
+    expect(progress(reopened.projects[0].stages[0].tasks).percent).toBe(0)
     await prisma.orgProject.update({ where: { id: projectId }, data: { deletedAt: new Date() } })
     await prisma.user.updateMany({ where: { id: { in: ids } }, data: { isActive: false } })
   },
