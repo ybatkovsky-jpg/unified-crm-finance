@@ -37,7 +37,7 @@ export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: s
   if (!user || !user.isActive || user.deletedAt) return 0
   const roles = user.UserRole.map(role => role.Role.code)
   const published = await tx.learningProgram.findMany({
-    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+    where: { publishedAt: { not: null }, retiredAt: null }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
   })
   const latest = new Map<string, LearningProgram>()
   for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
@@ -68,7 +68,7 @@ export async function bulkAssign(tx: Tx, input: unknown, actorId: string, previe
     include: { UserRole: { include: { Role: true } } } })
   if (users.length !== ids.length) throw new ValidationError('Состав сотрудников изменился. Обновите список.')
   const published = await tx.learningProgram.findMany({
-    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+    where: { publishedAt: { not: null }, retiredAt: null }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
   })
   const latest = new Map<string, LearningProgram>()
   for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
@@ -123,7 +123,7 @@ export async function previewPublication(tx: Tx, id: string) {
 export async function publishProgram(tx: Tx, id: string, actorId: string, expectedCount?: number) {
   await lockUserAdministration(tx)
   const program = await tx.learningProgram.findUnique({ where: { id } })
-  if (!program || program.publishedAt) throw new ConflictError('Редакция уже опубликована или не найдена.')
+  if (!program || program.publishedAt || program.retiredAt) throw new ConflictError('Редакция уже опубликована или не найдена.')
   if (await tx.learningProgram.findFirst({ where: { code: program.code, version: { gt: program.version }, publishedAt: { not: null } } })) {
     throw new ConflictError('Уже опубликована более новая редакция.')
   }
@@ -151,7 +151,7 @@ export async function learningOverview(userId: string, roles: string[], leadersh
     where: { userId }, include: { program: true, attempts: { orderBy: { number: 'asc' } } }, orderBy: { createdAt: 'desc' },
   })
   const published = await prisma.learningProgram.findMany({
-    where: { publishedAt: { not: null } }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
+    where: { publishedAt: { not: null }, retiredAt: null }, orderBy: [{ code: 'asc' }, { version: 'desc' }],
   })
   const latest = new Map<string, LearningProgram>()
   for (const program of published) if (!latest.has(program.code)) latest.set(program.code, program)
@@ -159,7 +159,7 @@ export async function learningOverview(userId: string, roles: string[], leadersh
     catalog: [...latest.values()].filter(program => leadership || program.roleCodes.some(role => roles.includes(role)))
       .map(program => ({ id: program.id, title: program.title, version: program.version, materials: materials(program) })),
     assignments: own.map(({ program, attempts, ...assignment }) => ({
-      ...assignment, title: program.title, version: program.version,
+      ...assignment, title: program.title, version: program.version, retiredAt: program.retiredAt, retiredReason: program.retiredReason,
       roleAllowed: program.roleCodes.some(role => roles.includes(role)),
       materials: program.roleCodes.some(role => roles.includes(role)) ? materials(program) : [],
       maxAttempts: program.maxAttempts, cooldownMin: program.cooldownMin,
@@ -180,7 +180,7 @@ async function ownAssignment(tx: Tx, id: string, userId: string) {
   const user = await tx.user.findUnique({ where: { id: userId }, include: { UserRole: { include: { Role: true } } } })
   await tx.$queryRaw`SELECT id FROM "LearningAssignment" WHERE id=${id} AND "userId"=${userId} FOR UPDATE`
   const assignment = await tx.learningAssignment.findFirst({ where: { id, userId }, include: { program: true } })
-  if (!assignment || !user?.isActive || user.deletedAt || !user.UserRole.some(role => assignment.program.roleCodes.includes(role.Role.code))) throw new NotFoundError('Назначение не найдено или недоступно текущей роли.')
+  if (!assignment || assignment.program.retiredAt || !user?.isActive || user.deletedAt || !user.UserRole.some(role => assignment.program.roleCodes.includes(role.Role.code))) throw new NotFoundError('Назначение не найдено или недоступно текущей роли.')
   return assignment
 }
 
@@ -287,4 +287,28 @@ export function saveAnswers(id: string, userId: string, attemptId: string, answe
     }
     return { ...result, incorrect: result.incorrect.map(item => result.passed || attempt.number >= assignment.program.maxAttempts ? item : { id: item.id, materialId: item.materialId }) }
   })
+}
+
+export async function retireProgram(id:string,actorId:string,reason:string){
+ if(typeof reason!=='string'||!reason.trim()||reason.length>4000)throw new ValidationError('Укажите причину отмены редакции')
+ return transaction(async tx=>{
+ await lockUserAdministration(tx)
+ await tx.$queryRaw`SELECT id FROM "LearningProgram" WHERE id=${id} FOR UPDATE`
+ const program=await tx.learningProgram.findUnique({where:{id}})
+ if(!program?.publishedAt)throw new NotFoundError('Редакция не найдена')
+ if(program.retiredAt)return
+ const now=new Date()
+ await tx.learningProgram.update({where:{id},data:{retiredAt:now,retiredReason:reason.trim()}})
+ const assignments=await tx.learningAssignment.findMany({where:{programId:id}})
+ for(const a of assignments)await notify(tx,a.userId,'Редакция обучения отменена',program.title+' — подтвердите ознакомление',a.id+':retired')
+ await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'learning_program',entityId:id,action:'retire',changes:{reason:reason.trim()}}})
+ })
+}
+export async function acknowledgeRetirement(id:string,userId:string){
+ return transaction(async tx=>{
+ await tx.$queryRaw`SELECT id FROM "LearningAssignment" WHERE id=${id} AND "userId"=${userId} FOR UPDATE`
+ const a=await tx.learningAssignment.findFirst({where:{id,userId},include:{program:true}})
+ if(!a?.program.retiredAt)throw new NotFoundError('Отмена недоступна')
+ if(!a.retirementAcknowledgedAt)await tx.learningAssignment.update({where:{id},data:{retirementAcknowledgedAt:new Date()}})
+ })
 }

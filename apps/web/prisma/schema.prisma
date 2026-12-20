@@ -1661,6 +1661,8 @@ model WarehouseReservation {
 
 // A published program revision is immutable. Assignments retain the exact revision.
 model LearningProgram {
+  retiredAt DateTime?
+  retiredReason String?
   id            String @id @default(uuid())
   code          String
   version       Int
@@ -1683,6 +1685,7 @@ model LearningProgram {
 }
 
 model LearningAssignment {
+  retirementAcknowledgedAt DateTime?
   id            String @id @default(uuid())
   userId        String
   programId     String
