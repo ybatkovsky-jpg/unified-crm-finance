@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server'
 import {getSession} from '@/lib/auth/session'
 import {requireSectionAccess,requireSectionWrite,isAdminOrDirector} from '@/lib/auth/permissions'
 import {prisma} from '@/lib/db/prisma'
-import {launchGraph,actGraph} from '@/lib/db/org-graph-runtime'
+import {launchGraph,actGraph,stopGraph} from '@/lib/db/org-graph-runtime'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
 import {scheduleCalendarReconcileForUsers} from '@/lib/google-calendar/schedule'
 export async function GET(){
@@ -30,6 +30,9 @@ export async function POST(request:Request){
    if(!manage)return NextResponse.json({error:'Forbidden'},{status:403})
    if(!valid(b.versionId)||!valid(b.eventKey))return NextResponse.json({error:'Invalid key/version'},{status:400})
    run=await launchGraph(b.versionId,'manual:'+actor.id+':'+b.eventKey.trim(),actor.id)
+  }else if(b.action==='stop'&&valid(b.runId)){
+   if(!manage)return NextResponse.json({error:'Forbidden'},{status:403})
+   run=await stopGraph(b.runId,actor.id,manage,b.reason)
   }else if(['decide','submit','approve','return','retry'].includes(b.action)&&valid(b.runId)&&(b.action==='retry'||valid(b.nodeId))){
    if(b.action==='retry'&&!manage)return NextResponse.json({error:'Forbidden'},{status:403})
    if(b.reason!==undefined&&(typeof b.reason!=='string'||b.reason.length>4000))return NextResponse.json({error:'Invalid reason'},{status:400})
