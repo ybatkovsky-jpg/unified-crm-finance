@@ -1026,6 +1026,8 @@ model Setting {
 /// Перенос/пересоздание при неудаче: originalTaskId (корень цепочки),
 /// parentTaskId (предыдущая задача при переносе), failedReason.
 model Task {
+  control TaskControl?
+  observers TaskObserver[]
   checklist                  String[]  @default([])
   checkedItems               Int[]     @default([])
   instructionId              String?
@@ -1319,6 +1321,10 @@ model ProjectPayment {
 }
 
 model User {
+  observedTasks TaskObserver[]
+  reviews TaskControl[] @relation("TaskReviewer")
+  acceptances TaskControl[] @relation("TaskAcceptor")
+  taskEvents TaskControlEvent[]
   functionCovers FunctionCover[]
   id                                                String                 @id
   email                                             String                 @unique
@@ -1643,4 +1649,40 @@ model LearningAttempt {
   assignment   LearningAssignment @relation(fields: [assignmentId], references: [id])
 
   @@unique([assignmentId, number])
+}
+
+model TaskControl {
+  taskId String @id
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  requiresAcceptance Boolean @default(false)
+  requiresReview Boolean @default(false)
+  reviewerId String?
+  reviewer User? @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  acceptedBy String?
+  acceptor User? @relation("TaskAcceptor", fields: [acceptedBy], references: [id], onDelete: Restrict)
+  acceptedAt DateTime?
+  phase String @default("pending")
+  events TaskControlEvent[]
+  @@index([reviewerId])
+}
+
+model TaskObserver {
+  taskId String
+  userId String
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([taskId, userId])
+  @@index([userId])
+}
+
+model TaskControlEvent {
+  id Int @id @default(autoincrement())
+  taskId String
+  control TaskControl @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
+  actorId String
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action String
+  comment String?
+  createdAt DateTime @default(now())
+  @@index([taskId, id])
 }

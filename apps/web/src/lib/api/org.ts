@@ -1,3 +1,4 @@
+import type {Participation} from '@/components/tasks/task-control'
 /**
  * Org API Client — PLAT-06. Орг-платформа задач.
  *
@@ -59,7 +60,8 @@ export interface TemplateData {
   User_TaskTemplate_fixedAssigneeToUser?: { id: string; name: string | null } | null
 }
 
-export interface OrgTaskData {
+export interface OrgTaskData extends Participation {
+  createdBy?: string
   id: string
   title: string
   description: string | null

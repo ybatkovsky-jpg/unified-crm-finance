@@ -1,5 +1,6 @@
 "use client"
 
+import {TaskControlPanel,useEmployees} from "@/components/tasks/task-control"
 import { TaskChecklist } from "@/components/task-checklist"
 
 import { useState, useEffect, useMemo, useCallback } from "react"
@@ -68,6 +69,7 @@ export default function OrgBoardPage() {
 
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
+  const people=useEmployees(isDirector)
   const fetchData = useCallback(async () => {
     setLoading(true); setError(null)
     try {
@@ -259,7 +261,8 @@ export default function OrgBoardPage() {
                             )}
                           </div>
 
-                          <TaskChecklist task={t}/>
+                          <TaskChecklist task={t} readOnly={t.permissions?.readOnly||!!t.control&&(!t.permissions?.executor||!['working','returned'].includes(t.control.phase))}/>
+                      <TaskControlPanel task={t} people={people} refresh={fetchData}/>
                           {t.description && (
                             <p className="text-sm text-muted-foreground line-clamp-2">{t.description}</p>
                           )}
@@ -287,7 +290,7 @@ export default function OrgBoardPage() {
                             )}
                           </div>
 
-                          {status !== "done" && status !== "cancelled" && (
+                          {!t.permissions?.readOnly && !t.control && status !== "done" && status !== "cancelled" && (
                             <Button
                               size="sm"
                               variant="outline"

@@ -1,5 +1,6 @@
 "use client"
 
+import {TaskControlPanel,useEmployees,OrderFields,emptyOrder} from "@/components/tasks/task-control"
 import { TaskChecklist } from "@/components/task-checklist"
 
 import { useState, useEffect, useCallback } from "react"
@@ -64,6 +65,8 @@ function isOverdue(t: TaskData): boolean {
 
 export default function MyTasksPage() {
   const { me, loading: meLoading } = useMe()
+  const people=useEmployees(!!me?.roleCodes?.some(role=>role==='admin'||role==='director'))
+  const [order,setOrder]=useState(emptyOrder)
   const [tasks, setTasks] = useState<TaskData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -95,7 +98,7 @@ export default function MyTasksPage() {
     if (!me?.id) return
     setLoading(true); setError(null)
     try {
-      const { data } = await getTasks({ assigneeId: me.id })
+      const { data } = await getTasks({ assigneeId: me.id, participating:true })
       setTasks(data)
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Не удалось загрузить задачи.")
@@ -105,6 +108,7 @@ export default function MyTasksPage() {
   useEffect(() => { if (!meLoading) fetchTasks() }, [fetchTasks, meLoading])
 
   const openCreate = () => {
+    setOrder(emptyOrder)
     setEditing(null)
     setForm({
       title: "", description: "", priority: "medium",
@@ -152,7 +156,7 @@ export default function MyTasksPage() {
           {
             start: dueDate,
             durationMinutes: schedule.durationMinutes,
-            assigneeId: editing?.assigneeId ?? me.id,
+            assigneeId: editing?.assigneeId ?? (order.assigneeId||me.id),
             excludeTaskId: editing?.id,
           },
           editing ? "сохранить изменения" : "создать задачу"
@@ -173,12 +177,13 @@ export default function MyTasksPage() {
         await createTask({
           title,
           description: form.description.trim() || undefined,
-          type: "general",
+          type: order.org?"org":"general",
+          ...(order.org?{checklist:order.checklist.split("\n").map(v=>v.trim()).filter(Boolean),requiresAcceptance:order.requiresAcceptance,requiresReview:order.requiresReview,reviewerId:order.requiresReview?(order.reviewerId||me.id):undefined}:{}),
           priority: form.priority,
           dueDate: dueDate ?? undefined,
           durationMinutes: schedule.durationMinutes,
           reminderOffsets: schedule.reminderOffsets,
-          assigneeId: me.id,
+          assigneeId: order.assigneeId||me.id,
         })
       }
       setFormOpen(false)
@@ -298,7 +303,9 @@ export default function MyTasksPage() {
                   <tr key={t.id} id={`task-${t.id}`} className="scroll-mt-24 border-b last:border-0 hover:bg-muted/30">
                     <td className="p-3">
                       <div className="font-medium">{t.title}</div>
-                      <TaskChecklist task={t}/>
+                      <TaskChecklist task={t} readOnly={t.permissions?.readOnly||!!t.control&&(!t.permissions?.executor||!['working','returned'].includes(t.control.phase))}/>
+                      <TaskControlPanel task={t} people={people} refresh={fetchTasks}/>
+                      {t.type==="org"&&t.description&&<p className="text-xs">{t.description}</p>}
                       {t.projectId && (
                         <Link href={`/projects/${t.projectId}`} className="text-xs text-muted-foreground hover:underline">
                           проект
@@ -327,16 +334,16 @@ export default function MyTasksPage() {
                     </td>
                     <td className="p-3 text-right">
                       <div className="flex justify-end gap-1">
-                        {t.id.startsWith("learning:") ? <Link className="underline text-primary" href="/learning">Начать обучение</Link> : <>
-                        <Button variant="ghost" size="sm" disabled={busy || formBusy} onClick={() => openEdit(t)}>
+                        {t.permissions?.readOnly?null:t.id.startsWith("learning:") ? <Link className="underline text-primary" href="/learning">Начать обучение</Link> : <>
+                        {!t.control&&<Button variant="ghost" size="sm" disabled={busy || formBusy} onClick={() => openEdit(t)}>
                           <Pencil className="size-3.5" /> Изменить
-                        </Button>
-                        {t.status !== "done" && (
+                        </Button>}
+                        {!t.control&&t.status !== "done" && (
                           <Button variant="ghost" size="sm" disabled={busy} onClick={() => handleDone(t.id)}>
                             <CheckIcon className="size-3.5" /> Готово
                           </Button>
                         )}
-                        {rescheduleId === t.id ? (
+                        {t.control?.phase!=="review"&&(rescheduleId === t.id ? (
                           <div className="flex items-center gap-1">
                             <Input
                               type="date" value={rescheduleDate.slice(0, 10)}
@@ -352,10 +359,10 @@ export default function MyTasksPage() {
                           <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setRescheduleId(t.id); setRescheduleReason("") }}>
                             <CalendarClockIcon className="size-3.5" /> Перенести
                           </Button>
-                        )}
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => handleRecreate(t.id)}>
+                        ))}
+                        {!t.control&&!t.observers?.length&&<Button variant="ghost" size="sm" disabled={busy} onClick={() => handleRecreate(t.id)}>
                           <RotateCcwIcon className="size-3.5" /> Пересоздать
-                        </Button>
+                        </Button>}
                         </>}
                       </div>
                     </td>
@@ -375,7 +382,8 @@ export default function MyTasksPage() {
             <div className="space-y-1">
               {done.slice(0, 10).map((t) => (
                 <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                  <div><span className="line-through">{t.title}</span><TaskChecklist task={t}/></div>
+                  <div><span className="line-through">{t.title}</span><TaskChecklist task={t} readOnly={t.permissions?.readOnly||!!t.control&&(!t.permissions?.executor||!['working','returned'].includes(t.control.phase))}/>
+                      <TaskControlPanel task={t} people={people} refresh={fetchTasks}/></div>
                   <span>{t.completedAt ? formatDate(t.completedAt) : ""}</span>
                 </div>
               ))}
@@ -416,6 +424,7 @@ export default function MyTasksPage() {
               />
             </div>
 
+            {!editing&&<OrderFields value={order} onChange={setOrder} people={people} me={me?.id??""}/>}
             <TaskScheduleFields
               idPrefix="my-task"
               value={form.schedule}
@@ -441,7 +450,7 @@ export default function MyTasksPage() {
             <TaskConflictWarning
               start={taskStartIso(form.schedule.dueDate, form.schedule.dueTime)}
               durationMinutes={timeAmountToMinutes(form.schedule.duration.amount, form.schedule.duration.unit) ?? 0}
-              assigneeId={editing?.assigneeId ?? me?.id ?? undefined}
+              assigneeId={editing?.assigneeId ?? (order.assigneeId||me?.id||undefined)}
               excludeTaskId={editing?.id}
             />
 

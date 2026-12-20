@@ -1,3 +1,4 @@
+import {assertControlledPatch,participantsInclude,participation,participantView} from './task-control'
 import { isLearningTask } from '@/lib/learning/program'
 /**
  * TaskRepository — CRUD + фильтры + lineage переноса/пересоздания. PLAT-01.
@@ -40,6 +41,7 @@ export type TaskCreateInput = Omit<
   Partial<Pick<Prisma.TaskUncheckedCreateInput, 'id' | 'updatedAt'>>
 
 export interface TaskFilters {
+  participant?: {id:string;lead:boolean}
   projectId?: string
   dealId?: string
   assigneeId?: string
@@ -73,7 +75,10 @@ export class TaskRepository {
 
     if (filters.projectId) where.projectId = filters.projectId
     if (filters.dealId) where.dealId = filters.dealId
-    if (filters.assigneeId) where.assigneeId = filters.assigneeId
+    if (filters.participant) {
+      const id=filters.participant.id
+      where.OR=[{assigneeId:id},...participation(id)]
+    } else if (filters.assigneeId) where.assigneeId = filters.assigneeId
     if (filters.status) where.status = filters.status
     if (filters.type) where.type = filters.type
 
@@ -85,6 +90,11 @@ export class TaskRepository {
       where.dueDate = { lte: new Date(filters.dueBefore) }
     }
 
+    if(filters.participant){
+      const {id,lead}=filters.participant
+      const rows=await prisma.task.findMany({where,include:{...ASSIGNEE_INCLUDE,...participantsInclude},orderBy:[{dueDate:'asc'},{createdAt:'desc'}]})
+      return rows.map(row=>participantView(row,id,lead)) as Task[]
+    }
     const args: Prisma.TaskFindManyArgs = {
       where,
       include: ASSIGNEE_INCLUDE,
@@ -133,9 +143,9 @@ export class TaskRepository {
   }
 
   // Authorization callback runs against the same freshly locked row and transaction.
-  private async lockedTask(tx:Prisma.TransactionClient,id:string,authorize?:TaskAuthorization):Promise<Task>{
+  private async lockedTask(tx:Prisma.TransactionClient,id:string,authorize?:TaskAuthorization){
     await tx.$queryRaw`SELECT id FROM "Task" WHERE id=${id} FOR UPDATE`
-    const old=await tx.task.findUnique({where:{id}})
+    const old=await tx.task.findUnique({where:{id},include:{control:true,observers:true}})
     if(!old||old.deletedAt)throw new NotFoundError(`Task ${id} not found`)
     if(authorize)await authorize(old,tx)
     if(isLearningTask(id))throw new ConflictError('Обязательная задача изменяется только в разделе обучения.')
@@ -152,6 +162,9 @@ export class TaskRepository {
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
       await this.assertLeaf(tx,id)
+      if(old.observers?.length && ((data.type!==undefined && data.type!=='org') || old.observers.some(o=>o.userId===data.assigneeId)))
+        throw new ConflictError('Сначала удалите наблюдателя или измените состав участников')
+      assertControlledPatch(old.control,data,actorId===old.assigneeId)
       if(data.type&&!TASK_TYPES.includes(data.type as TaskType))throw new ValidationError(`Invalid task type: ${data.type}`)
       if(data.status&&!TASK_STATUSES.includes(data.status as TaskStatus))throw new ValidationError(`Invalid task status: ${data.status}`)
       if(data.dueDate instanceof Date&&!Number.isFinite(data.dueDate.getTime()))throw new ValidationError('Invalid dueDate')
@@ -187,6 +200,13 @@ export class TaskRepository {
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
       await this.assertLeaf(tx,id)
+      if(old.control||old.observers?.length){
+        if(action==='recreate'||opts.cancel||opts.assigneeId!==undefined&&opts.assigneeId!==old.assigneeId||!['todo','in_progress'].includes(old.status)||old.control?.phase==='review')
+          throw new ConflictError('Можно только перенести дату активного поручения')
+        const moved=await tx.task.update({where:{id},data:{dueDate:newDueDate,updatedAt:new Date()},include:ASSIGNEE_INCLUDE})
+        await auditTask(tx,actorId,action,old,moved,undefined,opts.failedReason)
+        return moved
+      }
       if(old.status==='done')throw new ConflictError('Завершённую задачу нельзя перенести.')
       if(dealTaskStep(id)){
         if(opts.cancel)throw new ConflictError('Автоматическую задачу можно перенести без отмены.')
@@ -224,6 +244,7 @@ export class TaskRepository {
   async findOrgTasks(opts: {
     userId: string
     isDirector?: boolean
+    participants?:boolean
     headFunctionIds?: string[]
     filters?: { status?: string; functionId?: string; assigneeId?: string }
   }): Promise<Task[]> {
@@ -239,18 +260,20 @@ export class TaskRepository {
       const headClause: Prisma.TaskWhereInput = headFunctionIds.length
         ? { orgFunctionId: { in: headFunctionIds } }
         : { id: '__none__' } // невозможное условие если нет head-функций
-      where.OR = [{ assigneeId: userId }, headClause]
+      where.OR = [{ assigneeId: userId }, headClause,...(opts.participants?participation(userId):[])]
     }
 
-    const args: Prisma.TaskFindManyArgs = {
+    const args = {
       where,
       include: {
+        ...(opts.participants?participantsInclude:{}),
         ...ASSIGNEE_INCLUDE,
         OrgFunction: { select: { id: true, name: true, Department: { select: { id: true, name: true } } } },
       },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
-    }
-    return prisma.task.findMany(args)
+    } satisfies Prisma.TaskFindManyArgs
+    const rows=await prisma.task.findMany(args)
+    return opts.participants?rows.map(row=>participantView(row,userId,isDirector)) as Task[]:rows
   }
 
   /** Мягкое удаление. */
@@ -258,6 +281,7 @@ export class TaskRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient
       const old=await this.lockedTask(tx,id,authorize)
+      if(old.control)throw new ConflictError('Нельзя удалить контролируемое поручение')
       if(dealTaskStep(id))throw new ConflictError('Автоматическая задача закрывается вместе с этапом сделки.')
       const task=await tx.task.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}})
       await auditTask(tx,actorId,'soft_delete',old,task)

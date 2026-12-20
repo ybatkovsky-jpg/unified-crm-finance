@@ -12,6 +12,7 @@ import { tasks } from '@/lib/db/tasks'
 import { taskTemplates } from '@/lib/db/task-templates'
 import { org } from '@/lib/db/org'
 import { getSession } from '@/lib/auth/session'
+import {hasSection} from '@/lib/auth/roles'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const data = await tasks.findOrgTasks({
       userId: session.id,
+      participants:hasSection(session.roleCodes,'tasks'),
       isDirector,
       headFunctionIds,
       filters: {

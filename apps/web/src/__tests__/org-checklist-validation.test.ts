@@ -3,7 +3,7 @@ vi.mock('@/lib/db/prisma',()=>({prisma:{}}))
 import {validateCheckedItems} from '@/lib/db/tasks'
 import {safeInstructionHref} from '@/components/task-checklist'
 describe('checkedItems validation',()=>{
- it.each([null,{},'0',[0,0],[-1],[2],[0.5],['0']])('rejects invalid selection %j',items=>{
+ it.each([null,{},'0',[0,0],[-1],[2],[0.5],['0']].map(items=>({items})))('rejects invalid selection %j',({items})=>{
   expect(()=>validateCheckedItems(['a','b'],items)).toThrow('Invalid checkedItems')
  })
  it('requires checklist even for empty selection',()=>{

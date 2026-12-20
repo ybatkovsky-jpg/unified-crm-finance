@@ -7,7 +7,7 @@ export function safeInstructionHref(value?: string|null): string|null {
   try { const url=new URL(value); return /^https?:$/.test(url.protocol) && /^https?:\/\//i.test(value) ? url.href : null } catch {return null}
 }
 
-export function TaskChecklist({task}:{task:{id:string;status:string;durationMinutes?:number|null;instructionId?:string|null;checklist?:string[];checkedItems?:number[]}}){
+export function TaskChecklist({task,readOnly=false}:{readOnly?:boolean;task:{id:string;status:string;durationMinutes?:number|null;instructionId?:string|null;checklist?:string[];checkedItems?:number[]}}){
  const [checked,setChecked]=useState(task.checkedItems??[])
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState("")
@@ -25,7 +25,7 @@ export function TaskChecklist({task}:{task:{id:string;status:string;durationMinu
  return <div className="space-y-1 text-xs">
   {task.durationMinutes!=null&&<p>Длительность: {task.durationMinutes} мин.</p>}
   {task.instructionId&&(href?<a className="underline" href={href} target="_blank" rel="noopener noreferrer">Инструкция</a>:<p className="break-all">Инструкция: {task.instructionId}</p>)}
-  {task.checklist?.map((item,i)=><label key={i} className="flex items-start gap-2"><input type="checkbox" checked={checked.includes(i)} disabled={busy||!['todo','in_progress'].includes(task.status)} onChange={()=>void toggle(i)}/><span>{item}</span></label>)}
+  {task.checklist?.map((item,i)=><label key={i} className="flex items-start gap-2"><input type="checkbox" checked={checked.includes(i)} disabled={readOnly||busy||!['todo','in_progress'].includes(task.status)} onChange={()=>void toggle(i)}/><span>{item}</span></label>)}
   {error&&<p role="alert" className="text-destructive">{error}</p>}
  </div>
 }
