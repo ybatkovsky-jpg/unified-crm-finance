@@ -5,7 +5,7 @@ import '@xyflow/react/dist/style.css'
 import type {ProcessGraph,GraphNode} from '@/lib/org/process-graph'
 import Link from 'next/link'
 type Draft={id:string;title:string;graph:ProcessGraph;versions:{id:string;number:number;graph:ProcessGraph}[]}
-const labels={start:'Старт',task:'Поручение',decision:'Решение',end:'Завершение'}
+const labels={start:'Старт',task:'Поручение',decision:'Решение',end:'Завершение',fork:'Параллельный старт',join:'Объединение'}
 export default function GraphPage(){
  const [graph,setGraph]=useState<ProcessGraph>({nodes:[{id:'start',kind:'start',title:'Старт',x:30,y:30},{id:'end',kind:'end',title:'Завершение',x:30,y:250}],edges:[]})
  const [drafts,setDrafts]=useState<Draft[]>([])
