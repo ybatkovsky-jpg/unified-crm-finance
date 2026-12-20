@@ -14,6 +14,7 @@ import {
 } from '@/lib/api/org-projects'
 import ProjectForm from './project-form'
 import ProjectGantt from './project-gantt'
+import ProjectCollaboration from './project-collaboration'
 
 const date = (value: string) =>
   new Date(value).toLocaleDateString('ru-RU', {
@@ -244,6 +245,7 @@ export default function Projects() {
                   <p className="mt-2 text-xs text-slate-300">Наблюдатели · {observers.join(', ')}</p>
                 )}
               </section>
+              <ProjectCollaboration key={project.id} projectId={project.id} />
               <div className="flex gap-2">
                 <Button variant={board || gantt ? 'outline' : 'default'} onClick={() => { toggle(false); setGantt(false) }}>
                   <List />
