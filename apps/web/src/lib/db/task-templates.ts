@@ -269,14 +269,40 @@ export class TaskTemplateRepository {
     return created
   }
 
-  private async materializeTemplate(id: string, now: Date, oneTime: boolean): Promise<number> {
+  async forecast(id: string, from: Date, to: Date) {
+    if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || to < from || to.getTime()-from.getTime()>31*86400000) throw new ValidationError('Invalid forecast window')
+    const t = await prisma.taskTemplate.findUnique({where:{id}})
+    if (!t || t.deletedAt) throw new NotFoundError('Template not found')
+    if (!t.isActive || t.pausedAt || !t.rrule) return []
+    const upper = t.dtEnd && t.dtEnd < to ? t.dtEnd : to
+    if (upper < from || upper < t.dtStart) return []
+    const occurrences = scheduledOccurrences(occurrencesBetween(t.rrule,t.dtStart,from,upper),t)
+    const existing = await prisma.task.findMany({where:{templateId:id,plannedDate:{in:occurrences.map(o=>o.plannedDate)}},select:{plannedDate:true}})
+    const keys = new Set(existing.map(e=>e.plannedDate?.getTime()))
+    return occurrences.map(o=>({...o,exists:keys.has(o.plannedDate.getTime())}))
+  }
+
+  async importOccurrences(id: string, selected: Date[]): Promise<number> {
+    if (!Array.isArray(selected) || !selected.length || selected.length > 100 || selected.some(d=>!Number.isFinite(d.getTime()))) throw new ValidationError('Invalid selected dates')
+    return this.materializeTemplate(id,new Date(),false,selected)
+  }
+
+  private async materializeTemplate(id: string, now: Date, oneTime: boolean, selected?: Date[]): Promise<number> {
     return prisma.$transaction(async extended => {
       const tx=extended as unknown as Prisma.TransactionClient
       await tx.$queryRaw`SELECT id FROM "TaskTemplate" WHERE id=${id} FOR UPDATE`
       const t=await tx.taskTemplate.findUnique({where:{id}})
-      if(!t||t.deletedAt||!t.isActive||t.pausedAt||Boolean(t.rrule)===oneTime)return 0
+      if(!t||t.deletedAt||!t.isActive||t.pausedAt||Boolean(t.rrule)===oneTime) {
+        if(selected) throw new ValidationError('Template unavailable for import')
+        return 0
+      }
       let dates: Date[]
-      if(oneTime){
+      if(selected){
+        const horizon = now.getTime()+5*366*86400000
+        dates = [...new Set(selected.map(d=>d.getTime()))].map(ms=>new Date(ms))
+        if(dates.some(d=>d<t.dtStart || d.getTime()>horizon || (t.dtEnd && d>t.dtEnd) ||
+          !occurrencesBetween(t.rrule!,t.dtStart,d,d).some(o=>o.getTime()===d.getTime()))) throw new ValidationError('Invalid occurrence')
+      }else if(oneTime){
         // A one-time template is materialized immediately, even for a future due date.
         dates=[t.dtStart]
       }else{
@@ -290,7 +316,8 @@ export class TaskTemplateRepository {
         }
         dates=occurrencesBetween(t.rrule!,t.dtStart,t.dtStart,upper)
       }
-      const scheduled = scheduledOccurrences(dates,t).filter(o => oneTime || o.dueDate <= now)
+      const scheduled = scheduledOccurrences(dates,t).filter(o => selected || oneTime || o.dueDate <= now)
+      if(selected && scheduled.length !== dates.length) throw new ValidationError('Excluded or paused occurrence')
       const dueByIdentity = new Map(scheduled.map(o => [o.plannedDate.getTime(),o.dueDate]))
       dates = scheduled.map(o => o.plannedDate)
       if(!dates.length)return 0
