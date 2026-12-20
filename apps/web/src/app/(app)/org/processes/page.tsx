@@ -19,6 +19,7 @@ export default function ProcessesPage(){
   useEffect(()=>{void load().catch(e=>setError(e.message))},[])
   async function send(body:object){setBusy(true);setError('');try{const r=await fetch('/api/org/processes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error((await r.json()).message||'Операция недоступна');await load()}catch(e){setError(e instanceof Error?e.message:'Ошибка')}finally{setBusy(false)}}
   return <main className="space-y-4 p-4"><h1 className="text-xl font-semibold">Бизнес-процессы</h1>{error&&<p role="alert">{error}</p>}
+  <a href="/org/week-plans">Недельное планирование</a>
   <a href="/org/processes/runs">Исполнение графов</a>
   {data?.manage&&<a href="/org/processes/graph">Визуальный конструктор</a>}
   {data?.manage&&<section className="space-y-3 rounded border p-3"><h2>Конструктор последовательных шагов</h2>
