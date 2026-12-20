@@ -1,5 +1,7 @@
 "use client"
 
+import { TaskChecklist } from "@/components/task-checklist"
+
 import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
 import { RefreshCwIcon, CheckIcon, RotateCcwIcon, CalendarClockIcon, ListTodoIcon, Plus, Pencil } from "lucide-react"
@@ -296,6 +298,7 @@ export default function MyTasksPage() {
                   <tr key={t.id} id={`task-${t.id}`} className="scroll-mt-24 border-b last:border-0 hover:bg-muted/30">
                     <td className="p-3">
                       <div className="font-medium">{t.title}</div>
+                      <TaskChecklist task={t}/>
                       {t.projectId && (
                         <Link href={`/projects/${t.projectId}`} className="text-xs text-muted-foreground hover:underline">
                           проект
@@ -372,7 +375,7 @@ export default function MyTasksPage() {
             <div className="space-y-1">
               {done.slice(0, 10).map((t) => (
                 <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                  <span className="line-through">{t.title}</span>
+                  <div><span className="line-through">{t.title}</span><TaskChecklist task={t}/></div>
                   <span>{t.completedAt ? formatDate(t.completedAt) : ""}</span>
                 </div>
               ))}
