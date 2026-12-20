@@ -1,30 +1,3 @@
 import {prisma} from '../src/lib/db/prisma'
-import {launchGraphTx} from '../src/lib/db/org-graph-runtime'
-import type {Prisma} from '@prisma/client'
-async function tick(){
- const now=new Date()
- const rules=await prisma.orgProcessGraphTrigger.findMany({where:{enabled:true,stageId:null,nextAt:{lte:now}},take:100,orderBy:{nextAt:'asc'}})
- for(const rule of rules){
-  await prisma.$transaction(async extended=>{
-   const tx=extended as unknown as Prisma.TransactionClient
-   await tx.$queryRaw`SELECT id FROM "OrgProcessGraphTrigger" WHERE id=${rule.id} FOR UPDATE`
-   const fresh=await tx.orgProcessGraphTrigger.findUnique({where:{id:rule.id}})
-   if(!fresh?.enabled||fresh.stageId||!fresh.nextAt||fresh.nextAt>now||!fresh.intervalMinutes)return
-   await launchGraphTx(tx,fresh.versionId,'schedule:'+fresh.id+':'+fresh.nextAt.toISOString(),fresh.actorId)
-   const interval=fresh.intervalMinutes*60000
-   const nextAt=new Date(+fresh.nextAt+(Math.floor((+now-+fresh.nextAt)/interval)+1)*interval)
-   await tx.orgProcessGraphTrigger.update({where:{id:fresh.id},data:{nextAt}})
-  },{isolationLevel:'ReadCommitted'})
- }
- const overdue=await prisma.orgProcessGraphWork.findMany({where:{status:{in:['working','returned','review']},dueDate:{lt:now}},take:100,orderBy:{dueDate:'asc'}})
- for(const item of overdue)await prisma.$transaction(async extended=>{
-  const tx=extended as unknown as Prisma.TransactionClient
-  await tx.$queryRaw`SELECT id FROM "OrgProcessGraphRun" WHERE id=${item.runId} FOR UPDATE`
-  const work=await tx.orgProcessGraphWork.findUnique({where:{id:item.id}})
-  if(!work||work.status==='done'||work.dueDate>=now)return
-  const journal=Array.isArray(work.journal)?work.journal:[]
-  if(journal.some(e=>e&&typeof e==='object'&&!Array.isArray(e)&&e.action==='overdue'))return
-  await tx.orgProcessGraphWork.update({where:{id:work.id},data:{journal:[...journal,{action:'overdue',reviewerId:work.reviewerId,at:now.toISOString()}]}})
- })
-}
+import {tick} from '../src/lib/db/org-graph-tick'
 tick().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>prisma.$disconnect())
