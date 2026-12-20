@@ -18,6 +18,7 @@ export type ProjectTask = {
   assigneeId: string
   status: Status
   dueDate: string
+  durationMinutes?: number | null
   orgRequired: boolean
   orgStageId: string
   orgSuccessors?: { successorId: string }[]

@@ -120,6 +120,7 @@ class OrgProjectsRepository {
                 status: true,
                 assigneeId: true,
                 dueDate: true,
+                durationMinutes: true,
                 orgRequired: true,
                 orgStageId: true,
                 orgSuccessors: { where: { successor: { deletedAt: null } }, select: { successorId: true } },
