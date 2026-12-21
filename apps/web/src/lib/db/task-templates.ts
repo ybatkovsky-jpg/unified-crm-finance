@@ -288,8 +288,12 @@ export class TaskTemplateRepository {
   }
 
   private async materializeTemplate(id: string, now: Date, oneTime: boolean, selected?: Date[]): Promise<number> {
-    return prisma.$transaction(async extended => {
-      const tx=extended as unknown as Prisma.TransactionClient
+    return prisma.$transaction(extended =>
+      this.materializeInTransaction(extended as unknown as Prisma.TransactionClient, id, now, oneTime, selected),
+      { isolationLevel: 'ReadCommitted' })
+  }
+
+  async materializeInTransaction(tx: Prisma.TransactionClient, id: string, now: Date, oneTime: boolean, selected?: Date[]): Promise<number> {
       await tx.$queryRaw`SELECT id FROM "TaskTemplate" WHERE id=${id} FOR UPDATE`
       const t=await tx.taskTemplate.findUnique({where:{id}})
       if(!t||t.deletedAt||!t.isActive||t.pausedAt||Boolean(t.rrule)===oneTime) {
@@ -345,7 +349,6 @@ export class TaskTemplateRepository {
         orgFunctionId:t.functionId,assigneeId:coveredUser(assigneeId, covers, d),createdBy:t.createdBy,updatedAt:new Date(),
       }))})
       return result.count
-    },{isolationLevel:'ReadCommitted'})
   }
 
   /** Materialize a one-time template immediately and idempotently. */

@@ -45,6 +45,13 @@ export async function actWeek(actorId:string,planId:string,b:Record<string,unkno
   }
   const previous=await tx.orgWeekItem.findFirst({where:{taskId:task.id,plan:{ownerId:actorId,week:{lt:plan.week}}},orderBy:{plan:{week:'asc'}}})
   await tx.orgWeekItem.upsert({where:{planId_taskId:{planId,taskId:task.id}},create:{planId,taskId:task.id,functionId,originalDue:previous?previous.originalDue:task.dueDate,scheduledAt,plannedMinutes:b.plannedMinutes},update:{}})
+ }else if(b.action==='remove'){
+  if(!owner||!editable)throw new ConflictError('Редактирование недоступно')
+  const item=plan.items.find(i=>i.id===b.itemId)
+  if(!item)throw new NotFoundError('Строка недоступна')
+  // Only detach a draft allocation. The task, occurrence and previous plans must survive.
+  await tx.orgWeekItem.delete({where:{id:item.id}})
+  await tx.orgWeekPlan.update({where:{id:planId},data:{journal:[...journal,{...event,itemId:item.id,taskId:item.taskId}]}})
  }else if(b.action==='submit'){
   if(!owner||!editable||!plan.items.length)throw new ConflictError('Отправка недоступна')
   const retired=await tx.learningAssignment.count({where:{taskId:{in:plan.items.map(i=>i.taskId)},program:{retiredAt:{not:null}}}})

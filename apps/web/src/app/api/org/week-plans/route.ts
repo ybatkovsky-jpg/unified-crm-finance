@@ -3,6 +3,8 @@ import {getSession} from '@/lib/auth/session'
 import {requireSectionAccess,requireSectionWrite} from '@/lib/auth/permissions'
 import {prisma} from '@/lib/db/prisma'
 import {createWeek,actWeek,loadMinutes} from '@/lib/db/org-week-plans'
+import {planRecurring} from '@/lib/db/org-week-recurring'
+import {scheduleCalendarReconcileForUsers} from '@/lib/google-calendar/schedule'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
 export async function GET(){
  const actor=await getSession()
@@ -25,6 +27,12 @@ export async function POST(request:Request){
  try{
  if(b.action==='create')return NextResponse.json({id:(await createWeek(actor.id,b.week)).id})
  if(typeof b.planId!=='string'||!b.planId||b.planId.length>200)return NextResponse.json({error:'Invalid plan'},{status:400})
+ if(b.action==='forecastRecurring')return NextResponse.json(await planRecurring(actor.id,b.planId))
+ if(b.action==='addRecurring'){
+  const result=await planRecurring(actor.id,b.planId,b.selection??null)
+  if(result.added)scheduleCalendarReconcileForUsers([actor.id])
+  return NextResponse.json(result)
+ }
  return NextResponse.json({id:(await actWeek(actor.id,b.planId,b)).id})
  }catch(e){return mapErrorToResponse(e,'weekly plan')}
 }
