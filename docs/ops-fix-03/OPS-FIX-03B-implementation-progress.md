@@ -36,3 +36,30 @@ GitHub Actions CRM container run **50813741640** на итоговом HEAD `ef0
 - OPS-FIX-03C…G не начинались. UAT-08 не возобновлялся. Пять POLICY HOLD ожидают решения владельца (роли этапов, формат дат, принадлежность резервов, частичная готовность, корректировки после завершения). Оставшиеся PROD-FIX-01…13 не закрыты этим срезом кроме idempotency части01 и unknown-fields части08.
 
 Статус: OPS-FIX-03B — первый работающий срез, CI SUCCESS, 8/8 live idempotency checks; полный пакет требует доп. тестов failure/rollback/rights/UI перед приёмкой Верой.
+
+## Дополнение после промежуточной приёмки Веры (CONDITIONAL ACCEPTANCE / NOT CLOSED)
+
+Вера потребовала проверить отказоустойчивость синхронизации, отзыв прав и атомарный откат транзакции. Итоговый HEAD ветки: **`b106026e379bb5acb5f8b4c3866a879a856cc9ee`** (runtime по-прежнему `afba9c4`; добавлены только постоянные тесты и live integration harness). GitHub Actions CRM container run **50815356954 на `b106026` — SUCCESS**: build image, in-container type/tests, full smoke-pilot, backup recovery.
+
+### Добавленные постоянные тесты
+
+`src/__tests__/db/production-integrity-outbox.test.ts` (3 tests): controlled sync error → outbox остаётся pending с lastError, attempts increment; retry вызывает sync один раз и переводит processed, lastError null; already processed не доставляется повторно; свежий lease processing не даёт второму consumer выполнить sync. Full Vitest: **1241 passed /10 skipped**,115 files passed+7 skipped. `tsc --noEmit` exit0. Production build exit0 (runtime build afba9c4 после миграции; последующие коммиты тесты/скрипт).
+
+### Controlled failure и повтор на реальном PostgreSQL
+
+`scripts/opsfix03b-outbox-live.ts` вызван через tsx на изолированной `unified_crm_uat08_03b`: сервис `createProductionIdempotent` создал production+outbox pending; `processProductionOutbox(outboxId, injectedSyncFailure)` → `processed:false`, error `OPS03B_CONTROLLED_SYNC_FAILURE`, строка БД `status=pending, attempts=1,lastError=...`; counts Task/Notification не изменились. Затем default consumer → `processed:true`, строка `processed, attempts=2,lastError=null`; повторный вызов processed → `processed:false`; Task/Notification counts после failure/retry/again совпадают (3/33), production ровно1; повтор создания same key → `replayed:true`, sameId. Результат `opsfix03b-live-sync-results.txt`.
+
+Примечание о попытке через временный trigger на Task/Notification: в текущем состоянии проекта sync не выполнял запись Task/Notification, поэтому trigger не срабатывал и trial-записи не являются доказательством failure; они исключены из evidence. Достоверное controlled failure получено инъекцией syncImpl в реальном PostgreSQL integration harness выше.
+
+### Rollback и отзыв прав (живой PostgreSQL/API)
+
+- Временный DB trigger на `ProductionWorkflowOutbox.BEFORE INSERT` внутри тестовой БД инжектировал ошибку. POST нового наряда →HTTP500; production с этим title=0, idempotency rows с этим key=0, orphan stages=0 — транзакция откатила production+stages+idempotency вместе. Trigger удалён. `opsfix03b-live-rollback-rights.json`.
+- admin PATCH project `managerId` с manager-a на manager-b →200, БД изменилась. Повтор manager-a с прежним key+payload →**404 «Заказ не найден»**, production count проекта не изменился (4→4). Права проверяются до replay; достижения результата в обход отзыва нет. Затем manager-a восстановлен через admin API. 
+
+### Что остаётся до закрытия 03B
+
+- Реальный UI-прогон стабильного ключа формы (код useRef реализован; браузерный прогон ещё не выполнялся).
+- Полный preflight-набор на существующей схеме сверх migrate deploy на свежем клоне original; зафиксировать counts historical data до/после (runtime миграция аддитивная, на текущем оригинальном клоне прошла; исторические строки не менялись).
+- Context: OPS-FIX-03C…G не начинать; UAT-08 не возобновлять; пять POLICY HOLD у владельца.
+
+Все три запрошенных Верой блока — controlled sync failure/outbox retry/no duplicates, forced transaction rollback, revoked rights replay — теперь подтверждены постоянными тестами и/или реальным PostgreSQL. Этот updated evidence направлен Вере для снятия CONDITIONAL ACCEPTANCE.
