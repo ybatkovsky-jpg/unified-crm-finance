@@ -262,8 +262,32 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
         where: { run: { eventKey: 'stage:' + rule.id + ':' + historyId } },
         data: { dueDate: due },
       })
-      await tick(now)
-      await tick(now)
+      // Отмеченные старые просрочки не должны вытеснять новые за пределы выборки.
+      const backlog = await prisma.orgProcessGraphRun.create({
+        data: {
+          versionId: v.id,
+          eventKey: randomUUID(),
+          startedBy: boss,
+          state: {},
+          work: {
+            createMany: {
+              data: Array.from({ length: 100 }, (_, i) => ({
+                nodeId: String(i),
+                assigneeId: worker,
+                reviewerId: reviewer,
+                dueDate: new Date(0),
+                journal: [{ action: 'overdue', reviewerId: reviewer, at: new Date(1).toISOString() }],
+              })),
+            },
+          },
+        },
+      })
+      await Promise.all([tick(now), tick(now)])
+      await prisma.orgProcessGraphWork.updateMany({
+        where: { runId: backlog.id },
+        data: { status: 'cancelled' },
+      })
+      await prisma.orgProcessGraphRun.update({ where: { id: backlog.id }, data: { status: 'stopped' } })
       expect(
         await prisma.orgProcessGraphRun.count({
           where: { eventKey: 'schedule:' + schedule.id + ':' + due.toISOString() },

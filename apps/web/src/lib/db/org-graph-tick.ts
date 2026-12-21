@@ -38,17 +38,24 @@ export async function tick(now = new Date()) {
       { isolationLevel: 'ReadCommitted' },
     )
   }
+  const open = ['working', 'returned', 'review']
   const overdue = await prisma.orgProcessGraphWork.findMany({
-    where: { status: { in: ['working', 'returned', 'review'] }, dueDate: { lt: now } },
+    // Exclude previously reported items before applying the batch limit.
+    where: {
+      status: { in: open },
+      dueDate: { lt: now },
+      NOT: { journal: { array_contains: [{ action: 'overdue' }] } },
+    },
+    select: { id: true, runId: true },
     take: 100,
-    orderBy: { dueDate: 'asc' },
+    orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
   })
   for (const item of overdue)
     await prisma.$transaction(async (extended) => {
       const tx = extended as unknown as Prisma.TransactionClient
       await tx.$queryRaw`SELECT id FROM "OrgProcessGraphRun" WHERE id=${item.runId} FOR UPDATE`
       const work = await tx.orgProcessGraphWork.findUnique({ where: { id: item.id } })
-      if (!work || work.status === 'done' || work.dueDate >= now) return
+      if (!work || !open.includes(work.status) || work.dueDate >= now) return
       const journal = Array.isArray(work.journal) ? work.journal : []
       if (journal.some((e) => e && typeof e === 'object' && !Array.isArray(e) && e.action === 'overdue'))
         return
