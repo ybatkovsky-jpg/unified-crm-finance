@@ -118,7 +118,7 @@ export async function createDepartment(body: { name: string; description?: strin
   return parseJson(response)
 }
 
-export async function updateDepartment(id: string, body: { name?: string; description?: string; parentId?: string | null }): Promise<{ data: DepartmentData }> {
+export async function updateDepartment(id: string, body: { expectedParentId?: string | null; name?: string; description?: string; parentId?: string | null }): Promise<{ data: DepartmentData }> {
   const response = await fetch(`${BASE_URL}/departments/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -151,7 +151,7 @@ export async function createFunction(body: { departmentId: string; name: string;
   return parseJson(response)
 }
 
-export async function updateFunction(id: string, body: { name?: string; description?: string; parentId?: string | null; result?: string } | { fromDepartmentId: string; departmentId: string }): Promise<{ data: FunctionData }> {
+export async function updateFunction(id: string, body: { expectedParentId?: string | null; expectedDepartmentId?: string; name?: string; description?: string; parentId?: string | null; result?: string } | { fromDepartmentId: string; departmentId: string; parentId?: string | null; expectedParentId?: string | null }): Promise<{ data: FunctionData }> {
   const response = await fetch(`${BASE_URL}/functions/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

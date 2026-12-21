@@ -31,7 +31,7 @@ export async function PATCH(
         return NextResponse.json({ error: 'Validation failed', message: 'Укажите исходный и новый отделы' }, { status: 400 })
       }
       try {
-        const data = await org.moveFunction(id, body.fromDepartmentId, body.departmentId, session.id)
+        const data = await org.moveFunction(id, body.fromDepartmentId, body.departmentId, session.id, body.parentId, body.expectedParentId)
         return NextResponse.json({ data })
       } catch (error) {
         return mapErrorToResponse(error, 'move function')

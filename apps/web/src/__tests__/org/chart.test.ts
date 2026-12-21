@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FunctionData } from '@/lib/api/org'
+import { movePreview } from '@/lib/org/move-preview'
 import { chartBranches, chartPage, missingRoles } from '@/lib/org/chart'
 
 const departments = [
@@ -23,6 +24,28 @@ describe('Отделы с подотделами', () => {
   ]
   const matches = chartBranches(rows, [], '', false)
   const ids = (page: ReturnType<typeof chartPage>) => page.visible.map((m) => m.department.id)
+
+  it('показывает все функции и назначения при переносе подотделов', () => {
+    const parent={...fn,departmentId:'child'}
+    const child={...fn,id:'2',departmentId:'leaf'}
+    const impact=movePreview(rows,[parent,child],'department','child','a')!
+    expect(impact).toMatchObject({from:'Продажи',to:'Производство',assignments:2,employees:1})
+    expect(impact.departments.map(d=>d.name)).toEqual(['Сайт'])
+    expect(impact.functions.map(f=>f.id)).toEqual(['1','2'])
+    expect(movePreview(rows,[parent,child],'department','child','b')).toBeUndefined()
+    expect(movePreview(rows,[parent,child],'department','leaf',null)).toMatchObject({
+      from:'Продажи → Маркетинг',to:'Напрямую в компании',employees:1
+    })
+  })
+
+  it('показывает полный путь подчинения при смене отдела и родительской функции',()=>{
+    const child={...fn,id:'2',name:'Выезд',parentId:fn.id}
+    const target={...fn,id:'3',name:'Сервис',departmentId:'leaf'}
+    const impact=movePreview(rows,[fn,child,target],'function',fn.id,target.id,'leaf')!
+    expect(impact).toMatchObject({from:'Производство',to:'Продажи → Маркетинг → Сайт → Сервис',assignments:2})
+    expect(impact.functions.map(f=>f.id)).toEqual(['1','2'])
+    expect(movePreview(rows,[fn,child],'function','2',null)).toMatchObject({from:'Производство → Сборка',to:'Производство'})
+  })
 
   it('показывает ветку целиком на странице родителя при изменении ширины', () => {
     const focused = chartPage(matches, 1, 0, false, [], 'leaf')

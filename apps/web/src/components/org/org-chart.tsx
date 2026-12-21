@@ -6,6 +6,8 @@ import { Background, Controls, Handle, Position, ReactFlow, type Node as FlowNod
 import "@xyflow/react/dist/style.css"
 import { ArrowRightLeft, Building2, ChevronDown, ChevronLeft, ChevronRight, Crown, Maximize2, Network, Plus, Search, UserPlus } from "lucide-react"
 import { ApiClientError, createDepartment, createFunction, updateDepartment, updateFunction, type DepartmentData, type FunctionData } from "@/lib/api/org"
+import { MovePreview } from "./move-preview"
+import { movePreview } from "@/lib/org/move-preview"
 import { hierarchy, subtree } from "@/lib/org/tree"
 import { chartBranches, chartPage, missingRoles } from "@/lib/org/chart"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -13,8 +15,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 
-type Editor = { kind: "department" | "function" | "new" | "sub"; parentId?: string | null; result?: string; id: string; name: string; description: string }
-type Move = { fn: FunctionData; target: string }
+type Editor = { moveOnly?: boolean; kind: "department" | "function" | "new" | "sub"; parentId?: string | null; result?: string; id: string; name: string; description: string }
+type Move = { fn: FunctionData; target: string; parentId?: string | null }
 type Branch = FlowNode<{
   department: DepartmentData
   functions: FunctionData[]
@@ -68,7 +70,7 @@ function DepartmentCard({ data }: NodeProps<Branch>) {
     {!collapsed && <>
       <div className="flex justify-between px-3 pt-2">
         <Button size="sm" variant="outline" onClick={() => edit({kind:"sub", id:"", parentId:department.id, name:"", description:""})}><Plus/>Подотдел</Button>
-        <Button size="sm" variant="ghost" onClick={() => edit({kind:"department", id:department.id, parentId:department.parentId, name:department.name, description:department.description ?? ""})}>Переместить</Button>
+        <Button size="sm" variant="ghost" onClick={() => edit({kind:"department", moveOnly:true, id:department.id, parentId:department.parentId, name:department.name, description:department.description ?? ""})}>Переместить</Button>
       </div>
       {department.description && <p className="break-words px-4 pt-3 text-xs text-muted-foreground">{department.description}</p>}
       <div className="divide-y px-4">{functions.map(fn => <div key={fn.id} className={"space-y-2 py-3 " + (fn.parentId ? "border-l-2 pl-3" : "")}
@@ -165,7 +167,7 @@ export function OrgChart({ departments, functions, assign, refresh, initialDepar
       toggle: () => setCollapsed(ids => ids.includes(department.id) ? ids.filter(id => id !== department.id) : [...ids, department.id]),
       move: (id, target = "") => {
         const fn = functions.find(item => item.id === id)
-        if (fn && target !== fn.departmentId) { setMoving({ fn, target }); setError("") }
+        if (fn && target !== fn.departmentId) { setMoving({ fn, target:target || fn.departmentId, parentId:target?null:fn.parentId }); setError("") }
       },
     },
   }))
@@ -174,20 +176,24 @@ export function OrgChart({ departments, functions, assign, refresh, initialDepar
     data: { label: <strong className="flex items-center justify-center gap-2"><Network size={20}/>ПРО Мебель</strong> },
     style: { background: "var(--primary)", color: "var(--primary-foreground)", width: 216, borderRadius: 16, border: 0, fontSize: 17, padding: 14 },
   }
-  const source = departments.find(d => d.id === moving?.fn.departmentId)
   const destination = departments.find(d => d.id === moving?.target)
+  const transferImpact = moving && destination && movePreview(departments,functions,"function",moving.fn.id,moving.parentId ?? null,destination.id)
+  const excluded = new Set(moving ? subtree(functions,moving.fn.id).map(f=>f.id) : [])
   async function transfer() {
-    if (!moving || !destination || busy) return
+    if (!moving || !destination || !transferImpact || busy) return
     setBusy(true)
     try {
-      await updateFunction(moving.fn.id, { fromDepartmentId: moving.fn.departmentId, departmentId: destination.id })
+      const changes = { parentId:moving.parentId ?? null, expectedParentId:moving.fn.parentId ?? null }
+      await updateFunction(moving.fn.id, destination.id===moving.fn.departmentId
+        ? { ...changes, expectedDepartmentId:moving.fn.departmentId }
+        : { ...changes, fromDepartmentId:moving.fn.departmentId, departmentId:destination.id })
       setMoving(undefined)
       setSearch("")
       setVacant(false)
       setOverview(false)
       setCollapsed([])
       setFocus(destination.id)
-      setNotice("Функция «" + moving.fn.name + "» перенесена в отдел «" + destination.name + "».")
+      setNotice("Новое подчинение — " + transferImpact.to + " → " + moving.fn.name)
       await refresh()
     } catch (e) {
       setError(e instanceof ApiClientError && e.statusCode < 500 ? e.message : "Не удалось перенести функцию. Повторите попытку.")
@@ -197,7 +203,9 @@ export function OrgChart({ departments, functions, assign, refresh, initialDepar
   const departmentId = editor?.kind === "new" ? editor.id : functions.find(f => f.id === editor?.id)?.departmentId
   const candidates: DepartmentData[] = isFunction ? functions.filter(f => f.departmentId === departmentId) : departments
   const affected = subtree(candidates, editor?.kind === "new" ? "" : editor?.id ?? "")
-  const movingBranch = subtree(functions, moving?.fn.id ?? "")
+  const original = candidates.find(c=>c.id===editor?.id)
+  const impact = editor && (editor.kind==="department" || editor.kind==="function")
+    ? movePreview(departments,functions,editor.kind,editor.id,editor.parentId ?? null) : undefined
   async function save() {
     if (!editor?.name.trim() || busy) return
     setBusy(true)
@@ -207,12 +215,12 @@ export function OrgChart({ departments, functions, assign, refresh, initialDepar
       let target = isFunction ? departmentId : editor.id
       if (editor.kind === "new") await createFunction({ departmentId: editor.id, ...fields })
       else if (editor.kind === "sub") target = (await createDepartment(fields)).data.id
-      else if (editor.kind === "department") await updateDepartment(editor.id, fields)
-      else await updateFunction(editor.id, fields)
+      else if (editor.kind === "department") await updateDepartment(editor.id, { ...(editor.moveOnly ? {parentId:fields.parentId}:fields),expectedParentId:original?.parentId ?? null })
+      else await updateFunction(editor.id, { ...fields, expectedParentId:original?.parentId ?? null,expectedDepartmentId:departmentId })
       edit(undefined)
       setSearch("")
       setFocus(target)
-      setNotice("Сохранено — «" + fields.name + "».")
+      setNotice(impact ? "Новое подчинение — " + impact.to + " → " + fields.name : "Сохранено — «" + fields.name + "».")
       setVacant(false)
       setOverview(false)
       setCollapsed([])
@@ -266,39 +274,43 @@ export function OrgChart({ departments, functions, assign, refresh, initialDepar
       </ReactFlow>}
     </div>
     <Dialog open={Boolean(moving)} onOpenChange={open => { if (!open && !busy) { setMoving(undefined); setError("") } }}>
-      {moving && <DialogContent>
+      {moving && <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogTitle>Перенести функцию</DialogTitle>
         <p className="break-words font-medium">{moving.fn.name}</p>
         <label className="min-w-0 space-y-2">Отдел назначения
           <select className="mt-2 block w-full min-w-0 rounded-lg border bg-background p-2" value={moving.target}
-            onChange={e => { setMoving({ ...moving, target: e.target.value }); setError("") }}>
+            onChange={e => { setMoving({ ...moving, target: e.target.value, parentId:null }); setError("") }}>
             <option value="">Выберите отдел</option>
-            {departments.filter(d => d.id !== moving.fn.departmentId).map(d => <option value={d.id} key={d.id}>{d.name}</option>)}
+            {hierarchy(departments).ordered.map(d => <option value={d.id} key={d.id}>{d.name}</option>)}
           </select>
         </label>
-        {destination && <div className="space-y-2 rounded-xl bg-muted p-4 text-sm">
-          <p className="break-words font-semibold">{source?.name} → {destination.name}</p>
-          <p>Функций в ветке: {movingBranch.length}. Сохранятся все назначения ({movingBranch.reduce((n,f)=>n+(f.FunctionAssignment?.length ?? 0),0)}). Обязанности, замещения, задачи и шаблоны останутся связаны с функцией.</p>
-        </div>}
+        {destination && <label>Вышестоящая функция
+          <select className="mt-1 block w-full min-w-0 rounded-lg border bg-background p-2" value={moving.parentId ?? ""}
+            onChange={e=>{setMoving({...moving,parentId:e.target.value || null});setError("")}}>
+            <option value="">Напрямую в отделе</option>
+            {hierarchy(functions).ordered.filter(f=>f.departmentId===destination.id && !excluded.has(f.id)).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </label>}
+        <MovePreview impact={transferImpact}/>
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        <Button disabled={busy || !destination} onClick={transfer}>Подтвердить перенос</Button>
+        <Button disabled={busy || !transferImpact} onClick={transfer}>Подтвердить перенос</Button>
       </DialogContent>}
     </Dialog>
     <Dialog open={Boolean(editor)} onOpenChange={open => { if (!open && !busy) { edit(undefined); setError("") } }}>
-      {editor && <DialogContent>
-        <DialogTitle>{editor.kind === "sub" ? "Добавить подотдел" : editor.kind === "new" ? "Добавить функцию" : editor.kind === "department" ? "Изменить отдел" : "Изменить функцию"}</DialogTitle>
-        <label>Название<Input value={editor.name} onChange={event => edit({ ...editor, name: event.target.value })} /></label>
+      {editor && <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogTitle>{editor.moveOnly ? "Переместить отдел" : editor.kind === "sub" ? "Добавить подотдел" : editor.kind === "new" ? "Добавить функцию" : editor.kind === "department" ? "Изменить отдел" : "Изменить функцию"}</DialogTitle>
+        {editor.moveOnly ? <p className="break-words font-medium">{editor.name}</p> : <label>Название<Input value={editor.name} onChange={event => edit({ ...editor, name: event.target.value })} /></label>}
         <label>{isFunction ? "Вышестоящая функция" : "Вышестоящий отдел"}
           <select className="mt-1 block w-full rounded-lg border bg-background p-2" value={editor.parentId ?? ""} onChange={e => edit({...editor,parentId:e.target.value || null})}>
             <option value="">{isFunction ? "Напрямую в отделе" : "Напрямую в компании"}</option>
-            {candidates.filter(c => !affected.some(a => a.id === c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {hierarchy(candidates).ordered.filter(c => !affected.some(a => a.id === c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        {affected.length > 1 && <p className="text-sm">Подчинённые элементы ({affected.length-1}) переместятся вместе с веткой. Назначения сохранятся.</p>}
+        <MovePreview impact={impact}/>
         {isFunction && <label>Конечный продукт<Textarea maxLength={2000} value={editor.result ?? ""} onChange={e => edit({...editor,result:e.target.value})} /></label>}
-        <label>Описание<Textarea value={editor.description} onChange={event => edit({ ...editor, description: event.target.value })} /></label>
+        {!editor.moveOnly && <label>Описание<Textarea value={editor.description} onChange={event => edit({ ...editor, description: event.target.value })} /></label>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        <Button disabled={busy || !editor.name.trim() || (isFunction && !editor.result?.trim())} onClick={save}>Сохранить</Button>
+        <Button disabled={busy || (editor.moveOnly && !impact) || !editor.name.trim() || (isFunction && !editor.result?.trim())} onClick={save}>{impact || editor.moveOnly ? "Подтвердить перенос" : "Сохранить"}</Button>
       </DialogContent>}
     </Dialog>
   </section>

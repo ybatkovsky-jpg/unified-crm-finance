@@ -25,7 +25,14 @@ export const ASSIGNMENT_ROLE_LABELS: Record<AssignmentRole, string> = {
 }
 
 /** Include для OrgFunction: отдел + назначения с юзерами. */
-type Fields = { name?: string; description?: string; parentId?: string | null; result?: string }
+type Fields = {
+  expectedParentId?: string | null
+  expectedDepartmentId?: string
+  name?: string
+  description?: string
+  parentId?: string | null
+  result?: string
+}
 
 function fields(data: Fields, creating = false) {
   if (
@@ -101,6 +108,12 @@ export class OrgRepository {
         select: { id: true, parentId: true },
       })
       if (id && !rows.some((d) => d.id === id)) throw new NotFoundError('Отдел не найден')
+      if (
+        id &&
+        data.expectedParentId !== undefined &&
+        rows.find((d) => d.id === id)?.parentId !== data.expectedParentId
+      )
+        throw new ConflictError('Подчинение отдела уже изменили. Обновите схему.')
       checkParent(rows, id ?? '', data.parentId)
       const changes = { ...fields(data, !id), parentId: data.parentId }
       if (
@@ -156,6 +169,12 @@ export class OrgRepository {
     return structure(async (tx) => {
       const fn = id ? await tx.orgFunction.findFirst({ where: { id, deletedAt: null } }) : null
       if (id && !fn) throw new NotFoundError('Функция не найдена')
+      if (
+        fn &&
+        ((data.expectedParentId !== undefined && fn.parentId !== data.expectedParentId) ||
+          (data.expectedDepartmentId !== undefined && fn.departmentId !== data.expectedDepartmentId))
+      )
+        throw new ConflictError('Функцию уже переместили. Обновите схему.')
       const departmentId = fn?.departmentId ?? department
       if (
         typeof departmentId !== 'string' ||
@@ -191,7 +210,16 @@ export class OrgRepository {
     })
   }
 
-  async moveFunction(id: string, from: string, to: string, actor: string) {
+  async moveFunction(
+    id: string,
+    from: string,
+    to: string,
+    actor: string,
+    parentId: string | null = null,
+    expectedParentId?: string | null,
+  ) {
+    if (parentId !== null && (typeof parentId !== 'string' || !parentId.trim()))
+      throw new ValidationError('Выберите вышестоящую функцию')
     if (!from || !to || from === to) throw new ValidationError('Выберите другой отдел')
     return structure(async (tx) => {
       // Lock both departments in a stable order before concurrent archiving or moves.
@@ -200,7 +228,13 @@ export class OrgRepository {
       if (rows.length !== 2) throw new NotFoundError('Отдел больше недоступен. Обновите схему.')
       const fn = await tx.orgFunction.findFirst({ where: { id, deletedAt: null } })
       if (!fn) throw new NotFoundError('Функция не найдена')
-      if (fn.departmentId !== from) throw new ConflictError('Функцию уже перенесли. Обновите схему.')
+      if (fn.departmentId !== from || (expectedParentId !== undefined && fn.parentId !== expectedParentId))
+        throw new ConflictError('Функцию уже перенесли. Обновите схему.')
+      if (
+        parentId &&
+        !(await tx.orgFunction.findFirst({ where: { id: parentId, departmentId: to, deletedAt: null } }))
+      )
+        throw new ValidationError('Вышестоящая функция недоступна в выбранном отделе. Обновите схему.')
       const branch = subtree(
         await tx.orgFunction.findMany({ where: { departmentId: from, deletedAt: null } }),
         id,
@@ -217,7 +251,7 @@ export class OrgRepository {
       })
       const moved = await tx.orgFunction.update({
         where: { id },
-        data: { parentId: null, updatedAt: new Date() },
+        data: { parentId, updatedAt: new Date() },
       })
       await tx.auditLog.create({
         data: {
@@ -226,7 +260,12 @@ export class OrgRepository {
           entityId: id,
           userId: actor,
           action: 'move',
-          changes: { from, to },
+          changes: {
+            from,
+            to,
+            ...(fn.parentId ? { fromParentId: fn.parentId } : {}),
+            ...(parentId ? { parentId } : {}),
+          },
         },
       })
       return moved

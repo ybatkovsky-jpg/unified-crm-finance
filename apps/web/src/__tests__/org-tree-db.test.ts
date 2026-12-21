@@ -32,6 +32,10 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       org.saveDepartment(b.id, { parentId: a.id }),
     ])
     expect(moved.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const movedId = moved[0].status === 'fulfilled' ? a.id : b.id
+    await expect(
+      org.saveDepartment(movedId, { expectedParentId: null, parentId: null }),
+    ).rejects.toMatchObject({ statusCode: 409 })
     const fn = await org.saveFunction(null, { name: 'Маркетинг', result: 'Лиды' }, actor, a.id)
     const child = await org.saveFunction(
       null,
@@ -61,7 +65,21 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
         updatedAt: new Date(),
       },
     })
-    await org.moveFunction(fn.id, a.id, b.id, actor)
+    const target = await org.saveFunction(null, { name: 'Коммерция', result: 'Выручка' }, actor, b.id)
+    await expect(org.moveFunction(fn.id, a.id, b.id, actor, child.id)).rejects.toMatchObject({
+      statusCode: 400,
+    })
+    await expect(org.moveFunction(fn.id, a.id, b.id, actor, target.id, child.id)).rejects.toMatchObject({
+      statusCode: 409,
+    })
+    const transferred = await org.moveFunction(fn.id, a.id, b.id, actor, target.id, null)
+    expect(transferred).toMatchObject({ departmentId: b.id, parentId: target.id })
+    await expect(
+      org.saveFunction(fn.id, { expectedParentId: null, parentId: null }, actor),
+    ).rejects.toMatchObject({ statusCode: 409 })
+    await expect(
+      org.saveFunction(child.id, { expectedDepartmentId: a.id, parentId: null }, actor),
+    ).rejects.toMatchObject({ statusCode: 409 })
     expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).orgFunctionId).toBe(child.id)
     expect(
       (await prisma.functionAssignment.findUniqueOrThrow({ where: { id: assignment.id } })).functionId,
