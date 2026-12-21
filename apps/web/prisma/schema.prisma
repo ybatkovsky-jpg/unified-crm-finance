@@ -800,6 +800,7 @@ model ProjectStage {
 }
 
 model Production {
+  WarehouseReservation WarehouseReservation[]
   ProductionCancellation ProductionCancellation?
   id               String            @id
   projectId        String
@@ -1679,6 +1680,9 @@ model DealNumberSequence {
 }
 
 model WarehouseReservation {
+  productionId String?
+  Production Production? @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  @@index([productionId, warehouseItemId])
   id String @id
   purchaseRequestItemId String? @unique
   warehouseItemId String
