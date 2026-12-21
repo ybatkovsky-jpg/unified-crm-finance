@@ -79,6 +79,29 @@ try:
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseTransaction" t WHERE "warehouseItemId"=%s AND type=\'out\' ORDER BY id',(stock,))==out
     assert rows('SELECT quantity FROM "WarehouseTransaction" WHERE "reservationId"=%s AND type=\'release\' ORDER BY quantity',(own,))==[(1.0,),(2.0,)]
     assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
+    # Reserve versus cancel: either allocation commits first and is released,
+    # or cancellation wins and the allocation is rejected.
+    p2=create(); path2="/api/productions/"+p2
+    c2=dict(reason="C4 reserve race",idempotencyKey=key())
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,a,"POST",path2+"/reserve",reserve(p2,1),None)
+        y=pool.submit(req,b,"POST",path2+"/cancel",c2,None)
+        assert x.result().status_code in (201,409)
+        assert y.result().status_code==200
+    assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p2,))==[(0,)]
+    # Issue versus cancel: cancellation must never leave an owned balance.
+    p3=create(); path3="/api/productions/"+p3
+    r3=req(a,"POST",path3+"/reserve",reserve(p3,2),201).json()["reservationId"]
+    req(a,"PATCH",path3,dict(status="active",materialsReceived=True))
+    c3=dict(reason="C4 issue race",idempotencyKey=key())
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,a,"POST","/api/warehouse/"+stock+"/transactions",dict(type="out",quantity=1,bomItemId=bom,productionId=p3,idempotencyKey=key()),None)
+        y=pool.submit(req,b,"POST",path3+"/cancel",c3,None)
+        assert x.result().status_code in (201,409)
+        assert y.result().status_code==200
+    assert remaining(r3)==0 and remaining(foreign)==2
+    assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
+    print("C4_RACES_PASS")
     print(json.dumps(dict(result="C4_NONEMPTY_PASS",sha=e["OPS03C_SHA"],before=before,after=balance())))
 finally:
     for s in (a,b): req(s,"POST","/api/auth/logout")
