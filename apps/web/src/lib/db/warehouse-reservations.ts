@@ -24,6 +24,9 @@ export async function releaseRequestReservations(tx:Prisma.TransactionClient,lin
   for(const row of rows){
     await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${row.warehouseItemId} FOR UPDATE`
     const fresh=await tx.warehouseReservation.findUniqueOrThrow({where:{id:row.id}})
-    if(fresh.remaining>0)await warehouse.applyTransaction(row.warehouseItemId,{type:'release',quantity:fresh.remaining,bomItemId:row.bomItemId,reservationId:row.id,notes:'Отмена резерва позиции '+row.purchaseRequestItemId},tx)
+    if(fresh.remaining>0){
+      if(!fresh.bomItemId)throw new ConflictError('Адресный резерв не содержит строку спецификации; требуется сверка.');
+      await warehouse.applyTransaction(row.warehouseItemId,{type:'release',quantity:fresh.remaining,bomItemId:fresh.bomItemId,reservationId:row.id,notes:'Отмена резерва позиции '+row.purchaseRequestItemId},tx)
+    }
   }
 }

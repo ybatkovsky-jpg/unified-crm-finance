@@ -13,7 +13,7 @@
 
 import { prisma } from './prisma';
 import type { WarehouseItem, WarehouseTransaction, Prisma } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { lockBom } from './bom-guard';
 
@@ -22,6 +22,33 @@ export { NotFoundError, ValidationError } from './errors';
 export type WarehouseTransactionType = 'in' | 'out' | 'reserve' | 'release';
 
 const VALID_TYPES: WarehouseTransactionType[] = ['in', 'out', 'reserve', 'release'];
+const QUANTITY_SCALE = 1_000_000;
+const WAREHOUSE_OPERATION = 'warehouse:transaction';
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+function quantityMicros(value: unknown, label = 'quantity', allowZero = false): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (!allowZero && value === 0)) {
+    throw new ValidationError(`Некорректное количество: ${label}.`);
+  }
+  const scaled = value * QUANTITY_SCALE;
+  const micros = Math.round(scaled);
+  const noise = Math.max(1e-6, Math.abs(scaled) * Number.EPSILON * 8);
+  if (micros < (allowZero ? 0 : 1) || Math.abs(scaled - micros) > noise || !Number.isSafeInteger(micros)) {
+    throw new ValidationError(`Некорректное количество: ${label} (не более 6 знаков после запятой).`);
+  }
+  return micros;
+}
+
+async function assertUniqueArticle(tx: Pick<Prisma.TransactionClient, '$queryRaw'>, article: string | null | undefined, excludeId?: string) {
+  const normalized = typeof article === 'string' ? article.trim() : '';
+  if (!normalized) return;
+  const rows = excludeId
+    ? await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "WarehouseItem" WHERE lower(btrim("article"))=lower(btrim(${normalized})) AND id<>${excludeId} LIMIT 1`
+    : await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "WarehouseItem" WHERE lower(btrim("article"))=lower(btrim(${normalized})) LIMIT 1`;
+  if (rows.length) throw new ConflictError('Артикул уже используется другой складской карточкой.');
+}
+
+export type WarehouseApplyContext = { actorId: string; idempotencyKey?: string };
 
 export const warehouseIssueSelect = {
   where: { type: 'out' },
@@ -70,23 +97,30 @@ export class WarehouseRepository {
   // ─── Items ─────────────────────────────────────────────
 
   async create(data: WarehouseItemCreateInput, tx: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient): Promise<WarehouseItem> {
-    const quantity = data.quantity ?? 0;
+    const quantity = quantityMicros(data.quantity ?? 0, 'quantity', true) / QUANTITY_SCALE;
     const reservedQty = data.reservedQty ?? 0;
-    return tx.warehouseItem.create({
-      data: {
-        id: randomUUID(),
-        name: data.name,
-        article: data.article ?? null,
-        category: data.category ?? null,
-        quantity,
-        reservedQty,
-        availableQty: Math.max(0, quantity - reservedQty),
-        minQuantity: data.minQuantity ?? 0,
-        unit: data.unit ?? 'шт',
-        location: data.location ?? null,
-        updatedAt: new Date(),
-      },
-    });
+    if (typeof reservedQty !== 'number' || !Number.isFinite(reservedQty) || reservedQty !== 0) {
+      throw new ValidationError('Начальный резерв задавайте отдельной операцией с ответственным и основанием.');
+    }
+    if (typeof (data.minQuantity ?? 0) !== 'number' || !Number.isFinite(data.minQuantity ?? 0) || (data.minQuantity ?? 0) < 0) {
+      throw new ValidationError('Некорректный минимальный остаток.');
+    }
+    const run = async (client: Prisma.TransactionClient) => {
+      await assertUniqueArticle(client, data.article);
+      const created = await client.warehouseItem.create({
+        data: {
+          id: randomUUID(), name: data.name, article: data.article ?? null, category: data.category ?? null,
+          quantity: 0, reservedQty: 0, availableQty: 0, minQuantity: data.minQuantity ?? 0,
+          unit: data.unit ?? 'шт', location: data.location ?? null, updatedAt: new Date(),
+        },
+      });
+      if (quantity > 0) {
+        const opened = await this.applyTransaction(created.id, { type: 'in', quantity, notes: 'Начальный остаток' }, client, undefined, undefined, undefined, { actorId: 'system:opening' });
+        return opened.item;
+      }
+      return created;
+    };
+    return tx === (prisma as unknown as Prisma.TransactionClient) ? prisma.$transaction(client => run(client as unknown as Prisma.TransactionClient), { isolationLevel: 'ReadCommitted' }) : run(tx);
   }
 
   async findById(
@@ -147,19 +181,21 @@ export class WarehouseRepository {
   }
 
   async update(id: string, data: WarehouseItemUpdateInput): Promise<WarehouseItem> {
-    return prisma.warehouseItem.update({
-      where: { id },
-      data: { ...data, updatedAt: new Date() },
+    return prisma.$transaction(async tx => {
+      const client = tx as unknown as Prisma.TransactionClient;
+      if (data.article !== undefined) await assertUniqueArticle(client, data.article, id);
+      return client.warehouseItem.update({ where: { id }, data: { ...data, updatedAt: new Date() } });
     });
   }
 
   async delete(id: string): Promise<WarehouseItem> {
     return prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${id} FOR UPDATE`;
-      const issue = await tx.warehouseTransaction.findFirst({
-        where: { warehouseItemId: id, projectId: { not: null } }, select: { id: true },
-      });
-      if (issue) throw new ConflictError('По материалу есть списания на заказы. Удаление исказит их затраты.');
+      const history = await tx.warehouseTransaction.count({ where: { warehouseItemId: id } });
+      const reservations = await tx.warehouseReservation.count({ where: { warehouseItemId: id } });
+      if (history > 0 || reservations > 0) {
+        throw new ConflictError('Нельзя удалить складскую карточку с историей движений или связанными резервами.');
+      }
       return tx.warehouseItem.delete({ where: { id } });
     });
   }
@@ -184,14 +220,19 @@ export class WarehouseRepository {
     existingTx?: Prisma.TransactionClient,
     effectiveDate?: Date,
     receipt?: { projectId: string; unitCost: number | null; purchaseRequestItemId: string },
-    deliveryReceipt?: {projectId:string;deliveryId:string;invoiceItemId:string;purchaseRequestItemId?:string}
+    deliveryReceipt?: {projectId:string;deliveryId:string;invoiceItemId:string;purchaseRequestItemId?:string},
+    context?: WarehouseApplyContext,
   ): Promise<{ item: WarehouseItem; transaction: WarehouseTransaction }> {
     if (!VALID_TYPES.includes(input.type)) {
       throw new ValidationError(`Invalid transaction type: ${input.type}`);
     }
-    if (!Number.isFinite(input.quantity) || !(input.quantity > 0)) {
-      throw new ValidationError('quantity must be positive');
-    }
+    quantityMicros(input.quantity);
+    if (context?.idempotencyKey !== undefined && !IDEMPOTENCY_KEY_RE.test(context.idempotencyKey)) throw new ValidationError('Некорректный ключ идемпотентности.');
+    if ((context?.idempotencyKey !== undefined) !== (context?.idempotencyKey !== undefined && !!context?.actorId)) throw new ValidationError('Некорректный контекст идемпотентности.');
+    const requestHash = context?.idempotencyKey ? createHash('sha256').update(JSON.stringify({
+      warehouseItemId: itemId, type: input.type, quantity: input.quantity,
+      bomItemId: input.bomItemId ?? null, productionId: input.productionId ?? null, notes: input.notes ?? null,
+    })).digest('hex') : null;
 
     if(input.productionId&&(input.type!=='out'||!input.bomItemId))throw new ValidationError('Наряд допустим только при списании по спецификации.');
     if ((receipt || deliveryReceipt) && (input.type !== 'in' || !input.bomItemId || !existingTx || (receipt && deliveryReceipt))) {
@@ -199,6 +240,18 @@ export class WarehouseRepository {
     }
     const apply=async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      const readReplay = async () => {
+        if (!context?.idempotencyKey) return null;
+        const record = await tx.warehouseOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: context.actorId, operation: WAREHOUSE_OPERATION, idempotencyKey: context.idempotencyKey } } });
+        if (!record) return null;
+        if (record.requestHash !== requestHash) throw new ConflictError('Ключ идемпотентности уже использован с другим содержимым операции.');
+        if (!record.transactionId) throw new ConflictError('Операция с этим ключом идемпотентности не найдена.');
+        const transaction = await tx.warehouseTransaction.findUnique({ where: { id: record.transactionId } });
+        const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
+        if (!transaction || !item) throw new ConflictError('Операция с этим ключом идемпотентности не найдена.');
+        return { item, transaction };
+      };
+      const earlyReplay = await readReplay(); if (earlyReplay) return earlyReplay;
       // Serialize all BOM-linked issues across stock cards on the same
       // BOM lock used by obligation triggers; recheck write authorization
       // inside the transaction. Production lock precedes project lock.
@@ -212,6 +265,8 @@ export class WarehouseRepository {
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
       if (!item) throw new NotFoundError('WarehouseItem not found');
+      // A same-key concurrent operation may have committed while this tx waited for the item lock.
+      const afterLockReplay = await readReplay(); if (afterLockReplay) return afterLockReplay;
 
       let { quantity, reservedQty, availableQty } = item;
       const specification = input.type === 'out' && input.bomItemId
@@ -242,12 +297,24 @@ export class WarehouseRepository {
       }
 
       const reservations=await tx.warehouseReservation.findMany({where:{warehouseItemId:itemId,remaining:{gt:0}},orderBy:{id:'asc'}});
-      const addressed=reservations.reduce((sum,r)=>sum+r.remaining,0);
+      const addressed=reservations.filter(r=>r.source!=='manual').reduce((sum,r)=>sum+r.remaining,0);
       if(addressed>reservedQty+1e-8)throw new ConflictError('Складской резерв требует сверки.');
-      const reservation=input.reservationId?await tx.warehouseReservation.findUnique({where:{id:input.reservationId}}):null;
+      let reservation=input.reservationId?await tx.warehouseReservation.findUnique({where:{id:input.reservationId}}):null;
       if(input.reservationId&&(!reservation||reservation.warehouseItemId!==itemId||reservation.bomItemId!==input.bomItemId))throw new ConflictError('Резерв не соответствует материалу.');
-      if(input.type==='reserve'&&input.bomItemId&&!reservation)throw new ValidationError('Адресный резерв создаётся вместе с заявкой.');
-      if(input.type==='release'&&input.bomItemId&&!reservation)throw new ValidationError('Укажите адресный резерв.');
+      let manualRelease: Array<{ id: string; remaining: number; used: number }> = [];
+      if(input.type==='reserve'&&!reservation){
+        if(input.bomItemId)throw new ValidationError('Адресный резерв создаётся вместе с заявкой.');
+        if(!context?.actorId||!input.notes?.trim())throw new ValidationError('Для ручного резерва укажите ответственного и основание (notes).');
+        reservation=await tx.warehouseReservation.create({data:{id:randomUUID(),warehouseItemId:itemId,projectId:null,bomItemId:null,quantity:input.quantity,remaining:0,source:'manual',createdBy:context.actorId,reason:input.notes.trim()}});
+      }
+      if(input.type==='release'&&!reservation){
+        if(input.bomItemId)throw new ValidationError('Укажите адресный резерв.');
+        const manual=reservations.filter(r=>r.source==='manual'&&r.remaining>0).sort((a,b)=>a.id.localeCompare(b.id));
+        const manualRemaining=manual.reduce((sum,r)=>sum+r.remaining,0);
+        if(input.quantity>manualRemaining+1e-8)throw new ValidationError('Недостаточно ручного резерва для освобождения.');
+        let neededRelease=input.quantity;
+        for(const r of manual){const used=Math.min(neededRelease,r.remaining);if(used>0){manualRelease.push({id:r.id,remaining:r.remaining,used});neededRelease-=used;}if(neededRelease<=1e-8)break;}
+      }
       if(input.type==='release'&&reservation&&input.quantity>reservation.remaining)throw new ConflictError('Резерв уже освобождён или количество превышено.');
       if(input.type==='release'&&!reservation&&input.quantity>reservedQty-addressed+1e-8)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
       if(input.type==='out'&&input.bomItemId){
@@ -295,11 +362,13 @@ export class WarehouseRepository {
           reservedQty -= input.quantity;
           availableQty += input.quantity;
           if(reservation)await tx.warehouseReservation.update({where:{id:reservation.id},data:{remaining:reservation.remaining-input.quantity}});
+          else for(const part of manualRelease)await tx.warehouseReservation.update({where:{id:part.id},data:{remaining:part.remaining-part.used}});
           break;
       }
+      if(input.type==='reserve'&&reservation?.source==='manual')await tx.warehouseReservation.update({where:{id:reservation.id},data:{remaining:input.quantity}});
 
       if(![quantity,reservedQty,availableQty].every(Number.isFinite)||quantity<0||reservedQty < -1e-8||availableQty < -1e-8)throw new ConflictError('Некорректный складской остаток.');
-      reservedQty=Math.max(0,reservedQty);availableQty=Math.max(0,availableQty);
+      if(Math.abs(reservedQty)<1e-9)reservedQty=0;if(Math.abs(availableQty)<1e-9)availableQty=0;
       const updated = await tx.warehouseItem.update({
         where: { id: itemId },
         data: { quantity, reservedQty, availableQty, updatedAt: new Date() },
@@ -323,10 +392,31 @@ export class WarehouseRepository {
           ...(effectiveDate?{createdAt:effectiveDate}:{}),
         },
       });
+      if (context?.idempotencyKey) {
+        await tx.warehouseOperationIdempotency.create({ data: {
+          id: randomUUID(), actorId: context.actorId, operation: WAREHOUSE_OPERATION,
+          idempotencyKey: context.idempotencyKey, requestHash: requestHash!,
+          warehouseItemId: itemId, transactionId: transaction.id,
+        } });
+      }
 
       return { item: updated, transaction };
     };
-    return existingTx?apply(existingTx):prisma.$transaction(tx=>apply(tx as unknown as Prisma.TransactionClient));
+    try {
+      return existingTx?await apply(existingTx):await prisma.$transaction(tx=>apply(tx as unknown as Prisma.TransactionClient));
+    } catch (error) {
+      if (context?.idempotencyKey && (error as { code?: string }).code === 'P2002') {
+        const record = await prisma.warehouseOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: context.actorId, operation: WAREHOUSE_OPERATION, idempotencyKey: context.idempotencyKey } } });
+        if (record) {
+          if (record.requestHash !== requestHash) throw new ConflictError('Ключ идемпотентности уже использован с другим содержимым операции.');
+          if (record.transactionId) {
+            const [transaction, item] = await Promise.all([prisma.warehouseTransaction.findUnique({ where: { id: record.transactionId } }), prisma.warehouseItem.findUnique({ where: { id: itemId } })]);
+            if (transaction && item) return { item, transaction };
+          }
+        }
+      }
+      throw error;
+    }
   }
 
   /** Transaction history for an item. */

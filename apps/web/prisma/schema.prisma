@@ -1679,14 +1679,33 @@ model DealNumberSequence {
 
 model WarehouseReservation {
   id String @id
-  purchaseRequestItemId String @unique
+  purchaseRequestItemId String? @unique
   warehouseItemId String
-  projectId String
-  bomItemId String
+  projectId String?
+  bomItemId String?
   quantity Float
   remaining Float
+  source String @default("purchase_request")
+  createdBy String?
+  reason String?
   createdAt DateTime @default(now())
   @@index([warehouseItemId, bomItemId])
+}
+
+/// Durable idempotency history for warehouse stock operations.
+model WarehouseOperationIdempotency {
+  id             String   @id
+  actorId        String
+  operation      String
+  idempotencyKey String
+  requestHash    String
+  warehouseItemId String
+  transactionId  String?  @unique
+  resultSnapshot Json?
+  createdAt      DateTime @default(now())
+
+  @@unique([actorId, operation, idempotencyKey])
+  @@index([warehouseItemId])
 }
 
 // A published program revision is immutable. Assignments retain the exact revision.

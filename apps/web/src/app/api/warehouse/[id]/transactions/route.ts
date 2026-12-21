@@ -19,8 +19,10 @@ interface RouteParams {
 
 export async function POST(request: NextRequest, { params }: RouteParams): Promise<NextResponse> {
   try {
-    const denied = requireSectionWrite(await getSession(), 'procurement')
+    const session = await getSession()
+    const denied = requireSectionWrite(session, 'procurement')
     if (denied) return denied
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { id } = await params
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
@@ -32,6 +34,13 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
         { status: 400 }
       )
     }
+    const elevated = session.roleCodes.some(role => ['admin', 'director', 'supply', 'storekeeper', 'technologist'].includes(role))
+    if (session.roleCodes.includes('accountant') && !elevated) return NextResponse.json({ error: 'Forbidden', message: 'Бухгалтер имеет доступ к складским остаткам только на чтение.' }, { status: 403 })
+    if (!elevated && session.roleCodes.includes('manager_designer')) {
+      if (body.type !== 'out' || typeof body.bomItemId !== 'string') return NextResponse.json({ error: 'Forbidden', message: 'Менеджер может списывать материалы только по спецификации доступного проекта.' }, { status: 403 })
+    }
+    const rawKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : request.headers.get('idempotency-key') ?? undefined
+    if (rawKey !== undefined && !/^[A-Za-z0-9_-]{16,128}$/.test(rawKey)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректный ключ идемпотентности.' }, { status: 400 })
     if(body.productionId!==undefined&&(typeof body.productionId!=='string'||!body.productionId||body.type!=='out'||typeof body.bomItemId!=='string'))
       return NextResponse.json({error:'Validation failed',message:'Наряд допустим только при списании по спецификации.'},{status:400})
     if (['out','reserve','release'].includes(body.type) && typeof body.bomItemId === 'string') {
@@ -46,7 +55,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       productionId: body.productionId,
       notes: body.notes,
     }
-    const result = await warehouse.applyTransaction(id, input)
+    const result = await warehouse.applyTransaction(id, input, undefined, undefined, undefined, undefined, { actorId: session.id, ...(rawKey ? { idempotencyKey: rawKey } : {}) })
     return NextResponse.json({ data: result.transaction, item: result.item }, { status: 201 })
   } catch (error) {
     if(error instanceof BomAccessError)return NextResponse.json(await error.response.json(),{status:error.response.status})

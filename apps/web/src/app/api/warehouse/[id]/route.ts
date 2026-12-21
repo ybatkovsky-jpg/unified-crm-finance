@@ -67,6 +67,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     return NextResponse.json({ data: updated })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
+    if ((error as { statusCode?: number }).statusCode === 409 || (error as { code?: string }).code === 'P2002') {
+      return NextResponse.json({ error: 'Conflict', message }, { status: 409 })
+    }
+    if ((error as { statusCode?: number }).statusCode === 400) {
+      return NextResponse.json({ error: 'Validation failed', message }, { status: 400 })
+    }
     if (message.includes('Record to update not found')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })
     }

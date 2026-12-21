@@ -35,6 +35,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const session = await getSession()
     const denied = requireSectionWrite(session, 'procurement')
     if (denied) return denied
+    if (!session?.roleCodes.some(role => ['admin', 'director', 'supply', 'storekeeper', 'technologist'].includes(role))) {
+      return NextResponse.json({ error: 'Forbidden', message: 'Создавать складские карточки могут только уполномоченные складские сотрудники.' }, { status: 403 })
+    }
 
     const body = await request.json()
     if (!body.name) {
@@ -57,6 +60,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (status === 400) {
       return NextResponse.json({ error: 'Validation failed', message }, { status: 400 })
+    }
+    if (status === 409 || (error as { code?: string }).code === 'P2002') {
+      return NextResponse.json({ error: 'Conflict', message: message || 'Артикул уже используется.' }, { status: 409 })
     }
     console.error('Failed to create warehouse item:', error)
     return NextResponse.json({ error: 'Failed to create item', message }, { status: 500 })
