@@ -1,3 +1,4 @@
+import { graphParticipants } from '@/lib/org/graph-participants'
 import { expect, it } from 'vitest'
 import { validateGraph, previewGraph, type ProcessGraph } from '@/lib/org/process-graph'
 const graph: ProcessGraph = {
@@ -14,6 +15,36 @@ const graph: ProcessGraph = {
     { id: '4', source: 't', target: 'e' },
   ],
 }
+it('сохраняет выбор по имени и проверяет роли', () => {
+  const task = { ...graph.nodes[2], recipientUserId: 'second', reviewerUserId: 'head2' }
+  const withTask = (fields: object) => ({
+    ...graph,
+    nodes: graph.nodes.map((n) => (n.kind === 'task' ? { ...task, ...fields } : n)),
+  })
+  expect(validateGraph(withTask({})).nodes[2]).toEqual(task)
+  for (const invalid of [
+    { recipientUserId: 3 },
+    { recipientUserId: '' },
+    { reviewerUserId: 'second' },
+    { recipient: 'head' },
+  ])
+    expect(() => validateGraph(withTask(invalid))).toThrow()
+  const members = [
+    { role: 'responsible', userId: 'first' },
+    { role: 'responsible', userId: 'second' },
+    { role: 'head', userId: 'head1' },
+    { role: 'head', userId: 'head2', substituteId: 'second' },
+  ]
+  expect(graphParticipants(task, members).reviewerId).toBeUndefined()
+  expect(graphParticipants({ ...task, recipientUserId: 'first' }, members)).toMatchObject({
+    assigneeId: 'first',
+    reviewerId: 'second',
+  })
+  expect(graphParticipants(graph.nodes[2], members)).toMatchObject({
+    assigneeId: 'first',
+    reviewerId: 'head1',
+  })
+})
 it('validates connected graph', () => expect(validateGraph(graph)).toEqual(graph))
 it('проверяет описание и перечень действий перед публикацией', () => {
   const withTask = (fields: object) => ({

@@ -1,4 +1,5 @@
 import { lockGraphActivity } from './org-graph-activity'
+import { graphParticipants } from '../org/graph-participants'
 import { workDay } from '../org/cover'
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
@@ -49,23 +50,29 @@ async function sync(
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
-    const assignments = rows.map((r) => ({ ...r, userId: r.covers[0]?.substituteId ?? r.userId }))
-    const worker = assignments.find((r) => r.role === (n.recipient ?? 'responsible'))
-    const reviewer =
-      n.recipient === 'head'
-        ? worker?.userId !== run.startedBy
-          ? { userId: run.startedBy }
-          : undefined
-        : assignments.find((r) => r.role === 'head' && r.userId !== worker?.userId)
-    if (!worker || !reviewer) {
-      reason = 'Нет исполнителя или согласующего: ' + n.title
+    const assignments = rows.map((r) => ({
+      userId: r.userId,
+      role: r.role,
+      substituteId: r.covers[0]?.substituteId,
+    }))
+    const { recipient, head, assigneeId, reviewerId } = graphParticipants(n, assignments, run.startedBy)
+    if (!assigneeId || !reviewerId) {
+      reason =
+        '«' +
+        n.title +
+        '». ' +
+        (!assigneeId
+          ? 'Получатель недоступен. Проверьте назначение сотрудника на функцию и повторите запуск шага.'
+          : 'Нужен отдельный согласующий. Проверьте роли и замещения и повторите запуск шага.')
       continue
     }
     journal.push({
       action: 'assign',
       nodeId: n.id,
-      assigneeId: worker.userId,
-      reviewerId: reviewer.userId,
+      assigneeId,
+      reviewerId,
+      ...(recipient?.substituteId ? { coveredUserId: recipient.userId } : {}),
+      ...(head?.substituteId ? { coveredReviewerId: head.userId } : {}),
       actorId,
       at: new Date().toISOString(),
     })
@@ -80,7 +87,7 @@ async function sync(
         type: 'org',
         status: 'todo',
         orgFunctionId: n.functionId,
-        assigneeId: worker.userId,
+        assigneeId,
         createdBy: actorId,
         dueDate,
         updatedAt: new Date(),
@@ -91,8 +98,8 @@ async function sync(
         runId,
         nodeId: n.id,
         taskId: task.id,
-        assigneeId: worker.userId,
-        reviewerId: reviewer.userId,
+        assigneeId,
+        reviewerId,
         dueDate,
         journal: [{ action: 'activate', actorId, at: new Date().toISOString() }],
       },

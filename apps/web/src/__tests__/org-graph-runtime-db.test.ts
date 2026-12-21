@@ -3,6 +3,8 @@ import { it, expect } from 'vitest'
 import { prisma } from '@/lib/db/prisma'
 import { launchGraph, actGraph, stopGraph } from '@/lib/db/org-graph-runtime'
 import { enqueueStageGraphRuns } from '@/lib/db/org-graph-triggers'
+import { graphFunctions, validateGraphPeople } from '@/lib/db/org-graph-people'
+import { validateGraph } from '@/lib/org/process-graph'
 import { setGraphPaused } from '@/lib/db/org-graph-activity'
 import { tick } from '@/lib/db/org-graph-tick'
 import type { Prisma } from '@prisma/client'
@@ -308,6 +310,66 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       await expect(check(1, false)).rejects.toMatchObject({ statusCode: 409 })
       await actGraph(checklistRun.id, '3', 'submit', worker, false)
       await stopGraph(checklistRun.id, boss, true, 'Тест завершён')
+      // Два исполнителя. Второго выбираем явно, замещение ищем по его назначению.
+      const pinned = {
+        ...polling,
+        nodes: polling.nodes.map((n) =>
+          n.kind === 'task' ? { ...n, recipientUserId: boss, reviewerUserId: reviewer } : n,
+        ),
+      }
+      const validatePeople = () =>
+        prisma.$transaction((tx) =>
+          validateGraphPeople(tx as unknown as Prisma.TransactionClient, validateGraph(pinned)),
+        )
+      await expect(validatePeople()).rejects.toThrow('больше не занимает')
+      const second = await prisma.functionAssignment.create({
+        data: { id: randomUUID(), userId: boss, functionId, role: 'responsible' },
+      })
+      await validatePeople()
+      const chosenVersion = await prisma.orgProcessGraphVersion.create({
+        data: {
+          draftId: draft.id,
+          title: 'Назначение по имени',
+          number: 11,
+          graph: pinned,
+          publishedBy: boss,
+        },
+      })
+      const startChosen = () => launchGraph(chosenVersion.id, randomUUID(), reviewer)
+      const direct = await startChosen()
+      expect(direct.work[0]).toMatchObject({ assigneeId: boss, reviewerId: reviewer })
+      const temporary = await prisma.functionCover.create({
+        data: {
+          assignmentId: second.id,
+          substituteId: worker,
+          startsOn: new Date(Date.now() - 86400000),
+          endsOn: new Date(Date.now() + 86400000),
+          createdBy: boss,
+        },
+      })
+      const people = (await graphFunctions()).find((f) => f.id === functionId)!
+      expect(people.members.find((m) => m.userId === boss)?.substituteId).toBe(worker)
+      const covered = await startChosen()
+      expect(covered.work[0]).toMatchObject({ assigneeId: worker, reviewerId: reviewer })
+      expect(covered.journal).toContainEqual(
+        expect.objectContaining({ action: 'assign', coveredUserId: boss }),
+      )
+      await prisma.functionCover.update({
+        where: { id: temporary.id },
+        data: { cancelledAt: new Date(), cancelledBy: boss },
+      })
+      await prisma.user.update({ where: { id: boss }, data: { isActive: false } })
+      const vacant = await startChosen()
+      expect(vacant.status).toBe('blocked')
+      expect(vacant.work).toHaveLength(0)
+      await expect(validatePeople()).rejects.toThrow('больше не занимает')
+      await prisma.user.update({ where: { id: boss }, data: { isActive: true } })
+      const resumed = await actGraph(vacant.id, '', 'retry', reviewer, true)
+      expect(resumed.work[0]).toMatchObject({ assigneeId: boss, reviewerId: reviewer })
+      expect(
+        await prisma.orgProcessGraphWork.findUnique({ where: { id: covered.work[0].id } }),
+      ).toMatchObject({ assigneeId: worker })
+      for (const r of [direct, covered, resumed]) await stopGraph(r.id, boss, true, 'Тест назначения')
     } finally {
       await prisma.orgProcessGraphTrigger.updateMany({ where: { actorId: boss }, data: { enabled: false } })
       await prisma.user.updateMany({ where: { id: { in: users } }, data: { isActive: false } })

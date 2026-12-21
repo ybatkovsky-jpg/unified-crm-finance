@@ -1,3 +1,4 @@
+import { graphFunctions, validateGraphPeople } from '@/lib/db/org-graph-people'
 import { setGraphPaused } from '@/lib/db/org-graph-activity'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { NextResponse } from 'next/server'
@@ -12,7 +13,7 @@ export async function GET(){
  const denied=requireSectionAccess(actor,'org')||requireSectionAccess(actor,'tasks')
  if(denied)return denied
  if(!isAdminOrDirector(actor))return NextResponse.json({error:'Forbidden'},{status:403})
- return NextResponse.json({drafts:await prisma.orgProcessGraphDraft.findMany({include:{versions:{include:{_count:{select:{runs:{where:{status:{in:['active','blocked']}}}}}},orderBy:{number:'desc'}}},orderBy:{updatedAt:'desc'}}),functions:await prisma.orgFunction.findMany({where:{deletedAt:null},select:{id:true,name:true}})})
+ return NextResponse.json({drafts:await prisma.orgProcessGraphDraft.findMany({include:{versions:{include:{_count:{select:{runs:{where:{status:{in:['active','blocked']}}}}}},orderBy:{number:'desc'}}},orderBy:{updatedAt:'desc'}}),functions:await graphFunctions()})
 }
 export async function POST(request:Request){
  const actor=await getSession()
@@ -46,6 +47,7 @@ export async function POST(request:Request){
     const graph=validateGraph(draft.graph)
     const ids=[...new Set(graph.nodes.filter(n=>n.kind==='task').map(n=>n.functionId!))]
     if(await tx.orgFunction.count({where:{id:{in:ids},deletedAt:null}})!==ids.length)throw Error('Функция недоступна')
+    await validateGraphPeople(tx,graph)
     const latest=await tx.orgProcessGraphVersion.findFirst({where:{draftId:draft.id},orderBy:{number:'desc'}})
     return tx.orgProcessGraphVersion.create({data:{draftId:draft.id,title:draft.title,graph:graph as unknown as Prisma.InputJsonValue,number:(latest?.number??0)+1,publishedBy:actor.id}})
    },{isolationLevel:'ReadCommitted'})

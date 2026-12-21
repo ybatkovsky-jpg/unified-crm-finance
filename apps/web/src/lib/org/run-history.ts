@@ -1,6 +1,8 @@
 export type RunEvent = {
   action: string
   at: string
+  coveredUserId?: string
+  coveredReviewerId?: string
   nodeId?: string
   choice?: string
   taskId?: string | null

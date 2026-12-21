@@ -21,6 +21,8 @@ type Run = {
     journal: RunEvent[]
     nodeId: string
     status: string
+    assignee: { name: string }
+    reviewer: { name: string }
     assigneeId: string
     reviewerId: string
     taskId: string | null
@@ -178,6 +180,17 @@ export default function RunsPage() {
               <p key={i}>
                 {new Date(event.at).toLocaleString('ru-RU')} · {statusLabel(event.action)} ·{' '}
                 {run.version.graph.nodes.find((n) => n.id === event.nodeId)?.title}
+                {event.action === 'assign' &&
+                  run.work
+                    .filter((w) => w.nodeId === event.nodeId)
+                    .map((w) => (
+                      <span key={w.nodeId}>
+                        {' '}
+                        · Исполнитель — {w.assignee.name}
+                        {event.coveredUserId ? ' (замещение)' : ''} · Согласует {w.reviewer.name}
+                        {event.coveredReviewerId ? ' (замещение)' : ''}
+                      </span>
+                    ))}
                 {event.choice && (event.choice === 'yes' ? ' · Да' : ' · Нет')}{' '}
                 {event.action === 'checkItem' &&
                   event.index !== undefined &&
@@ -267,6 +280,7 @@ export default function RunsPage() {
                   {w && (
                     <>
                       <p>
+                        Исполнитель — {w.assignee.name} · Согласует {w.reviewer.name} ·{' '}
                         {statusLabel(w.status)} · {new Date(w.dueDate).toLocaleString('ru-RU')}
                       </p>
                       {n.description && (

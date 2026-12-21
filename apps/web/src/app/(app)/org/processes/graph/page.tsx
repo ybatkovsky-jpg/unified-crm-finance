@@ -15,6 +15,8 @@ import '@xyflow/react/dist/style.css'
 import type { ProcessGraph, GraphNode } from '@/lib/org/process-graph'
 import { arrangeGraph, copyGraph } from '@/lib/org/graph-layout'
 import { processEdge, processEdgeTypes } from '@/components/org/polling-edge'
+import { GraphPeople } from '@/components/org/graph-people'
+import type { GraphFunction } from '@/lib/org/graph-participants'
 import Link from 'next/link'
 type Draft = {
   pausedAt: string | null
@@ -44,7 +46,7 @@ const labels = {
 export default function GraphPage() {
   const [graph, setGraph] = useState<ProcessGraph>({ nodes: [], edges: [] })
   const [drafts, setDrafts] = useState<Draft[]>([])
-  const [functions, setFunctions] = useState<{ id: string; name: string }[]>([])
+  const [functions, setFunctions] = useState<GraphFunction[]>([])
   const [id, setId] = useState(''),
     [title, setTitle] = useState(''),
     [selected, setSelected] = useState(''),
@@ -174,7 +176,15 @@ export default function GraphPage() {
               : n.kind === 'task'
                 ? (functions.find((f) => f.id === n.functionId)?.name ?? 'Выберите функцию') +
                   ' · ' +
-                  (n.recipient === 'head' ? 'Руководитель' : 'Исполнитель')
+                  (n.recipientUserId
+                    ? (functions
+                        .find((f) => f.id === n.functionId)
+                        ?.members.find(
+                          (m) => m.userId === n.recipientUserId && m.role === (n.recipient ?? 'responsible'),
+                        )?.name ?? 'Сотрудник недоступен')
+                    : n.recipient === 'head'
+                      ? 'Руководитель'
+                      : 'Исполнитель')
                 : labels[n.kind]}
           </div>
         </div>
@@ -498,7 +508,16 @@ export default function GraphPage() {
             <>
               <label>
                 Функция
-                <select value={node.functionId} onChange={(e) => edit({ functionId: e.target.value })}>
+                <select
+                  value={node.functionId}
+                  onChange={(e) =>
+                    edit({
+                      functionId: e.target.value,
+                      recipientUserId: undefined,
+                      reviewerUserId: undefined,
+                    })
+                  }
+                >
                   <option value="">Выберите функцию</option>
                   {functions.map((f) => (
                     <option key={f.id} value={f.id}>
@@ -511,7 +530,13 @@ export default function GraphPage() {
                 Получатель
                 <select
                   value={node.recipient ?? 'responsible'}
-                  onChange={(e) => edit({ recipient: e.target.value as GraphNode['recipient'] })}
+                  onChange={(e) =>
+                    edit({
+                      recipient: e.target.value as GraphNode['recipient'],
+                      recipientUserId: undefined,
+                      reviewerUserId: undefined,
+                    })
+                  }
                 >
                   <option value="responsible">Исполнитель функции</option>
                   <option value="head">Руководитель функции</option>
@@ -527,6 +552,13 @@ export default function GraphPage() {
                   onChange={(e) => edit({ hours: Number(e.target.value) })}
                 />
               </label>
+              {node.functionId && (
+                <GraphPeople
+                  node={node}
+                  members={functions.find((f) => f.id === node.functionId)?.members ?? []}
+                  edit={edit}
+                />
+              )}
               <div className="grid w-full gap-3 md:grid-cols-2">
                 <label>
                   Описание поручения
@@ -572,10 +604,6 @@ export default function GraphPage() {
                   Требовать все отметки перед сдачей
                 </label>
               )}
-              <p className="basis-full text-sm">
-                Согласует {node.recipient === 'head' ? 'инициатор запуска' : 'руководитель функции'}.
-                Получатель и согласующий должны быть разными сотрудниками.
-              </p>
             </>
           )}
           {node.kind === 'delay' && (

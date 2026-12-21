@@ -20,7 +20,7 @@ export async function GET(request:Request){
    ...(draft || version ? {version:scope} : {}),
    ...(manage ? {} : {OR:[{startedBy:actor.id},{work:{some:{OR:[{assigneeId:actor.id},{reviewerId:actor.id}]}}}]}),
   },
-  include:{version:true,work:{include:{task:{select:{checkedItems:true}}}}},orderBy:{createdAt:'desc'},take:100,
+  include:{version:true,work:{include:{assignee:{select:{name:true}},reviewer:{select:{name:true}},task:{select:{checkedItems:true}}}}},orderBy:{createdAt:'desc'},take:100,
  })
  const versions=manage?await prisma.orgProcessGraphVersion.findMany({where:{...scope,draft:{pausedAt:null}},select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}):[]
  return NextResponse.json({runs,versions,actor:actor.id,manage})

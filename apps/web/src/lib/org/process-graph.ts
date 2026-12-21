@@ -2,6 +2,8 @@ import { initialize, completeNode, isComplete } from './process-graph-runtime'
 export type GraphNode = {
   id: string
   kind: 'start' | 'task' | 'decision' | 'end' | 'fork' | 'join' | 'delay' | 'result'
+  recipientUserId?: string
+  reviewerUserId?: string
   recipient?: 'head' | 'responsible'
   minutes?: number
   taskId?: string
@@ -58,6 +60,13 @@ export function validateGraph(raw: unknown): ProcessGraph {
     if (n.kind === 'task' && n.recipient !== undefined && !['responsible', 'head'].includes(n.recipient))
       throw Error('Выберите роль получателя')
     if (n.kind === 'task') {
+      for (const id of [n.recipientUserId, n.reviewerUserId]) {
+        if (id !== undefined && (typeof id !== 'string' || !id.trim() || id.length > 200))
+          throw Error('Выберите сотрудника из списка')
+      }
+      if (n.reviewerUserId && n.recipient === 'head') throw Error('Работу руководителя согласует инициатор')
+      if (n.recipientUserId && n.recipientUserId === n.reviewerUserId)
+        throw Error('Исполнитель и согласующий должны быть разными сотрудниками')
       if (n.description !== undefined && (typeof n.description !== 'string' || n.description.length > 4000))
         throw Error('Описание поручения не должно превышать 4000 символов')
       if (
@@ -159,6 +168,8 @@ export function validateGraph(raw: unknown): ProcessGraph {
             functionId: n.functionId,
             hours: n.hours,
             ...(n.recipient ? { recipient: n.recipient } : {}),
+            ...(n.recipientUserId ? { recipientUserId: n.recipientUserId } : {}),
+            ...(n.reviewerUserId ? { reviewerUserId: n.reviewerUserId } : {}),
             ...(n.description !== undefined ? { description: n.description } : {}),
             ...(n.checklist !== undefined ? { checklist: [...n.checklist] } : {}),
             ...(n.requireChecklist !== undefined ? { requireChecklist: n.requireChecklist } : {}),
