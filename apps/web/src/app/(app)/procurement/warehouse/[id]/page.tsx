@@ -7,6 +7,7 @@ import Link from "next/link"
 import { ArrowLeftIcon, RefreshCwIcon } from "lucide-react"
 
 import { warehouseApi, ApiClientError } from "@/lib/api/warehouse"
+import { useMe } from "@/components/layout/use-me"
 import type { WarehouseItemDetail, WarehouseTransactionType } from "@/lib/api/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -38,6 +39,8 @@ const TYPE_LABELS: Record<WarehouseTransactionType, string> = {
 
 export default function WarehouseDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const { me, loading: meLoading } = useMe()
+  const canOperateWarehouse = !!me?.roleCodes?.some(role => ["admin", "director", "supply", "storekeeper", "technologist"].includes(role))
 
   const [item, setItem] = useState<WarehouseItemDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -137,8 +140,8 @@ export default function WarehouseDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Transaction form */}
-      <Card>
+      {/* Transaction form: role-restricted on the server; hide it from read-only roles. */}
+      {!meLoading && canOperateWarehouse && <Card>
         <CardHeader>
           <CardTitle className="text-base">Операция</CardTitle>
         </CardHeader>
@@ -170,7 +173,7 @@ export default function WarehouseDetailPage() {
             Применить
           </Button>
         </CardContent>
-      </Card>
+      </Card>}
 
       {/* History */}
       <Card>
