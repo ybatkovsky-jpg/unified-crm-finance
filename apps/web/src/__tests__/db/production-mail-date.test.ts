@@ -1,5 +1,8 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 import type {SessionUser} from '@/lib/auth/session'
+// This DB unit test does not authenticate requests. Supply a test-only secret
+// before transitive session imports are evaluated, even in a clean worker.
+vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-mail-date-secret-not-for-runtime'})
 const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),update:vi.fn(),transaction:vi.fn()}))
 vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction}}))
 import {confirmProductionMailDate} from '@/lib/db/production-mail'
