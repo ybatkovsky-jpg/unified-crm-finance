@@ -91,7 +91,6 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
     try {
       const response = await productionsApi.updateProduction(production.id, {
         status: "active",
-        actualStartDate: new Date().toISOString(),
       })
       onUpdate?.(response.data)
     } catch (err) {
@@ -107,7 +106,6 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
       const response = await productionsApi.updateProduction(production.id, {
         status: "completed",
         progress: 100,
-        actualEndDate: new Date().toISOString(),
       })
       onUpdate?.(response.data)
     } catch (err) {
