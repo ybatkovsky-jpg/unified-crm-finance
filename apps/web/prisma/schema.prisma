@@ -58,6 +58,7 @@ model BOM {
 }
 
 model BOMItem {
+  productionAllocations ProductionMaterialAllocation[]
   id                   String                 @id
   bomId                String
   rowNumber            Int
@@ -800,6 +801,7 @@ model ProjectStage {
 }
 
 model Production {
+  materialAllocations ProductionMaterialAllocation[]
   WarehouseReservation WarehouseReservation[]
   ProductionCancellation ProductionCancellation?
   id               String            @id
@@ -2119,4 +2121,18 @@ model ProductionCancellation {
   Production Production @relation(fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   @@unique([actorId, idempotencyKey])
   @@index([createdAt])
+}
+
+model ProductionMaterialAllocation {
+  productionId String
+  bomItemId String
+  quantityMicros BigInt
+  createdBy String
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  Production Production @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  BOMItem BOMItem @relation(fields: [bomItemId], references: [id], onDelete: Restrict)
+  @@id([productionId, bomItemId])
+  @@index([bomItemId])
 }
