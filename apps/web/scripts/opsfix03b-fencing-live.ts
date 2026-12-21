@@ -83,12 +83,17 @@ async function main() {
   const second = await createFixture()
   const entered = barrier()
   const resume = barrier()
+  let markerWritten = false
   const oldConsumer = processProductionOutbox(
     second,
     async (target, actor, tx) => {
       entered.release()
       await resume.promise
       await syncDealWorkflow(target, actor, tx)
+      const task = await tx.task.findFirstOrThrow({ where: { projectId }, orderBy: { id: 'asc' } })
+      const marker = 'ROLLBACK-' + randomUUID()
+      const changed = await tx.task.update({ where: { id: task.id }, data: { title: marker } })
+      markerWritten = changed.title === marker
     }
   )
   try {
@@ -130,6 +135,10 @@ async function main() {
     resume.release()
     const stale = await oldConsumer
     assert.equal(stale.processed, false)
+    assert.equal(stale.error, 'Outbox lease was lost to a newer consumer.')
+    assert.equal(markerWritten, true)
+    assert.equal(committedEvent.lastError, null)
+    assert(committedEvent.processedAt)
     const finalEvent = await readEvent(second)
     assert.deepEqual(finalEvent, committedEvent)
     assert.deepEqual(await tasks(), committedTasks)
@@ -139,8 +148,7 @@ async function main() {
     console.log(JSON.stringify({
       tests: ['FENCE-02', 'FENCE-03', 'FENCE-04'],
       result: 'PASS',
-      oldToken: oldClaim.leaseToken,
-      newToken,
+      markerWritten, tokenChanged: newToken !== oldClaim.leaseToken,
       attempts: finalEvent.attempts,
     }))
   } finally {

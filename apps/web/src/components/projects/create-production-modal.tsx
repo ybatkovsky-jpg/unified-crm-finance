@@ -28,6 +28,8 @@ import { productionsApi, ApiClientError } from "@/lib/api/productions"
 import { counterpartiesApi } from "@/lib/api/counterparties"
 import type { CounterpartyData, ProductionData } from "@/lib/api/types"
 
+import { notifyCreated } from "./notify-production-created"
+
 interface CreateProductionModalProps {
   projectId: string
   actorId: string
@@ -66,20 +68,25 @@ type CreationAttempt = { key: string; fingerprint: string; state: "submitting" |
 const attemptStorageKey = (actorId: string, projectId: string) => ["crm", "production-create", "v1", encodeURIComponent(actorId), encodeURIComponent(projectId)].join(":")
 const readCreationAttempt = (actorId: string, projectId: string): CreationAttempt | null => {
   const raw = window.sessionStorage.getItem(attemptStorageKey(actorId, projectId))
-  if (!raw) return null
+  if (raw === null) return null
   const value = JSON.parse(raw) as CreationAttempt
-  if (!value?.key || !value.fingerprint || !value.payload) throw new Error("Corrupted production creation attempt")
+  const p = value?.payload
+  if (!p || typeof value.key !== "string" || !/^[a-zA-Z0-9_-]{16,128}$/.test(value.key)
+    || !["submitting", "uncertain"].includes(value.state)
+    || typeof p.title !== "string" || !p.title.trim() || p.title.length > 120
+    || !(p.partnerId === null || typeof p.partnerId === "string")
+    || !["PLATE", "COUNTERTOP"].includes(p.type)
+    || !["our_materials", "partner_materials"].includes(p.materialMode)
+    || [p.notes, p.plannedStartDate, p.plannedEndDate].some(v => v !== undefined && typeof v !== "string")
+    || Object.keys(p).some(k => !["title","partnerId","materialMode","type","plannedStartDate","plannedEndDate","notes"].includes(k))
+    || JSON.stringify({ projectId, ...p }) !== value.fingerprint) throw new Error("Invalid attempt")
   return { ...value, state: "uncertain" }
 }
-const saveCreationAttempt = (actorId: string, projectId: string, attempt: CreationAttempt | null): boolean => {
-  try {
-    if (attempt) window.sessionStorage.setItem(attemptStorageKey(actorId, projectId), JSON.stringify(attempt))
-    else window.sessionStorage.removeItem(attemptStorageKey(actorId, projectId))
-    return true
-  } catch { return false }
+export function CreateProductionModal(props: CreateProductionModalProps) {
+  return <ScopedProductionModal key={attemptStorageKey(props.actorId, props.projectId)} {...props} />
 }
 
-export function CreateProductionModal({ projectId, actorId, onCreate }: CreateProductionModalProps) {
+function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductionModalProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -94,6 +101,28 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
   const [notes, setNotes] = useState("")
   const [storageBlocked, setStorageBlocked] = useState(false)
   const createAttempt = useRef<CreationAttempt | null>(null)
+  const slot = attemptStorageKey(actorId, projectId)
+  const legacy = "crm:create-production-attempt:" + projectId
+  const snapshot = useRef<string | null | undefined>(undefined)
+  const legacySnapshot = useRef<string | null | undefined>(undefined)
+  const persist = (next: CreationAttempt | null, discard = false) => {
+    try {
+      const storage = window.sessionStorage
+      if (snapshot.current === undefined || storage.getItem(slot) !== snapshot.current ||
+          storage.getItem(legacy) !== legacySnapshot.current) return false
+      if (legacySnapshot.current !== null) {
+        if (!discard) return false
+        storage.removeItem(legacy)
+        legacySnapshot.current = null
+      }
+      const raw = next ? JSON.stringify(next) : null
+      if (raw === null) storage.removeItem(slot)
+      else storage.setItem(slot, raw)
+      if (storage.getItem(slot) !== raw) return false
+      snapshot.current = raw
+      return true
+    } catch { return false }
+  }
   const submitting = useRef(false)
 
   // Counterparties — fetched ONLY to resolve skill tags (badges) for the selected
@@ -119,6 +148,9 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
   // within this browser tab. Never mint a new key for an unresolved attempt.
   useEffect(() => {
     try {
+      snapshot.current = window.sessionStorage.getItem(slot)
+      legacySnapshot.current = window.sessionStorage.getItem(legacy)
+      if (legacySnapshot.current !== null) throw new Error("Unscoped legacy attempt")
       const saved = readCreationAttempt(actorId, projectId)
       if (!saved) return
       createAttempt.current = saved
@@ -134,7 +166,7 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
       setStorageBlocked(true)
       setError("Сохранённая попытка создания повреждена или недоступна. Создание заблокировано до явного отказа от неё.")
     }
-  }, [actorId, projectId])
+  }, [actorId, projectId, slot, legacy])
 
   const restoreOriginalAttempt = () => {
     const attempt = createAttempt.current
@@ -152,8 +184,7 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
 
   const resetForm = () => {
     createAttempt.current = null
-    saveCreationAttempt(actorId, projectId, null)
-    setStorageBlocked(false)
+
     setTitle("")
     setType("PLATE")
     setPartnerId("")
@@ -167,7 +198,7 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
   const handleOpenChange = (isOpen: boolean) => {
     if (submitting.current) return
     setOpen(isOpen)
-    if (!isOpen && createAttempt.current?.state !== "uncertain") {
+    if (!isOpen && !storageBlocked && !createAttempt.current) {
       resetForm()
     }
   }
@@ -179,6 +210,7 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitting.current) return
     if (storageBlocked) {
       setError("Сохранённая попытка недоступна или повреждена. Создание заблокировано до явного отказа.")
       return
@@ -198,7 +230,6 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
       setError("Результат предыдущей отправки неизвестен. Сначала повторите исходный запрос или откажитесь от него.")
       return
     }
-    if (submitting.current) return
     submitting.current = true
     setError(null)
     setLoading(true)
@@ -208,28 +239,29 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
         createAttempt.current = { key: crypto.randomUUID(), fingerprint, state: "submitting", payload }
       }
       createAttempt.current.state = "submitting"
-      if (!saveCreationAttempt(actorId, projectId, createAttempt.current)) {
+      if (!persist(createAttempt.current)) {
+        createAttempt.current = previous ? { ...previous, state: "uncertain" } : null
+        setStorageBlocked(true)
         setError("Не удалось сохранить ключ попытки в sessionStorage. Создание не отправлено.")
         return
       }
-      const response = await productionsApi.createProduction(projectId, { ...payload, idempotencyKey: createAttempt.current.key })
-      createAttempt.current = null
-      saveCreationAttempt(actorId, projectId, null)
-
+      const response = await productionsApi.createProduction(projectId, { ...payload, idempotencyKey: createAttempt.current.key }, actorId)
+      if (typeof response?.data?.id !== "string" || !response.data.id.trim() || response.data.projectId !== projectId) throw new Error("Invalid receipt")
+      const cleared = persist(null)
       setOpen(false)
       resetForm()
-      try {
-        onCreate?.(response.data)
-      } catch (error) {
-        console.error("Production created; UI refresh failed:", error)
+      if (!cleared) {
+        setStorageBlocked(true)
+        setError("Наряд создан, но ключ не удалён. Проверьте список и обновите страницу.")
       }
+      await notifyCreated(response.data, onCreate)
     } catch (err) {
       // Any failed HTTP response may arrive AFTER the server committed the order
       // (proxy 502, lost body, replay after rights revocation). Conservatively
       // keep the original key+payload until the user retries or explicitly abandons.
       if (createAttempt.current) {
         createAttempt.current = { ...createAttempt.current, state: "uncertain" }
-        saveCreationAttempt(actorId, projectId, createAttempt.current)
+        // The pre-dispatch record is already durable. Never overwrite a newer attempt.
       }
       const details = err instanceof ApiClientError ? err.message : "Ответ сервера не получен."
       setError(`${details} Результат создания наряда не подтверждён. Повторите исходную отправку с тем же ключом.`)
@@ -382,23 +414,27 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
           </div>
 
           <DialogFooter>
-            {createAttempt.current?.state === "uncertain" && (
+            {(storageBlocked || createAttempt.current?.state === "uncertain") && (
               <>
-              <Button
+              {!storageBlocked && <Button
                 type="button"
                 variant="outline"
                 disabled={loading}
                 onClick={restoreOriginalAttempt}
               >
                 Восстановить исходный запрос
-              </Button>
+              </Button>}
               <Button
                 type="button"
                 variant="outline"
                 disabled={loading}
                 onClick={() => {
                   if (!window.confirm("Предыдущий наряд мог быть создан. Перед новой отправкой проверьте список нарядов. Отказаться от восстановления попытки?")) return
-                  createAttempt.current = null
+                  if (submitting.current || !persist(null, true)) {
+                    setError("Не удалось очистить сохранённую попытку. Обновите страницу.")
+                    return
+                  }
+                  setStorageBlocked(false)
                   resetForm()
                   setError(null)
                 }}
@@ -415,7 +451,7 @@ export function CreateProductionModal({ projectId, actorId, onCreate }: CreatePr
             >
               Отмена
             </Button>
-            <Button type="submit" disabled={loading || !isFormValid}>
+            <Button type="submit" disabled={loading || storageBlocked || !isFormValid}>
               {loading ? "Создание..." : "Создать"}
             </Button>
           </DialogFooter>

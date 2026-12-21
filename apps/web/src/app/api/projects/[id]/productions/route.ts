@@ -117,6 +117,11 @@ export async function POST(
     }
 
     if (body.idempotencyKey !== undefined && typeof body.idempotencyKey !== 'string') throw new ValidationError('idempotencyKey must be a string.')
+    // A cookie may have changed in another tab since this form was opened.
+    const expectedActor = request.headers.get('x-production-actor')
+    if (expectedActor !== null && expectedActor !== session.id) {
+      return NextResponse.json({ error: 'Conflict', message: 'Сменился пользователь. Обновите страницу.' }, { status: 409 })
+    }
     const headerKey = request.headers.get('idempotency-key')
     const bodyKey = body.idempotencyKey as string | undefined
     if (bodyKey !== undefined && headerKey !== null && bodyKey !== headerKey) throw new ValidationError('Разные idempotencyKey в теле и заголовке.')
