@@ -1,3 +1,4 @@
+import type {Prisma} from '@prisma/client'
 import {createHash,randomUUID} from 'node:crypto'
 import {prisma} from './prisma'
 import {lockFinancialWriter} from './financial-lock-order'
@@ -22,7 +23,8 @@ export async function reserveProduction(productionId:string,actorId:string,comma
  const {warehouseItemId,bomItemId,quantity,reason,idempotencyKey}=command
  const operation='production:reserve'
  const requestHash=createHash('sha256').update(JSON.stringify({productionId,warehouseItemId,bomItemId,quantity,reason})).digest('hex')
- return prisma.$transaction(async tx=>{
+ return prisma.$transaction(async extended=>{
+  const tx=extended as unknown as Prisma.TransactionClient
   await lockUserAdministration(tx)
   const actor=await tx.user.findFirst({where:{id:actorId,isActive:true,deletedAt:null,UserRole:{some:{Role:{code:{in:productionReserveRoles}}}}},select:{id:true}})
   if(!actor)throw new ProductionCancellationError(403,'Недостаточно полномочий для резервирования.')
