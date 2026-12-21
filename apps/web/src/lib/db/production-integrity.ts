@@ -3,7 +3,7 @@ import type { Prisma, Production } from '@prisma/client'
 import { prisma } from './prisma'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { lockFinancialWriter } from './financial-lock-order'
-import { lockOpenOrder } from './project-open'
+import { lockProjectRow, assertOpenOrder } from './project-open'
 import { STANDARD_PRODUCTION_STAGES } from './production'
 import { syncDealWorkflow } from './deal-workflow'
 
@@ -60,10 +60,11 @@ export async function createProductionIdempotent(input: {
   const hash = productionCreationHash(input.projectId, input.command)
   const run = async (tx: Prisma.TransactionClient) => {
     await lockFinancialWriter(tx)
-    await lockOpenOrder(tx, input.projectId)
+    await lockProjectRow(tx, input.projectId)
     // Re-check CURRENT object rights inside the transaction, after locking the
     // project row. This also covers P2002 replay paths below.
     await input.authorize(tx, input.projectId)
+    await assertOpenOrder(tx, input.projectId)
     // Lookup after the project lock: concurrent same-project creators serialize here.
     const record = await tx.productionOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: input.actorId, operation: PRODUCTION_CREATE_OPERATION, idempotencyKey: key } } })
     if (record) return replay(tx, record, hash)
@@ -95,8 +96,9 @@ export async function createProductionIdempotent(input: {
       if (record) return prisma.$transaction(async tx => {
         const client = tx as unknown as Prisma.TransactionClient
         await lockFinancialWriter(client)
-        await lockOpenOrder(client, input.projectId)
+        await lockProjectRow(client, input.projectId)
         await input.authorize(client, input.projectId)
+        await assertOpenOrder(client, input.projectId)
         return replay(client, record, hash)
       }) as any
     }
@@ -123,6 +125,9 @@ export async function processProductionOutbox(eventId: string, syncImpl?: Produc
     data: { status: 'processing', attempts: { increment: 1 }, availableAt: new Date(now.getTime() + OUTBOX_LEASE_MS), leaseToken: token, lastError: null },
   })
   if (claimed.count === 0) return { processed: false }
+  const active = await prisma.productionWorkflowOutbox.findUnique({ where: { id: eventId } })
+  if (!active || active.status !== 'processing' || active.leaseToken !== token) return { processed: false }
+  const claimedAttempts = active.attempts
   try {
     const updated = await prisma.$transaction(async tx => {
       const client = tx as unknown as Prisma.TransactionClient
@@ -137,8 +142,14 @@ export async function processProductionOutbox(eventId: string, syncImpl?: Produc
     })
     return { processed: updated }
   } catch (error) {
-    const message = (error instanceof Error ? error.message : String(error)).slice(0, 1500)
-    const backoffMs = Math.min(5 * 60_000, 1000 * Math.pow(2, Math.min(10, event.attempts)))
+    // Never persist raw Prisma/driver errors: they may contain SQL or data.
+    const raw = error instanceof Error ? error.message : ''
+    const prismaCode = (error as { code?: string }).code
+    const message = error instanceof OutboxLeaseLostError ? 'Outbox lease lost'
+      : /^[A-Z0-9_]{3,80}$/.test(raw) ? raw
+      : typeof prismaCode === 'string' && /^[A-Z0-9_]+$/.test(prismaCode) ? `Workflow sync failed (${prismaCode})`
+      : 'Workflow synchronization failed'
+    const backoffMs = Math.min(300_000, 1000 * Math.pow(2, Math.min(10, Math.max(0, claimedAttempts - 1))))
     const pending = await prisma.productionWorkflowOutbox.updateMany({
       where: { id: eventId, status: 'processing', leaseToken: token },
       data: { status: 'pending', lastError: message, availableAt: new Date(Date.now() + backoffMs), leaseToken: null },
@@ -150,18 +161,25 @@ export async function processProductionOutbox(eventId: string, syncImpl?: Produc
 }
 
 /** Independent bounded batch runner for cron/CLI; no HTTP POST is required. */
-export async function processProductionOutboxBatch(options: { limit?: number; now?: Date; syncImpl?: ProductionSyncImpl } = {}) {
-  const now = options.now ?? new Date()
+export async function processProductionOutboxBatch(options: { limit?: number; syncImpl?: ProductionSyncImpl } = {}) {
+  const limit = options.limit ?? 25
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new ValidationError('Outbox batch limit must be an integer from 1 to 100.')
+  const now = new Date()
   const events = await prisma.productionWorkflowOutbox.findMany({
     where: { status: { in: ['pending', 'processing'] }, availableAt: { lte: now } },
-    orderBy: [{ availableAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], take: Math.min(Math.max(options.limit ?? 25, 1), 100),
+    orderBy: [{ availableAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], take: limit,
   })
   let processed = 0, failed = 0, skipped = 0
   for (const event of events) {
-    const result = await processProductionOutbox(event.id, options.syncImpl)
-    if (result.processed) processed++
-    else if (result.error) failed++
-    else skipped++
+    try {
+      const result = await processProductionOutbox(event.id, options.syncImpl)
+      if (result.processed) processed++
+      else if (result.error) failed++
+      else skipped++
+    } catch {
+      failed++
+      console.error('[production-outbox] event processing failed', { eventId: event.id })
+    }
   }
   return { selected: events.length, processed, failed, skipped }
 }

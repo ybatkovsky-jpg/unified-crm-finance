@@ -15,7 +15,7 @@ import { createProductionIdempotent, processProductionOutbox } from '@/lib/db/pr
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
-import { productionProjectScope, productionError, objectBody } from '@/lib/db/production-lifecycle'
+import { productionProjectScope, productionError, objectBody, productionActor } from '@/lib/db/production-lifecycle'
 import { ValidationError, NotFoundError } from '@/lib/db/errors'
 
 interface RouteParams {
@@ -132,7 +132,8 @@ export async function POST(
     const result = await createProductionIdempotent({
       actorId: session.id, projectId, idempotencyKey, command,
       authorize: async (tx, targetProjectId) => {
-        const current = await tx.project.findFirst({ where: { id: targetProjectId, ...productionProjectScope(session, true) }, select: { id: true } })
+        const currentActor = productionActor(await getSession(tx))
+        const current = await tx.project.findFirst({ where: { id: targetProjectId, ...productionProjectScope(currentActor, true) }, select: { id: true } })
         if (!current) throw new NotFoundError('Заказ не найден.')
       },
     })

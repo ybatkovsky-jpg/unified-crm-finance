@@ -66,6 +66,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   const [plannedEndDate, setPlannedEndDate] = useState("")
   const [notes, setNotes] = useState("")
   const createAttempt = useRef<{ key: string; fingerprint: string } | null>(null)
+  const submitting = useRef(false)
 
   // Counterparties — fetched ONLY to resolve skill tags (badges) for the selected
   // partner; the select itself searches server-side via /api/search/entities.
@@ -99,6 +100,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   }
 
   const handleOpenChange = (isOpen: boolean) => {
+    if (submitting.current) return
     setOpen(isOpen)
     if (!isOpen) {
       resetForm()
@@ -112,6 +114,8 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitting.current) return
+    submitting.current = true
     setError(null)
     setLoading(true)
 
@@ -132,10 +136,13 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
       const response = await productionsApi.createProduction(projectId, { ...payload, idempotencyKey: createAttempt.current.key })
       createAttempt.current = null
 
-      onCreate?.(response.data)
-
       setOpen(false)
       resetForm()
+      try {
+        onCreate?.(response.data)
+      } catch (error) {
+        console.error("Production created; UI refresh failed:", error)
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message)
@@ -144,6 +151,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
         setError("Не удалось создать производство. Попробуйте снова.")
       }
     } finally {
+      submitting.current = false
       setLoading(false)
     }
   }
@@ -179,6 +187,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
                 maxLength={120}
                 placeholder="Например, корпус кухни"
                 required
+                disabled={loading}
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
               />
@@ -192,7 +201,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
                 onValueChange={(value) => setType(value as "PLATE" | "COUNTERTOP")}
                 items={Object.fromEntries(PRODUCTION_TYPE_OPTIONS.map((o) => [o.value, o.label]))}
               >
-                <SelectTrigger id="type">
+                <SelectTrigger id="type" disabled={loading}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -215,6 +224,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
                 value={partnerId || null}
                 onValueChange={(value) => setPartnerId(value ?? "")}
                 placeholder="Выберите партнёра"
+                disabled={loading}
               />
               {/* Show skill tags for selected partner */}
               {partnerSkillTags.length > 0 && (
@@ -236,7 +246,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
                 onValueChange={(value) => value && setMaterialMode(value)}
                 items={Object.fromEntries(MATERIAL_MODE_OPTIONS.map((o) => [o.value, o.label]))}
               >
-                <SelectTrigger id="materialMode">
+                <SelectTrigger id="materialMode" disabled={loading}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -256,6 +266,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
                 <Input
                   id="plannedStartDate"
                   type="date"
+                  disabled={loading}
                   value={plannedStartDate}
                   onChange={(e) => setPlannedStartDate(e.target.value)}
                 />
@@ -266,6 +277,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
                 <Input
                   id="plannedEndDate"
                   type="date"
+                  disabled={loading}
                   value={plannedEndDate}
                   onChange={(e) => setPlannedEndDate(e.target.value)}
                 />
@@ -277,6 +289,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
               <Label htmlFor="notes">Заметки</Label>
               <Textarea
                 id="notes"
+                disabled={loading}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Дополнительная информация о производстве..."
@@ -289,7 +302,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
             <Button
               type="button"
               variant="outline"
-              onClick={() => setOpen(false)}
+              onClick={() => handleOpenChange(false)}
               disabled={loading}
             >
               Отмена

@@ -5,19 +5,24 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: { productionWorkflowOutbox: { findUn
 import { processProductionOutbox, processProductionOutboxBatch } from '@/lib/db/production-integrity'
 
 const pending = { id: 'evt-1', eventKey: 'production:p1:created', operation: 'production:created', productionId: 'p1', projectId: 'proj-1', actorId: 'actor-1', status: 'pending', attempts: 0, lastError: null, availableAt: new Date(), processedAt: null, createdAt: new Date() }
+let lastToken: string | undefined
 
-beforeEach(() => { vi.resetAllMocks(); mocks.updateMany.mockResolvedValue({ count: 1 }); mocks.txUpdateMany.mockResolvedValue({ count: 1 }) })
+beforeEach(() => {
+  vi.resetAllMocks(); lastToken = undefined
+  mocks.updateMany.mockImplementation(async ({ data }: any) => { if (data?.status === 'processing' && data.leaseToken) lastToken = data.leaseToken; return { count: 1 } })
+  mocks.txUpdateMany.mockResolvedValue({ count: 1 })
+  mocks.findUnique.mockImplementation(async () => ({ ...pending, status: 'processing', attempts: 1, leaseToken: lastToken, availableAt: new Date(0) }))
+})
 
 describe('OPS-FIX-03B durable production outbox processor', () => {
   it('controlled sync failure keeps event pending with error and retry processes it without duplicate effects', async () => {
-    mocks.findUnique.mockResolvedValue(pending)
     const failed = await processProductionOutbox('evt-1', async () => { throw new Error('OPS03B_CONTROLLED_SYNC_FAILURE') })
     expect(failed.processed).toBe(false)
     expect(failed.error).toContain('OPS03B_CONTROLLED_SYNC_FAILURE')
     expect(mocks.updateMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ id: 'evt-1' }), data: expect.objectContaining({ status: 'processing', attempts: { increment: 1 } }) }))
     expect(mocks.updateMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: expect.objectContaining({ status: 'pending', lastError: expect.stringContaining('OPS03B_CONTROLLED_SYNC_FAILURE') }) }))
     const sync = vi.fn().mockResolvedValue([])
-    mocks.updateMany.mockClear(); mocks.findUnique.mockResolvedValue({ ...pending, attempts: 1 })
+    mocks.updateMany.mockClear()
     const retried = await processProductionOutbox('evt-1', sync)
     expect(retried).toEqual({ processed: true })
     expect(sync).toHaveBeenCalledTimes(1)
@@ -49,9 +54,8 @@ describe('OPS-FIX-03B durable production outbox processor', () => {
   })
 
   it('fences stale consumer after lease lost and does not overwrite processed state', async () => {
-    mocks.findUnique.mockResolvedValue(pending)
     mocks.txUpdateMany.mockResolvedValue({ count: 0 })
-    mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 })
+    mocks.updateMany.mockImplementationOnce(async ({ data }: any) => { lastToken = data.leaseToken; return { count: 1 } }).mockResolvedValueOnce({ count: 0 })
     const r = await processProductionOutbox('evt-1', async () => [])
     expect(r).toEqual({ processed: false, error: 'Outbox lease was lost to a newer consumer.' })
     expect(mocks.txUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ leaseToken: expect.any(String) }) }))
@@ -60,10 +64,24 @@ describe('OPS-FIX-03B durable production outbox processor', () => {
 
   it('batch selects only due pending/expired events and processes independently of HTTP', async () => {
     mocks.findMany.mockResolvedValue([pending])
-    mocks.findUnique.mockResolvedValue(pending)
     const sync = vi.fn().mockResolvedValue([])
-    const r = await processProductionOutboxBatch({ now: new Date(Date.now() + 1000), syncImpl: sync })
+    const r = await processProductionOutboxBatch({ syncImpl: sync })
     expect(r).toEqual({ selected: 1, processed: 1, failed: 0, skipped: 0 })
     expect(sync).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects invalid batch limit (NaN, fractional, negative, >100)', async () => {
+    for (const limit of [Number.NaN, 1.5, 0, -1, 101]) await expect(processProductionOutboxBatch({ limit })).rejects.toThrow(/Outbox batch limit/)
+    expect(mocks.findMany).not.toHaveBeenCalled()
+  })
+
+  it('isolates one failing event so following batch events are still processed', async () => {
+    mocks.findMany.mockResolvedValue([{ ...pending, id: 'bad' }, { ...pending, id: 'good' }])
+    let reads = 0
+    mocks.findUnique.mockImplementation(async () => { reads++; if (reads === 1) throw new Error('DB read failure'); return { ...pending, status: 'processing', attempts: 1, leaseToken: lastToken, availableAt: new Date(0) } })
+    const sync = vi.fn().mockResolvedValue([])
+    const r = await processProductionOutboxBatch({ syncImpl: sync })
+    expect(sync).toHaveBeenCalledTimes(1)
+    expect(r).toEqual({ selected: 2, processed: 1, failed: 1, skipped: 0 })
   })
 })
