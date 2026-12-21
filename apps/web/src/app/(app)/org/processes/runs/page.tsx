@@ -4,10 +4,12 @@ import { ReactFlow, Background, Controls } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { ProcessGraph } from '@/lib/org/process-graph'
 import type { RuntimeState } from '@/lib/org/process-graph-runtime'
+import { lastReturn, runHistory, type RunEvent } from '@/lib/org/run-history'
 import Link from 'next/link'
 type Run = {
   wakeAt: string | null
-  journal: { action: string; at: string; nodeId?: string; choice?: string; taskId?: string }[]
+  journal: RunEvent[]
+  createdAt: string
   id: string
   status: string
   reason: string | null
@@ -15,6 +17,7 @@ type Run = {
   state: RuntimeState
   version: { title: string; number: number; graph: ProcessGraph }
   work: {
+    journal: RunEvent[]
     nodeId: string
     status: string
     assigneeId: string
@@ -40,6 +43,10 @@ function statusLabel(value: string) {
     decide: 'Решение',
     stop: 'Остановка',
     elapsed: 'Задержка завершена',
+    submit: 'Передано на согласование',
+    approve: 'Согласовано',
+    return: 'Возврат на доработку',
+    overdue: 'Срок поручения истёк',
   }
   return labels[value] ?? value
 }
@@ -54,13 +61,16 @@ export default function RunsPage() {
     [id, setId] = useState(''),
     [version, setVersion] = useState(''),
     [key, setKey] = useState(''),
-    [reason, setReason] = useState(''),
+    [stopReason, setStopReason] = useState(''),
+    [returns, setReturns] = useState<Record<string, string>>({}),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   async function load() {
     const r = await fetch('/api/org/graph-runs' + location.search, { cache: 'no-store' })
     if (!r.ok) throw Error('Не удалось загрузить запуски')
-    setData(await r.json())
+    const next: Data = await r.json()
+    setData(next)
+    setId((prev) => prev || next.runs[0]?.id || '')
   }
   useEffect(() => {
     setVersion(new URLSearchParams(location.search).get('version') ?? '')
@@ -79,7 +89,13 @@ export default function RunsPage() {
       const d = await r.json()
       if (!r.ok) throw Error(d.message || d.error)
       setId(d.id)
-      if ((body as { action: string }).action === 'launch') setKey(crypto.randomUUID())
+      const { action, nodeId } = body as { action: string; nodeId: string }
+      if (action === 'launch') setKey(crypto.randomUUID())
+      if (action === 'return') setReturns((prev) => ({ ...prev, [nodeId]: '' }))
+      if (action === 'launch' || action === 'stop') {
+        setReturns({})
+        setStopReason('')
+      }
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка')
@@ -87,10 +103,16 @@ export default function RunsPage() {
       setBusy(false)
     }
   }
-  const run = data?.runs.find((r) => r.id === id) ?? data?.runs[0]
+  const run = id ? data?.runs.find((r) => r.id === id) : data?.runs[0]
   const colors = { pending: '#94a3b8', active: '#2563eb', done: '#15803d', skipped: '#64748b' }
   const act = (action: string, nodeId: string, choice?: 'yes' | 'no') =>
-    void send({ action, runId: run?.id, nodeId, choice, reason })
+    void send({
+      action,
+      runId: run?.id,
+      nodeId,
+      choice,
+      reason: action === 'stop' ? stopReason : action === 'return' ? returns[nodeId] : undefined,
+    })
   return (
     <main className="mx-auto max-w-6xl space-y-4 p-5 [&_button]:rounded-lg [&_button]:border [&_button]:bg-card [&_button]:px-3 [&_button]:py-2 [&_button:disabled]:opacity-50 [&_input]:rounded-lg [&_input]:border [&_input]:p-2 [&_select]:max-w-full [&_select]:rounded-lg [&_select]:border [&_select]:bg-background [&_select]:p-2 [&_section]:flex [&_section]:flex-wrap [&_section]:items-center [&_section]:gap-3 [&_section]:rounded-xl [&_section]:border [&_section]:bg-card [&_section]:p-4">
       <Link href="/org/processes">Бизнес-процессы</Link>
@@ -115,17 +137,28 @@ export default function RunsPage() {
               <button onClick={() => setKey(crypto.randomUUID())}>Новый ключ</button>
             </details>
             <button
-              disabled={busy || !version || !key}
+              disabled={busy || !data.versions.some((v) => v.id === version) || !key}
               onClick={() => void send({ action: 'launch', versionId: version, eventKey: key })}
             >
               Запустить
             </button>
           </section>
         )}
-      <select aria-label="Запуск" value={run?.id ?? ''} onChange={(e) => setId(e.target.value)}>
+      <select
+        aria-label="Запуск"
+        disabled={busy}
+        value={run?.id ?? ''}
+        onChange={(e) => {
+          setId(e.target.value)
+          setStopReason('')
+          setReturns({})
+        }}
+      >
+        {!run && <option value="">Выберите запуск</option>}
         {data?.runs.map((r) => (
           <option key={r.id} value={r.id}>
-            {r.version.title} · {statusLabel(r.status)} · {r.id.slice(0, 8)}
+            {r.version.title} · версия {r.version.number} · {new Date(r.createdAt).toLocaleString('ru-RU')} ·{' '}
+            {statusLabel(r.status)} · {r.id.slice(0, 8)}
           </option>
         ))}
       </select>
@@ -138,12 +171,13 @@ export default function RunsPage() {
           {run.wakeAt && <p>Следующая проверка · {new Date(run.wakeAt).toLocaleString('ru-RU')}</p>}
           <details>
             <summary className="cursor-pointer font-medium">Журнал запуска</summary>
-            {run.journal.map((event, i) => (
+            {runHistory(run).map((event, i) => (
               <p key={i}>
                 {new Date(event.at).toLocaleString('ru-RU')} · {statusLabel(event.action)} ·{' '}
                 {run.version.graph.nodes.find((n) => n.id === event.nodeId)?.title}
                 {event.choice && (event.choice === 'yes' ? ' · Да' : ' · Нет')}{' '}
                 {event.taskId && ' · Задача ' + event.taskId}
+                {event.reason && ' · Причина — ' + event.reason}
               </p>
             ))}
           </details>
@@ -151,9 +185,9 @@ export default function RunsPage() {
             <section>
               <label>
                 Причина остановки
-                <input value={reason} onChange={(e) => setReason(e.target.value)} />
+                <input value={stopReason} onChange={(e) => setStopReason(e.target.value)} />
               </label>
-              <button disabled={busy || !reason.trim()} onClick={() => act('stop', '')}>
+              <button disabled={busy || !stopReason.trim()} onClick={() => act('stop', '')}>
                 Остановить запуск
               </button>
               <p>Незавершённые поручения будут отменены. Возобновление невозможно.</p>
@@ -218,6 +252,7 @@ export default function RunsPage() {
                       <p>
                         {statusLabel(w.status)} · {new Date(w.dueDate).toLocaleString('ru-RU')}
                       </p>
+                      {w.status === 'returned' && <p>Причина возврата — {lastReturn(w)}</p>}
                       {w.assigneeId === data?.actor && ['working', 'returned'].includes(w.status) && (
                         <button disabled={busy} onClick={() => act('submit', n.id)}>
                           На согласование
@@ -229,11 +264,14 @@ export default function RunsPage() {
                             Согласовать
                           </button>
                           <input
-                            aria-label="Причина возврата"
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
+                            aria-label={'Причина возврата — ' + n.title}
+                            value={returns[n.id] ?? ''}
+                            onChange={(e) => setReturns({ ...returns, [n.id]: e.target.value })}
                           />
-                          <button disabled={busy || !reason.trim()} onClick={() => act('return', n.id)}>
+                          <button
+                            disabled={busy || !returns[n.id]?.trim()}
+                            onClick={() => act('return', n.id)}
+                          >
                             Вернуть
                           </button>
                         </>

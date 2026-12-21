@@ -8,13 +8,21 @@ import {scheduleCalendarReconcileForUsers} from '@/lib/google-calendar/schedule'
 export async function GET(request:Request){
  const query=new URL(request.url).searchParams
  const draft=query.get('draft')
+ const version=query.get('version')
  const actor=await getSession()
  if(!actor)return NextResponse.json({error:'Unauthorized'},{status:401})
  const denied=requireSectionAccess(actor,'org')||requireSectionAccess(actor,'tasks')
  if(denied)return denied
  const manage=isAdminOrDirector(actor)
- const runs=await prisma.orgProcessGraphRun.findMany({where:manage?(draft?{version:{draftId:draft}}:{}):{OR:[{startedBy:actor.id},{work:{some:{OR:[{assigneeId:actor.id},{reviewerId:actor.id}]}}}]},include:{version:true,work:true},orderBy:{createdAt:'desc'},take:100})
- const versions=manage?await prisma.orgProcessGraphVersion.findMany({select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}):[]
+ const scope = { ...(draft ? {draftId:draft} : {}), ...(version ? {id:version} : {}) }
+ const runs=await prisma.orgProcessGraphRun.findMany({
+  where:{
+   ...(draft || version ? {version:scope} : {}),
+   ...(manage ? {} : {OR:[{startedBy:actor.id},{work:{some:{OR:[{assigneeId:actor.id},{reviewerId:actor.id}]}}}]}),
+  },
+  include:{version:true,work:true},orderBy:{createdAt:'desc'},take:100,
+ })
+ const versions=manage?await prisma.orgProcessGraphVersion.findMany({where:scope,select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}):[]
  return NextResponse.json({runs,versions,actor:actor.id,manage})
 }
 export async function POST(request:Request){
