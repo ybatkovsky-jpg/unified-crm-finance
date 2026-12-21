@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ReactFlow, Background, Controls } from '@xyflow/react'
+import { ReactFlow, Background, Controls, Position } from '@xyflow/react'
+import { processEdge, processEdgeTypes } from '@/components/org/polling-edge'
 import '@xyflow/react/dist/style.css'
 import type { ProcessGraph } from '@/lib/org/process-graph'
 import type { RuntimeState } from '@/lib/org/process-graph-runtime'
@@ -201,6 +202,8 @@ export default function RunsPage() {
           <div className="h-[480px] border rounded">
             <ReactFlow
               key={run.id}
+              edgeTypes={processEdgeTypes}
+              minZoom={0.04}
               fitView
               fitViewOptions={{ maxZoom: 1 }}
               nodesDraggable={false}
@@ -209,6 +212,8 @@ export default function RunsPage() {
                 id: n.id,
                 width: 194,
                 height: 88,
+                sourcePosition: Position.Right,
+                targetPosition: Position.Left,
                 position: { x: n.x, y: n.y },
                 data: { label: n.title + ' · ' + statusLabel(run.state.nodes[n.id]) },
                 style: {
@@ -221,8 +226,7 @@ export default function RunsPage() {
                 },
               }))}
               edges={run.version.graph.edges.map((e) => ({
-                ...e,
-                label: e.branch === 'yes' ? 'Да' : e.branch === 'no' ? 'Нет' : undefined,
+                ...processEdge(run.version.graph, e),
                 animated: run.state.edges[e.id] === 'taken',
               }))}
             >

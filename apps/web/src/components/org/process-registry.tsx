@@ -66,6 +66,9 @@ export function ProcessRegistry({ manage, templates }: { manage: boolean; templa
                 <Link className={action} href={'/org/processes/graph?id=' + d.id}>
                   Схема
                 </Link>
+                <Link className={action} href={'/org/processes/graph?duplicate=' + d.id}>
+                  Создать копию
+                </Link>
                 {version && (
                   <>
                     <Link className={action} href={'/org/processes/triggers?version=' + version.id}>

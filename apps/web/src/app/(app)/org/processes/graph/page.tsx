@@ -13,6 +13,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { ProcessGraph, GraphNode } from '@/lib/org/process-graph'
+import { arrangeGraph, copyGraph } from '@/lib/org/graph-layout'
+import { processEdge, processEdgeTypes } from '@/components/org/polling-edge'
 import Link from 'next/link'
 type Draft = {
   updatedAt: string
@@ -53,6 +55,36 @@ export default function GraphPage() {
   const [version, setVersion] = useState('')
   const [message, notify] = useState('')
   const [edgeId, selectEdge] = useState('')
+  const [layout, refit] = useState(0)
+  const [previous, remember] = useState<GraphNode[]>()
+  function arrange() {
+    try {
+      const next = arrangeGraph(graph)
+      remember(graph.nodes)
+      setGraph(next)
+      refit((n) => n + 1)
+      setError('')
+      notify('Блоки выровнены. Сохраните черновик, чтобы запомнить расположение.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось выровнять блоки')
+    }
+  }
+  function duplicate(name: string, source: ProcessGraph) {
+    const copy = copyGraph(name, source)
+    setId('')
+    setVersion('')
+    setSelected('')
+    selectEdge('')
+    setTitle(copy.title)
+    setGraph(copy.graph)
+    setPreview(undefined)
+    setChoices({})
+    remember(undefined)
+    setError('')
+    notify(
+      'Открыта копия. Настройки запуска и история останутся в исходном процессе. Сохраните новый черновик.',
+    )
+  }
   async function load(initial = false) {
     const r = await fetch('/api/org/process-graphs')
     if (!r.ok) throw Error('Доступ недоступен')
@@ -61,6 +93,12 @@ export default function GraphPage() {
     setFunctions(d.functions)
     if (initial) {
       const query = new URLSearchParams(location.search)
+      if (query.has('duplicate')) {
+        const source = d.drafts.find((v: Draft) => v.id === query.get('duplicate'))
+        if (!source) throw Error('Исходная схема не найдена')
+        duplicate(source.title, source.graph)
+        return
+      }
       const draft = d.drafts.find((v: Draft) => v.id === query.get('id'))
       if (draft) {
         setId(draft.id)
@@ -144,13 +182,8 @@ export default function GraphPage() {
     selected: n.id === selected,
   }))
   const edges: Edge[] = graph.edges.map((e) => ({
-    ...e,
+    ...processEdge(graph, e),
     selected: e.id === edgeId,
-    style: {
-      stroke: e.branch === 'no' ? '#bc5542' : e.branch === 'yes' ? '#278155' : '#95856e',
-      strokeWidth: 2,
-    },
-    label: e.branch === 'yes' ? 'Да' : e.branch === 'no' ? 'Нет' : undefined,
   }))
   const node = graph.nodes.find((n) => n.id === selected)
   function edit(p: Partial<GraphNode>) {
@@ -212,7 +245,10 @@ export default function GraphPage() {
       if (!r.ok) throw Error(d.message || d.error)
       if (action === 'preview') setPreview(d)
       else {
-        if (action === 'save') setId(d.id)
+        if (action === 'save') {
+          setId(d.id)
+          window.history.replaceState(null, '', '/org/processes/graph?id=' + encodeURIComponent(d.id))
+        }
         notify(action === 'save' ? 'Черновик сохранён' : 'Опубликована версия ' + d.number)
         await load()
       }
@@ -275,6 +311,9 @@ export default function GraphPage() {
             if (!replacingDraft()) return
             notify('')
             const d = drafts.find((d) => d.id === e.target.value)
+            remember(undefined)
+            selectEdge('')
+            setChoices({})
             setId(e.target.value)
             setVersion('')
             setPreview(undefined)
@@ -311,6 +350,9 @@ export default function GraphPage() {
             setSelected('')
             setVersion(e.target.value)
             const v = draft?.versions.find((v) => v.id === e.target.value)
+            remember(undefined)
+            selectEdge('')
+            setChoices({})
             if (v) setGraph(v.graph)
             else if (draft) setGraph(draft.graph)
             setPreview(undefined)
@@ -325,6 +367,42 @@ export default function GraphPage() {
         </select>
       </div>
       <div className="flex flex-wrap items-end gap-2">
+        <button
+          className="rounded-lg border bg-card px-3 py-2 text-sm disabled:opacity-50"
+          disabled={busy || !!version || graph.nodes.length < 2}
+          onClick={arrange}
+        >
+          Привести в порядок
+        </button>
+        {previous && (
+          <button
+            className="rounded-lg border px-3 py-2 text-sm"
+            disabled={busy}
+            onClick={() => {
+              setGraph((g) => ({
+                ...g,
+                nodes: g.nodes.map((n) => {
+                  const old = previous.find((p) => p.id === n.id)
+                  return old ? { ...n, x: old.x, y: old.y } : n
+                }),
+              }))
+              remember(undefined)
+              refit((n) => n + 1)
+              notify('Возвращено прежнее расположение блоков.')
+            }}
+          >
+            Отменить выравнивание
+          </button>
+        )}
+        {id && (
+          <button
+            className="rounded-lg border bg-card px-3 py-2 text-sm"
+            disabled={busy}
+            onClick={() => duplicate(title, graph)}
+          >
+            Создать копию
+          </button>
+        )}
         {(Object.keys(labels) as GraphNode['kind'][]).map((kind) => (
           <button
             className="rounded-lg border bg-card px-3 py-2 text-sm hover:bg-muted"
@@ -350,7 +428,9 @@ export default function GraphPage() {
           </p>
         )}
         <ReactFlow
-          key={graph.nodes.map((n) => n.id).join('|')}
+          key={[layout, id, version, ...graph.nodes.map((n) => n.id)].join('|')}
+          edgeTypes={processEdgeTypes}
+          minZoom={0.04}
           fitViewOptions={{ maxZoom: 1, padding: 0.12 }}
           nodes={nodes}
           edges={edges}
