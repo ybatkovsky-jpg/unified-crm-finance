@@ -2069,11 +2069,11 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const month=new Date().toISOString().slice(0,7)
  const closed=await financeCall('/api/accounting/periods/close',{period:month,note:'E04 reservation issue rollback'},201)
  try{
-   await call(root,{type:'out',quantity:4,bomItemId:part.id},409,'POST',auth)
+    await call(root,{type:'out',quantity:4,bomItemId:part.id,idempotencyKey:'smoke-e04-closed-'+stamp},409,'POST',auth)
    assert.deepEqual(await balances(),[10,9,1])
    assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:reservation.id}})).remaining,6)
  }finally{await financeCall('/api/accounting/periods/'+closed.id+'/reopen',{reason:'E04 reservation cleanup'},200)}
- await call(root,{type:'out',quantity:7,bomItemId:part.id},201,'POST',auth)
+ await call(root,{type:'out',quantity:7,bomItemId:part.id,idempotencyKey:'smoke-e04-issue-'+stamp},201,'POST',auth)
  assert.deepEqual(await balances(),[3,3,0])
  assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:reservation.id}})).remaining,0)
  assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:secondReservation.id}})).remaining,3)
