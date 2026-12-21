@@ -271,6 +271,21 @@ def chrome():
         submit = dialog.locator('button[type="submit"]')
         cancel = dialog.get_by_role("button",name="Отмена",exact=True)
         alert = dialog.get_by_role("alert")
+        def capture(case):
+            for width in (360,768,1280,1440):
+                page.set_viewport_size({"width":width,"height":720})
+                dialog.evaluate("d=>d.scrollTo(0,0)")
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+                dims = dialog.evaluate("""d=>({client:d.clientWidth,scroll:d.scrollWidth,
+                    left:d.getBoundingClientRect().left,right:d.getBoundingClientRect().right,
+                    clipped:[...d.querySelectorAll('button,[role=alert]')].filter(e=>e.scrollWidth>e.clientWidth+1).length})""")
+                print(json.dumps(dict(case=case,width=width,**dims)),flush=True)
+                page.screenshot(path=f"{case}-{width}-top.png")
+                submit.scroll_into_view_if_needed()
+                page.screenshot(path=f"{case}-{width}-actions.png")
+                assert dims["scroll"]<=dims["client"]+1 and dims["clipped"]==0 and dims["left"]>=0 and dims["right"]<=width
+                assert dialog.evaluate("d=>d.scrollLeft===0")
+            page.set_viewport_size({"width":1280,"height":720})
         trigger.click()
         name = command()["title"]
         title.fill(name)
@@ -281,7 +296,7 @@ def chrome():
         verify(body,pid)
         saved = stored()
         assert json.loads(saved)["key"] == body["idempotencyKey"]
-        dialog.screenshot(path="B1-14.png")
+        capture("B1-14")
         cancel.click()
         trigger.click()
         expect(title).to_have_value(name)
@@ -292,7 +307,7 @@ def chrome():
         submit.click()
         expect(alert).to_contain_text("Сначала повторите")
         assert len(posts)==1 and stored()==saved
-        dialog.screenshot(path="B1-15.png")
+        capture("B1-15")
         dialog.get_by_role("button",name="Восстановить исходный запрос").click()
         expect(title).to_have_value(name)
         for n in (2,3):

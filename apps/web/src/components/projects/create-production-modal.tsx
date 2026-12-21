@@ -279,8 +279,8 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
         <Plus className="size-4" />
         <span className="ml-1.5">Добавить наряд</span>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[500px]">
-        <form onSubmit={handleSubmit}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-[500px]">
+        <form className="min-w-0 [overflow-wrap:anywhere]" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Производственный наряд</DialogTitle>
             <DialogDescription>
@@ -295,7 +295,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
               </div>
             )}
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="production-title">Название наряда</Label>
               <Input
                 id="production-title"
@@ -309,7 +309,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             </div>
 
             {/* Production Type */}
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="type">Тип производства *</Label>
               <Select
                 value={type || ""}
@@ -330,7 +330,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             </div>
 
             {/* Partner Selection */}
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="partner">Производство-партнёр</Label>
               <EntitySearchSelect
                 id="partner"
@@ -354,7 +354,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             </div>
 
             {/* Material Mode */}
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="materialMode">Режим материала</Label>
               <Select
                 value={materialMode}
@@ -375,8 +375,8 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             </div>
 
             {/* Planned Dates */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
                 <Label htmlFor="plannedStartDate">Плановая дата начала</Label>
                 <Input
                   id="plannedStartDate"
@@ -387,7 +387,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
                 />
               </div>
 
-              <div className="grid gap-2">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
                 <Label htmlFor="plannedEndDate">Плановая дата окончания</Label>
                 <Input
                   id="plannedEndDate"
@@ -400,7 +400,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             </div>
 
             {/* Notes */}
-            <div className="grid gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="notes">Заметки</Label>
               <Textarea
                 id="notes"
@@ -413,7 +413,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="sm:flex-wrap [&_button]:h-auto [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2">
             {(storageBlocked || createAttempt.current?.state === "uncertain") && (
               <>
               {!storageBlocked && <Button
