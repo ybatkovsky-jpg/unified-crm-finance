@@ -1,0 +1,13 @@
+convert keys ['project', 'contract', 'sharedNumber']
+project payments [('3fc3769c', None, '350000.00', '0.00', 'planned', None, None), ('8ace2261', None, '150000.00', '0.00', 'planned', None, None)]
+PASS 9 Привязка чужого файла :: manager-a PATCH sourceFileId(manager-b file)→HTTP404; BOM sourceFileId/updatedAt unchanged=True; status=draft
+PASS 1 Создание и блокировка BOM :: BOM bbf9eb8e-df63-438a-9a3c-4e34fafa922b status=locked, items=4, total=180000.00, sourceFileId=null
+PASS 2 Создание закупочной заявки :: HTTP201 PR 766f2409-0a42-48d9-83ee-29f81ddf22f2 OPSFIX01F1-0129161e99 status=draft; items=4 total=180000.000; demand all remaining0; reserved total=260
+PASS 3 Повторная и конкурентная заявка :: new-key repeat→409; same-key replay→201 sameId=True; concurrent fresh-key→[409, 409]; PR count 1->1; demand overAllocated=False
+PASS 4 Отправка заявки поставщику :: status=sent sentAt=2026-12-21 15:29:21.349000; outbound EmailLog=1 to=opsfix01f1-0129161e99@example.invalid from=zakupki@company.local; repeated send→409; реальная доставка не заявляется
+PASS 5 Получение и сопоставление счёта :: Invoice 4a3f0420-532b-46fe-8d0f-ed8821f8c412 INV-2026-2ED63A5C status=verified, 4 items matched, total=180000.000, linked PR=True
+PASS 6 Согласование счёта :: Invoice status=approved after director approve
+PASS 7 Оплата поставщику :: Invoice paidAt=2026-12-21 15:29:22.319000; ровно1 expense Transaction confirmed amount=180000.00, source=invoice_payment, createdBy=455772d0-50eb-419c-b853-f9a7d099fe50; project transactions before=1 (income prepay), after=2 (types=['income', 'expense']); invoices with payment=1; fresh-key repeat→409; same-key replayHTTP=409
+PASS 8 Проверка финансового оракула :: HTTP200; received=350000 spent=180000 receivable=150000 cashResult=170000 payable=0 profit=170000 margin=49; expected received=350000.00, spent=180000, receivable=150000.00, profit=170000.00
+PASS 10 Итоговая проверка всех связанных записей :: BOM1 items4; PR count1 status=sent, request items4 ordered=4, duplicate lines=0, idempotency rows=1; Invoice1 approved/paid, matched items=4; ApprovalRequest payment=1 approved; Transactions project=[('income', 'confirmed', '350000.00', 'manual'), ('expense', 'confirmed', '180000.00', 'invoice_payment')]; WarehouseItem=0 WarehouseTransaction=0 WarehouseReservation=0; EmailLog=1
+SUMMARY 10 / 10
