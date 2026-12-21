@@ -810,6 +810,7 @@ model Production {
   materialMode     String?           @default("our_materials")
   materialsReceivedAt DateTime?
   partnerConfirmedAt DateTime?
+  partnerMaterialsConfirmedAt DateTime?
   /// Тип производства: PLATE (плитные материалы) | COUNTERTOP (столешницы).
   /// Ранее хранился в attributes.type — вынесен в типизированное поле.
   type             String?
