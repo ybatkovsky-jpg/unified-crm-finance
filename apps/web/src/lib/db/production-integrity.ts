@@ -64,10 +64,12 @@ export async function createProductionIdempotent(input: {
     // Re-check CURRENT object rights inside the transaction, after locking the
     // project row. This also covers P2002 replay paths below.
     await input.authorize(tx, input.projectId)
-    await assertOpenOrder(tx, input.projectId)
     // Lookup after the project lock: concurrent same-project creators serialize here.
     const record = await tx.productionOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: input.actorId, operation: PRODUCTION_CREATE_OPERATION, idempotencyKey: key } } })
     if (record) return replay(tx, record, hash)
+    // Only a NEW creation is gated by order status. Replay above returns an
+    // already-created order even if its project was closed afterwards.
+    await assertOpenOrder(tx, input.projectId)
     const now = new Date()
     const id = randomUUID()
     const production = await tx.production.create({ data: {
@@ -91,14 +93,13 @@ export async function createProductionIdempotent(input: {
   try {
     return await prisma.$transaction(tx => run(tx as unknown as Prisma.TransactionClient), { isolationLevel: 'ReadCommitted' })
   } catch (error) {
-    if ((error as { code?: string }).code === 'P2002') {
+    if (error !== null && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002') {
       const record = await prisma.productionOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: input.actorId, operation: PRODUCTION_CREATE_OPERATION, idempotencyKey: key } } })
       if (record) return prisma.$transaction(async tx => {
         const client = tx as unknown as Prisma.TransactionClient
         await lockFinancialWriter(client)
         await lockProjectRow(client, input.projectId)
         await input.authorize(client, input.projectId)
-        await assertOpenOrder(client, input.projectId)
         return replay(client, record, hash)
       }) as any
     }

@@ -825,9 +825,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                   <Package className="size-4" />
                   Производство
                 </div>
-                {canEditProduction && <CreateProductionModal
-                  projectId={project.id}
-                  onCreate={() => setProductionRefresh((prev) => prev + 1)}
+              {canEditProduction && me?.id && <CreateProductionModal
+                projectId={project.id}
+                actorId={me.id}
+                onCreate={() => setProductionRefresh((prev) => prev + 1)}
                 />}
               </CardTitle>
             </CardHeader>

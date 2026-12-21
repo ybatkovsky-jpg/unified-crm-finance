@@ -136,6 +136,7 @@ export async function POST(
       authorize: async (tx, targetProjectId) => {
         await lockUserAdministration(tx)
         const currentActor = productionActor(await getSessionForUpdate(tx))
+        if (currentActor.id !== session.id) productionActor(null)
         const current = await tx.project.findFirst({ where: { id: targetProjectId, ...productionProjectScope(currentActor, true) }, select: { id: true } })
         if (!current) throw new NotFoundError('Заказ не найден.')
       },
