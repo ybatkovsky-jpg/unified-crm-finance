@@ -21,6 +21,7 @@ import {lockFinancialWriter} from './financial-lock-order';
 import {lockOpenOrder} from './project-open';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { warehouse } from './warehouse';
+import { lockProjectBomForUpdate } from './purchase-demand';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -136,6 +137,14 @@ export class DeliveryRepository {
       const tx=extended as unknown as Prisma.TransactionClient;
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       if(newStatus==='delivered')await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
+      if(newStatus==='delivered'){
+        // Canonical order: financial-period advisory -> receipt advisory -> BOM ->
+        // Delivery/Project -> Invoice -> PurchaseRequest -> items -> stock.
+        // Locking BOM only after Project/Invoice would create a lock-order cycle.
+        const preliminary=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'delivery-status')},select:{projectId:true}});
+        if(!preliminary)throw missingLogistics();
+        await lockProjectBomForUpdate(tx,preliminary.projectId);
+      }
       await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
       const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'delivery-status')}});
       if(!current)throw missingLogistics();

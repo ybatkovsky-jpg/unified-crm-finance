@@ -984,6 +984,26 @@ model PurchaseRequestItem {
 
   @@index([requestId])
   @@index([itemStatus])
+  @@unique([requestId, bomItemId])
+}
+
+/// Durable idempotency history for purchase-request creation.
+/// Intentionally has no cascade relation to PurchaseRequest: deleting a request
+/// must not erase the key (a repeated key is answered with 410 without a new request).
+model PurchaseRequestIdempotency {
+  id             String   @id
+  actorId        String
+  operation      String
+  idempotencyKey String
+  requestHash    String
+  projectId      String
+  requestId      String?
+  resultSnapshot Json?
+  createdAt      DateTime @default(now())
+
+  @@unique([actorId, operation, idempotencyKey])
+  @@index([requestId])
+  @@index([projectId])
 }
 
 model RefreshToken {

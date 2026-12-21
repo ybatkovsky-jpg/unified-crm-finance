@@ -42,11 +42,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const denied = requireSectionWrite(session, 'procurement')
     if (denied) return denied
     const body = await request.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Validation failed', message: 'Некорректные данные запроса.' }, { status: 400 })
+    }
     if (!body.projectId || !body.supplierId) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'projectId and supplierId are required' },
         { status: 400 }
       )
+    }
+    const idempotencyKey = typeof body.idempotencyKey === 'string'
+      ? body.idempotencyKey
+      : request.headers.get('idempotency-key') ?? '';
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+      return NextResponse.json({ error: 'Validation failed', message: 'Требуется корректный ключ идемпотентности.' }, { status: 400 })
     }
     const actor=await purchaseActor()
     await checkPurchaseProject(actor,body.projectId,false)
@@ -64,7 +73,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const forbidden=await requireBomAccess({projectId:body.projectId},'write')
       if(forbidden)return forbidden
     }
-    const created = await purchaseRequests.create(createData)
+    const created = await purchaseRequests.create(createData, actor, idempotencyKey)
     return NextResponse.json({ data: created }, { status: 201 })
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
@@ -76,9 +85,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 function mapRepoError(error: unknown, action: string): NextResponse {
   const status = (error as { statusCode?: number }).statusCode
   const message = error instanceof Error ? error.message : 'Unknown error'
-  if (status === 400 || status === 404 || status === 409) {
+  if (status === 400 || status === 404 || status === 409 || status === 410) {
     return NextResponse.json(
-      { error: status === 404 ? 'Not found' : 'Validation failed', message },
+      { error: status === 404 ? 'Not found' : status === 410 ? 'Gone' : status === 409 ? 'Conflict' : 'Validation failed', message },
       { status }
     )
   }

@@ -20,11 +20,12 @@ import type {
   Project,
   Prisma,
 } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { purchaseAccess,missingPurchase } from '@/lib/auth/purchase-access';
 import type { SessionUser } from '@/lib/auth/session';
-import { NotFoundError, ValidationError, ConflictError } from './errors';
+import { NotFoundError, ValidationError, ConflictError, GoneError } from './errors';
 import { reserveLine,releaseRequestReservations } from './warehouse-reservations';
+import { assertPurchaseDemandAvailable, getPurchaseDemandSnapshot, lockProjectBomForUpdate } from './purchase-demand';
 
 export type PurchaseRequestStatus =
   | 'draft'
@@ -67,6 +68,35 @@ export type PurchaseRequestCreateInput = {
   notes?: string;
   items?: PurchaseRequestItemCreateInput[];
 };
+
+const PURCHASE_REQUEST_CREATE_OPERATION = 'purchase-request:create';
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** Stable representation of everything that changes the created request/side effects. */
+function purchaseRequestCreateHash(data: PurchaseRequestCreateInput): string {
+  const items = [...(data.items ?? [])].map(item => ({
+    bomItemId: item.bomItemId,
+    quantity: item.quantity,
+    price: item.price ?? 0,
+    available: item.available ?? false,
+    availableQty: item.availableQty ?? 0,
+    deliveryDays: item.deliveryDays ?? 0,
+    notes: item.notes ?? null,
+    warehouseReservation: item.warehouseReservation
+      ? { warehouseItemId: item.warehouseReservation.warehouseItemId, quantity: item.warehouseReservation.quantity }
+      : null,
+  })).sort((a, b) => a.bomItemId.localeCompare(b.bomItemId));
+  return createHash('sha256').update(JSON.stringify({
+    projectId: data.projectId,
+    supplierId: data.supplierId,
+    number: data.number ?? null,
+    emailTo: data.emailTo ?? null,
+    emailSubject: data.emailSubject ?? null,
+    emailBody: data.emailBody ?? null,
+    notes: data.notes ?? null,
+    items,
+  })).digest('hex');
+}
 
 export type PurchaseRequestUpdateInput = Omit<
   Prisma.PurchaseRequestUncheckedUpdateInput,
@@ -114,23 +144,75 @@ export class PurchaseRequestRepository {
 
   /**
    * Create a PurchaseRequest with auto-generated number, status='draft', updatedAt.
-   * Optionally nests PurchaseRequestItems.
+   * Server-side idempotency is keyed by the authenticated actor and operation.
+   * Replay is checked before demand validation; a deleted target produces 410.
    */
   async create(
-    data: PurchaseRequestCreateInput
+    data: PurchaseRequestCreateInput,
+    actor: SessionUser,
+    idempotencyKey: string,
   ): Promise<PurchaseRequest & { PurchaseRequestItem?: PurchaseRequestItem[] }> {
+    if (typeof idempotencyKey !== 'string' || !IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+      throw new ValidationError('Некорректный ключ идемпотентности.');
+    }
     const { items, ...requestData } = data;
-    return prisma.$transaction(async extended=>{
+    const operation = PURCHASE_REQUEST_CREATE_OPERATION;
+    const requestHash = purchaseRequestCreateHash(data);
+    const replayResult = async (db: Prisma.TransactionClient) => {
+      const existing = await db.purchaseRequestIdempotency.findUnique({
+        where: { actorId_operation_idempotencyKey: { actorId: actor.id, operation, idempotencyKey } },
+      });
+      if (!existing) return null;
+      if (existing.requestHash !== requestHash || existing.projectId !== data.projectId) {
+        throw new ConflictError('Ключ идемпотентности уже использован с другим составом запроса.');
+      }
+      if (existing.requestId) {
+        const live = await db.purchaseRequest.findUnique({ where: { id: existing.requestId }, select: { id: true, projectId: true } });
+        if (live && live.projectId === existing.projectId) {
+          return existing.resultSnapshot as unknown as PurchaseRequest & { PurchaseRequestItem?: PurchaseRequestItem[] };
+        }
+      }
+      throw new GoneError('Запрос с этим ключом уже выполнен, но исходная закупочная заявка удалена.');
+    };
+    let transactionResult: PurchaseRequest & { PurchaseRequestItem?: PurchaseRequestItem[] };
+    try {
+      transactionResult = await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
-      await assertPurchaseBomItems(tx, data.projectId, items ?? []);
+      const earlyReplay = await replayResult(tx);
+      if (earlyReplay) return earlyReplay;
+      const bom = await lockProjectBomForUpdate(tx, data.projectId);
+      // The first lookup happened before waiting for the BOM lock. Re-read after
+      // the wait so a concurrent same-key request is returned as a replay.
+      const afterLockReplay = await replayResult(tx);
+      if (afterLockReplay) return afterLockReplay;
+      if (items?.length) {
+        if (!bom) throw new NotFoundError('Позиция спецификации этого проекта не найдена.');
+        await assertPurchaseBomItems(tx, data.projectId, items);
+        await assertPurchaseDemandAvailable(tx, data.projectId, items.map(item => ({ bomItemId: item.bomItemId, quantity: item.quantity })));
+      }
       const lines=(items??[]).map(item=>({item:{...purchaseLineData(item),id:randomUUID()},warehouseReservation:item.warehouseReservation}));
       const created=await tx.purchaseRequest.create({data:{...requestData,id:randomUUID(),number:requestData.number??generateRequestNumber(),status:'draft',updatedAt:new Date(),PurchaseRequestItem:{create:lines.map(({item})=>item)}},include:{PurchaseRequestItem:true}});
       for(const {item,warehouseReservation:r} of lines.sort((a,b)=>(a.warehouseReservation?.warehouseItemId??'').localeCompare(b.warehouseReservation?.warehouseItemId??''))){
         if(r)await reserveLine(tx,item,created.projectId,r.warehouseItemId,r.quantity);
       }
+      const snapshot = JSON.parse(JSON.stringify(created)) as Prisma.InputJsonValue;
+      await tx.purchaseRequestIdempotency.create({data:{
+        id:randomUUID(), actorId:actor.id, operation, idempotencyKey, requestHash,
+        projectId:data.projectId, requestId:created.id, resultSnapshot:snapshot,
+      }});
       return created;
-    },{isolationLevel:'ReadCommitted'});
+      },{isolationLevel:'ReadCommitted'});
+    } catch (error) {
+      // Same-key concurrent tx can lose the unique race only when there was no
+      // BOM row to serialize on (e.g. an empty request). Replay the winner.
+      if ((error as { code?: string }).code === 'P2002') {
+        const replay = await replayResult(prisma as unknown as Prisma.TransactionClient);
+        if (replay) return replay;
+      }
+      throw error;
+    }
+    return transactionResult;
   }
 
   async findById(
@@ -182,8 +264,13 @@ export class PurchaseRequestRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
+      const ref=await tx.purchaseRequest.findUnique({where:{id},select:{projectId:true}});
+      if(!ref)throw new NotFoundError('PurchaseRequest not found');
+      await lockProjectBomForUpdate(tx,ref.projectId);
       await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${id} FOR UPDATE`;
       const items=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${id} ORDER BY id FOR UPDATE`;
+      const received=await tx.purchaseRequestItem.count({where:{requestId:id,itemStatus:'received'}});
+      if(received>0)throw new ConflictError('Нельзя удалить закупочную заявку с полученными позициями.');
       await releaseRequestReservations(tx,items.map(i=>i.id));
       return tx.purchaseRequest.delete({where:{id}});
     });
@@ -227,6 +314,31 @@ export class PurchaseRequestRepository {
       groups.push({ supplierId, supplier, items });
     }
     return groups;
+  }
+
+  /**
+   * PR-FIX-11 read-only detector: report per-BOMItem demand, allocated and
+   * remaining quantities including historical over-allocation. Never mutates
+   * or auto-cancels duplicate requests.
+   */
+  async getDemandByBom(bomId: string, projectScope?: Prisma.ProjectWhereInput) {
+    const bom = await prisma.bOM.findFirst({
+      where: { id: bomId, ...(projectScope ? { Project: projectScope } : {}) },
+      select: { id: true, projectId: true, status: true },
+    });
+    if (!bom) {
+      if (projectScope) throw missingPurchase();
+      throw new NotFoundError('BOM not found');
+    }
+    const snapshot = await getPurchaseDemandSnapshot(prisma as unknown as Prisma.TransactionClient, bom.projectId);
+    if (!snapshot) throw new NotFoundError('BOM not found');
+    return {
+      bomId: bom.id,
+      projectId: bom.projectId,
+      bomStatus: bom.status,
+      overAllocated: snapshot.items.some(item => item.remaining < -1e-6),
+      items: snapshot.items,
+    };
   }
 
   // ─── Email (PROC-12, PROC-13, PROC-15, PROC-16) ────────
@@ -282,11 +394,15 @@ export class PurchaseRequestRepository {
   async transitionStatus(
     requestId: string,
     newStatus: PurchaseRequestStatus,
-    extra: Partial<Pick<PurchaseRequest, 'sentAt' | 'responseAt'>> = {}
+    extra: Partial<Pick<PurchaseRequest, 'sentAt' | 'responseAt'>> = {},
+    options: { actorId?: string; reason?: string } = {},
   ): Promise<PurchaseRequest> {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
+    const ref=await tx.purchaseRequest.findUnique({where:{id:requestId},select:{projectId:true}});
+    if(!ref)throw new NotFoundError('PurchaseRequest not found');
+    await lockProjectBomForUpdate(tx,ref.projectId);
     await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
     const request = await tx.purchaseRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundError('PurchaseRequest not found');
@@ -297,8 +413,22 @@ export class PurchaseRequestRepository {
         `Invalid status transition: ${request.status} → ${newStatus}`
       );
     }
-    if(newStatus==='cancelled'){
-      const items=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "PurchaseRequestItem" WHERE "requestId"=${requestId} ORDER BY id FOR UPDATE`;
+    if(newStatus==='cancelled'||newStatus==='closed'){
+      const items=await tx.$queryRaw<{id:string; itemStatus:string; quantity:number; name:string}[]>`
+        SELECT p.id, p."itemStatus", p.quantity, b.name
+        FROM "PurchaseRequestItem" p JOIN "BOMItem" b ON b.id=p."bomItemId"
+        WHERE p."requestId"=${requestId} ORDER BY p.id FOR UPDATE OF p
+      `;
+      if(options.reason!==undefined&&(typeof options.reason!=='string'||options.reason.length>2000))throw new ValidationError('Некорректная причина закрытия закупки.');
+      if(newStatus==='closed'){
+        const unreceived=items.filter(i=>i.itemStatus!=='received');
+        const reason=(options.reason??'').trim();
+        if(unreceived.length&&!reason)throw new ValidationError('Для закрытия неполной закупки укажите причину.');
+        if(unreceived.length){
+          await tx.auditLog.create({data:{id:randomUUID(),userId:options.actorId??null,entityType:'purchase_request',entityId:requestId,action:'partial_close',
+            changes:{from:request.status,to:'closed'},metadata:{reason,unreceived:unreceived.map(i=>({id:i.id,name:i.name,quantity:i.quantity,itemStatus:i.itemStatus}))}}});
+        }
+      }
       await releaseRequestReservations(tx,items.map(i=>i.id));
     }
     return tx.purchaseRequest.update({where:{id:requestId},data:{status:newStatus,updatedAt:new Date(),...(newStatus==='responded'&&!request.responseAt?{responseAt:new Date()}:{}),...extra}});
@@ -314,12 +444,40 @@ export class PurchaseRequestRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
+      const ref=await tx.purchaseRequest.findUnique({where:{id:requestId},select:{projectId:true}});
+      if(!ref)throw new NotFoundError('Закупка не найдена.');
+      await lockProjectBomForUpdate(tx,ref.projectId);
       await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${requestId} FOR UPDATE`;
-      const request=await tx.purchaseRequest.findUnique({where:{id:requestId},select:{projectId:true}});
+      const request=await tx.purchaseRequest.findUnique({where:{id:requestId},select:{projectId:true,status:true}});
       if(!request)throw new NotFoundError('Закупка не найдена.');
+      if(request.status!=='draft')throw new ConflictError('Изменять состав закупочной заявки можно только в черновике.');
       await assertPurchaseBomItems(tx,request.projectId,[item]);
+      if(await tx.purchaseRequestItem.findFirst({where:{requestId,bomItemId:item.bomItemId},select:{id:true}}))throw new ConflictError('Позиция уже присутствует в закупочной заявке.');
+      await assertPurchaseDemandAvailable(tx,request.projectId,[{bomItemId:item.bomItemId,quantity:item.quantity}]);
       return tx.purchaseRequestItem.create({data:{...purchaseLineData(item),id:randomUUID(),requestId}});
     });
+  }
+
+  /** POLICY-06: quantity may change only in a draft, and only within the remaining demand. */
+  async updateItemQuantity(itemId: string, quantity: number): Promise<PurchaseRequestItem & { BOMItem?: BOMItem | null }> {
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) {
+      throw new ValidationError('Некорректное количество позиции закупки.');
+    }
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Prisma.TransactionClient;
+      await lockFinancialWriter(tx);
+      const ref=await tx.purchaseRequestItem.findUnique({where:{id:itemId},select:{requestId:true,PurchaseRequest:{select:{projectId:true}}}});
+      if(!ref)throw new NotFoundError('Позиция закупки не найдена.');
+      await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId);
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${ref.requestId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${itemId} FOR UPDATE`;
+      const current=await tx.purchaseRequestItem.findUnique({where:{id:itemId},include:{PurchaseRequest:{select:{status:true,projectId:true}}}});
+      if(!current)throw new NotFoundError('Позиция закупки не найдена.');
+      if(current.PurchaseRequest.status!=='draft')throw new ConflictError('Изменять количество можно только в черновике закупочной заявки.');
+      if(current.itemStatus!=='ordered')throw new ConflictError('Полученную позицию нельзя изменять или удалять.');
+      await assertPurchaseDemandAvailable(tx,current.PurchaseRequest.projectId,[{bomItemId:current.bomItemId,quantity}],{excludeItemId:itemId,allowNotAbovePrevious:current.quantity});
+      return tx.purchaseRequestItem.update({where:{id:itemId},data:{quantity},include:{BOMItem:true}});
+    },{isolationLevel:'ReadCommitted'});
   }
 
   async findItems(requestId: string,projectScope?:Prisma.ProjectWhereInput): Promise<PurchaseRequestItem[]> {
@@ -334,10 +492,18 @@ export class PurchaseRequestRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       await lockFinancialWriter(tx);
+      const ref=await tx.purchaseRequestItem.findUnique({where:{id:itemId},select:{requestId:true,PurchaseRequest:{select:{projectId:true}}}});
+      if(!ref)throw new NotFoundError('Позиция закупки не найдена.');
+      await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId);
+      await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${ref.requestId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${itemId} FOR UPDATE`;
+      const current=await tx.purchaseRequestItem.findUnique({where:{id:itemId},select:{itemStatus:true,PurchaseRequest:{select:{status:true}}}});
+      if(!current)throw new NotFoundError('Позиция закупки не найдена.');
+      if(current.itemStatus==='received')throw new ConflictError('Нельзя удалить полученную позицию закупки.');
+      if(current.PurchaseRequest.status!=='draft')throw new ConflictError('Изменять состав закупочной заявки можно только в черновике.');
       await releaseRequestReservations(tx,[itemId]);
       return tx.purchaseRequestItem.delete({where:{id:itemId}});
-    });
+    },{isolationLevel:'ReadCommitted'});
   }
 }
 

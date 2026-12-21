@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest'
 import type {SessionUser} from '@/lib/auth/session'
 const mocks=vi.hoisted(()=>{
- const tx={$queryRaw:vi.fn(),purchaseRequestItem:{findUnique:vi.fn(),update:vi.fn()},warehouseItem:{findMany:vi.fn()},invoice:{findFirst:vi.fn()},warehouseTransaction:{findFirst:vi.fn()}}
+ const tx={$queryRaw:vi.fn().mockResolvedValue([]),bOM:{findUnique:vi.fn()},purchaseRequestItem:{findUnique:vi.fn(),update:vi.fn()},warehouseItem:{findMany:vi.fn()},invoice:{findFirst:vi.fn()},warehouseTransaction:{findFirst:vi.fn()}}
  return {tx,transaction:vi.fn((fn:any)=>fn(tx)),create:vi.fn(),apply:vi.fn(),canModify:vi.fn()}
 })
 vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction}}))
@@ -11,14 +11,16 @@ import {receivePurchaseItem,ReceiptForbiddenError} from '@/lib/db/purchase-recei
 import {ConflictError} from '@/lib/db/errors'
 const actor={id:'manager'} as SessionUser
 const fixture=()=>({id:'i',requestId:'pr',itemStatus:'ordered',quantity:2,bomItemId:'b',BOMItem:{name:'part',article:'a',category:null,unit:'шт',BOM:{projectId:'p'}},PurchaseRequest:{number:'PR-1',status:'responded',supplierId:'supplier',projectId:'p',Project:{managerId:'manager'}}})
-beforeEach(()=>{vi.clearAllMocks();mocks.tx.purchaseRequestItem.findUnique.mockResolvedValue(fixture());mocks.tx.warehouseItem.findMany.mockResolvedValue([{id:'w',unit:'шт',article:'a'}]);mocks.canModify.mockReturnValue(true);mocks.tx.invoice.findFirst.mockResolvedValue(null);mocks.tx.warehouseTransaction.findFirst.mockResolvedValue(null);mocks.apply.mockResolvedValue({});mocks.tx.purchaseRequestItem.update.mockResolvedValue({itemStatus:'received'})})
+beforeEach(()=>{vi.clearAllMocks();mocks.tx.$queryRaw.mockResolvedValue([]);mocks.tx.bOM.findUnique.mockResolvedValue({id:'bom-1'});mocks.tx.purchaseRequestItem.findUnique.mockResolvedValue(fixture());mocks.tx.warehouseItem.findMany.mockResolvedValue([{id:'w',unit:'шт',article:'a'}]);mocks.canModify.mockReturnValue(true);mocks.tx.invoice.findFirst.mockResolvedValue(null);mocks.tx.warehouseTransaction.findFirst.mockResolvedValue(null);mocks.apply.mockResolvedValue({});mocks.tx.purchaseRequestItem.update.mockResolvedValue({itemStatus:'received'})})
 describe('E04-01 atomic receipt',()=>{
  it('locks before reading, passes same tx and trace, updates status only after warehouse success',async()=>{
    await receivePurchaseItem('i',actor)
    expect(mocks.tx.$queryRaw.mock.calls[0][0].join('')).toContain('pg_advisory_xact_lock_shared(19261216,45)')
    expect(mocks.tx.$queryRaw.mock.calls[1][0].join('')).toContain('pg_advisory_xact_lock(19261216,401)')
-   expect(mocks.tx.$queryRaw.mock.calls[2][0].join('')).toContain('FROM "PurchaseRequestItem"')
-   expect(mocks.tx.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(mocks.tx.purchaseRequestItem.findUnique.mock.invocationCallOrder[0])
+   expect(mocks.tx.$queryRaw.mock.calls[2][0].join('')).toContain('FROM "BOM"')
+   expect(mocks.tx.$queryRaw.mock.calls[3][0].join('')).toContain('FROM "PurchaseRequest"')
+   expect(mocks.tx.$queryRaw.mock.calls[4][0].join('')).toContain('FROM "PurchaseRequestItem"')
+   expect(mocks.tx.$queryRaw.mock.invocationCallOrder[4]).toBeLessThan(mocks.tx.purchaseRequestItem.findUnique.mock.invocationCallOrder[1])
    expect(mocks.apply).toHaveBeenCalledWith('w',expect.objectContaining({type:'in',quantity:2,bomItemId:'b'}),mocks.tx,expect.any(Date),{projectId:'p',unitCost:null,purchaseRequestItemId:'i'})
    expect(mocks.apply.mock.invocationCallOrder[0]).toBeLessThan(mocks.tx.purchaseRequestItem.update.mock.invocationCallOrder[0])
  })

@@ -4,6 +4,7 @@ import { warehouse } from './warehouse'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { canModify } from '@/lib/auth/permissions'
 import type { SessionUser } from '@/lib/auth/session'
+import { lockProjectBomForUpdate } from './purchase-demand'
 
 export class ReceiptForbiddenError extends Error {}
 
@@ -16,6 +17,11 @@ export async function receivePurchaseItem(id:string, actor:SessionUser) {
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
     // Both receiving paths acquire the same lock BEFORE document/stock rows.
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
+    const ref=await tx.purchaseRequestItem.findUnique({where:{id},select:{requestId:true,PurchaseRequest:{select:{projectId:true}}}})
+    if(!ref)throw new NotFoundError('PurchaseRequestItem not found')
+    // Canonical procurement order: BOM -> PurchaseRequest -> Item -> stock.
+    await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId)
+    await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${ref.requestId} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${id} FOR UPDATE`
     const item=await tx.purchaseRequestItem.findUnique({where:{id},include:{
       BOMItem:{include:{BOM:true}},

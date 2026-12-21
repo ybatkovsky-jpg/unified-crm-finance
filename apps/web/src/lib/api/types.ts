@@ -1102,6 +1102,8 @@ export interface PurchaseRequestListParams {
 export interface PurchaseRequestCreateInput {
   projectId: string;
   supplierId: string;
+  /** Server-side replay key; reuse the same value when retrying an identical payload. */
+  idempotencyKey: string;
   number?: string;
   emailTo?: string | null;
   emailSubject?: string | null;
