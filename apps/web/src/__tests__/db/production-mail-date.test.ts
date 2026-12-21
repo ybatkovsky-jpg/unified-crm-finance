@@ -8,15 +8,47 @@ const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.up
 beforeEach(()=>{
  vi.resetAllMocks()
  mocks.transaction.mockImplementation(async fn=>fn(tx))
- mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'owner',status:'active'},plannedStartDate:new Date('2099-06-01')})
+ mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'active'},plannedStartDate:new Date('2099-06-01')})
  mocks.reply.mockResolvedValue({id:'reply'})
 })
 describe('production mail date transaction',()=>{
  it('rejects invalid date before writes',async()=>{await expect(confirmProductionMailDate('x','2099-02-29',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.transaction).not.toHaveBeenCalled()})
- it('checks current dates and refuses invalid range',async()=>{await expect(confirmProductionMailDate('x','2099-05-31',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.update).not.toHaveBeenCalled()})
- it('rechecks ownership under lock',async()=>{mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'other',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
- it('rejects confirmation on a closed project before checking mail or writing',async()=>{mocks.find.mockResolvedValue({projectId:'p',Project:{managerId:'owner',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409});expect(mocks.query).toHaveBeenCalledTimes(3);expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
- it('requires incoming mail',async()=>{mocks.reply.mockResolvedValue(null);await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409});expect(mocks.update).not.toHaveBeenCalled()})
+ it('checks current dates and refuses invalid range',async()=>{await expect(confirmProductionMailDate('x','2099-05-31',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
+ it('rechecks ownership under lock',async()=>{mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'other',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
+ it('rejects confirmation on a closed project before checking mail or writing',async()=>{mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409,message:'Заказ уже закрыт.'});expect(mocks.query).toHaveBeenCalledTimes(3);expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
+ it('requires incoming mail',async()=>{
+  mocks.reply.mockResolvedValue(null)
+  await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({
+   statusCode:409,message:'Сначала получите подтверждение от партнёра.'
+  })
+  expect(mocks.reply).toHaveBeenCalledTimes(1)
+  expect(mocks.reply).toHaveBeenCalledWith({where:{productionId:'x',direction:'incoming'},select:{id:true}})
+  expect(mocks.update).not.toHaveBeenCalled()
+ })
+ for(const status of ['completed','cancelled','unknown',undefined]){
+  it('refuses date confirmation under an open project for status '+String(status),async()=>{
+   mocks.find.mockResolvedValueOnce({projectId:'p'}).mockResolvedValueOnce({
+    projectId:'p',status,Project:{managerId:'owner',status:'active'},plannedStartDate:null
+   })
+   await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({
+    statusCode:409,message:'Нельзя изменить срок закрытого наряда.'
+   })
+   expect(mocks.query).toHaveBeenCalledTimes(3)
+   expect(mocks.find).toHaveBeenCalledTimes(2)
+   expect(mocks.reply).not.toHaveBeenCalled()
+   expect(mocks.update).not.toHaveBeenCalled()
+  })
+ }
+ for(const status of ['active','paused']){
+  it('allows confirmation on an open '+status+' production',async()=>{
+   mocks.find.mockResolvedValueOnce({projectId:'p'}).mockResolvedValueOnce({
+    projectId:'p',status,Project:{managerId:'owner',status:'active'},plannedStartDate:null
+   })
+   await confirmProductionMailDate('x','2099-06-20',actor)
+   expect(mocks.reply).toHaveBeenCalledTimes(1)
+   expect(mocks.update).toHaveBeenCalledTimes(1)
+  })
+ }
  it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(3)
   const sql=mocks.query.mock.calls.map(([strings])=>strings.join(' ').replace(/\s+/g,' '))
   expect(sql[0]).toContain('pg_advisory_xact_lock_shared(19261216,45)')
