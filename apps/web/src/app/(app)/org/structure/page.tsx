@@ -38,6 +38,7 @@ export default function OrgStructurePage() {
   const isDirector = !!me?.roleCodes?.some((role) => role === "director" || role === "admin")
 
   const [newDeptName, setNewDeptName] = useState("")
+  const [createdDepartment, setCreatedDepartment] = useState<string>()
   const [product, setProduct] = useState("")
   const [inlineDeptId, setInlineDeptId] = useState<string | null>(null)
   const [inlineFnName, setInlineFnName] = useState("")
@@ -74,12 +75,13 @@ export default function OrgStructurePage() {
   useEffect(() => { if (!meLoading) fetchAll() }, [fetchAll, meLoading])
 
   const handleAddDept = async () => {
-    if (!newDeptName.trim()) return
+    if (busy || !newDeptName.trim()) return
     setBusy(true)
     try {
-      await createDepartment({ name: newDeptName.trim() })
+      const { data } = await createDepartment({ name: newDeptName.trim() })
       setNewDeptName("")
       await fetchAll()
+      setCreatedDepartment(data.id)
     } catch (e) {
       setError(e instanceof ApiClientError ? e.message : "Ошибка")
     } finally { setBusy(false) }
@@ -186,7 +188,7 @@ export default function OrgStructurePage() {
       <div className="container mx-auto min-w-0 p-3 sm:p-6">
         <Card><CardContent className="pt-6">
           <p className="text-center text-muted-foreground py-8">
-            Управление орг-структурой доступно только директору.
+            Управление орг-структурой доступно директору и администратору.
           </p>
         </CardContent></Card>
       </div>
@@ -198,7 +200,7 @@ export default function OrgStructurePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[.18em] text-primary">ОРГАНИЗАЦИЯ</p><h1 className="signature-heading mt-2 break-words text-3xl sm:text-4xl">Орг-структура</h1>
-          <p className="text-sm text-muted-foreground">Отделы → функции → ответственные</p>
+          <p className="text-sm text-muted-foreground">Отделы, подотделы, функции и ответственные</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-md border overflow-hidden">
@@ -239,7 +241,7 @@ export default function OrgStructurePage() {
                 placeholder="Напр. Маркетинг" onKeyDown={(e) => e.key === "Enter" && handleAddDept()} />
             </div>
             <Button onClick={handleAddDept} disabled={busy || !newDeptName.trim()}>
-              <PlusIcon className="size-4" /><span className="ml-1.5">Добавить</span>
+              <PlusIcon className="size-4" /><span className="ml-1.5">Добавить отдел</span>
             </Button>
           </div>
         </CardContent>
@@ -355,7 +357,7 @@ export default function OrgStructurePage() {
           </CardContent></Card>
         ) : (
           <div className="min-w-0">
-            <OrgChart departments={departments} functions={functions} refresh={fetchAll}
+            <OrgChart key={createdDepartment} initialDepartment={createdDepartment} departments={departments} functions={functions} refresh={fetchAll}
               assign={(fn, role) => { setAssignRoleSel(role ?? "responsible"); setAssignDialog({ functionId: fn.id, functionName: fn.name }) }} />
           </div>
         )

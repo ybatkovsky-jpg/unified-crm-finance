@@ -7,7 +7,7 @@ import "@xyflow/react/dist/style.css"
 import { ArrowRightLeft, Building2, ChevronDown, ChevronLeft, ChevronRight, Crown, Maximize2, Network, Plus, Search, UserPlus } from "lucide-react"
 import { ApiClientError, createDepartment, createFunction, updateDepartment, updateFunction, type DepartmentData, type FunctionData } from "@/lib/api/org"
 import { hierarchy, subtree } from "@/lib/org/tree"
-import { chartBranches, missingRoles } from "@/lib/org/chart"
+import { chartBranches, chartPage, missingRoles } from "@/lib/org/chart"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -112,7 +112,8 @@ function DepartmentCard({ data }: NodeProps<Branch>) {
 const nodeTypes = { branch: DepartmentCard }
 const accents = ["#296860", "#916039", "#415D85", "#794F81", "#566933"]
 
-export function OrgChart({ departments, functions, assign, refresh }: {
+export function OrgChart({ departments, functions, assign, refresh, initialDepartment }: {
+  initialDepartment?: string
   departments: DepartmentData[]
   functions: FunctionData[]
   assign: Branch["data"]["assign"]
@@ -127,6 +128,11 @@ export function OrgChart({ departments, functions, assign, refresh }: {
   const [vacant, setVacant] = useState(false)
   const [collapsed, setCollapsed] = useState<string[]>([])
   const [page, setPage] = useState(0)
+  const [focus, setFocus] = useState(initialDepartment)
+  function goToPage(index: number) {
+    setFocus(undefined)
+    setPage(index)
+  }
   const [overview, setOverview] = useState(false)
   const [frame, resize] = useState(0)
   const columns = Math.max(1, Math.floor(frame / 310))
@@ -139,10 +145,7 @@ export function OrgChart({ departments, functions, assign, refresh }: {
   const matches = chartBranches(departments, functions, search, vacant)
   const [heights, setHeights] = useState<Record<string,number>>({})
   const nested = matches.some(m => m.department.parentId)
-  const last = Math.max(0, Math.ceil(matches.length / columns) - 1)
-  const current = Math.min(page, last)
-  const offset = current * columns
-  const visible = overview || nested ? matches : matches.slice(offset, offset + columns)
+  const { visible, current, last, offset, count } = chartPage(matches, columns, page, overview, collapsed, focus)
   const positions = new Map<string,{x:number;y:number}>()
   let slots = 0
   function place(parent: string | null, y: number) {
@@ -182,8 +185,8 @@ export function OrgChart({ departments, functions, assign, refresh }: {
       setSearch("")
       setVacant(false)
       setOverview(false)
-      setCollapsed(ids => ids.filter(id => id !== destination.id))
-      setPage(Math.floor(departments.indexOf(destination) / columns))
+      setCollapsed([])
+      setFocus(destination.id)
       setNotice("Функция «" + moving.fn.name + "» перенесена в отдел «" + destination.name + "».")
       await refresh()
     } catch (e) {
@@ -201,12 +204,15 @@ export function OrgChart({ departments, functions, assign, refresh }: {
     setError("")
     const fields = { parentId:editor.parentId ?? null, result:editor.result?.trim() || undefined, name: editor.name.trim(), description: editor.description.trim() }
     try {
+      let target = isFunction ? departmentId : editor.id
       if (editor.kind === "new") await createFunction({ departmentId: editor.id, ...fields })
-      else if (editor.kind === "sub") await createDepartment(fields)
+      else if (editor.kind === "sub") target = (await createDepartment(fields)).data.id
       else if (editor.kind === "department") await updateDepartment(editor.id, fields)
       else await updateFunction(editor.id, fields)
       edit(undefined)
-      setSearch(fields.name)
+      setSearch("")
+      setFocus(target)
+      setNotice("Сохранено — «" + fields.name + "».")
       setVacant(false)
       setOverview(false)
       setCollapsed([])
@@ -222,11 +228,11 @@ export function OrgChart({ departments, functions, assign, refresh }: {
     <div className="flex flex-wrap items-center gap-2 border-b p-3 max-sm:[&_button]:px-2 max-sm:[&_button]:text-xs">
       <div className="relative min-w-0 flex-[1_1_260px]">
         <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
-        <Input type="search" aria-label="Поиск по структуре" className="pl-9" placeholder="Отдел, функция или сотрудник" value={search}
-          onChange={e => { setSearch(e.target.value); setPage(0); setCollapsed([]); setNotice("") }} />
+        <Input type="search" aria-label="Поиск по структуре" className="pl-9" placeholder="Отдел, функция, продукт или сотрудник" value={search}
+          onChange={e => { setSearch(e.target.value); goToPage(0); setCollapsed([]); setNotice("") }} />
       </div>
       <Button variant={vacant ? "default" : "outline"} aria-pressed={vacant}
-        onClick={() => { setVacant(!vacant); setPage(0); setCollapsed([]) }}>
+        onClick={() => { setVacant(!vacant); goToPage(0); setCollapsed([]) }}>
         С вакансиями · {functions.filter(fn => missingRoles(fn).length).length}
       </Button>
       <Button variant="outline" disabled={!matches.length} onClick={() => setCollapsed(folded ? [] : matches.map(m => m.department.id))}>
@@ -237,20 +243,22 @@ export function OrgChart({ departments, functions, assign, refresh }: {
     {notice && <p className="px-4 pt-3 text-sm text-primary" role="status">{notice}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-muted-foreground">
       <p className="hidden md:block">Нажмите на название для правки. Кнопка ↔ позволяет перенести функцию в другой отдел.</p>
-      {!overview && !nested && matches.length > 0 && <div className="ml-auto flex items-center gap-2">
-        <Button size="icon" variant="ghost" aria-label="Предыдущие отделы" disabled={!current} onClick={() => setPage(current - 1)}><ChevronLeft /></Button>
-        <span aria-live="polite">{offset + 1}{visible.length > 1 ? "–" + (offset + visible.length) : ""} из {matches.length}</span>
-        <Button size="icon" variant="ghost" aria-label="Следующие отделы" disabled={current === last} onClick={() => setPage(current + 1)}><ChevronRight /></Button>
+      {!overview && count > 0 && <div className="ml-auto flex items-center gap-2">
+        <Button size="icon" variant="ghost" aria-label="Предыдущие отделы" disabled={!current} onClick={() => goToPage(current - 1)}><ChevronLeft /></Button>
+        <span aria-live="polite">{nested && "Верхний уровень · "}{offset + 1}{Math.min(columns, count - offset) > 1 ? "–" + Math.min(count, offset + columns) : ""} из {count}</span>
+        <Button size="icon" variant="ghost" aria-label="Следующие отделы" disabled={current === last} onClick={() => goToPage(current + 1)}><ChevronRight /></Button>
       </div>}
     </div>
     <div ref={canvas} className="h-[68vh] min-h-96 border-t bg-muted/40">
       {!branches.length ? <div className="grid h-full place-content-center gap-4 text-center">
         <p>Подходящих отделов и функций нет</p>
-        <Button variant="outline" onClick={() => { setVacant(false); setSearch(""); setPage(0) }}>Сбросить фильтры</Button>
-      </div> : frame > 0 && <ReactFlow key={[frame, overview, !!search, ...branches.map(b => b.id)].join("|")}
+        <Button variant="outline" onClick={() => { setVacant(false); setSearch(""); goToPage(0) }}>Сбросить фильтры</Button>
+      </div> : frame > 0 && <ReactFlow key={[frame, overview, !!search, focus, ...branches.map(b => b.id)].join("|")}
         nodes={[root, ...branches]} nodeTypes={nodeTypes} nodesConnectable={false} nodesDraggable={false}
         defaultViewport={{ x: (frame - width * zoom) / 2, y: 24, zoom }}
-        fitView={overview || (nested && !!search)} fitViewOptions={{ padding: 0.06, maxZoom: 1 }} minZoom={0.04} maxZoom={1.6}
+        fitView={overview || (nested && !!search) || !!focus}
+        fitViewOptions={{ padding: 0.06, maxZoom: 1, nodes: !overview && focus && branches.some(b => b.id === focus) ? [{id: focus}] : undefined }}
+        minZoom={0.04} maxZoom={1.6}
         edges={branches.map(branch => ({ id: "to-" + branch.id, source: branch.data.department.parentId ?? root.id, target: branch.id,
           type: "smoothstep", style: { stroke: branch.data.accent, strokeWidth: 2 } }))}>
         <Background gap={20} color="var(--border)" />
