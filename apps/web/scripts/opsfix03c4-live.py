@@ -102,6 +102,22 @@ try:
     assert remaining(r3)==0 and remaining(foreign)==2
     assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
     print("C4_RACES_PASS")
+    p4=create(); path4="/api/productions/"+p4
+    r4=req(a,"POST",path4+"/reserve",reserve(p4,2),201).json()["reservationId"]
+    req(a,"DELETE",path4,None,409)
+    req(a,"PATCH",path4,dict(materialMode="partner_materials"),409)
+    req(a,"PATCH",path4,dict(status="active",materialsReceived=True))
+    for stage in req(a,"GET",path4).json()["data"]["ProductionStage"]:
+        if stage["code"] not in ("DOSTAVKA","MONTAZH"):
+            sp="/api/stages/"+stage["id"]
+            req(a,"PATCH",sp,dict(status="active"))
+            req(a,"PATCH",sp,dict(status="completed"))
+    before4=balance(); others4=foreign_snapshot(p4)
+    req(a,"PATCH",path4,dict(status="completed"))
+    assert remaining(r4)==0 and foreign_snapshot(p4)==others4
+    assert balance()==(before4[0],before4[1]-2,before4[2]+2)
+    req(a,"POST",path4+"/reserve",reserve(p4,1),409)
+    print("C4_COMPLETION_PASS")
     print(json.dumps(dict(result="C4_NONEMPTY_PASS",sha=e["OPS03C_SHA"],before=before,after=balance())))
 finally:
     for s in (a,b): req(s,"POST","/api/auth/logout")
