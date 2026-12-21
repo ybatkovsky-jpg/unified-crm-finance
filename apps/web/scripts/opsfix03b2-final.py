@@ -101,30 +101,56 @@ def browser():
         link.click()
         expect(page.get_by_text("История операций",exact=True)).to_be_visible()
         widths("detail")
-        def submit(label,q,code):
+        reason="WH-12 "+run+": резерв для тестовой комплектации"
+        notes={"reserve":reason,"release":"WH-12 "+run+": частичное освобождение резерва"}
+        supplier=read('select id from "User" where email=%s',("supply@local",))[0][0]
+        def submit(label,kind,q,code):
             page.locator("#warehouse-operation-type").click()
             page.get_by_role("option",name=label,exact=True).click()
             page.locator("#qty").fill(str(q))
+            page.locator("#notes").fill(notes.get(kind,""))
             with page.expect_response(lambda r:r.url==api+"/transactions" and r.request.method=="POST") as evt:
                 page.get_by_role("button",name="Применить",exact=True).click()
-            assert evt.value.status==code,evt.value.status
+            response=evt.value
+            sent=response.request.post_data_json
+            assert (sent["type"],sent["quantity"])==(kind,q) and sent.get("idempotencyKey")
+            assert (sent.get("notes") or "")==notes.get(kind,"")
+            message=response.json().get("message","") if response.status==400 else ""
+            print("WH-12",kind,q,"expected",code,"actual",response.status,message,flush=True)
+            assert response.status==code,(kind,response.status,message)
+            if code==400:
+                assert message.startswith("Insufficient available stock"),message
+                return None
+            return response.json()["data"]["id"]
         for label,kind,q,expected in [("Приём","in",2,[7,0,7]),("Резерв","reserve",2,[7,2,5]),("Расход","out",1,[6,2,4]),("Разрезерв","release",1,[6,1,5])]:
             before=len(state()[1])
-            submit(label,q,201)
+            tx_id=submit(label,kind,q,201)
             snap=state()
             item=json.loads(snap[0][0][0])
             actual=[item[k] for k in ("quantity","reservedQty","availableQty")]
             assert actual==expected and len(snap[1])==before+1
             assert sum(json.loads(v[0])["remaining"] for v in snap[2])==expected[1]
-            assert any(json.loads(v[0])["type"]==kind and json.loads(v[0])["quantity"]==q for v in snap[1])
+            tx=next(t for t in (json.loads(v[0]) for v in snap[1]) if t["id"]==tx_id)
+            assert (tx["type"],tx["quantity"])==(kind,q)
+            if kind in notes:
+                assert tx["notes"]==notes[kind]
+            if expected[1]:
+                assert len(snap[2])==1
+                row=json.loads(snap[2][0][0])
+                assert (row["source"],row["createdBy"],row["reason"])==("manual",supplier,reason)
+                assert (row["quantity"],row["remaining"])==(2,expected[1])
+                if kind=="reserve":
+                    reservation_id=row["id"]
+                assert row["id"]==reservation_id
             data=s.get(api,timeout=15).json()["data"]
             assert [data[k] for k in ("quantity","reservedQty","availableQty")]==expected
             for key,val in zip(["Всего","Резерв","Доступно"],expected):
                 stat=page.locator('div.text-muted-foreground').filter(has_text=re.compile("^"+key+"$")).first
                 expect(stat.locator("..").locator("div").last).to_have_text(str(val)+(" шт" if key=="Всего" else ""))
-            record(kind,expected=expected,actual=actual)
+            record(kind,expected=expected,actual=actual,txId=tx_id,
+                   reservationId=reservation_id if expected[1] else None,notes=tx.get("notes"))
         before=state()
-        submit("Расход",999,400)
+        submit("Расход","out",999,400)
         expect(page.get_by_role("alert").first).to_be_visible()
         assert state()==before
         record("insufficient",unchanged=True)
