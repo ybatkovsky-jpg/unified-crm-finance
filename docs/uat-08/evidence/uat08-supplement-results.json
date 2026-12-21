@@ -1,0 +1,47 @@
+{
+  "orderId": "9ac67434-f4b7-40c8-b04f-6fa570bc14d4",
+  "checks": [
+    {
+      "id": "P-04 setup",
+      "title": "Создание отдельного planning-наряда",
+      "ok": true,
+      "detail": "http201 id=9ac67434-f4b7-40c8-b04f-6fa570bc14d4 defaultStages=8"
+    },
+    {
+      "id": "OBS-06 PATCH accepts ISO",
+      "title": "PATCH принимает ту же ISO-дату, которую POST отклоняет",
+      "ok": true,
+      "detail": "PATCH http200 plannedStartDate=2026-12-22T10:00:00.000Z (POST тот же формат→400 зафиксирован)"
+    },
+    {
+      "id": "P-04a/OBS-03 create stage manager",
+      "title": "manager-a создаёт этап (ожидаемо по коду)",
+      "ok": true,
+      "detail": "http201 stageId=6ebf366a-d443-41d0-bc45-1ea9e8c7e794 body={\"data\":{\"id\":\"6ebf366a-d443-41d0-bc45-1ea9e8c7e794\",\"productionId\":\"9ac67434-f4b7-40c8-b04f-6fa570bc14d4\",\"code\":\"uat08-stage-c2f6ef\",\"name\":\"UAT08 Stage\",\"ord"
+    },
+    {
+      "id": "P-04b/OBS-03 manager complete stage",
+      "title": "manager-a может завершить созданный им этап",
+      "ok": false,
+      "detail": "http403 body={\"error\":\"Forbidden\",\"message\":\"Наряд вам недоступен.\"} (код: mutate stage только admin)"
+    },
+    {
+      "id": "P-04c admin completes stage",
+      "title": "admin завершает этап",
+      "ok": true,
+      "detail": "http200 status=completed"
+    },
+    {
+      "id": "P-04d completed stage immutable",
+      "title": "Завершённый этап нельзя изменить",
+      "ok": true,
+      "detail": "http409 body={\"error\":\"Conflict\",\"message\":\"Завершённый наряд или этап нельзя изменить или удалить.\"}"
+    },
+    {
+      "id": "P-11 mail GET non-deleted",
+      "title": "Чтение production mail supply/manager-a",
+      "ok": true,
+      "detail": "supply=200 manager-a=200 supplyBody={\"data\":{\"messages\":[],\"unmatched\":[]}} managerBody={\"data\":{\"messages\":[],\"unmatched\":[]}}"
+    }
+  ]
+}
