@@ -1,0 +1,85 @@
+"""Run only on disposable C4 clone with explicitly prepared synthetic stock/BOM fixture."""
+import os,re,uuid,subprocess,json
+from urllib.parse import urlsplit
+import psycopg2,requests
+from psycopg2 import sql
+from concurrent.futures import ThreadPoolExecutor
+assert __debug__
+e=os.environ
+dsn=e["OPS03C_DSN"]; u=urlsplit(dsn)
+assert u.hostname=="127.0.0.1" and u.path=="/unified_crm_03c4_verify" and not u.query and not u.fragment
+origin=e["OPS03C_ORIGIN"]
+assert re.fullmatch(r"http://127\.0\.0\.1:[1-9]\d{3,4}",origin)
+assert subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()==e["OPS03C_SHA"]
+db=psycopg2.connect(dsn); db.set_session(readonly=True,autocommit=True)
+def rows(q,args=()):
+    with db.cursor() as c:
+        c.execute(q,args); return c.fetchall()
+assert rows("select current_database()")==[("unified_crm_03c4_verify",)]
+def req(s,m,p,b=None,code=200):
+    r=s.request(m,origin+p,json=b,headers={"Origin":origin},timeout=30,allow_redirects=False)
+    print(m,p,r.status_code,flush=True)
+    if code is not None: assert r.status_code==code,(p,r.status_code,code)
+    return r
+def login():
+    s=requests.Session(); s.trust_env=False
+    assert "admin" in req(s,"POST","/api/auth/login",dict(email=e["ADMIN_EMAIL"],password=e["ADMIN_PASSWORD"])).json()["user"]["roleCodes"]
+    return s
+a=login(); b=login()
+stock=e["OPS03C4_STOCK_ID"]; bom=e["OPS03C4_BOM_ITEM_ID"]; project=e["OPS03C_PROJECT_ID"]
+def key(): return str(uuid.uuid4())
+def create():
+    return req(a,"POST","/api/projects/"+project+"/productions",dict(title="C4-"+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials"),201).json()["data"]["id"]
+def reserve(pid,quantity=2):
+    return dict(warehouseItemId=stock,bomItemId=bom,quantity=quantity,reason="C4 synthetic allocation",idempotencyKey=key())
+def snapshot():
+    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY id') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox")]
+def balance():
+    return rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))[0]
+def remaining(r):
+    return rows('SELECT remaining FROM "WarehouseReservation" WHERE id=%s',(r,))[0][0]
+def foreign_snapshot(pid):
+    return rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS DISTINCT FROM %s ORDER BY id',(stock,pid))
+try:
+    sources=rows('SELECT DISTINCT source FROM "WarehouseReservation" WHERE "warehouseItemId"=%s AND remaining>0',(stock,))
+    assert {"manual","purchase_request"} <= {x[0] for x in sources}, "Prepare nonempty manual and purchase reservations first"
+    p=create(); other=create()
+    cmd=reserve(p,3); path="/api/productions/"+p
+    own=req(a,"POST",path+"/reserve",cmd,201).json()["reservationId"]
+    assert req(a,"POST",path+"/reserve",cmd).json()==dict(reservationId=own,replayed=True)
+    req(a,"POST",path+"/reserve",{**cmd,"quantity":4},409)
+    foreign=req(a,"POST","/api/productions/"+other+"/reserve",reserve(other),201).json()["reservationId"]
+    req(a,"PATCH",path,dict(status="active",materialsReceived=True))
+    req(a,"POST","/api/warehouse/"+stock+"/transactions",dict(type="out",quantity=1,bomItemId=bom,productionId=p,idempotencyKey=key()),201)
+    assert remaining(own)==2 and remaining(foreign)==2
+    before=balance(); untouched=foreign_snapshot(p)
+    out=rows('SELECT to_jsonb(t)::text FROM "WarehouseTransaction" t WHERE "warehouseItemId"=%s AND type=\'out\' ORDER BY id',(stock,))
+    cancel=dict(reason="C4 synthetic cancellation",idempotencyKey=key())
+    baseline=snapshot()
+    constraint=sql.Identifier("c4_probe_"+uuid.uuid4().hex)
+    writer=psycopg2.connect(dsn)
+    try:
+        with writer,writer.cursor() as c:
+            c.execute("SET LOCAL lock_timeout='3s'")
+            c.execute(sql.SQL('ALTER TABLE "ProductionWorkflowOutbox" ADD CONSTRAINT {} CHECK ("productionId" IS DISTINCT FROM %s OR operation <> %s) NOT VALID').format(constraint),(p,"production:cancelled"))
+        try:
+            req(a,"POST",path+"/cancel",cancel,500)
+            assert snapshot()==baseline
+            print("C4_ROLLBACK_PASS")
+        finally:
+            with writer,writer.cursor() as c:
+                c.execute(sql.SQL('ALTER TABLE "ProductionWorkflowOutbox" DROP CONSTRAINT {}').format(constraint))
+    finally: writer.close()
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,a,"POST",path+"/cancel",cancel)
+        y=pool.submit(req,b,"POST",path+"/cancel",cancel)
+        assert sorted([x.result().json()["replayed"],y.result().json()["replayed"]])==[False,True]
+    assert remaining(own)==0 and foreign_snapshot(p)==untouched
+    assert balance()==(before[0],before[1]-2,before[2]+2)
+    assert rows('SELECT to_jsonb(t)::text FROM "WarehouseTransaction" t WHERE "warehouseItemId"=%s AND type=\'out\' ORDER BY id',(stock,))==out
+    assert rows('SELECT quantity FROM "WarehouseTransaction" WHERE "reservationId"=%s AND type=\'release\' ORDER BY quantity',(own,))==[(1.0,),(2.0,)]
+    assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
+    print(json.dumps(dict(result="C4_NONEMPTY_PASS",sha=e["OPS03C_SHA"],before=before,after=balance())))
+finally:
+    for s in (a,b): req(s,"POST","/api/auth/logout")
+    db.close()
