@@ -10,6 +10,15 @@ export function ProductionCancel({id,title,actorId,disabled,onCancelled}:{id:str
  const [error,setError]=useState("")
  const attempt=useRef<{reason:string;key:string}|null>(null)
  const pending=useRef(false)
+ function resetDraft(){
+  setReason("")
+  setError("")
+ }
+ function changeOpen(value:boolean){
+  if(pending.current)return
+  if(!value)resetDraft()
+  setOpen(value)
+ }
  async function submit(){
   if(pending.current||!reason.trim())return
   pending.current=true
@@ -24,12 +33,13 @@ export function ProductionCancel({id,title,actorId,disabled,onCancelled}:{id:str
    const data=await response.json()
    if(!response.ok)throw new Error(typeof data.message==="string"?data.message:"Не удалось отменить наряд.")
    if(data.productionId!==id||data.status!=="cancelled")throw new Error("Не удалось подтвердить результат. Повторите запрос.")
-   setOpen(false);onCancelled()
+   attempt.current=null
+   resetDraft();setOpen(false);onCancelled()
   }catch(e){setError(e instanceof Error?e.message:"Не удалось отменить наряд.")}
   finally{pending.current=false;setBusy(false)}
  }
- return <AlertDialog open={open} onOpenChange={value=>{if(!pending.current)setOpen(value)}}>
-  <Button variant="outline" size="sm" disabled={disabled} onClick={()=>setOpen(true)}>Отменить наряд</Button>
+ return <AlertDialog open={open} onOpenChange={changeOpen}>
+  <Button variant="outline" size="sm" disabled={disabled} onClick={()=>changeOpen(true)}>Отменить наряд</Button>
   <AlertDialogContent>
    <AlertDialogHeader>
     <AlertDialogTitle>Отменить наряд «{title}»?</AlertDialogTitle>
