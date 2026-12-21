@@ -2050,8 +2050,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const trace=await debtDb.warehouseTransaction.findMany({where:{reservationId:reservation.id}})
  assert.equal(trace.length,1);assert.equal(trace[0].type,'reserve');assert.equal(trace[0].quantity,6);assert.equal(trace[0].projectId,p.id)
  await create(other,5,'E04-over-'+stamp,409);assert.equal(await count(),1)
- await supplyCall(root,{type:'release',quantity:1},400)
- await call(root,{type:'out',quantity:5,bomItemId:other.id},400,'POST',auth)
+ await supplyCall(root,{type:'release',quantity:1,idempotencyKey:'smoke-e04-release-address-only-'+stamp},400)
+ await call(root,{type:'out',quantity:5,bomItemId:other.id,idempotencyKey:'smoke-e04-over-plan-'+stamp},400,'POST',auth)
  assert.deepEqual(await balances(),[10,6,4])
  const candidates=await Promise.all([0,1].map(async n=>{
     const res=await fetch(new URL('/api/purchase-requests',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({projectId:p.id,supplierId:supplier.id,number:'E04-race-'+stamp+'-'+n,idempotencyKey:'smoke-E04-race-'+stamp+'-'+n,items:[{bomItemId:other.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:3}}]})})
