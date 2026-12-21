@@ -1,0 +1,504 @@
+{
+  "db": "unified_crm_03c2_verify",
+  "migrations": [
+    "20260628114415_init_postgres",
+    "20260629062541_add_dealhistory_relations",
+    "20260629073934_crm_deal_sources",
+    "20260629075519_crm_deal_project_relation",
+    "20260629082426_crm_invoice_pr_link",
+    "20260629084627_phase6_production_logistics_install",
+    "20260629101627_add_bom_material_and_pr_item_status",
+    "20260629104855_phase7_acceptance_closure_warranty",
+    "20260629114853_phase8_finance_payments",
+    "20260629125318_accounting_budget_nullable",
+    "20260629135416_platform_task_lineage",
+    "20260629221138_org_platform",
+    "20260630093755_notification_dedupe_key",
+    "20260630125343_contact_company_self_ref",
+    "20260701131719_deal_contacts_passport_object_address",
+    "20260707180000_add_deletedat_indexes_deal_contract_counterparty",
+    "20260708120000_reconcile_schema_drop_unused",
+    "20260906040552_add_commercial_offer",
+    "20260906055643_add_production_type",
+    "20261212010000_project_production_orders",
+    "20261212020000_production_mail",
+    "20261214010000_warehouse_issue_cost",
+    "20261215010000_payment_approval_fingerprint",
+    "20261216010000_financial_retention",
+    "20261216020000_counterparty_payment_audit",
+    "20261216030000_cashflow_integrity",
+    "20261216040000_category_integrity",
+    "20261216050000_financial_evidence_integrity",
+    "20261216060000_transaction_audit",
+    "20261216070000_period_close",
+    "20261216080000_order_number_sequence",
+    "20261216090000_offer_sequences",
+    "20261216100000_deal_number_sequence",
+    "20261216110000_purchase_receipt_trace",
+    "20261216120000_warehouse_reservations",
+    "20261216130000_bom_mutation_guard",
+    "20261216140000_purchase_mail_trace",
+    "20261216150000_delivery_receipt_trace",
+    "20261216160000_task_occurrence_identity",
+    "20261216170000_notification_unread_identity",
+    "20261216180000_task_successor_identity",
+    "20261216190000_production_issue_trace",
+    "20261218090000_deal_attachments_funnel_tasks",
+    "20261218120000_task_schedule_google_calendar",
+    "20261219190000_learning_center",
+    "20261219223000_learning_reminder_offsets",
+    "20261220120000_function_duties",
+    "20261220150000_org_task_template_details",
+    "20261220190000_org_task_control",
+    "20261221100000_org_projects",
+    "20261221120000_org_project_subtasks",
+    "20261221120100_org_project_subtask_no_self",
+    "20261221130000_org_project_dependencies",
+    "20261221140000_org_project_collaboration",
+    "20261221150000_org_process_manual",
+    "20261221150100_org_process_step_fks",
+    "20261221160000_org_process_graph",
+    "20261221170000_org_graph_runtime",
+    "20261221170100_org_graph_runtime_relations",
+    "20261221170200_org_graph_triggers",
+    "20261221180000_org_week_plan",
+    "20261221190000_learning_retirement",
+    "20261221200000_org_installation_kpi",
+    "20261222090000_org_tree_templates",
+    "20261222091000_org_wait",
+    "20261222092000_procurement_integrity",
+    "20261222093000_procurement_price_finite_check",
+    "20261222100000_warehouse_integrity",
+    "20261222101000_warehouse_reservation_request_set_null",
+    "20261222102000_warehouse_reservation_request_history_link",
+    "20261222120000_production_creation_integrity",
+    "20261222121000_production_outbox_fencing"
+  ],
+  "sha": "0ad6e0e6b6dc7649f162b5b66b8cd7636369334d",
+  "tables": {
+    "AcceptanceAct": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ApprovalRequest": [
+      2,
+      "8afef1a470b64943123f1b73b60504ff1fa7f261278cc7fe113b5fe6d1aca5d2"
+    ],
+    "AuditLog": [
+      50,
+      "d522ff87c3f03c2d9a558f3b19f7354916430631a2bd93bf5cd67158ec396f7a"
+    ],
+    "BOM": [
+      3,
+      "a4fbd89f1565316c5f5d2a58444fc9fbff9111de8ba3cf7e652d6f809c20b475"
+    ],
+    "BOMItem": [
+      9,
+      "c6cf8ae5e0938da44fa845a5553cd7647ce0a746f602f646190e39370ae05b5b"
+    ],
+    "BankStatement": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "BankTransaction": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Budget": [
+      13,
+      "b18c4ca0412b6aba00b60a04d32254a40b953fca58fae1fcdbd10788c70b104b"
+    ],
+    "CashFlowPayment": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Category": [
+      20,
+      "e3bdc4f57a2339675644440c008c1dacd53e3c108893e219ed12bf2049dcd9d4"
+    ],
+    "ChangeOrder": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Comment": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "CommercialOffer": [
+      2,
+      "568c2df057ef5bf47152de7fd2ba5a3cfbd7908cbc8a3369c0686dbb5bad519f"
+    ],
+    "CommercialOfferNumberSequence": [
+      1,
+      "b5cea8c5709a8da4e2f9aec03df70c87079260bebd521aa09dace16f82717f82"
+    ],
+    "Contact": [
+      4,
+      "52161d3c48e11d4277c28f80e547610f453091b15ba1f9c4447e448a49244589"
+    ],
+    "Contract": [
+      3,
+      "19dc04e150a9f0e187769dcdfbace1dc12d0420b938d61a19cde1c59d19bce4d"
+    ],
+    "ContractSigner": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ContractTemplate": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ContractVersion": [
+      2,
+      "40335506ddd4646110c65b913af93681b10ecb6ed6f1db1c3ec382dab78416e7"
+    ],
+    "Counterparty": [
+      5,
+      "8eb5b0a903484bd896a0406a5da6db83d0155325d3dc6e3ff115e7d929cbb778"
+    ],
+    "Deal": [
+      10,
+      "4ff92cec5c74fa724dde8965c764960edf330eafaa6e1122755063904b1e94e3"
+    ],
+    "DealAttachment": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "DealContact": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "DealHistory": [
+      11,
+      "85ac0bafd702d7e6e9ded4d85ec3124f1f70667631da63ff1bdc8e8fadcaff02"
+    ],
+    "DealNumberSequence": [
+      1,
+      "f041640b75fc88a194ef157422d2d46022829f93f33fe6adb97ba8153ee8f9f0"
+    ],
+    "DealStage": [
+      8,
+      "e55b433c753d86a6fa67b697ce1d14e9f2ef8d0f319978f46ac4164c66040397"
+    ],
+    "Delivery": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Department": [
+      5,
+      "0b24440ace0ff676e63ed94c62a63232d9eefd608e3afa9a79eb3da497c02e9c"
+    ],
+    "DesignerBonus": [
+      3,
+      "82dda104d8d990872e8df6ebe30e9cd75b15a3425374853943c16874f5df11cd"
+    ],
+    "EmailLog": [
+      2,
+      "0c4ce22454db251bbbf8e624e53780b5dd5ee41effdbf799328d9dd24fbf4acb"
+    ],
+    "FailedTask": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "FileEntity": [
+      3,
+      "7bbf0f5457648b5090cab6c5bef90488bbb90655cf6c025b8de2e47042ceaef0"
+    ],
+    "FunctionAssignment": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "FunctionCover": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "FunctionProfile": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "GoogleCalendarConnection": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Installation": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "InstallationDeadline": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "InstallationWorker": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Interaction": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Invoice": [
+      2,
+      "8a0f44e654be3c9825ee7eece67543f38c4cc0e5362168ddb28cd601fff91497"
+    ],
+    "InvoiceItem": [
+      8,
+      "87c6150c1cda4529b6514e3ee38c1f789e25efd70d2fbb27a3a5774b503780de"
+    ],
+    "LeadSource": [
+      14,
+      "d4ef337eb2b3f0595882d851e917b02bd90a88d49b0884908087646ba71f0fb3"
+    ],
+    "LearningAssignment": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "LearningAttempt": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "LearningProgram": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Notification": [
+      38,
+      "f07fd5d3f14ef6e81221e9d713406ae7cb43d563d1140a0b27fa67f20bf9f973"
+    ],
+    "OrderNumberSequence": [
+      1,
+      "b5cea8c5709a8da4e2f9aec03df70c87079260bebd521aa09dace16f82717f82"
+    ],
+    "OrgFunction": [
+      19,
+      "34ff45218ac4b44d0685fed4b64c7ca8aadcb7212d31332dea1fe139a2039eb1"
+    ],
+    "OrgKpiTarget": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessGraphDraft": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessGraphRun": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessGraphTrigger": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessGraphVersion": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessGraphWork": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessRun": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessStep": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessTemplate": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProcessVersion": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProject": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectDependency": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectDocument": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectMember": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectMessage": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectStage": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectSubtask": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgProjectTemplate": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgWeekItem": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgWeekPlan": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "OrgWeekReview": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "PeriodClose": [
+      1,
+      "cf19b1e8b6cd2dda0dbfe5095508746ced7aaa39ca5fef1009cc764c929a5f60"
+    ],
+    "Pipeline": [
+      1,
+      "f506ff6bfd95f28d723c8a3ade63e8edcee5d145cd52b75307268c4af6f370f3"
+    ],
+    "Production": [
+      11,
+      "4d15e6879115c2f52f449b4bb9a30073d2029a9f43788525afaf53edfc188251"
+    ],
+    "ProductionMail": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ProductionMailAttachment": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ProductionOperationIdempotency": [
+      11,
+      "0a1b1bfb4bc32e4198b11245bee7ed27f2cf928a01b05da2ac276decc44225b1"
+    ],
+    "ProductionStage": [
+      88,
+      "81a27bbfe719bd55159101be9a4697504d944e61aaf167e863a7e165805310bb"
+    ],
+    "ProductionWorkflowOutbox": [
+      11,
+      "3cd1564fd01262446815eb3acceeb04aa86328cf164c603157b9bccc4b1c0e37"
+    ],
+    "Project": [
+      3,
+      "2784f1e2240b9ece0a1a55b89e81f4a980d42dfccc1e34eda188e3f58aac723c"
+    ],
+    "ProjectMember": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "ProjectPayment": [
+      6,
+      "6b4ae9ff42416d1149a130a5882ffe179fbb90ebf1560ced3c5c611449497ffe"
+    ],
+    "ProjectStage": [
+      21,
+      "94fd5a0de0c120d994f4b47535c97a931bd5b9c74f8ce8b344ec38defa68c5ac"
+    ],
+    "ProjectStatusHistory": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "PurchaseRequest": [
+      6,
+      "c8a432bd072ead7a1bb4b3ffbde8e6875533c9ed1cb621fe956409074eb8a0f7"
+    ],
+    "PurchaseRequestIdempotency": [
+      1,
+      "3216e89255d3a8c00bb7f1b5e38358bbc43526803cb7542a2e60a82c6a77b9de"
+    ],
+    "PurchaseRequestItem": [
+      12,
+      "918a15552f528496d4b6e74258addf797a8776b46a49ce8baf8eb85255b70dc4"
+    ],
+    "RefreshToken": [
+      104,
+      "4d067c594bba9a8ac5fff0d706de8a2e85affec57377e3afd5403b4a3aaad9b1"
+    ],
+    "Role": [
+      8,
+      "12e5d349abfaeb6a8b2323c057b0b8f7894d3f2f6c692d2ee7ac00c369c15ed2"
+    ],
+    "Setting": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Task": [
+      37,
+      "ce2729cf67aed6c3234cc8556247c2ec7ea71db2b4a36829b478215449e08915"
+    ],
+    "TaskCalendarEvent": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "TaskControl": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "TaskControlEvent": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "TaskObserver": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "TaskTemplate": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Transaction": [
+      10,
+      "10d427dd359d0371685e80eca2cd6dccc8f079ecd0495edb92320a2379bcf5ea"
+    ],
+    "TransactionMatchingAudit": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "UnresolvedTransaction": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "User": [
+      11,
+      "d4fbb513f7a08b7193f72ee761a58c9b0f3ded9317a7836a07c477c2374d9a42"
+    ],
+    "UserRole": [
+      12,
+      "c8e590bb2f638e872f74b37ed9fa174a020d13020c2e64a8dc19abd91886ef38"
+    ],
+    "WarehouseItem": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "WarehouseOperationIdempotency": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "WarehouseReservation": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "WarehouseTransaction": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "_CommentToFileEntity": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "_FileEntityToInteraction": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+  }
+}
