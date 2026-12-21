@@ -678,6 +678,7 @@ export interface ProductionListParams extends ProductionFilters, PaginationOptio
  */
 export interface ProductionCreateInput {
   projectId: string;
+  idempotencyKey?: string;
   title?: string | null;
   partnerId?: string | null;
   status?: string | null;

@@ -9,13 +9,13 @@
  * POST /api/projects/[id]/productions
  */
 
-import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextRequest, NextResponse } from 'next/server'
 import { productions } from '@/lib/db/production'
+import { createProductionIdempotent, processProductionOutbox } from '@/lib/db/production-integrity'
 import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
-import { productionProjectScope, productionError } from '@/lib/db/production-lifecycle'
+import { productionProjectScope, productionError, objectBody } from '@/lib/db/production-lifecycle'
 import { ValidationError } from '@/lib/db/errors'
 
 interface RouteParams {
@@ -89,10 +89,8 @@ export async function POST(
 
     if (!project) return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
 
-    const body = await request.json().catch(() => null)
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      throw new ValidationError('Укажите параметры наряда.')
-    }
+    const raw = await request.json().catch(() => null)
+    const body = objectBody(raw, ['title', 'partnerId', 'notes', 'materialMode', 'type', 'plannedStartDate', 'plannedEndDate', 'idempotencyKey'])
     const title = body.title == null ? null : typeof body.title === 'string' ? body.title.trim() : ''
     if (body.title != null && (!title || title.length > 120)) {
       throw new ValidationError('Название наряда должно содержать от 1 до 120 символов.')
@@ -103,11 +101,11 @@ export async function POST(
     if (body.notes != null && typeof body.notes !== 'string') {
       throw new ValidationError('Заметки должны быть текстом.')
     }
-    const materialMode = body.materialMode ?? 'our_materials'
+    const materialMode = body.materialMode === undefined ? 'our_materials' : typeof body.materialMode === 'string' ? body.materialMode : ''
     if (!['our_materials', 'partner_materials'].includes(materialMode)) {
       throw new ValidationError('Выберите режим материалов.')
     }
-    if (body.type != null && !['PLATE', 'COUNTERTOP'].includes(body.type)) {
+    if (body.type != null && (typeof body.type !== 'string' || !['PLATE', 'COUNTERTOP'].includes(body.type))) {
       throw new ValidationError('Выберите вид производства.')
     }
     const plannedStartDate = parsePlannedDate(body.plannedStartDate)
@@ -116,19 +114,24 @@ export async function POST(
       throw new ValidationError('Дата окончания не может быть раньше даты начала.')
     }
 
-    const production = await productions.create({
-      projectId,
+    const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : request.headers.get('idempotency-key') ?? ''
+    if (!idempotencyKey) throw new ValidationError('idempotencyKey is required.')
+    const command = {
       title,
-      status: 'planning',
-      partnerId: body.partnerId || null,
+      partnerId: (body.partnerId as string | null | undefined) || null,
       materialMode,
-      type: body.type || null,
-      notes: body.notes || null,
+      type: (body.type as string | null | undefined) || null,
+      notes: (body.notes as string | null | undefined) || null,
       plannedStartDate,
       plannedEndDate,
-    })
-
-    await syncDealWorkflowAfterChange({ projectId }, session.id)
+    }
+    const result = await createProductionIdempotent({ actorId: session.id, projectId, idempotencyKey, command })
+    if (result.outboxId) {
+      // Delivery is best-effort here, durability is the outbox row committed above.
+      // A retry of the same idempotent request retries the pending event.
+      await processProductionOutbox(result.outboxId).catch(error => console.error('[production-outbox] retry scheduled', error))
+    }
+    const production = result.production
     return NextResponse.json({ data: production }, {
       status: 201,
       headers: { Location: `/api/productions/${production.id}` },

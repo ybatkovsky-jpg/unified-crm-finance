@@ -2050,3 +2050,35 @@ model OrgProjectTemplate {
   updatedAt DateTime @updatedAt
   deletedAt DateTime?
 }
+
+/// OPS-FIX-03B: durable result of production-order creation per actor/key.
+model ProductionOperationIdempotency {
+  id             String   @id
+  actorId        String
+  operation      String
+  idempotencyKey String
+  requestHash    String
+  projectId      String
+  productionId   String?  @unique
+  createdAt      DateTime @default(now())
+  @@unique([actorId, operation, idempotencyKey])
+  @@index([productionId])
+}
+
+/// Transactional outbox for production -> deal-workflow synchronization.
+model ProductionWorkflowOutbox {
+  id          String    @id
+  eventKey    String    @unique
+  operation   String
+  productionId String
+  projectId   String
+  actorId     String
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  lastError   String?
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  @@index([status, availableAt])
+  @@index([productionId])
+}

@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   findProduction: vi.fn(),
   update: vi.fn(),
   queryRaw: vi.fn(),
+  createIdempotent: vi.fn(),
+  processOutbox: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session }))
@@ -19,6 +21,10 @@ vi.mock('@/lib/db/projects', () => ({ getProjectManagerId: async () => 'manager-
 vi.mock('@/lib/db/order-kickoff', () => ({ requireOrderKickoff: vi.fn() }))
 vi.mock('@/lib/db/production', () => ({
   productions: { create: mocks.create, findUnique: mocks.findProduction, update: mocks.update },
+}))
+vi.mock('@/lib/db/production-integrity', () => ({
+  createProductionIdempotent: mocks.createIdempotent,
+  processProductionOutbox: mocks.processOutbox,
 }))
 
 import { POST } from '@/app/api/projects/[id]/productions/route'
@@ -46,18 +52,18 @@ beforeEach(() => {
 })
 
 it('позволяет снабженцу создать отдельные наряды с разными сроками и партнёрами', async () => {
-  mocks.create.mockResolvedValueOnce({ id: 'production-1' }).mockResolvedValueOnce({ id: 'production-2' })
+  mocks.createIdempotent.mockResolvedValueOnce({ production: { id: 'production-1' }, outboxId: null, replayed: false }).mockResolvedValueOnce({ production: { id: 'production-2' }, outboxId: null, replayed: false })
   const params = { params: Promise.resolve({ id: 'project-1' }) }
-  const first = await POST(request('POST', { title: 'Корпус', partnerId: 'partner-1', plannedEndDate: '2026-12-18' }), params)
-  const second = await POST(request('POST', { title: 'Столешница', partnerId: 'partner-2', plannedEndDate: '2026-12-20' }), params)
+  const first = await POST(request('POST', { title: 'Корпус', partnerId: 'partner-1', plannedEndDate: '2026-12-18', idempotencyKey: 'production-order-test-key-0001' }), params)
+  const second = await POST(request('POST', { title: 'Столешница', partnerId: 'partner-2', plannedEndDate: '2026-12-20', idempotencyKey: 'production-order-test-key-0002' }), params)
 
   expect([first.status, second.status]).toEqual([201, 201])
   expect(second.headers.get('Location')).toBe('/api/productions/production-2')
-  expect(mocks.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+  expect(mocks.createIdempotent).toHaveBeenNthCalledWith(2, expect.objectContaining({
     projectId: 'project-1',
-    title: 'Столешница',
-    partnerId: 'partner-2',
-    plannedEndDate: new Date('2026-12-20'),
+    actorId: 'supply-1',
+    idempotencyKey: 'production-order-test-key-0002',
+    command: expect.objectContaining({ title: 'Столешница', partnerId: 'partner-2', plannedEndDate: new Date('2026-12-20') }),
   }))
 })
 

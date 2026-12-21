@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import {lockFinancialWriter} from './financial-lock-order';
 import {lockOpenOrder} from './project-open';
 
-const STANDARD_PRODUCTION_STAGES = [
+export const STANDARD_PRODUCTION_STAGES = [
   { code: 'ZAKAZ_MATERIALOV', name: 'Заказ материалов' },
   { code: 'POSTUPLENIE', name: 'Поступление на склад' },
   { code: 'RASKROY', name: 'Раскрой' },

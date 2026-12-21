@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Plus } from "lucide-react"
 import {
   Dialog,
@@ -65,6 +65,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   const [plannedStartDate, setPlannedStartDate] = useState("")
   const [plannedEndDate, setPlannedEndDate] = useState("")
   const [notes, setNotes] = useState("")
+  const createAttemptKey = useRef<string | null>(null)
 
   // Counterparties — fetched ONLY to resolve skill tags (badges) for the selected
   // partner; the select itself searches server-side via /api/search/entities.
@@ -86,6 +87,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   }, [open])
 
   const resetForm = () => {
+    createAttemptKey.current = null
     setTitle("")
     setType("PLATE")
     setPartnerId("")
@@ -114,7 +116,10 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
     setLoading(true)
 
     try {
+      const idempotencyKey = createAttemptKey.current ?? crypto.randomUUID()
+      createAttemptKey.current = idempotencyKey
       const response = await productionsApi.createProduction(projectId, {
+        idempotencyKey,
         title: title.trim(),
         partnerId: partnerId || null,
         materialMode: materialMode || "our_materials",
