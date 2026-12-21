@@ -1289,6 +1289,7 @@ export interface WarehouseItemUpdateInput {
 export interface WarehouseTransactionInput {
   type: WarehouseTransactionType;
   quantity: number;
+  idempotencyKey?: string;
   bomItemId?: string;
   productionId?: string;
   notes?: string;

@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
     const body = await request.json()
-    if (!body.type || body.quantity === undefined) {
+    if (typeof body.type !== 'string' || typeof body.quantity !== 'number' || !Number.isFinite(body.quantity)) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'type and quantity are required' },
         { status: 400 }
@@ -40,7 +40,10 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       if (body.type !== 'out' || typeof body.bomItemId !== 'string') return NextResponse.json({ error: 'Forbidden', message: 'Менеджер может списывать материалы только по спецификации доступного проекта.' }, { status: 403 })
     }
     const rawKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : request.headers.get('idempotency-key') ?? undefined
-    if (rawKey !== undefined && !/^[A-Za-z0-9_-]{16,128}$/.test(rawKey)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректный ключ идемпотентности.' }, { status: 400 })
+    if (!rawKey) return NextResponse.json({ error: 'Validation failed', message: 'idempotencyKey is required.' }, { status: 400 })
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(rawKey)) return NextResponse.json({ error: 'Validation failed', message: 'Некорректный ключ идемпотентности.' }, { status: 400 })
+    if (body.notes !== undefined && typeof body.notes !== 'string') return NextResponse.json({ error: 'Validation failed', message: 'notes must be a string.' }, { status: 400 })
+    if (body.bomItemId !== undefined && body.bomItemId !== null && typeof body.bomItemId !== 'string') return NextResponse.json({ error: 'Validation failed', message: 'bomItemId must be a string.' }, { status: 400 })
     if(body.productionId!==undefined&&(typeof body.productionId!=='string'||!body.productionId||body.type!=='out'||typeof body.bomItemId!=='string'))
       return NextResponse.json({error:'Validation failed',message:'Наряд допустим только при списании по спецификации.'},{status:400})
     if (['out','reserve','release'].includes(body.type) && typeof body.bomItemId === 'string') {
@@ -50,12 +53,12 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     if(body.reservationId!==undefined)return NextResponse.json({error:'Validation failed',message:'Отменяйте адресный резерв через заявку.'},{status:400})
     const input: TransactionInput = {
       type: body.type,
-      quantity: Number(body.quantity),
+      quantity: body.quantity,
       bomItemId: body.bomItemId,
       productionId: body.productionId,
       notes: body.notes,
     }
-    const result = await warehouse.applyTransaction(id, input, undefined, undefined, undefined, undefined, { actorId: session.id, ...(rawKey ? { idempotencyKey: rawKey } : {}) })
+    const result = await warehouse.applyTransaction(id, input, undefined, undefined, undefined, undefined, { actorId: session.id, idempotencyKey: rawKey })
     return NextResponse.json({ data: result.transaction, item: result.item }, { status: 201 })
   } catch (error) {
     if(error instanceof BomAccessError)return NextResponse.json(await error.response.json(),{status:error.response.status})

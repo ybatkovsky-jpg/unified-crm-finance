@@ -1269,7 +1269,7 @@ try {
  const livePeriod=await closePeriod(liveMonth)
  const stockBefore=await debtDb.warehouseItem.findUnique({where:{id:stock.id}})
  const stockRowsBefore=await debtDb.warehouseTransaction.count({where:{bomItemId:deliveryPart.id}})
- periodError(await supplyCall(stockRoute+'/transactions',{type:'out',quantity:1},409),liveMonth)
+ periodError(await supplyCall(stockRoute+'/transactions',{type:'out',quantity:1,idempotencyKey:'smoke-period-out-'+stamp},409),liveMonth)
  assert.equal((await debtDb.warehouseItem.findUnique({where:{id:stock.id}})).quantity,stockBefore.quantity)
  periodError(await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.delivery.findUnique({where:{id:liveDelivery.id}})).status,'pending')
@@ -2162,8 +2162,9 @@ console.log('Last admin/director protection and concurrent deactivation verified
   moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:{in:ids}},orderBy:{id:'asc'}}),
   reservations:await debtDb.warehouseReservation.findMany({where:{warehouseItemId:{in:ids}},orderBy:{id:'asc'}})
  })
+ let issueSeq=0
  const issue=async(card,bomItemId,quantity)=>{
-  const response=await fetch(new URL('/api/warehouse/'+card.id+'/transactions',base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify({type:'out',quantity,bomItemId})})
+  const response=await fetch(new URL('/api/warehouse/'+card.id+'/transactions',base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify({type:'out',quantity,bomItemId,idempotencyKey:'smoke-issue-race-'+stamp+'-'+(issueSeq++)})})
   return {status:response.status,body:await response.json()}
  }
  const before=await snapshot()

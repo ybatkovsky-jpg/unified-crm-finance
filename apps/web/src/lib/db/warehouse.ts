@@ -39,6 +39,36 @@ function quantityMicros(value: unknown, label = 'quantity', allowZero = false): 
   return micros;
 }
 
+/** Safe integer micro-unit boundary used by warehouse stock arithmetic. */
+export function microsToQuantity(micros: number): number {
+  if (!Number.isSafeInteger(micros)) throw new ConflictError('Переполнение складского количества.');
+  return micros / QUANTITY_SCALE;
+}
+
+export function warehouseQuantityMicros(value: unknown, allowZero = false): number {
+  return quantityMicros(value, 'quantity', allowZero);
+}
+
+export type ManualReservationRow = { id: string; source: string; remaining: number; createdAt: Date };
+
+/** FIFO allocation over manual reservation ledger rows; UUID only breaks equal timestamps. */
+export function allocateManualReservationsFifo(rows: ManualReservationRow[], requestedMicros: number): Array<{ id: string; remainingM: number; usedM: number }> {
+  if (!Number.isSafeInteger(requestedMicros) || requestedMicros <= 0) throw new ValidationError('Некорректное количество освобождения.');
+  const manual = rows.filter(r => r.source === 'manual' && r.remaining > 0)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  const total = manual.reduce((sum, r) => sum + quantityMicros(r.remaining, 'reservation remaining', true), 0);
+  if (requestedMicros > total) throw new ValidationError('Недостаточно ручного резерва для освобождения.');
+  let needed = requestedMicros; const out: Array<{ id: string; remainingM: number; usedM: number }> = [];
+  for (const r of manual) {
+    const remainingM = quantityMicros(r.remaining, 'reservation remaining', true);
+    const usedM = Math.min(needed, remainingM);
+    if (usedM > 0) { out.push({ id: r.id, remainingM, usedM }); needed -= usedM; }
+    if (needed === 0) break;
+  }
+  if (needed !== 0) throw new ConflictError('Не удалось распределить ручной резерв.');
+  return out;
+}
+
 async function assertUniqueArticle(tx: Pick<Prisma.TransactionClient, '$queryRaw'>, article: string | null | undefined, excludeId?: string) {
   const normalized = typeof article === 'string' ? article.trim() : '';
   if (!normalized) return;
@@ -268,7 +298,12 @@ export class WarehouseRepository {
       // A same-key concurrent operation may have committed while this tx waited for the item lock.
       const afterLockReplay = await readReplay(); if (afterLockReplay) return afterLockReplay;
 
-      let { quantity, reservedQty, availableQty } = item;
+      // All stock arithmetic is performed in safe integer micro units. Float
+      // values from PostgreSQL are converted/validated only at the boundary.
+      const inputM = quantityMicros(input.quantity);
+      let quantityM = quantityMicros(item.quantity, 'quantity', true);
+      let reservedM = quantityMicros(item.reservedQty, 'reservedQty', true);
+      let availableM = quantityMicros(item.availableQty, 'availableQty', true);
       const specification = input.type === 'out' && input.bomItemId
         ? await tx.bOMItem.findUnique({
           where: { id: input.bomItemId }, select: { bomId:true, quantity:true, name:true, article:true, unit:true, price: true, BOM: { select: { projectId: true } } },
@@ -292,16 +327,18 @@ export class WarehouseRepository {
             throw new ConflictError('Наряд не готов к списанию наших материалов.');
         }
         const used=await tx.warehouseTransaction.aggregate({where:{type:'out',bomItemId:input.bomItemId},_sum:{quantity:true}});
-        if((used._sum.quantity??0)+input.quantity>specification.quantity+1e-8)
+        const usedM = quantityMicros(used._sum.quantity ?? 0, 'used specification quantity', true);
+        if (usedM + inputM > quantityMicros(specification.quantity, 'specification quantity', true))
           throw new ConflictError('Превышено количество по спецификации с учётом предыдущих списаний.');
       }
 
-      const reservations=await tx.warehouseReservation.findMany({where:{warehouseItemId:itemId,remaining:{gt:0}},orderBy:{id:'asc'}});
-      const addressed=reservations.filter(r=>r.source!=='manual').reduce((sum,r)=>sum+r.remaining,0);
-      if(addressed>reservedQty+1e-8)throw new ConflictError('Складской резерв требует сверки.');
+      const reservations=await tx.warehouseReservation.findMany({where:{warehouseItemId:itemId,remaining:{gt:0}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+      const reservationM = (r: { remaining: number }) => quantityMicros(r.remaining, 'reservation remaining', true);
+      const addressed=reservations.filter(r=>r.source!=='manual').reduce((sum,r)=>sum+reservationM(r),0);
+      if(addressed>reservedM)throw new ConflictError('Складской резерв требует сверки.');
       let reservation=input.reservationId?await tx.warehouseReservation.findUnique({where:{id:input.reservationId}}):null;
       if(input.reservationId&&(!reservation||reservation.warehouseItemId!==itemId||reservation.bomItemId!==input.bomItemId))throw new ConflictError('Резерв не соответствует материалу.');
-      let manualRelease: Array<{ id: string; remaining: number; used: number }> = [];
+      let manualRelease: Array<{ id: string; remainingM: number; usedM: number }> = [];
       if(input.type==='reserve'&&!reservation){
         if(input.bomItemId)throw new ValidationError('Адресный резерв создаётся вместе с заявкой.');
         if(!context?.actorId||!input.notes?.trim())throw new ValidationError('Для ручного резерва укажите ответственного и основание (notes).');
@@ -309,69 +346,65 @@ export class WarehouseRepository {
       }
       if(input.type==='release'&&!reservation){
         if(input.bomItemId)throw new ValidationError('Укажите адресный резерв.');
-        const manual=reservations.filter(r=>r.source==='manual'&&r.remaining>0).sort((a,b)=>a.id.localeCompare(b.id));
-        const manualRemaining=manual.reduce((sum,r)=>sum+r.remaining,0);
-        if(input.quantity>manualRemaining+1e-8)throw new ValidationError('Недостаточно ручного резерва для освобождения.');
-        let neededRelease=input.quantity;
-        for(const r of manual){const used=Math.min(neededRelease,r.remaining);if(used>0){manualRelease.push({id:r.id,remaining:r.remaining,used});neededRelease-=used;}if(neededRelease<=1e-8)break;}
+        manualRelease=allocateManualReservationsFifo(reservations,inputM);
       }
-      if(input.type==='release'&&reservation&&input.quantity>reservation.remaining)throw new ConflictError('Резерв уже освобождён или количество превышено.');
-      if(input.type==='release'&&!reservation&&input.quantity>reservedQty-addressed+1e-8)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
+      if(input.type==='release'&&reservation&&inputM>quantityMicros(reservation.remaining,'reservation remaining',true))throw new ConflictError('Резерв уже освобождён или количество превышено.');
+      if(input.type==='release'&&!reservation&&inputM>reservedM-addressed)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
       if(input.type==='out'&&input.bomItemId){
         const own=reservations.filter(r=>r.bomItemId===input.bomItemId&&r.projectId===specification?.BOM.projectId);
-        const usable=own.reduce((sum,r)=>sum+r.remaining,0);
-        if(input.quantity>availableQty+usable)throw new ValidationError('Insufficient available stock including own reservation');
-        let needed=input.quantity;
+        const usable=own.reduce((sum,r)=>sum+reservationM(r),0);
+        if(inputM>availableM+usable)throw new ValidationError('Insufficient available stock including own reservation');
+        let neededM=inputM;
         for(const r of own){
-          const used=Math.min(needed,r.remaining);
-          if(used<=0)break;
-          await tx.warehouseReservation.update({where:{id:r.id},data:{remaining:r.remaining-used}});
-          await tx.warehouseTransaction.create({data:{id:randomUUID(),warehouseItemId:itemId,projectId:r.projectId,bomItemId:r.bomItemId,reservationId:r.id,type:'release',quantity:used,notes:'Освобождение при списании'}});
-          reservedQty-=used;availableQty+=used;needed-=used;
+          const remainingM=reservationM(r);const usedM=Math.min(neededM,remainingM);
+          if(usedM<=0)break;
+          await tx.warehouseReservation.update({where:{id:r.id},data:{remaining:microsToQuantity(remainingM-usedM)}});
+          await tx.warehouseTransaction.create({data:{id:randomUUID(),warehouseItemId:itemId,projectId:r.projectId,bomItemId:r.bomItemId,reservationId:r.id,type:'release',quantity:microsToQuantity(usedM),notes:'Освобождение при списании'}});
+          reservedM-=usedM;availableM+=usedM;neededM-=usedM;
         }
       }
       switch (input.type) {
         case 'in':
-          quantity += input.quantity;
-          availableQty += input.quantity;
+          quantityM += inputM;
+          availableM += inputM;
           break;
         case 'out':
-          if (availableQty < input.quantity) {
+          if (availableM < inputM) {
             throw new ValidationError(
-              `Insufficient available stock: have ${availableQty}, need ${input.quantity}`
+              `Insufficient available stock: have ${microsToQuantity(availableM)}, need ${input.quantity}`
             );
           }
-          quantity -= input.quantity;
-          availableQty -= input.quantity;
+          quantityM -= inputM;
+          availableM -= inputM;
           break;
         case 'reserve':
-          if (availableQty < input.quantity) {
+          if (availableM < inputM) {
             throw new ValidationError(
-              `Insufficient available stock to reserve: have ${availableQty}, need ${input.quantity}`
+              `Insufficient available stock to reserve: have ${microsToQuantity(availableM)}, need ${input.quantity}`
             );
           }
-          reservedQty += input.quantity;
-          availableQty -= input.quantity;
+          reservedM += inputM;
+          availableM -= inputM;
           break;
         case 'release':
-          if (reservedQty < input.quantity) {
+          if (reservedM < inputM) {
             throw new ValidationError(
-              `Insufficient reserved stock to release: have ${reservedQty}, need ${input.quantity}`
+              `Insufficient reserved stock to release: have ${microsToQuantity(reservedM)}, need ${input.quantity}`
             );
           }
-          reservedQty -= input.quantity;
-          availableQty += input.quantity;
-          if(reservation)await tx.warehouseReservation.update({where:{id:reservation.id},data:{remaining:reservation.remaining-input.quantity}});
-          else for(const part of manualRelease)await tx.warehouseReservation.update({where:{id:part.id},data:{remaining:part.remaining-part.used}});
+          reservedM -= inputM;
+          availableM += inputM;
+          if(reservation)await tx.warehouseReservation.update({where:{id:reservation.id},data:{remaining:microsToQuantity(quantityMicros(reservation.remaining,'reservation remaining',true)-inputM)}});
+          else for(const part of manualRelease)await tx.warehouseReservation.update({where:{id:part.id},data:{remaining:microsToQuantity(part.remainingM-part.usedM)}});
           break;
       }
       if(input.type==='reserve'&&reservation?.source==='manual')await tx.warehouseReservation.update({where:{id:reservation.id},data:{remaining:input.quantity}});
 
-      if(![quantity,reservedQty,availableQty].every(Number.isFinite)||quantity<0||reservedQty < -1e-8||availableQty < -1e-8)throw new ConflictError('Некорректный складской остаток.');
-      if(Math.abs(reservedQty)<1e-9)reservedQty=0;if(Math.abs(availableQty)<1e-9)availableQty=0;
+      if(![quantityM,reservedM,availableM].every(Number.isSafeInteger)||quantityM<0||reservedM<0||availableM<0)throw new ConflictError('Некорректный складской остаток.');
+      if(quantityM-reservedM!==availableM)throw new ConflictError('Нарушена формула складского остатка.');
       const updated = await tx.warehouseItem.update({
         where: { id: itemId },
-        data: { quantity, reservedQty, availableQty, updatedAt: new Date() },
+        data: { quantity: microsToQuantity(quantityM), reservedQty: microsToQuantity(reservedM), availableQty: microsToQuantity(availableM), updatedAt: new Date() },
       });
 
       const transaction = await tx.warehouseTransaction.create({

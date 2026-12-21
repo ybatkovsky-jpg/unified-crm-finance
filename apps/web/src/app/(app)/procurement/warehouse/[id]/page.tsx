@@ -1,7 +1,7 @@
 "use client"
 export const dynamic = "force-dynamic"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeftIcon, RefreshCwIcon } from "lucide-react"
@@ -49,6 +49,7 @@ export default function WarehouseDetailPage() {
   const [txType, setTxType] = useState<WarehouseTransactionType>("in")
   const [txQty, setTxQty] = useState("1")
   const [txNotes, setTxNotes] = useState("")
+  const txAttemptKey = useRef<string | null>(null)
 
   const fetchItem = useCallback(async () => {
     setLoading(true)
@@ -71,11 +72,16 @@ export default function WarehouseDetailPage() {
     setBusy(true)
     setError(null)
     try {
+      // Reuse one key for retries of the same logical operation; a changed form gets a new key.
+      const idempotencyKey = txAttemptKey.current ?? crypto.randomUUID()
+      txAttemptKey.current = idempotencyKey
       await warehouseApi.applyTransaction(id, {
         type: txType,
         quantity: Number(txQty),
         notes: txNotes.trim() || undefined,
+        idempotencyKey,
       })
+      txAttemptKey.current = null
       setTxQty("1")
       setTxNotes("")
       await fetchItem()
@@ -148,7 +154,7 @@ export default function WarehouseDetailPage() {
         <CardContent className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1.5 w-44">
             <Label htmlFor="warehouse-operation-type">Тип</Label>
-            <Select value={txType} onValueChange={(v) => v && setTxType(v as WarehouseTransactionType)} items={TYPE_LABELS}>
+            <Select value={txType} onValueChange={(v) => { txAttemptKey.current = null; if (v) setTxType(v as WarehouseTransactionType) }} items={TYPE_LABELS}>
               <SelectTrigger id="warehouse-operation-type" aria-label="Тип операции">
                 <SelectValue />
               </SelectTrigger>
@@ -163,11 +169,11 @@ export default function WarehouseDetailPage() {
           </div>
           <div className="flex flex-col gap-1.5 w-28">
             <Label htmlFor="qty">Количество</Label>
-            <Input id="qty" type="number" min="0" value={txQty} onChange={(e) => setTxQty(e.target.value)} />
+            <Input id="qty" type="number" min="0" value={txQty} onChange={(e) => { txAttemptKey.current = null; setTxQty(e.target.value) }} />
           </div>
           <div className="flex flex-col gap-1.5 flex-1 min-w-[180px]">
             <Label htmlFor="notes">Комментарий</Label>
-            <Input id="notes" value={txNotes} onChange={(e) => setTxNotes(e.target.value)} />
+            <Input id="notes" value={txNotes} onChange={(e) => { txAttemptKey.current = null; setTxNotes(e.target.value) }} />
           </div>
           <Button onClick={handleApply} disabled={busy}>
             Применить

@@ -68,7 +68,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error'
     if ((error as { statusCode?: number }).statusCode === 409 || (error as { code?: string }).code === 'P2002') {
-      return NextResponse.json({ error: 'Conflict', message }, { status: 409 })
+      return NextResponse.json({ error: 'Conflict', message: (error as { code?: string }).code === 'P2002' ? 'Артикул уже используется другой складской карточкой.' : message }, { status: 409 })
     }
     if ((error as { statusCode?: number }).statusCode === 400) {
       return NextResponse.json({ error: 'Validation failed', message }, { status: 400 })

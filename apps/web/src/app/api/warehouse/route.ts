@@ -62,7 +62,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'Validation failed', message }, { status: 400 })
     }
     if (status === 409 || (error as { code?: string }).code === 'P2002') {
-      return NextResponse.json({ error: 'Conflict', message: message || 'Артикул уже используется.' }, { status: 409 })
+      const conflictMessage = (error as { code?: string }).code === 'P2002'
+        ? 'Артикул уже используется другой складской карточкой.'
+        : (message || 'Артикул уже используется.')
+      return NextResponse.json({ error: 'Conflict', message: conflictMessage }, { status: 409 })
     }
     console.error('Failed to create warehouse item:', error)
     return NextResponse.json({ error: 'Failed to create item', message }, { status: 500 })
