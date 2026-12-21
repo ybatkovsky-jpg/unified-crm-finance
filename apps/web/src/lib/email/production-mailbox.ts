@@ -56,7 +56,7 @@ export async function sendProductionMail(data: { addressTo: string; subject: str
   }
 }
 
-export async function syncProductionMailbox() {
+export async function syncProductionMailbox(actorId:string) {
   const { address, imapHost, imapPort, auth, local } = config()
   const client = new ImapFlow({
     host: imapHost, port: imapPort, secure: !local, doSTARTTLS: local ? false : undefined,
@@ -76,7 +76,7 @@ export async function syncProductionMailbox() {
       const uids = (found || []).filter((uid) => uid > cursor).sort((a, b) => a - b).slice(0, BATCH_SIZE)
       for (const uid of uids) {
         const info = await client.fetchOne(uid, { size: true, envelope: true }, { uid: true })
-        if (!info) continue
+        if (!info) break
         const raw = (info.size ?? RAW_LIMIT + 1) <= RAW_LIMIT
           ? await client.fetchOne(uid, { source: true }, { uid: true })
           : null
@@ -104,7 +104,7 @@ export async function syncProductionMailbox() {
           body: (mail?.text ?? '').slice(0, 32000), references, attachments,
           warning: !mail ? 'Размер письма превышает лимит CRM. Откройте оригинал в почтовом ящике.'
             : attachments.length < files.length ? 'Часть вложений превышает лимит CRM. Откройте оригинал в почтовом ящике.' : undefined,
-        })
+        },actorId)
         processed++
         if (saved.productionId) linked++
       }

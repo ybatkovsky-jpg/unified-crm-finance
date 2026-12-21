@@ -2083,3 +2083,22 @@ model ProductionWorkflowOutbox {
   @@index([status, availableAt])
   @@index([productionId])
 }
+
+// Append-only journal, no cascading relations.
+model ProductionHistory {
+  id            BigInt   @id @default(autoincrement())
+  productionId  String?
+  entity        String
+  entityId      String
+  actorId       String
+  action        String
+  operation     String
+  transactionId BigInt
+  changedFields String[]
+  beforeState   Json?
+  afterState    Json?
+  createdAt     DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+
+  @@index([productionId, id])
+  @@index([entity, entityId, id])
+}

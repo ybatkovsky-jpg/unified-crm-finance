@@ -256,6 +256,14 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  const {PrismaClient}=await import('@prisma/client')
  const mailDb=new PrismaClient()
  try{
+ const actionsFor = async entityId => (await mailDb.productionHistory.findMany({
+   where:{entityId},orderBy:{id:'asc'},select:{action:true}
+ })).map(r=>r.action)
+ assert.deepEqual(await actionsFor(sent.id),['mail-send','mail-result'])
+ assert.deepEqual(await actionsFor(reply.id),['mail-receive'])
+ assert.deepEqual(await actionsFor(manualReply.id),['mail-receive','mail-attach'])
+ assert.ok((await actionsFor(top.id)).includes('confirm-date'))
+ console.log('OPS03C2_MAIL_HISTORY',top.id)
  const mailUrl=topUrl+'/mail'
  const confirm=(date,status=200,headers=supplyAuth)=>call(mailUrl,{action:'confirm-date',date},status,'POST',headers)
  const snapshot=id=>mailDb.production.findUnique({where:{id}})
@@ -297,6 +305,7 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
    await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${top.id} FOR UPDATE`
    pending=fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
    await new Promise(resolve=>setTimeout(resolve,150))
+   await tx.$queryRaw`SELECT set_config('crm.production_actor',${supplyUser.id},true) AS actor, set_config('crm.production_action','update',true) AS action`
    await tx.production.update({where:{id:top.id},data:{plannedStartDate:new Date('2099-06-25'),updatedAt:new Date()}})
  })
  const rejected=await pending

@@ -49,7 +49,9 @@ describe('production mail date transaction',()=>{
    expect(mocks.update).toHaveBeenCalledTimes(1)
   })
  }
- it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(3)
+ it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(4)
+  expect(mocks.query.mock.calls[3].slice(1)).toEqual(['owner','confirm-date'])
+  expect(mocks.query.mock.invocationCallOrder[3]).toBeLessThan(mocks.update.mock.invocationCallOrder[0])
   const sql=mocks.query.mock.calls.map(([strings])=>strings.join(' ').replace(/\s+/g,' '))
   expect(sql[0]).toContain('pg_advisory_xact_lock_shared(19261216,45)')
   expect(sql[1]).toMatch(/FROM "Production".*FOR UPDATE/)

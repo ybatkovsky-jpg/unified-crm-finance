@@ -1,3 +1,4 @@
+import { productionContext } from './production-history'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, Production } from '@prisma/client'
 import { prisma } from './prisma'
@@ -72,6 +73,7 @@ export async function createProductionIdempotent(input: {
     await assertOpenOrder(tx, input.projectId)
     const now = new Date()
     const id = randomUUID()
+    await productionContext(tx,input.actorId,'create')
     const production = await tx.production.create({ data: {
       id, projectId: input.projectId, title: input.command.title, status: 'planning',
       partnerId: input.command.partnerId, materialMode: input.command.materialMode,

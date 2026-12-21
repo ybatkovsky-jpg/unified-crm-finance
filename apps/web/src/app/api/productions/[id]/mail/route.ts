@@ -68,7 +68,7 @@ export async function POST(request: Request, { params }: Params) {
           addressFrom, addressTo, subject, body,
         }
         try {
-          await createOutgoingMail(message)
+          await createOutgoingMail(message, actor, production.updatedAt)
         } catch (error) {
           if (typeof error === 'object' && error && 'code' in error && error.code === 'P2002') {
             const existing = await findOutgoingMail(mailId, id)
@@ -81,21 +81,21 @@ export async function POST(request: Request, { params }: Params) {
         } catch (error) {
           const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : 'unknown'
           console.error('Production mail delivery failed', { mailId, code })
-          await finishOutgoingMail(mailId, 'failed', 'Почтовый сервер не подтвердил отправку. Перед повтором проверьте отправленные письма.')
+          await finishOutgoingMail(mailId, actor.id, 'failed', 'Почтовый сервер не подтвердил отправку. Перед повтором проверьте отправленные письма.')
           return NextResponse.json({ error: 'Mail delivery failed', message: 'Почтовый сервер не подтвердил отправку.' }, { status: 502 })
         }
-        const sent = await finishOutgoingMail(mailId, 'sent')
+        const sent = await finishOutgoingMail(mailId, actor.id, 'sent')
         await syncDealWorkflowAfterChange({ projectId: production.projectId }, actor.id)
         return NextResponse.json({ data: sent }, { status: 201 })
       }
       case 'sync':
-        return NextResponse.json({ data: await syncProductionMailbox() })
+        return NextResponse.json({ data: await syncProductionMailbox(actor.id) })
       case 'attach':
         if (!canManageProduction(actor.roleCodes, false)) {
           return NextResponse.json({ error: 'Forbidden', message: 'Входящие без наряда распределяет снабженец или руководитель.' }, { status: 403 })
         }
         if (typeof input.mailId !== 'string') throw new ValidationError('Выберите письмо.')
-        await attachIncomingMail(input.mailId, id)
+        await attachIncomingMail(input.mailId, id, actor)
         return NextResponse.json({ data: { attached: true } })
       case 'confirm-date': {
         await confirmProductionMailDate(id, input.date, actor)

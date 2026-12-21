@@ -1,3 +1,4 @@
+import { productionContext } from './production-history'
 import { allowedStatus, editable, incompleteFactoryStages, knownStatus, templateCode } from './production-policy'
 import {lockFinancialWriter} from './financial-lock-order'
 import {lockOpenOrder} from './project-open'
@@ -112,6 +113,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  for(const key of ['partnerId','notes'] as const){if(b[key]!==undefined){if(b[key]!==null&&typeof b[key]!=='string')throw new ValidationError('Некорректное поле '+key);data[key]=b[key] as string|null}}
  if(b.type!==undefined){if(b.type!==null&&!['PLATE','COUNTERTOP'].includes(b.type as string))throw new ValidationError('Выберите вид производства.');data.type=b.type as string|null}
  if(b.attributes!==undefined){if(!b.attributes||typeof b.attributes!=='object'||Array.isArray(b.attributes))throw new ValidationError('Некорректные атрибуты.');data.attributes=b.attributes as Prisma.InputJsonValue}
+ await productionContext(tx,actor.id,'update')
  return tx.production.update({where:{id},data:{...data,updatedAt:new Date()},include})
  },{isolationLevel:'ReadCommitted'})
 }
@@ -130,6 +132,7 @@ export async function deleteProduction(id:string,actor:SessionUser){
  ]},select:{id:true}})||await tx.productionMail.findFirst({where:{productionId:id},select:{id:true}}))
    throw new ConflictError('По наряду уже есть история.')
  if(await tx.warehouseTransaction.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть складские списания.')
+ await productionContext(tx,actor.id,'delete')
  return tx.production.update({where:{id},data:{deletedAt:new Date()}})
  })
 }
@@ -159,6 +162,7 @@ export async function createProductionStage(id:string,actor:SessionUser,value:un
  const data=stageFields(value) as unknown as Prisma.ProductionStageUncheckedCreateInput
  if(templateCode(data.code))throw new ConflictError('Код зарезервирован шаблоном.')
  if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
+ await productionContext(tx,actor.id,'stage-add')
  return tx.productionStage.create({data:{...data,id:randomUUID(),productionId:id,updatedAt:new Date()}})
  })
 }
@@ -182,6 +186,7 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  if(stage.productionId!==p.id)throw new ConflictError('Изменился наряд этапа.')
  if(stage.status==='completed')throw new ConflictError('Завершённый наряд или этап нельзя изменить или удалить.')
  if(remove&&templateCode(stage.code))throw new ConflictError('Этап шаблона нельзя удалить.')
+ await productionContext(tx,actor.id,remove?'stage-delete':'stage-update')
  if(remove)return tx.productionStage.delete({where:{id}})
  const data=stageFields(value,stage)
  if(typeof data.code==='string'&&data.code!==stage.code&&(templateCode(stage.code)||templateCode(data.code)))
