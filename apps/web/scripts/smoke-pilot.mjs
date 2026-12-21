@@ -197,8 +197,8 @@ assert.deepEqual(await stepCodes(), ['materials','production'])
 assert.equal((await financeCall('/api/bom/'+specification.id)).status, 'locked')
 const specificationCoverage = await call('/api/bom/coverage-map?projectIds='+project.id, undefined, 200, 'GET', managerAuth)
 assert.equal(specificationCoverage[project.id].covered, 1)
-const plate=await supplyCall(prefix+'/productions',{title:'Корпус',type:'PLATE',partnerId:bodySupplier.id},201)
-const top=await supplyCall(prefix+'/productions',{title:'Столешница',type:'COUNTERTOP',partnerId:supplier.id,materialMode:'partner_materials'},201)
+ const plate=await supplyCall(prefix+'/productions',{title:'Корпус',type:'PLATE',partnerId:bodySupplier.id,idempotencyKey:'smoke-prod-plate-'+stamp},201)
+ const top=await supplyCall(prefix+'/productions',{title:'Столешница',type:'COUNTERTOP',partnerId:supplier.id,materialMode:'partner_materials',idempotencyKey:'smoke-prod-top-'+stamp},201)
 assert.deepEqual((await stepCodes()).sort(), ['deliver','materials','send'])
 const plateUrl='/api/productions/'+plate.id
 const topUrl='/api/productions/'+top.id
@@ -2407,7 +2407,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  {
  const d=await call('/api/deals',{title:'E04 production '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p,contract:c}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
- const order=await call('/api/projects/'+p.id+'/productions',{title:'E04 lifecycle',materialMode:'our_materials'},201,'POST',managerAuth)
+ const order=await call('/api/projects/'+p.id+'/productions',{title:'E04 lifecycle',materialMode:'our_materials',idempotencyKey:'smoke-prod-e04-lifecycle-'+stamp},201,'POST',managerAuth)
  const root='/api/productions/'+order.id,stagesUrl=root+'/stages'
  const stage=order.ProductionStage[0],stageUrl='/api/stages/'+stage.id
  for(const [url,method,body] of [[root,'GET',undefined],[stagesUrl,'GET',undefined],[stageUrl,'GET',undefined],[stagesUrl,'POST',{code:'extra',name:'Extra',order:9}]]){
@@ -2432,7 +2432,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal((await debtDb.production.findUnique({where:{id:order.id}})).materialsReceivedAt,null)
  await call(root,{progress:25},200,'PATCH',managerAuth)
  // Keep the terminal guard on the original order; use this isolated zero-value order for valid transitions.
- const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials'}
+ const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-closed-'+stamp}
  await supplyCall(prefix+'/productions',closedProductionPayload,409)
  await supplyCall(topUrl,{plannedEndDate:'2099-06-20'},409,'PATCH')
  await supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
@@ -2440,7 +2440,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const livePrefix='/api/projects/'+p.id
  assert.equal((await call(livePrefix)).kickoff.ready,true)
  await call(livePrefix,{status:'active'},200,'PATCH',managerAuth)
- const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials'},201)
+ const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-race-'+stamp},201)
  const liveUrl='/api/productions/'+live.id
  await supplyCall(liveUrl,{status:'active'},200,'PATCH')
  const racers=await Promise.all([{status:'paused'},{status:'completed'}].map(async body=>{
