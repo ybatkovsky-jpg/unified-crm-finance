@@ -101,9 +101,98 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       expect(await preview()).toHaveLength(1)
       expect((await planRecurring(owner, plan.id, keys)).added).toBe(1)
       expect(await prisma.task.count({ where: { templateId: template } })).toBe(6)
+      // Вторая неделя содержит единственный последний день расписания.
+      const following = await createWeek(owner, iso(7))
+      const [last] = await preview(owner, following.id)
+      await planRecurring(owner, following.id, [last.key])
+      const before = await prisma.orgWeekItem.findMany({
+        where: { planId: plan.id },
+        include: { task: true },
+      })
+      // Старый журнал не содержит снимков строк. Используем только подтверждённые импорты.
+      const legacy = await prisma.orgWeekPlan.findUniqueOrThrow({ where: { id: plan.id } })
+      await prisma.orgWeekPlan.update({
+        where: { id: plan.id },
+        data: {
+          journal: JSON.parse(
+            JSON.stringify(legacy.journal, (key, value) => (key === 'allocations' ? undefined : value)),
+          ),
+        },
+      })
+      const manual = before[0]
+      const edit = {
+        action: 'reschedule',
+        itemId: manual.id,
+        taskId: manual.taskId,
+        previousStart: manual.scheduledAt.toISOString(),
+        previousMinutes: 25,
+        scheduledAt: new Date(+manual.scheduledAt + 60000).toISOString(),
+        plannedMinutes: 30,
+      }
+      await expect(actWeek(head, plan.id, edit)).rejects.toMatchObject({ statusCode: 409 })
+      await expect(
+        actWeek(owner, plan.id, { ...edit, scheduledAt: date(7).toISOString() }),
+      ).rejects.toMatchObject({ statusCode: 400 })
+      await actWeek(owner, plan.id, edit)
+      await expect(actWeek(owner, plan.id, edit)).rejects.toMatchObject({ statusCode: 409 })
+      const changeSource = (durationMinutes: number) =>
+        prisma.taskTemplate.update({
+          where: { id: template },
+          data: { durationMinutes, startClock: '11:00', updatedAt: new Date() },
+        })
+      await changeSource(35)
+      const stale = await preview()
+      expect(stale).toHaveLength(4)
+      expect(stale.every((r) => r.previous?.minutes === 25 && r.scheduledAt.getUTCHours() === 8)).toBe(true)
+      await changeSource(40)
+      await expect(
+        planRecurring(
+          owner,
+          plan.id,
+          stale.map((r) => r.key),
+        ),
+      ).rejects.toMatchObject({ statusCode: 409 })
+      const updates = await preview()
+      expect(await planRecurring(owner, plan.id, [updates[0].key])).toMatchObject({ added: 0, updated: 1 })
+      expect(await preview()).toHaveLength(3)
+      expect(
+        await planRecurring(
+          owner,
+          plan.id,
+          (await preview()).map((r) => r.key),
+        ),
+      ).toMatchObject({ added: 0, updated: 3 })
+      expect(await planRecurring(owner, plan.id)).toMatchObject({ preserved: 1, occurrences: [] })
+      expect((await preview(owner, following.id))[0].previous?.minutes).toBe(25)
+      await changeSource(45)
+      expect((await preview()).every((r) => r.previous?.minutes === 40)).toBe(true)
+      expect(
+        await planRecurring(
+          owner,
+          following.id,
+          (await preview(owner, following.id)).map((r) => r.key),
+        ),
+      ).toMatchObject({ added: 0, updated: 1 })
+      expect(await prisma.task.count({ where: { templateId: template } })).toBe(7)
+      const after = await prisma.orgWeekItem.findMany({ where: { planId: plan.id }, include: { task: true } })
+      for (const row of after) {
+        const original = before.find((i) => i.id === row.id)!
+        expect(row.task).toEqual(original.task)
+        expect(row.originalDue).toEqual(original.originalDue)
+        expect(row.plannedMinutes).toBe(row.id === manual.id ? 30 : 40)
+      }
+      // Снятие и повторный импорт уже вручную сдвинутого поручения сохраняет его собственное время.
+      const lastItem = await prisma.orgWeekItem.findFirstOrThrow({ where: { planId: following.id } })
+      await actWeek(owner, following.id, { action: 'remove', itemId: lastItem.id })
+      await prisma.task.update({ where: { id: lastItem.taskId }, data: { durationMinutes: 17 } })
+      const [custom] = await preview(owner, following.id)
+      expect(custom.minutes).toBe(17)
+      await planRecurring(owner, following.id, [custom.key])
+      expect(await planRecurring(owner, following.id)).toMatchObject({ preserved: 1, occurrences: [] })
       const review = await actWeek(owner, plan.id, { action: 'submit' })
       await expect(actWeek(owner, plan.id, remove)).rejects.toMatchObject({ statusCode: 409 })
-      expect(loadMinutes(review.items).planned).toBe(125)
+      expect(loadMinutes(review.items).planned).toBe(190)
+      await expect(actWeek(owner, plan.id, edit)).rejects.toMatchObject({ statusCode: 409 })
       expect(review.items).toHaveLength(5)
       expect(review.items.every((i) => i.task.assigneeId === owner && i.task.createdBy === head)).toBe(true)
       await actWeek(head, plan.id, { action: 'approve', reviewId: review.reviews[0].id })

@@ -3,20 +3,31 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 
-type Occurrence = { key: string; title: string; scheduledAt: string; minutes: number; problem: string | null }
+type Occurrence = {
+  previous: { start: string; minutes: number } | null
+  key: string
+  title: string
+  scheduledAt: string
+  minutes: number
+  problem: string | null
+}
 
 export function WeekRecurring({
   planId,
+  revision,
   busy,
   setBusy,
   refresh,
 }: {
   planId: string
+  revision: string
   busy: boolean
   setBusy: (value: boolean) => void
   refresh: () => Promise<void>
 }) {
-  const [rows, setRows] = useState<Occurrence[]>()
+  const [forecast, setForecast] = useState<{ revision: string; rows: Occurrence[] }>()
+  const rows = forecast?.revision === revision ? forecast.rows : undefined
+  const [preserved, setPreserved] = useState(0)
   const [selection, select] = useState<string[]>([])
   const [message, report] = useState('')
   const [error, fail] = useState('')
@@ -36,10 +47,13 @@ export function WeekRecurring({
       if (!response.ok) throw Error(data.message || 'Не удалось получить повторения')
       select([])
       if (save) {
-        report('Добавлено в план — ' + data.added)
-        setRows(undefined)
+        report('Добавлено в план — ' + data.added + ' · Обновлено — ' + data.updated)
+        setForecast(undefined)
         await refresh()
-      } else setRows(data.occurrences)
+      } else {
+        setPreserved(data.preserved)
+        setForecast({ revision, rows: data.occurrences })
+      }
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Не удалось обновить план')
     } finally {
@@ -55,12 +69,19 @@ export function WeekRecurring({
           {rows ? 'Обновить повторения' : 'Показать повторения недели'}
         </Button>
       </div>
-      {rows && !rows.length && <p>Нет доступных повторений для добавления.</p>}
+      {rows && preserved > 0 && (
+        <p>
+          Строки с ручными правками или без подтверждённой связи с шаблоном оставлены без изменений —{' '}
+          {preserved}.
+        </p>
+      )}
+      {rows && !rows.length && <p>Нет повторений для добавления или обновления.</p>}
       {rows && rows.length > 0 && (
         <>
           <p className="text-sm text-muted-foreground">
             Выберите даты. Новые задачи появятся только после добавления. Если длительность не задана, в план
-            войдёт 60 минут.
+            войдёт 60 минут. При обновлении меняются только время и длительность в плане. Срок задачи остаётся
+            прежним.
           </p>
           <div className="max-h-80 overflow-y-auto divide-y">
             {rows.map((r) => (
@@ -75,6 +96,17 @@ export function WeekRecurring({
                   }
                 />
                 <span>
+                  {r.previous && (
+                    <strong className="block">
+                      Обновить · было{' '}
+                      {new Date(r.previous.start).toLocaleString('ru-RU', {
+                        timeZone: 'UTC',
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}{' '}
+                      UTC · {r.previous.minutes} мин
+                    </strong>
+                  )}
                   {r.title} ·{' '}
                   {new Date(r.scheduledAt).toLocaleString('ru-RU', {
                     timeZone: 'UTC',
@@ -100,7 +132,7 @@ export function WeekRecurring({
                   : 'Выбрать все'}
             </Button>
             <Button disabled={busy || !selection.length} onClick={() => void request(true)}>
-              Включить в план · {selection.length}
+              {rows.some((r) => r.previous) ? 'Применить изменения' : 'Включить в план'} · {selection.length}
             </Button>
           </div>
         </>

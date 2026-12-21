@@ -25,11 +25,19 @@ export async function actWeek(actorId:string,planId:string,b:Record<string,unkno
  const editable=['draft','returned'].includes(plan.status)
  const event={action:String(b.action),actorId,at:new Date().toISOString()}
  const journal=Array.isArray(plan.journal)?plan.journal:[]
- if(b.action==='add'){
+ if(b.action==='add'||b.action==='reschedule'){
   if(!owner||!editable)throw new ConflictError('Редактирование недоступно')
   if(typeof b.taskId!=='string'||typeof b.scheduledAt!=='string'||typeof b.plannedMinutes!=='number'||!Number.isInteger(b.plannedMinutes)||b.plannedMinutes<1||b.plannedMinutes>10080)throw new ValidationError('Некорректная задача или длительность')
   const scheduledAt=new Date(b.scheduledAt)
   if(!Number.isFinite(+scheduledAt)||+scheduledAt<+plan.week||+scheduledAt+b.plannedMinutes*60000>+plan.week+604800000)throw new ValidationError('Время вне недели')
+  if(b.action==='reschedule'){
+   const item=plan.items.find(i=>i.id===b.itemId&&i.taskId===b.taskId)
+   if(!item)throw new NotFoundError('Строка недоступна')
+   if(item.scheduledAt.toISOString()!==b.previousStart||item.plannedMinutes!==b.previousMinutes)throw new ConflictError('Строка изменилась. Обновите план.')
+   await tx.orgWeekItem.update({where:{id:item.id},data:{scheduledAt,plannedMinutes:b.plannedMinutes}})
+   await tx.orgWeekPlan.update({where:{id:planId},data:{journal:[...journal,{...event,itemId:item.id,taskId:item.taskId,scheduledAt:scheduledAt.toISOString(),plannedMinutes:b.plannedMinutes}]}})
+   return tx.orgWeekPlan.findUniqueOrThrow({where:{id:planId},include})
+  }
   const task=await tx.task.findFirst({where:{id:b.taskId,assigneeId:actorId,deletedAt:null,status:{notIn:['done','cancelled']}}})
   if(!task)throw new NotFoundError('Задача недоступна')
   const learning=await tx.learningAssignment.findUnique({where:{taskId:task.id},select:{userId:true,program:{select:{retiredAt:true}}}})

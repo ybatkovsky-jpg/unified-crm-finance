@@ -8,8 +8,45 @@ import { occurrencesBetween, scheduledOccurrences } from '../org/rrule'
 const day = 86400000
 type Tx = Prisma.TransactionClient
 
+// Older imports recorded taskIds only. Manual additions and removals break the link.
+function importHistory(journal: Prisma.JsonValue) {
+  const sources = new Map<string, { start: string; minutes: number; taskMinutes: number } | null>()
+  for (const e of Array.isArray(journal) ? journal : []) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue
+    if (e.action === 'recurring' && Array.isArray(e.taskIds))
+      for (const id of e.taskIds) if (typeof id === 'string') sources.set(id, null)
+    if (e.action === 'recurring' && Array.isArray(e.allocations))
+      for (const a of e.allocations) {
+        if (!a || typeof a !== 'object' || Array.isArray(a)) continue
+        if (typeof a.taskId === 'string' && a.custom === true) {
+          sources.delete(a.taskId)
+          continue
+        }
+        if (
+          typeof a.taskId === 'string' &&
+          typeof a.start === 'string' &&
+          typeof a.minutes === 'number' &&
+          typeof a.taskMinutes === 'number'
+        )
+          sources.set(a.taskId, { start: a.start, minutes: a.minutes, taskMinutes: a.taskMinutes })
+      }
+    if (
+      (e.action === 'remove' || e.action === 'add' || e.action === 'reschedule') &&
+      typeof e.taskId === 'string'
+    )
+      sources.delete(e.taskId)
+  }
+  return sources
+}
+
 // The recurrence identity and its scheduled time may fall on different UTC dates.
-async function candidates(tx: Tx, ownerId: string, week: Date) {
+async function candidates(
+  tx: Tx,
+  ownerId: string,
+  week: Date,
+  items: Map<string, import('@prisma/client').OrgWeekItem>,
+  sources: ReturnType<typeof importHistory>,
+) {
   const end = +week + 7 * day
   const from = new Date(+week - day)
   const to = new Date(Math.min(end + day, Date.now() + 5 * 366 * day))
@@ -98,11 +135,39 @@ async function candidates(tx: Tx, ownerId: string, week: Date) {
                 : null
           if (user !== ownerId) return []
         }
-        const scheduledAt = task?.dueDate ?? dueDate
+        const item = task && items.get(task.id)
+        const taskMinutes = (task ? task.durationMinutes : t.durationMinutes) ?? 60
+        const scheduledAt = item ? dueDate : (task?.dueDate ?? dueDate)
         if (scheduledAt < week || +scheduledAt >= end) return []
-        const minutes = (task ? task.durationMinutes : t.durationMinutes) ?? 60
+        const minutes = item ? (t.durationMinutes ?? 60) : taskMinutes
         const title = task?.title ?? t.title
-        const key = JSON.stringify([t.id, plannedDate, scheduledAt, minutes, title, t.functionId])
+        const previous = item ? { start: item.scheduledAt.toISOString(), minutes: item.plannedMinutes } : null
+        let protectedRow = false
+        if (item && task) {
+          const last = sources.get(task.id)
+          protectedRow =
+            last === undefined ||
+            item.actualMinutes !== null ||
+            item.functionId !== t.functionId ||
+            !item.originalDue ||
+            +item.originalDue !== +task.dueDate! ||
+            (last
+              ? last.start !== item.scheduledAt.toISOString() ||
+                last.minutes !== item.plannedMinutes ||
+                last.taskMinutes !== taskMinutes
+              : +item.scheduledAt !== +item.originalDue || item.plannedMinutes !== taskMinutes)
+        }
+        const key = JSON.stringify([
+          t.id,
+          plannedDate,
+          scheduledAt,
+          minutes,
+          title,
+          t.functionId,
+          ...(item && (+item.scheduledAt !== +scheduledAt || item.plannedMinutes !== minutes)
+            ? [item.id, previous]
+            : []),
+        ])
         const problem =
           +scheduledAt + minutes * 60000 > end
             ? 'Завершится за пределами недели'
@@ -113,6 +178,11 @@ async function candidates(tx: Tx, ownerId: string, week: Date) {
         return [
           {
             key,
+            previous,
+            protectedRow,
+            taskMinutes,
+            custom: !!task && (+task.dueDate! !== +dueDate || taskMinutes !== (t.durationMinutes ?? 60)),
+            itemId: item?.id,
             title,
             scheduledAt,
             minutes,
@@ -147,19 +217,25 @@ export async function planRecurring(ownerId: string, planId: string, selection?:
         await tx.$queryRaw`SELECT id FROM "OrgWeekPlan" WHERE id=${planId} AND "ownerId"=${ownerId} FOR UPDATE`
       const plan = await tx.orgWeekPlan.findFirst({
         where: { id: planId, ownerId },
-        include: { items: { select: { taskId: true } } },
+        include: { items: true },
       })
       if (!plan) throw new NotFoundError('План недоступен')
       if (!['draft', 'returned'].includes(plan.status)) throw new ConflictError('Редактирование недоступно')
-      const rows = await candidates(tx, ownerId, plan.week)
-      const included = new Set(plan.items.map((i) => i.taskId))
+      const itemsByTask = new Map(plan.items.map((i) => [i.taskId, i]))
+      const sources = importHistory(plan.journal)
+      const readRows = () => candidates(tx, ownerId, plan.week, itemsByTask, sources)
+      const rows = await readRows()
+      const changed = (r: (typeof rows)[number]) =>
+        r.previous && (r.previous.start !== r.scheduledAt.toISOString() || r.previous.minutes !== r.minutes)
       if (preview)
         return {
           id: planId,
+          preserved: rows.filter((r) => r.protectedRow && changed(r)).length,
           occurrences: rows
-            .filter((r) => !r.taskId || !included.has(r.taskId))
-            .map(({ key, title, scheduledAt, minutes, problem }) => ({
+            .filter((r) => !r.itemId || (!r.protectedRow && changed(r)))
+            .map(({ key, title, scheduledAt, minutes, problem, previous }) => ({
               key,
+              previous,
               title,
               scheduledAt,
               minutes,
@@ -169,22 +245,38 @@ export async function planRecurring(ownerId: string, planId: string, selection?:
       const chosen = rows.filter((r) => selected.has(r.key))
       const stale = () =>
         new ConflictError('Расписание или назначения изменились. Обновите список повторений.')
-      if (chosen.length !== selected.size || chosen.some((r) => r.problem)) throw stale()
-      const pending = chosen.filter((r) => !r.taskId || !included.has(r.taskId))
-      if (!pending.length) return { id: planId, added: 0 }
-      const ids = [...new Set(pending.map((r) => r.templateId))].sort()
+      if (chosen.length !== selected.size) throw stale()
+      const pending = chosen.filter((r) => !r.itemId)
+      const refresh = chosen.filter((r) => r.itemId && changed(r))
+      const writes = [...pending, ...refresh]
+      if (!writes.length) return { id: planId, added: 0, updated: 0 }
+      const ids = [...new Set(writes.map((r) => r.templateId))].sort()
+      await tx.$queryRaw`SELECT id FROM "TaskTemplate" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`
+      const taskIds = writes.flatMap((r) => (r.taskId ? [r.taskId] : []))
+      if (taskIds.length)
+        await tx.$queryRaw`SELECT id FROM "Task" WHERE id IN (${Prisma.join(taskIds)}) ORDER BY id FOR SHARE`
+      const fresh = new Map((await readRows()).map((r) => [r.key, r]))
+      if (
+        writes.some((r) => {
+          const current = fresh.get(r.key)
+          return !current || current.problem || current.protectedRow
+        })
+      )
+        throw stale()
       for (const id of ids) {
         const dates = pending.filter((r) => r.templateId === id && !r.taskId).map((r) => r.plannedDate)
         if (dates.length) await taskTemplates.materializeInTransaction(tx, id, new Date(), false, dates)
       }
-      const tasks = await tx.task.findMany({
-        where: {
-          assigneeId: ownerId,
-          deletedAt: null,
-          status: { notIn: ['done', 'cancelled'] },
-          OR: pending.map(({ templateId, plannedDate }) => ({ templateId, plannedDate })),
-        },
-      })
+      const tasks = !pending.length
+        ? []
+        : await tx.task.findMany({
+            where: {
+              assigneeId: ownerId,
+              deletedAt: null,
+              status: { notIn: ['done', 'cancelled'] },
+              OR: pending.map(({ templateId, plannedDate }) => ({ templateId, plannedDate })),
+            },
+          })
       const items = pending.map((row) => {
         const task = tasks.find(
           (t) => t.templateId === row.templateId && t.plannedDate?.getTime() === +row.plannedDate,
@@ -207,7 +299,13 @@ export async function planRecurring(ownerId: string, planId: string, selection?:
           plannedMinutes: row.minutes,
         }
       })
-      await tx.orgWeekItem.createMany({ data: items })
+      if (items.length) await tx.orgWeekItem.createMany({ data: items })
+      for (const row of refresh) {
+        await tx.orgWeekItem.update({
+          where: { id: row.itemId! },
+          data: { scheduledAt: row.scheduledAt, plannedMinutes: row.minutes },
+        })
+      }
       const journal = Array.isArray(plan.journal) ? plan.journal : []
       await tx.orgWeekPlan.update({
         where: { id: planId },
@@ -219,11 +317,27 @@ export async function planRecurring(ownerId: string, planId: string, selection?:
               at: new Date().toISOString(),
               actorId: ownerId,
               taskIds: items.map((i) => i.taskId),
+              allocations: [
+                ...items.map((i, index) => ({
+                  custom: fresh.get(pending[index].key)!.custom,
+                  taskId: i.taskId,
+                  start: i.scheduledAt.toISOString(),
+                  minutes: i.plannedMinutes,
+                  taskMinutes: i.plannedMinutes,
+                })),
+                ...refresh.map((r) => ({
+                  taskId: r.taskId!,
+                  start: r.scheduledAt.toISOString(),
+                  minutes: r.minutes,
+                  taskMinutes: r.taskMinutes,
+                  previous: r.previous,
+                })),
+              ],
             },
           ],
         },
       })
-      return { id: planId, added: items.length }
+      return { id: planId, added: items.length, updated: refresh.length }
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15000 },
   )

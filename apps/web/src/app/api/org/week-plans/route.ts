@@ -11,7 +11,7 @@ export async function GET(){
  if(!actor)return NextResponse.json({error:'Unauthorized'},{status:401})
  const denied=requireSectionAccess(actor,'org')||requireSectionAccess(actor,'tasks')
  if(denied)return denied
- const plans=await prisma.orgWeekPlan.findMany({where:{OR:[{ownerId:actor.id},{reviews:{some:{reviewerId:actor.id}}}]},include:{items:{include:{task:{select:{id:true,title:true,type:true,status:true,dueDate:true}}}},reviews:true},orderBy:{week:'desc'},take:100})
+ const plans=await prisma.orgWeekPlan.findMany({where:{OR:[{ownerId:actor.id},{reviews:{some:{reviewerId:actor.id}}}]},include:{items:{orderBy:[{scheduledAt:'asc'},{id:'asc'}],include:{task:{select:{id:true,title:true,type:true,status:true,dueDate:true}}}},reviews:true},orderBy:{week:'desc'},take:100})
  const tasks=await prisma.task.findMany({where:{assigneeId:actor.id,deletedAt:null,status:{notIn:['done','cancelled']}},select:{id:true,title:true,type:true,dueDate:true,orgFunctionId:true,durationMinutes:true,LearningAssignment:{select:{id:true,program:{select:{title:true,version:true,retiredAt:true}}}}},take:500,orderBy:{dueDate:'asc'}})
  const assignments=await prisma.functionAssignment.findMany({where:{functionId:{in:[...new Set(tasks.flatMap(t=>t.orgFunctionId?[t.orgFunctionId]:[]))]},OrgFunction:{deletedAt:null},User:{isActive:true,deletedAt:null}},select:{functionId:true,role:true,userId:true}})
  const functions=await prisma.functionAssignment.findMany({where:{userId:actor.id,OrgFunction:{deletedAt:null}},select:{functionId:true,OrgFunction:{select:{name:true}}}})
