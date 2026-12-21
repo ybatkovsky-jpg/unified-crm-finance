@@ -1,3 +1,4 @@
+import { releaseProductionReservations } from './production-reservation-release'
 import { productionContext } from './production-history'
 import { allowedStatus, editable, incompleteFactoryStages, knownStatus, templateCode } from './production-policy'
 import {lockFinancialWriter} from './financial-lock-order'
@@ -113,6 +114,8 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  for(const key of ['partnerId','notes'] as const){if(b[key]!==undefined){if(b[key]!==null&&typeof b[key]!=='string')throw new ValidationError('Некорректное поле '+key);data[key]=b[key] as string|null}}
  if(b.type!==undefined){if(b.type!==null&&!['PLATE','COUNTERTOP'].includes(b.type as string))throw new ValidationError('Выберите вид производства.');data.type=b.type as string|null}
  if(b.attributes!==undefined){if(!b.attributes||typeof b.attributes!=='object'||Array.isArray(b.attributes))throw new ValidationError('Некорректные атрибуты.');data.attributes=b.attributes as Prisma.InputJsonValue}
+ if(b.status==='completed')await releaseProductionReservations(tx,id,p.projectId,actor.id,'Завершение производственного наряда')
+ if(b.materialMode==='partner_materials'&&p.materialMode!=='partner_materials'&&await tx.warehouseReservation.findFirst({where:{productionId:id,remaining:{gt:0}},select:{id:true}}))throw new ConflictError('Сначала освободите производственные резервы.')
  await productionContext(tx,actor.id,'update')
  return tx.production.update({where:{id},data:{...data,updatedAt:new Date()},include})
  },{isolationLevel:'ReadCommitted'})
@@ -131,6 +134,7 @@ export async function deleteProduction(id:string,actor:SessionUser){
    {assigneeId:{not:null}},{notes:{not:null}},{delayReason:{not:null}},{customReason:{not:null}},{expectedCompletionDate:{not:null}}
  ]},select:{id:true}})||await tx.productionMail.findFirst({where:{productionId:id},select:{id:true}}))
    throw new ConflictError('По наряду уже есть история.')
+ if(await tx.warehouseReservation.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть история резервирования.')
  if(await tx.warehouseTransaction.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть складские списания.')
  await productionContext(tx,actor.id,'delete')
  return tx.production.update({where:{id},data:{deletedAt:new Date()}})
