@@ -1,0 +1,45 @@
+{
+  "stamp": "8604053d412b",
+  "checks": [
+    {
+      "id": "03B missing key 400",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"idempotencyKey is required.\"} productionCount=0"
+    },
+    {
+      "id": "03B first create201",
+      "ok": true,
+      "detail": "http201 id=6c9f6d1f-237f-4993-bd49-a344708cffde stages=8"
+    },
+    {
+      "id": "03B replay same key/payload same production",
+      "ok": true,
+      "detail": "http201 id2=6c9f6d1f-237f-4993-bd49-a344708cffde productionCount=1"
+    },
+    {
+      "id": "03B one idempotency+one outbox",
+      "ok": true,
+      "detail": "{'status': 'processed', 'attempts': 1, 'lastError': None}"
+    },
+    {
+      "id": "03B changed payload same key409",
+      "ok": true,
+      "detail": "http409 body={\"error\":\"Conflict\",\"message\":\"Ключ идемпотентности уже использован с другим содержимым запроса.\"} count=1"
+    },
+    {
+      "id": "03B different key independent",
+      "ok": true,
+      "detail": "http201 id=1b70892d-2f6d-4406-9015-e06ecfe07d56 count=2"
+    },
+    {
+      "id": "03B concurrent same key→one production/8 stages",
+      "ok": true,
+      "detail": "http=[201, 201] ids=['9556fd94-5bc3-4787-b464-6b2d7fb83a9a', '9556fd94-5bc3-4787-b464-6b2d7fb83a9a'] productionCount=1 stages=8; bodies=['{\"data\":{\"id\":\"9556fd94-5bc3-4787-b464-6b2d7fb83a9a\",\"projectId\":\"aed0e96c-e2b6-4b89-b8ef-8624151203', '{\"data\":{\"id\":\"9556fd94-5bc3-4787-b464-6b2d7fb83a9a\",\"projectId\":\"aed0e96c-e2b6-4b89-b8ef-8624151203']"
+    },
+    {
+      "id": "03B replay after server restart",
+      "ok": true,
+      "detail": "http201 returnedId=6c9f6d1f-237f-4993-bd49-a344708cffde expected=6c9f6d1f-237f-4993-bd49-a344708cffde productionCount=3 taskCount=1 expectedTasks=1 idemRows=1"
+    }
+  ]
+}
