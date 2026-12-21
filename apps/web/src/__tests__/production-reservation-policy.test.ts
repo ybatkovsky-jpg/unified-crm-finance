@@ -1,3 +1,5 @@
+import {vi} from 'vitest'
+vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-secret-not-for-runtime'})
 import {describe,it,expect} from 'vitest'
 import {parseProductionReserve,productionReserveRoles} from '../lib/db/production-reservation'
 const valid={warehouseItemId:'stock',bomItemId:'bom',quantity:1.25,reason:'Synthetic allocation',idempotencyKey:'reserve-test-00001'}
