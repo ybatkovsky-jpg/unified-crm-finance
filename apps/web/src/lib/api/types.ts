@@ -699,6 +699,7 @@ export interface ProductionCreateInput {
 export interface ProductionUpdateInput {
   status?: string | null;
   materialsReceived?: boolean;
+  partnerMaterialsConfirmed?: true;
   partnerId?: string | null;
   materialMode?: string | null;
   type?: string | null;
