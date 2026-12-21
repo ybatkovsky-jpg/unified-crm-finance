@@ -46,8 +46,16 @@ function toMicros(value: number, source: 'requested' | 'stored' = 'stored'): num
   // Only IEEE-754 representation noise is tolerated, never a positive demand
   // tolerance. The relative part keeps large valid 6-decimal values accepted.
   const representableNoise = Math.max(1e-6, Math.abs(scaled) * Number.EPSILON * 8);
-  if (Math.abs(scaled - micros) > representableNoise || !Number.isSafeInteger(micros)) throw invalid;
+  if (micros <= 0 || Math.abs(scaled - micros) > representableNoise || !Number.isSafeInteger(micros)) throw invalid;
   return micros;
+}
+
+function checkedAddMicros(current: number, next: number): number {
+  const sum = current + next;
+  if (!Number.isSafeInteger(sum)) {
+    throw new ConflictError('Суммарное количество по позиции закупки превышает безопасный диапазон; требуется сверка.');
+  }
+  return sum;
 }
 
 /**
@@ -111,7 +119,7 @@ export async function getPurchaseDemandSnapshot(
     if (options.excludeItemId && row.id === options.excludeItemId) continue;
     const quantityMicros = toMicros(row.quantity);
     if (row.itemStatus === 'received') {
-      receivedMicros.set(row.bomItemId, (receivedMicros.get(row.bomItemId) ?? 0) + quantityMicros);
+      receivedMicros.set(row.bomItemId, checkedAddMicros(receivedMicros.get(row.bomItemId) ?? 0, quantityMicros));
       contributing(row);
       continue;
     }
@@ -119,7 +127,7 @@ export async function getPurchaseDemandSnapshot(
       throw new ConflictError('Обнаружен неизвестный статус позиции закупки; требуется сверка.');
     }
     if (ACTIVE_STATUSES.has(row.PurchaseRequest.status)) {
-      reservedMicros.set(row.bomItemId, (reservedMicros.get(row.bomItemId) ?? 0) + quantityMicros);
+      reservedMicros.set(row.bomItemId, checkedAddMicros(reservedMicros.get(row.bomItemId) ?? 0, quantityMicros));
       contributing(row);
     } else if (!RELEASED_STATUSES.has(row.PurchaseRequest.status)) {
       throw new ConflictError('Обнаружен неизвестный статус закупочной заявки; требуется сверка.');
@@ -133,13 +141,18 @@ export async function getPurchaseDemandSnapshot(
       const demandMicros = toMicros(item.quantity);
       const receivedQtyMicros = receivedMicros.get(item.id) ?? 0;
       const reservedQtyMicros = reservedMicros.get(item.id) ?? 0;
+      const consumedMicros = checkedAddMicros(receivedQtyMicros, reservedQtyMicros);
+      const remainingMicros = demandMicros - consumedMicros;
+      if (!Number.isSafeInteger(remainingMicros)) {
+        throw new ConflictError('Остаток по позиции закупки превышает безопасный диапазон; требуется сверка.');
+      }
       return {
         id: item.id,
         name: item.name,
         demand: demandMicros / QUANTITY_SCALE,
         received: receivedQtyMicros / QUANTITY_SCALE,
         reserved: reservedQtyMicros / QUANTITY_SCALE,
-        remaining: (demandMicros - receivedQtyMicros - reservedQtyMicros) / QUANTITY_SCALE,
+        remaining: remainingMicros / QUANTITY_SCALE,
         requestIds: [...(requestIds.get(item.id) ?? new Set<string>())].sort(),
       };
     }),

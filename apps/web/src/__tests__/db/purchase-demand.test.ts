@@ -32,7 +32,7 @@ describe('OPS procurement demand per BOMItem',()=>{
   })
   it('rejects sub-micro input instead of rounding it into cumulative over-allocation',async()=>{
     const o=makeTx()
-    for(const quantity of [0.0000004,1.0000001,0.0000000001]) await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity}])).rejects.toBeInstanceOf(ValidationError)
+    for(const quantity of [0.0000004,1.0000001,0.0000000001,1e-15,Number.MIN_VALUE]) await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity}])).rejects.toBeInstanceOf(ValidationError)
   })
   it('does not use a positive tolerance at the demand boundary (micro-unit exact comparison)',async()=>{
     // 100 − 99.999999 = exactly 0.000001. Even 0.000002 (old epsilon would allow it) must fail.
@@ -42,6 +42,11 @@ describe('OPS procurement demand per BOMItem',()=>{
   })
   it('fails closed if stored quantity has sub-micro precision',async()=>{
     const o=makeTx([row('a','draft','ordered',0.0000004)])
+    await expect(getPurchaseDemandSnapshot(tx(o),'p1')).rejects.toBeInstanceOf(ConflictError)
+  })
+  it('fails closed if accumulated micro-units exceed the safe integer range',async()=>{
+    const huge=9_000_000_000
+    const o=makeTx([row('a','draft','ordered',huge),row('b','draft','ordered',huge)],[{id:'i1',name:'материал',quantity:huge}])
     await expect(getPurchaseDemandSnapshot(tx(o),'p1')).rejects.toBeInstanceOf(ConflictError)
   })
   it('rejects foreign BOM lines and draft BOM allocation',async()=>{
