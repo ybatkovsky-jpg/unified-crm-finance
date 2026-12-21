@@ -51,6 +51,35 @@ def race(f,g):
         x=pool.submit(run,f); y=pool.submit(run,g); return x.result(),y.result()
 try:
     before=warehouse()
+    # Inject a failure at the final transactional write, only for a fresh test ID.
+    from psycopg2 import sql
+    p=create(); path=url(p); c=command()
+    def snapshot():
+        return [rows(q,(p["id"],)) for q in (
+            'SELECT to_jsonb(t)::text FROM "Production" t WHERE id=%s',
+            'SELECT to_jsonb(t)::text FROM "ProductionStage" t WHERE "productionId"=%s ORDER BY id',
+            'SELECT to_jsonb(t)::text FROM "ProductionHistory" t WHERE "productionId"=%s ORDER BY id',
+            'SELECT to_jsonb(t)::text FROM "ProductionCancellation" t WHERE "productionId"=%s',
+            'SELECT id,operation FROM "ProductionWorkflowOutbox" WHERE "productionId"=%s ORDER BY id')]
+    baseline=snapshot()
+    constraint=sql.Identifier("c3_probe_"+uuid.uuid4().hex)
+    writer=psycopg2.connect(dsn)
+    try:
+        with writer,writer.cursor() as cur:
+            cur.execute("SET LOCAL lock_timeout='3s'")
+            cur.execute(sql.SQL('ALTER TABLE "ProductionWorkflowOutbox" ADD CONSTRAINT {} CHECK ("productionId" IS DISTINCT FROM %s OR operation <> %s) NOT VALID').format(constraint),(p["id"],"production:cancelled"))
+        try:
+            req(a,"POST",path+"/cancel",c,500)
+            assert snapshot()==baseline and warehouse()==before
+            print("C3_ROLLBACK_PASS",flush=True)
+        finally:
+            with writer,writer.cursor() as cur:
+                cur.execute("SET LOCAL lock_timeout='3s'")
+                cur.execute(sql.SQL('ALTER TABLE "ProductionWorkflowOutbox" DROP CONSTRAINT {}').format(constraint))
+    finally:
+        writer.close()
+    req(a,"POST",path+"/cancel",c)
+    verify(p,c,"planning")
     for old in ("planning","active","paused"):
         p=create(); path=url(p); c=command()
         if old!="planning": req(a,"PATCH",path,dict(status="active",materialsReceived=True))
