@@ -1,3 +1,5 @@
+import {vi} from 'vitest'
+vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-secret-not-for-runtime'})
 import {describe,it,expect} from 'vitest'
 import {selectIssueReservations} from '../lib/db/warehouse'
 const rows=[
