@@ -33,7 +33,8 @@ export async function setProductionAllocation(id:string,actor:SessionUser,value:
   const fresh=await tx.bOMItem.findUniqueOrThrow({where:{id:part.id}})
   if(fresh.bomId!==part.bomId)throw new ConflictError('Спецификация изменилась.')
   const allocations=await tx.productionMaterialAllocation.findMany({where:{bomItemId:part.id}})
-  const other=allocations.filter(a=>a.productionId!==id).reduce((n,a)=>n+a.quantityMicros,0n)
+  const capacity=await tx.$queryRaw<Array<{occupied:string}>>`SELECT coalesce(sum("occupiedMicros"),0)::text AS occupied FROM crm_d_allocation_capacity WHERE "bomItemId"=${part.id} AND "productionId"<>${id}`
+  const other=BigInt(capacity[0].occupied)
   const quantityMicros=BigInt(command.quantityMicros)
   if(other+quantityMicros>BigInt(warehouseQuantityMicros(fresh.quantity,true)))throw new ConflictError('Превышена потребность спецификации.')
   const reserves=await tx.warehouseReservation.findMany({where:{productionId:id,bomItemId:part.id,source:'production',remaining:{gt:0}},select:{remaining:true}})
