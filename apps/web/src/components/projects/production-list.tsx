@@ -241,7 +241,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
             </div>
           )}
 
-          <ProductionReadiness id={production.id} revision={JSON.stringify(production)} />
+          <ProductionReadiness id={production.id} revision={JSON.stringify(production)} canAllocate={canEdit && canConfirmPartner && production.status==="planning" && production.materialMode==="our_materials"} />
           {partnerMode && <p className="text-sm">{production.partnerMaterialsConfirmedAt ? "Наличие материалов партнёра подтверждено: "+new Date(production.partnerMaterialsConfirmedAt).toLocaleString("ru-RU") : "Наличие материалов партнёра не подтверждено"}</p>}
           {canEdit && mutable && partnerMode && !production.partnerMaterialsConfirmedAt && canConfirmPartner && production.partnerId && <Button size="sm" variant="outline" disabled={updatingId!==null} onClick={()=>updateProduction(production.id,{partnerMaterialsConfirmed:true})}>Подтвердить наличие материалов партнёра</Button>}
           {canEdit && mutable && production.status==="planning" && !production.partnerConfirmedAt && !production.partnerMaterialsConfirmedAt && <label className="flex flex-wrap items-center gap-2 text-sm">Режим материалов
