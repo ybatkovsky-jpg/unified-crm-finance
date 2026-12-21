@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.hoisted(() => { process.env.AUTH_SECRET ??= 'warehouse-unit-test-secret-only' })
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
-import { warehouseQuantityMicros, microsToQuantity, allocateManualReservationsFifo, safeAddMicros } from '@/lib/db/warehouse'
+import { warehouseQuantityMicros, microsToQuantity, allocateManualReservationsFifo, safeAddMicros, sumWarehouseQuantitiesMicros } from '@/lib/db/warehouse'
 
 const d = (time: string) => new Date(time)
 
@@ -41,6 +41,12 @@ describe('warehouse integer micro-unit boundary', () => {
     expect(microsToQuantity(9_007_199_254_740_990)).toBe(9_007_199_254.74099)
     expect(() => microsToQuantity(Number.MAX_SAFE_INTEGER)).toThrow(/вне безопасного диапазона/)
     expect(() => safeAddMicros(9_007_199_254_740_990, 2)).toThrow(/Переполнение/)
+  })
+
+  it('OPS-FIX-02G.2 sums fractional stored movements exactly after micro conversion', () => {
+    expect(sumWarehouseQuantitiesMicros([0.1, 0.2, 0.3])).toBe(600_000)
+    expect(sumWarehouseQuantitiesMicros([0.1, 0.2])).toBe(300_000)
+    expect(() => sumWarehouseQuantitiesMicros([9_007_199_254.74099, 1])).toThrow(/Переполнение/)
   })
 })
 

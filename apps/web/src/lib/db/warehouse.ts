@@ -57,6 +57,11 @@ export function safeAddMicros(a: number, b: number): number {
   return sum;
 }
 
+/** Exact sum of stored quantity values: parse each to micros, then integer-add safely. */
+export function sumWarehouseQuantitiesMicros(values: number[], label = 'warehouse quantity'): number {
+  return values.reduce((sum, value) => safeAddMicros(sum, quantityMicros(value, label, true)), 0);
+}
+
 export function warehouseQuantityMicros(value: unknown, allowZero = false): number {
   return quantityMicros(value, 'quantity', allowZero);
 }
@@ -338,8 +343,12 @@ export class WarehouseRepository {
           if(!['active','completed'].includes(production.status)||production.materialMode==='partner_materials'||!production.materialsReceivedAt)
             throw new ConflictError('Наряд не готов к списанию наших материалов.');
         }
-        const used=await tx.warehouseTransaction.aggregate({where:{type:'out',bomItemId:input.bomItemId},_sum:{quantity:true}});
-        const usedM = quantityMicros(used._sum.quantity ?? 0, 'used specification quantity', true);
+        // OPS-FIX-02G.2: never aggregate Float quantities in PostgreSQL.
+        // PostgreSQL sum(0.1::float8 + 0.2::float8) = 0.30000000000000004,
+        // which strict micro parsing would reject on a valid third writeoff.
+        // Read stored values, normalize each to safe integer micros, then add exactly.
+        const usedRows=await tx.warehouseTransaction.findMany({where:{type:'out',bomItemId:input.bomItemId},select:{quantity:true}});
+        const usedM = sumWarehouseQuantitiesMicros(usedRows.map(row => row.quantity), 'used specification quantity');
         if (safeAddMicros(usedM, inputM) > quantityMicros(specification.quantity, 'specification quantity', true))
           throw new ConflictError('Превышено количество по спецификации с учётом предыдущих списаний.');
       }
