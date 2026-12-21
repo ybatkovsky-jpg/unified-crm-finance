@@ -2494,6 +2494,24 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const livePrefix='/api/projects/'+p.id
  assert.equal((await call(livePrefix)).kickoff.ready,true)
  await call(livePrefix,{status:'active'},200,'PATCH',managerAuth)
+ const cancelOrder=await supplyCall(livePrefix+'/productions',{title:'C3 cancellation',materialMode:'our_materials',idempotencyKey:'smoke-prod-c3-'+stamp},201)
+ const cancelRoot='/api/productions/'+cancelOrder.id
+ const cancelCommand={reason:'Synthetic smoke cancellation',idempotencyKey:'smoke-cancel-c3-'+stamp}
+ await call(cancelRoot+'/cancel',cancelCommand,401,'POST',{})
+ await call(cancelRoot+'/cancel',cancelCommand,403,'POST',managerAuth)
+ await call(cancelRoot+'/cancel',{...cancelCommand,reason:''},400,'POST')
+ const firstCancel=await call(cancelRoot+'/cancel',cancelCommand,200,'POST')
+ assert.equal(firstCancel.status,'cancelled')
+ assert.equal(firstCancel.replayed,false)
+ const repeatCancel=await call(cancelRoot+'/cancel',cancelCommand,200,'POST')
+ assert.equal(repeatCancel.replayed,true)
+ await call(cancelRoot+'/cancel',{...cancelCommand,reason:'changed'},409,'POST')
+ await call(cancelRoot,{status:'active'},409,'PATCH')
+ await call(cancelRoot,undefined,409,'DELETE')
+ assert.equal(await debtDb.productionCancellation.count({where:{productionId:cancelOrder.id}}),1)
+ assert.equal(await debtDb.productionHistory.count({where:{productionId:cancelOrder.id,action:'cancel'}}),1)
+ assert.equal(await debtDb.productionWorkflowOutbox.count({where:{productionId:cancelOrder.id,operation:'production:cancelled'}}),1)
+ console.log('OPS03C3_CANCEL',cancelOrder.id)
  const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-race-'+stamp},201)
  const liveUrl='/api/productions/'+live.id
  await supplyCall(liveUrl,{status:'active'},200,'PATCH')
