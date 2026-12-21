@@ -1,0 +1,267 @@
+{
+  "stamp": "173240f83d",
+  "finishedAt": "2026-12-21T17:32:47+1000",
+  "checks": [
+    {
+      "step": "9",
+      "name": "Привязка чужого файла",
+      "ok": true,
+      "detail": "manager-a PATCH sourceFileId(manager-b file)→HTTP404; BOM sourceFileId/updatedAt unchanged=True; status=draft",
+      "evidence": {
+        "response": {
+          "error": "Not found",
+          "message": "Файл не найден."
+        }
+      }
+    },
+    {
+      "step": "1",
+      "name": "Создание и блокировка BOM",
+      "ok": true,
+      "detail": "BOM 5f54828b-99a1-4af7-8a75-d9ce1ceb4202 status=locked, items=4, total=180000.00, sourceFileId=null",
+      "evidence": null
+    },
+    {
+      "step": "2",
+      "name": "Создание закупочной заявки",
+      "ok": true,
+      "detail": "HTTP201 PR 5a74e2e7-acd8-42ff-a572-2ad9bd89c61a OPSFIX01F1-173240f83d status=draft; items=4 total=180000.000; demand all remaining0; reserved total=260",
+      "evidence": {
+        "demand": {
+          "bomId": "5f54828b-99a1-4af7-8a75-d9ce1ceb4202",
+          "projectId": "02194be2-c0fd-4fb1-909d-c6c20abba68c",
+          "bomStatus": "locked",
+          "overAllocated": false,
+          "items": [
+            {
+              "id": "394d38d6-6ced-4871-af41-a72f76ecb94a",
+              "name": "ЛДСП OPSFIX01F1 173240f83d",
+              "demand": 30,
+              "received": 0,
+              "reserved": 30,
+              "remaining": 0,
+              "requestIds": [
+                "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a"
+              ]
+            },
+            {
+              "id": "f2b36dd3-2214-4035-a2a8-ca2575748865",
+              "name": "МДФ OPSFIX01F1 173240f83d",
+              "demand": 10,
+              "received": 0,
+              "reserved": 10,
+              "remaining": 0,
+              "requestIds": [
+                "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a"
+              ]
+            },
+            {
+              "id": "ed213d4f-a4cf-483c-a955-0bb5a2d9c5b5",
+              "name": "Комплекты фурнитуры OPSFIX01F1 173240f83d",
+              "demand": 20,
+              "received": 0,
+              "reserved": 20,
+              "remaining": 0,
+              "requestIds": [
+                "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a"
+              ]
+            },
+            {
+              "id": "1a7ae072-0883-4fb3-b595-448958e4129f",
+              "name": "Кромка OPSFIX01F1 173240f83d",
+              "demand": 200,
+              "received": 0,
+              "reserved": 200,
+              "remaining": 0,
+              "requestIds": [
+                "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "3",
+      "name": "Повторная и конкурентная заявка",
+      "ok": true,
+      "detail": "new-key repeat→409; same-key replay→201 sameId=True; concurrent fresh-key→[409, 409]; PR count 1->1; demand overAllocated=False",
+      "evidence": null
+    },
+    {
+      "step": "4",
+      "name": "Отправка заявки поставщику",
+      "ok": true,
+      "detail": "status=sent sentAt=2026-12-21 07:32:45.483000; outbound EmailLog=1 to=opsfix01f1-173240f83d@example.invalid from=zakupki@company.local; repeated send→409; реальная доставка не заявляется",
+      "evidence": {
+        "emailLog": [
+          {
+            "id": "f827d554-97d1-415d-9737-411549467e4f",
+            "to": "opsfix01f1-173240f83d@example.invalid",
+            "from": "zakupki@company.local",
+            "direction": "outbound",
+            "purchaseRequestId": "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a",
+            "sentAt": "2026-12-21 07:32:45.483000"
+          }
+        ]
+      }
+    },
+    {
+      "step": "5",
+      "name": "Получение и сопоставление счёта",
+      "ok": true,
+      "detail": "Invoice 9aa63443-ac77-4bf4-9a52-6bf8ea8a6b35 INV-2026-D509F8B3 status=verified, 4 items matched, total=180000.000, linked PR=True",
+      "evidence": {
+        "invoice": {
+          "id": "9aa63443-ac77-4bf4-9a52-6bf8ea8a6b35",
+          "number": "INV-2026-D509F8B3",
+          "invoiceNumber": "OPSFIX01F1-INV-173240f83d",
+          "status": "verified",
+          "totalAmount": "180000.00",
+          "purchaseRequestId": "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a",
+          "projectId": "02194be2-c0fd-4fb1-909d-c6c20abba68c",
+          "supplierId": "93d9faa9-d00a-46f5-b70c-9661192219ff",
+          "paidAt": null
+        },
+        "items": [
+          {
+            "name": "Комплекты фурнитуры OPSFIX01F1 173240f83d",
+            "quantity": 20.0,
+            "price": "1200.00",
+            "bomItemId": "ed213d4f-a4cf-483c-a955-0bb5a2d9c5b5",
+            "isMatch": true,
+            "totalPrice": null
+          },
+          {
+            "name": "Кромка OPSFIX01F1 173240f83d",
+            "quantity": 200.0,
+            "price": "30.00",
+            "bomItemId": "1a7ae072-0883-4fb3-b595-448958e4129f",
+            "isMatch": true,
+            "totalPrice": null
+          },
+          {
+            "name": "ЛДСП OPSFIX01F1 173240f83d",
+            "quantity": 30.0,
+            "price": "3500.00",
+            "bomItemId": "394d38d6-6ced-4871-af41-a72f76ecb94a",
+            "isMatch": true,
+            "totalPrice": null
+          },
+          {
+            "name": "МДФ OPSFIX01F1 173240f83d",
+            "quantity": 10.0,
+            "price": "4500.00",
+            "bomItemId": "f2b36dd3-2214-4035-a2a8-ca2575748865",
+            "isMatch": true,
+            "totalPrice": null
+          }
+        ]
+      }
+    },
+    {
+      "step": "6",
+      "name": "Согласование счёта",
+      "ok": true,
+      "detail": "Invoice status=approved after director approve",
+      "evidence": null
+    },
+    {
+      "step": "7",
+      "name": "Оплата поставщику",
+      "ok": true,
+      "detail": "Invoice paidAt=2026-12-21 07:32:46.367000; ровно1 expense Transaction confirmed amount=180000.00, source=invoice_payment, createdBy=455772d0-50eb-419c-b853-f9a7d099fe50; project transactions before/after=1->1; fresh-key repeat→409; same-key replayHTTP=409",
+      "evidence": {
+        "transactions": [
+          {
+            "id": "d6fda2e8-639a-47fb-9883-46fdfd240f1c",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "180000.00",
+            "projectId": "02194be2-c0fd-4fb1-909d-c6c20abba68c",
+            "invoiceId": "9aa63443-ac77-4bf4-9a52-6bf8ea8a6b35",
+            "source": "invoice_payment",
+            "createdBy": "455772d0-50eb-419c-b853-f9a7d099fe50",
+            "externalId": "invoice-payment:9aa63443-ac77-4bf4-9a52-6bf8ea8a6b35:OPSFIX01F1-PAY-173240f83d"
+          }
+        ]
+      }
+    },
+    {
+      "step": "8",
+      "name": "Проверка финансового оракула",
+      "ok": true,
+      "detail": "HTTP200; received=350000 spent=180000 receivable=150000 cashResult=170000 payable=0 profit=170000 margin=49; expected received=350000.00, spent=180000, receivable=150000.00, profit=170000.00",
+      "evidence": {
+        "finance": {
+          "received": 350000,
+          "spent": 180000,
+          "receivable": 150000,
+          "cashResult": 170000,
+          "payable": 0,
+          "result": {
+            "income": 350000,
+            "expense": 180000,
+            "profit": 170000,
+            "margin": 49,
+            "transactionCount": 2,
+            "warehouseIssues": [],
+            "expenseBreakdown": {
+              "ledger": 180000,
+              "invoiceFallback": 0,
+              "delivery": 0,
+              "installation": 0,
+              "designerBonus": 0,
+              "warehouseMaterials": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "step": "10",
+      "name": "Итоговая проверка всех связанных записей",
+      "ok": true,
+      "detail": "BOM1 items4; PR count1 status=sent, request items4 ordered, duplicate lines=0, idempotency rows=1; Invoice1 approved/paid, matched items=4; ApprovalRequest payment=1 approved; Transactions project=[('income', 'confirmed', '350000.00', 'manual'), ('expense', 'confirmed', '180000.00', 'invoice_payment')]; WarehouseItem=0 WarehouseTransaction=0 WarehouseReservation=0; EmailLog=1",
+      "evidence": {
+        "pr": [
+          {
+            "id": "5a74e2e7-acd8-42ff-a572-2ad9bd89c61a",
+            "status": "sent"
+          }
+        ],
+        "invoice": [
+          {
+            "id": "9aa63443-ac77-4bf4-9a52-6bf8ea8a6b35",
+            "status": "approved",
+            "paidAt": "2026-12-21 07:32:46.367000"
+          }
+        ],
+        "approvals": [
+          {
+            "id": "a8fa0e4d-2f10-4a9e-9236-1fe43095e06a",
+            "status": "approved",
+            "type": "payment",
+            "amount": "180000.00"
+          }
+        ],
+        "transactions": [
+          {
+            "id": "6dc59548-82b5-4f1a-9182-db38ed0d3a20",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "source": "manual"
+          },
+          {
+            "id": "d6fda2e8-639a-47fb-9883-46fdfd240f1c",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "180000.00",
+            "source": "invoice_payment"
+          }
+        ]
+      }
+    }
+  ]
+}

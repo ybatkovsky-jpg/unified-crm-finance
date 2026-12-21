@@ -1,0 +1,184 @@
+{
+  "database": "unified_crm_opsfix01f_uat06",
+  "fromOriginal": "unified_crm_ops08_stand",
+  "migrations": 2,
+  "tableCountComparisonAfterMigration": {
+    "PurchaseRequest": {
+      "original": 5,
+      "migratedClone": 5,
+      "equal": true
+    },
+    "PurchaseRequestItem": {
+      "original": 8,
+      "migratedClone": 8,
+      "equal": true
+    },
+    "Invoice": {
+      "original": 1,
+      "migratedClone": 1,
+      "equal": true
+    },
+    "InvoiceItem": {
+      "original": 4,
+      "migratedClone": 4,
+      "equal": true
+    },
+    "Transaction": {
+      "original": 8,
+      "migratedClone": 8,
+      "equal": true
+    },
+    "WarehouseItem": {
+      "original": 0,
+      "migratedClone": 0,
+      "equal": true
+    },
+    "WarehouseTransaction": {
+      "original": 0,
+      "migratedClone": 0,
+      "equal": true
+    },
+    "WarehouseReservation": {
+      "original": 0,
+      "migratedClone": 0,
+      "equal": true
+    },
+    "BOM": {
+      "original": 2,
+      "migratedClone": 2,
+      "equal": true
+    },
+    "BOMItem": {
+      "original": 5,
+      "migratedClone": 5,
+      "equal": true
+    },
+    "ApprovalRequest": {
+      "original": 1,
+      "migratedClone": 1,
+      "equal": true
+    },
+    "EmailLog": {
+      "original": 1,
+      "migratedClone": 1,
+      "equal": true
+    }
+  },
+  "financeHTTP": 200,
+  "financeData": {
+    "received": 350000,
+    "spent": 180000,
+    "receivable": 150000,
+    "cashResult": 170000,
+    "payable": 0,
+    "result": {
+      "income": 350000,
+      "expense": 180000,
+      "profit": 170000,
+      "margin": 49,
+      "transactionCount": 3,
+      "warehouseIssues": [],
+      "expenseBreakdown": {
+        "ledger": 180000,
+        "invoiceFallback": 0,
+        "delivery": 0,
+        "installation": 0,
+        "designerBonus": 0,
+        "warehouseMaterials": 0
+      }
+    }
+  },
+  "mainDemandHTTP": 200,
+  "mainDemand": {
+    "bomId": "1a463533-2d45-4506-83df-8f43469a88eb",
+    "projectId": "7fd048df-2aec-49f7-83b4-1cd63d2b38d6",
+    "bomStatus": "locked",
+    "overAllocated": false,
+    "items": [
+      {
+        "id": "85ce9b6a-3cc8-4489-ad20-9d2a8e046b9b",
+        "name": "ЛДСП",
+        "demand": 30,
+        "received": 0,
+        "reserved": 30,
+        "remaining": 0,
+        "requestIds": [
+          "6617650a-db28-4264-b3b1-7c263a6e1a4c"
+        ]
+      },
+      {
+        "id": "70ad01a5-1c7b-48b5-a1b7-1e284c60baa6",
+        "name": "МДФ",
+        "demand": 10,
+        "received": 0,
+        "reserved": 10,
+        "remaining": 0,
+        "requestIds": [
+          "6617650a-db28-4264-b3b1-7c263a6e1a4c"
+        ]
+      },
+      {
+        "id": "ea8537ff-c828-42a0-a295-765decf052b6",
+        "name": "Комплекты фурнитуры",
+        "demand": 20,
+        "received": 0,
+        "reserved": 20,
+        "remaining": 0,
+        "requestIds": [
+          "6617650a-db28-4264-b3b1-7c263a6e1a4c"
+        ]
+      },
+      {
+        "id": "1e040807-cd4a-453a-a777-033a5db646af",
+        "name": "Кромка",
+        "demand": 200,
+        "received": 0,
+        "reserved": 200,
+        "remaining": 0,
+        "requestIds": [
+          "6617650a-db28-4264-b3b1-7c263a6e1a4c"
+        ]
+      }
+    ]
+  },
+  "raceDemandHTTP": 200,
+  "raceDemand": {
+    "bomId": "5168f0f8-bb55-4156-ace0-929ca9826788",
+    "projectId": "6614db90-2c01-4eff-85dc-40121980cadd",
+    "bomStatus": "locked",
+    "overAllocated": true,
+    "items": [
+      {
+        "id": "f0d13369-3dbe-4640-b83b-16167e3dce43",
+        "name": "УАТ-06 Полигон повторной заявки",
+        "demand": 1,
+        "received": 0,
+        "reserved": 4,
+        "remaining": -3,
+        "requestIds": [
+          "00e8c597-1f06-412b-9203-17520da3c5e2",
+          "a2380678-65b9-483d-92a6-8fd0cba52b1d",
+          "ac1d808c-fb9a-4497-9b1b-76f5227d3cbf",
+          "fa8ab1db-2f98-49ee-a312-a539f141e894"
+        ]
+      }
+    ]
+  },
+  "persisted": {
+    "contract": {
+      "status": "signed",
+      "signedAt": "2026-12-21 01:10:00"
+    },
+    "mainRequest": {
+      "id": "6617650a-db28-4264-b3b1-7c263a6e1a4c",
+      "number": "PR-2026-B3A9036B",
+      "status": "sent"
+    },
+    "invoice": {
+      "id": "5b36f003-b176-40c8-b96a-a4b2faa84457",
+      "status": "approved",
+      "paidAt": "2026-12-21 01:30:00",
+      "totalAmount": "180000.00"
+    }
+  }
+}
