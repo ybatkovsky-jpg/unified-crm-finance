@@ -9,6 +9,8 @@ export async function POST(request: NextRequest, {params}: {params: Promise<{id:
   try {
     const actor = productionActor(await getSession())
     if (!canCancelProduction(actor.roleCodes)) throw new ProductionCancellationError(403,'Отменять наряды могут только администратор и директор.')
+    const expectedActor = request.headers.get('X-Production-Actor')
+    if (expectedActor !== null && expectedActor !== actor.id) throw new ProductionCancellationError(409,'Пользователь изменился. Обновите страницу.')
     const {id} = await params
     const command = parseProductionCancellationCommand(await request.json().catch(()=>null))
     const result = await cancelProduction({productionId:id,actorId:actor.id,command},productionCancellationDependencies)
