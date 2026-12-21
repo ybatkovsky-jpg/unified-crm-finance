@@ -2029,7 +2029,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  {
  const d=await call('/api/deals',{title:'E04 reserve '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
- const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
+ // OPS-FIX-01B: creating requests is allowed only against a locked BOM.
+ const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,status:'locked',updatedAt:new Date()}})
  const name='E04 reservation '+stamp,article='E04-R-'+stamp
   // OPS-FIX-01B: several live requests allocate the same BOM item; keep demand
   // above the sum exercised below (stock capacity still drives the old asserts).
