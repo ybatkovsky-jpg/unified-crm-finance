@@ -1,3 +1,4 @@
+import {canIssueProductionMaterials} from './production-material-policy';
 /**
  * WarehouseRepository — items + stock transactions (S06)
  *
@@ -344,7 +345,7 @@ export class WarehouseRepository {
         if(input.productionId){
           const production=await tx.production.findFirst({where:{id:input.productionId,projectId:specification.BOM.projectId,deletedAt:null},select:{status:true,materialMode:true,materialsReceivedAt:true}});
           if(!production)throw new NotFoundError('Наряд не найден.');
-          if(production.status!=='active'||production.materialMode==='partner_materials'||!production.materialsReceivedAt)
+          if(!canIssueProductionMaterials(production))
             throw new ConflictError('Наряд не готов к списанию наших материалов.');
         }
         // OPS-FIX-02G.2: never aggregate Float quantities in PostgreSQL.
