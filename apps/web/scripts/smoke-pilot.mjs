@@ -2146,7 +2146,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
  // UAT-02d.2a: isolated integration fixtures for cross-card issue race and
  // shortage. Successful business issues in the kitchen UAT remain UI-only.
  {
- const name='Issue race '+stamp,article='ISSUE-RACE-'+stamp
+ // OPS-FIX-02: non-empty article is unique across stock cards. This legacy
+ // cross-card race fixture represents an unbarcoded nomenclature (nullable
+ // article); cards match the BOM row by name, as the repository specifies.
+ const name='Issue race '+stamp,article=null
  const deal=await call('/api/deals',{title:name,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p}=await call('/api/deals/'+deal.id+'/convert-to-project',{},201,'POST',managerAuth)
  const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
