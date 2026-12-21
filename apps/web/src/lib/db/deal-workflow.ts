@@ -90,9 +90,10 @@ export async function syncDealWorkflow(target: Target, actorId: string, existing
           else if (!specificationReady) wanted.push({ code: 'specification', title: 'Подготовить и передать утверждённую спецификацию', role: 'technologist', stage: 'specification', days: 2 })
           else {
             if (project.BOM?.BOMItem.length && !done('materials')) wanted.push({ code: 'materials', title: 'Заказать материалы по спецификации', role: 'supply', stage: 'procurement' })
-            if (project.Production.length) completed.add('production')
+            const liveProductions = project.Production.filter(order => order.status !== 'cancelled')
+            if (liveProductions.length) completed.add('production')
             else wanted.push({ code: 'production', title: 'Подготовить производственные наряды', role: 'supply', stage: 'production' })
-            for (const order of project.Production) {
+            for (const order of liveProductions) {
               const deliver = `deliver:${order.id}`
               const send = `send:${order.id}`
               const transferred = order.ProductionMail.length > 0 || !!order.actualStartDate || order.status === 'completed'
