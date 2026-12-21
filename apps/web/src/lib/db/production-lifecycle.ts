@@ -1,3 +1,4 @@
+import {canConfirmPartnerMaterials,partnerMaterialsReady,canChangeMaterialMode} from './production-material-policy'
 import { releaseProductionReservations } from './production-reservation-release'
 import { productionContext } from './production-history'
 import { allowedStatus, editable, incompleteFactoryStages, knownStatus, templateCode } from './production-policy'
@@ -100,7 +101,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.partnerMaterialsConfirmed!==undefined){
    if(b.partnerMaterialsConfirmed!==true||Object.keys(b).length!==1)
      throw new ValidationError('Подтвердите материалы отдельной операцией.')
-   if(!actor.roleCodes.some(role=>['admin','director','supply'].includes(role)))throw new AccessError(403)
+   if(!canConfirmPartnerMaterials(actor.roleCodes))throw new AccessError(403)
    if(p.materialMode!=='partner_materials'||!p.partnerId)
      throw new ConflictError('Укажите партнёра и режим его материалов.')
    if(!await tx.counterparty.findFirst({where:{id:p.partnerId,deletedAt:null},select:{id:true}}))
@@ -111,7 +112,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.materialsReceived!==undefined&&b.materialsReceived!==true)throw new ValidationError('Подтвердите получение материалов.')
  if(b.materialMode!==undefined&&!['our_materials','partner_materials'].includes(b.materialMode as string))throw new ValidationError('Выберите режим материалов.')
  if(b.materialMode!==undefined&&b.materialMode!==p.materialMode){
-   if(p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt)throw new ConflictError('Нельзя изменить режим после подтверждения партнёра.')
+   if(!canChangeMaterialMode(p.partnerConfirmedAt,p.partnerMaterialsConfirmedAt,false))throw new ConflictError('Нельзя изменить режим после подтверждения партнёра.')
    if(await tx.warehouseTransaction.findFirst({where:{productionId:id,type:'out'},select:{id:true}}))
      throw new ConflictError('Нельзя изменить режим после списания материалов.')
  }
@@ -120,7 +121,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(changing&&b.status==='active'){
  await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.projectId} FOR UPDATE`
  if((b.materialMode??p.materialMode??'our_materials')==='our_materials'&&!p.materialsReceivedAt&&b.materialsReceived!==true)throw new ConflictError('Подтвердите доставку наших материалов партнёру.')
- if((b.materialMode??p.materialMode)==='partner_materials'&&!p.partnerMaterialsConfirmedAt)
+ if(!partnerMaterialsReady((b.materialMode??p.materialMode) as string|null,p.partnerMaterialsConfirmedAt))
    throw new ConflictError('Сначала получите подтверждение от партнёра.')
  await requireOrderKickoff(p.projectId,tx)
  if(!p.actualStartDate)data.actualStartDate=new Date()
