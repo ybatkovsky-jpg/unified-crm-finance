@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { productionsApi, ApiClientError } from "@/lib/api/productions"
 import type { ProductionData, ProductionUpdateInput } from "@/lib/api/types"
+import { useMe } from "@/components/layout/use-me"
+import { ProductionCancel } from "./production-cancel"
 import { ProductionCorrespondence } from "./production-correspondence"
 import { formatDeadlineLabel, getDeadlineInfo } from "@/lib/utils"
 
@@ -36,6 +38,7 @@ const STATUS_LABELS: Record<string, string> = {
   active: "В работе",
   completed: "Завершено",
   paused: "На паузе",
+  cancelled: "Отменён",
 }
 
 const STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline"> = {
@@ -43,6 +46,7 @@ const STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline"> = {
   active: "default",
   completed: "secondary",
   paused: "outline",
+  cancelled: "secondary",
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -68,6 +72,7 @@ function getStageStatusColor(status: string): string {
 }
 
 export function ProductionList({ projectId, canEdit = true, canEditStages = false, onUpdate }: ProductionListProps) {
+  const {me,isAdmin,isDirector,loading:meLoading}=useMe()
   const [productions, setProductions] = useState<ProductionData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -180,7 +185,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
         const mutable = editable(production.status)
         const unfinished = incompleteFactoryStages(production.ProductionStage ?? []).length
         const canStart = production.status === "planning" || production.status === "paused"
-        const deadline = production.status === "completed" ? null : getDeadlineInfo(production.plannedEndDate)
+        const deadline = !mutable ? null : getDeadlineInfo(production.plannedEndDate)
         return (
         <div
           key={production.id}
@@ -218,6 +223,14 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
             )}
           </div>
 
+          {canEdit && mutable && !meLoading && (isAdmin||isDirector) && me?.id && (
+            <ProductionCancel key={production.id+":"+me.id} id={production.id} title={title} actorId={me.id}
+              disabled={updatingId!==null} onCancelled={()=>{
+                setProductions(items=>items.map(item=>item.id===production.id?{...item,status:"cancelled"}:item))
+                onUpdate?.()
+              }}/>
+          )}
+          {production.status==="cancelled"&&<p className="text-sm text-muted-foreground">Наряд отменён. История работ и складские движения сохранены.</p>}
           {/* Partner Info */}
           {production.Counterparty && (
             <div className="text-sm text-muted-foreground">
