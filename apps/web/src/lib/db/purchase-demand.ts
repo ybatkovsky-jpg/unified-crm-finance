@@ -43,10 +43,22 @@ function toMicros(value: number, source: 'requested' | 'stored' = 'stored'): num
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw invalid;
   const scaled = value * QUANTITY_SCALE;
   const micros = Math.round(scaled);
-  // Only IEEE-754 representation noise is tolerated, never a positive demand
-  // tolerance. The relative part keeps large valid 6-decimal values accepted.
-  const representableNoise = Math.max(1e-6, Math.abs(scaled) * Number.EPSILON * 8);
-  if (micros <= 0 || Math.abs(scaled - micros) > representableNoise || !Number.isSafeInteger(micros)) throw invalid;
+  // OPS-FIX-02G.1: strict exact round-trip, no magnitude-dependent tolerance.
+  if (micros <= 0 || !Number.isSafeInteger(micros) || micros / QUANTITY_SCALE !== value) throw invalid;
+  return micros;
+}
+
+function fromMicros(micros: number): number {
+  if (!Number.isSafeInteger(micros)) throw new ConflictError('Суммарное количество по позиции закупки превышает безопасный диапазон; требуется сверка.');
+  const value = micros / QUANTITY_SCALE;
+  if (!Number.isFinite(value) || Math.round(value * QUANTITY_SCALE) !== micros) throw new ConflictError('Количество по позиции закупки вне безопасного диапазона точности.');
+  return value;
+}
+
+function storedSignedMicros(value: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new ConflictError('Некорректное сохранённое количество по позиции закупки.');
+  const micros = Math.round(value * QUANTITY_SCALE);
+  if (!Number.isSafeInteger(micros) || micros / QUANTITY_SCALE !== value) throw new ConflictError('Количество в исторических данных имеет точность выше 1e-6; требуется сверка.');
   return micros;
 }
 
@@ -149,10 +161,10 @@ export async function getPurchaseDemandSnapshot(
       return {
         id: item.id,
         name: item.name,
-        demand: demandMicros / QUANTITY_SCALE,
-        received: receivedQtyMicros / QUANTITY_SCALE,
-        reserved: reservedQtyMicros / QUANTITY_SCALE,
-        remaining: remainingMicros / QUANTITY_SCALE,
+        demand: fromMicros(demandMicros),
+        received: fromMicros(receivedQtyMicros),
+        reserved: fromMicros(reservedQtyMicros),
+        remaining: fromMicros(remainingMicros),
         requestIds: [...(requestIds.get(item.id) ?? new Set<string>())].sort(),
       };
     }),
@@ -190,7 +202,7 @@ export async function assertPurchaseDemandAvailable(
     const item = byId.get(line.bomItemId);
     if (!item) throw new NotFoundError('Позиция спецификации этого проекта не найдена.');
     const requestedQtyMicros = requestedMicros.get(requested.indexOf(line))!;
-    const remainingMicros = Math.round(item.remaining * QUANTITY_SCALE);
+    const remainingMicros = storedSignedMicros(item.remaining);
     // Historical over-allocation is never increased. A quantity edit that is
     // not above the previous value is a safe reduction, even if the old total
     // still exceeds demand and `remaining` is negative.

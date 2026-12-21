@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.hoisted(() => { process.env.AUTH_SECRET ??= 'warehouse-unit-test-secret-only' })
 vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
-import { warehouseQuantityMicros, microsToQuantity, allocateManualReservationsFifo } from '@/lib/db/warehouse'
+import { warehouseQuantityMicros, microsToQuantity, allocateManualReservationsFifo, safeAddMicros } from '@/lib/db/warehouse'
 
 const d = (time: string) => new Date(time)
 
@@ -28,6 +28,19 @@ describe('warehouse integer micro-unit boundary', () => {
   it('rejects unsafe overflow when converting micros back to stored quantity', () => {
     expect(microsToQuantity(2_123_456)).toBe(2.123456)
     expect(() => microsToQuantity(Number.MAX_SAFE_INTEGER + 1)).toThrow(/Переполнение/)
+  })
+
+  it('OPS-FIX-02G.1 rejects magnitude-dependent 7th-decimal acceptance', () => {
+    expect(() => warehouseQuantityMicros(1_000_000_000.0000005)).toThrow(/Некорректное количество/)
+    expect(warehouseQuantityMicros(1_000_000_000.000001)).toBe(1_000_000_000_000_001)
+  })
+
+  it('OPS-FIX-02G.1 rejects non-reversible MAX_SAFE boundary and guards intermediate sums', () => {
+    expect(() => warehouseQuantityMicros(9_007_199_254.740991)).toThrow(/Некорректное количество/)
+    expect(warehouseQuantityMicros(9_007_199_254.74099)).toBe(9_007_199_254_740_990)
+    expect(microsToQuantity(9_007_199_254_740_990)).toBe(9_007_199_254.74099)
+    expect(() => microsToQuantity(Number.MAX_SAFE_INTEGER)).toThrow(/вне безопасного диапазона/)
+    expect(() => safeAddMicros(9_007_199_254_740_990, 2)).toThrow(/Переполнение/)
   })
 })
 
