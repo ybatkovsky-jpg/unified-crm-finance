@@ -1,0 +1,56 @@
+{
+  "stamp": "a25c9c05",
+  "itemId": "9d81d8c1-ed2e-47e1-92e4-bdd461dccb69",
+  "checks": [
+    {
+      "name": "negative rejected",
+      "ok": true,
+      "detail": "400 {\"error\":\"Validation failed\",\"message\":\"Некорректное количество: quantity.\"}"
+    },
+    {
+      "name": "create opening",
+      "ok": true,
+      "detail": "{\"data\":{\"id\":\"9d81d8c1-ed2e-47e1-92e4-bdd461dccb69\",\"name\":\"Good a25c9c05\",\"article\":\"MixArt-a25c9c05\",\"category\":null,\"quantity\":5,\"reservedQty\":0,\"availableQ"
+    },
+    {
+      "name": "normalized duplicate rejected",
+      "ok": true,
+      "detail": "409 {\"error\":\"Conflict\",\"message\":\"Артикул уже используется другой складской карточкой.\"}"
+    },
+    {
+      "name": "opening movement ledger",
+      "ok": true,
+      "detail": "{'quantity': 5.0, 'reservedQty': 0.0, 'availableQty': 5.0} [{'type': 'in', 'quantity': 5.0, 'notes': 'Начальный остаток'}]"
+    },
+    {
+      "name": "idempotent reserve replay",
+      "ok": true,
+      "detail": "http 201/201 sameTx=True state={'quantity': 5.0, 'reservedQty': 3.0, 'availableQty': 2.0} tx=[('in', 5.0), ('reserve', 3.0)] res=[{'id': '4327376d-817e-4259-a3e2-036d086117b9', 'quantity': 3.0, 'remaining': 3.0, 'source': 'manual', 'createdBy': '2d289cc9-6d97-4271-b1a2-1af7e12ab05d', 'reason': 'Резерв по производственному наряду UAT07'}]"
+    },
+    {
+      "name": "manual partial release ledger",
+      "ok": true,
+      "detail": "201 {\"data\":{\"deliveryId\":null,\"deliveryInvoiceItemId\":null,\"id\":\"e44e0e06-a92c-42d8-b81a-c6608d1f8548\",\"warehouseItemId\":\"9 state={'quantity': 5.0, 'reservedQty': 2.0, 'availableQty': 3.0} ledger=[{'remaining': 2.0, 'source': 'manual', 'createdBy': '2d289cc9-6d97-4271-b1a2-1af7e12ab05d', 'reason': 'Резерв по производственному наряду UAT07'}]"
+    },
+    {
+      "name": "accountant@local generic reserve forbidden",
+      "ok": true,
+      "detail": "403 {\"error\":\"Forbidden\",\"message\":\"Бухгалтер имеет доступ к складским остаткам только на чтение.\"}"
+    },
+    {
+      "name": "manager-b@local generic reserve forbidden",
+      "ok": true,
+      "detail": "403 {\"error\":\"Forbidden\",\"message\":\"Менеджер может списывать материалы только по спецификации доступного проекта.\"}"
+    },
+    {
+      "name": "delete card with history forbidden",
+      "ok": true,
+      "detail": "409 {\"error\":\"Conflict\",\"message\":\"Нельзя удалить складскую карточку с историей движений или связанными резервами.\"}"
+    },
+    {
+      "name": "idempotent replay after server restart",
+      "ok": true,
+      "detail": "http201 body={\"data\":{\"deliveryId\":null,\"deliveryInvoiceItemId\":null,\"id\":\"9d98bcbf-22cb-40ec-8bdf-684671e7cf5d\",\"warehouseItemId\":\"9d81d8c1-ed trs=[('in', 5.0), ('reserve', 3.0), ('release', 1.0)] state={'quantity': 5.0, 'reservedQty': 2.0, 'availableQty': 3.0} ledger=[{'remaining': 2.0, 'source': 'manual', 'createdBy': '2d289cc9-6d97-4271-b1a2-1af7e12ab05d', 'reason': 'Резерв по производственному наряду UAT07'}]"
+    }
+  ]
+}

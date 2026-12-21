@@ -1,0 +1,39 @@
+# OPS-FIX-02B…E — первый реализованный срез (ветка fix/warehouse-integrity)
+
+Коммит: `2d7125dba9a89cda49e30dbcc8a10def17e40bce`, запушен в `origin/fix/warehouse-integrity`. База `84860bc`; `main`=`3c6e6bc` не изменён, production не затронут. Владелец утвердил WH-POLICY-01…08 и WH-TECH-01…08, разрешил OPS-FIX-02B…F локально.
+
+## Реализовано в коммите
+
+- **02B валидация/БД:** `warehouse.create` валидирует finite/6-decimal/nonnegative quantity; начальный `reservedQty` запрещён (резерв только отдельной ledger-операцией); положительный начальный остаток создаёт отдельное движение `in` «Начальный остаток» (WH-TECH01,07). `applyTransaction` использует micro-unit validation (WH-TECH02). Миграция `20261222100000_warehouse_integrity`: CHECK WarehouseItem quantity/reserved/available неотрицательны и конечны, `available=quantity−reserved`; CHECK WarehouseTransaction type/qty>0 finite/unitCost; FK WarehouseReservation→WarehouseItem/PurchaseRequestItem/Project/BOMItem; partial unique index `lower(btrim(article))` для непустых артикулов. Репозиторий create/update проверяет дубль артикула и возвращает 409; API POST/PATCH маппят conflict. Миграция additive/constraints-only, исторические строки не меняет; на БД с несовместимыми данными CHECK/индекс отклонит миграцию (нужен preflight).
+- **02C идемпотентность:** новая таблица `WarehouseOperationIdempotency` (actorId, operation, key, requestHash, warehouseItemId, transactionId?, createdAt; unique actor+operation+key; transactionId unique). `applyTransaction` при переданном idempotencyKey: lookup до lock и повторно после ожидания item-lock; same actor+key+hash → возвращает существующую транзакцию/актуальный item; другой payload →409; запись создаётся в той же tx; P2002 гонка → replay/conflict. Проверка после перезапуска сервера PASS. API client добавляет `crypto.randomUUID()` ключ к UI-транзакциям; API принимает body/header, валидирует 16…128.
+- **02D резервы:** `WarehouseReservation` расширен nullable purchaseRequestItemId/projectId/bomItemId, source default `purchase_request`, createdBy, reason; manual origin CHECK требует purchaseRequestItemId NULL + createdBy + reason. Generic manual reserve без bomItemId требует actor+notes/основание, создаёт ledger source=manual/createdBy/reason; release без reservationId уменьшает manual ledger FIFO; addressed reservations и purchase-request reserve/release работают как раньше. Убран clamp Math.max; отрицательные/NaN остатки отвергаются. Адресные reserved учитываются отдельно от manual.
+- **02E права:** POST /api/warehouse create — только admin/director/supply/storekeeper/technologist; accountant и manager denied. POST /api/warehouse/[id]/transactions: accountant (без elevated-роли) — 403 read-only; manager-дизайнер без elevated-роли может только `out` с `bomItemId` (requireBomAccess проверяет доступный проект); generic reserve/release/in для него 403. GET складских остатков для accountant остаётся доступен. UI-кнопки не считаются защитой — проверки на сервере.
+- **WH-TECH05:** `warehouse.delete` запрещает удаление при любых WarehouseTransaction или WarehouseReservation →409.
+- **WH-TECH06:** миграция блокируется существующими несовместимыми данными, автоисправления нет.
+- **Остаточные ограничения:** UI-объём WH-12 ещё не выполнялся; полный повтор UAT-07 API и CI на этом коммите — в процессе; unit-тесты на новую складскую логику ещё не добавлены (есть live-проверка). Часть 02F впереди.
+
+## Фактические проверки
+
+- `npx tsc --noEmit` exit0.
+- `npm test`: 1226 passed/10 skipped (112 файлов passed +7 skipped); существующие тесты проходят.
+- `next build` exit0.
+- Новая миграция применена на свежей isolated `unified_crm_uat07_fixed` (original copy, всего migrations включая новую); на старом UAT07 clone с намеренно созданным negative item миграция была бы отклонена CHECK (ожидаемо).
+- Live-check на `127.0.0.1:3153` — **10/10 PASS** (`opsfix02-live-check.json`):
+  1) negative quantity −5 →400 (не создана);
+  2) create qty5 →201 + одно opening movement `in` quantity5 notes «Начальный остаток»;
+  3) дубль артикула `  mixart-…  ` (lower/trim) →409;
+  4) idempotent reserve3 два раза с одним ключом →[201,201], same transaction id, reservedQty3, one reserve tx;
+  5) ledger reservation source=manual createdBy=supply reason задан;
+  6) manual partial release1 → reservedQty2, ledger remaining2 (после исправления адресной суммы);
+  7) accountant generic reserve →403;
+  8) manager-b generic reserve →403;
+  9) admin DELETE карточки с историей →409, item остаётся;
+  10) idempotent replay после перезапуска сервера →201, тот же transaction id; in/reserve/release counts 1/1/1, state qty5 reserved2 available3, ledger remaining2.
+- GitHub Actions CRM container run `50768711614` на `2d7125d` запущен; результат фиксируется отдельно.
+
+## Что осталось до приёмки UAT-07
+
+1. Полностью переиграть UAT-07 API на fixed build (ожидаемы WH01/04/11 PASS) и добавить/обновить автотесты.
+2. Проверить CI (smoke-pilot) на новом коммите; исправить несовместимости старых фикстур при необходимости.
+3. Выполнить обязательный UI WH-12 360/768/1440px, screenshots/browser errors.
+4. Полная регрессия UAT-06 и evidence-публикация; затем передать Вере. UAT-07 пока НЕ принят; merge/deploy/UAT-08/KVANT запрещены.
