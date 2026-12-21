@@ -247,7 +247,7 @@ await supplyCall(plateUrl,{status:'active'},409,'PATCH')
 await supplyCall(plateUrl,{materialsReceived:true},200,'PATCH')
 for(const url of [plateUrl,topUrl]){
  await supplyCall(url,{status:'active'},200,'PATCH')
- await supplyCall(url,{status:'completed'},200,'PATCH')
+ await supplyCall(url,{status:'completed'},409,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
@@ -311,6 +311,50 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  }finally{await mailDb.$disconnect()}
 }
 
+// OPS-FIX-03C.1: only factory work gates readiness. No fake delivery or installation.
+async function finishFactoryStages(url) {
+ const codes=['ZAKAZ_MATERIALOV','POSTUPLENIE','RASKROY','POLIROVKA','KONTROL_KACHESTVA','UPAKOVKA']
+ const rows=await supplyCall(url+'/stages')
+ assert.equal(rows.length,8)
+ const before=await supplyCall(url)
+ const first='/api/stages/'+rows.find(r=>r.code===codes[0]).id
+ await call(first,undefined,409,'DELETE')
+ await call(first,{code:'REPLACED'},409,'PATCH')
+ await supplyCall(url,{progress:100},409,'PATCH')
+ await supplyCall(url,{status:'completed'},409,'PATCH')
+ await supplyCall(url,undefined,409,'DELETE')
+ assert.deepEqual(await supplyCall(url),before)
+ for(const code of codes){
+   const path='/api/stages/'+rows.find(r=>r.code===code).id
+   await call(path,{status:'active'},200,'PATCH')
+   if(code==='UPAKOVKA') await supplyCall(url,{status:'completed'},409,'PATCH')
+   const stage=await call(path,{status:'completed'},200,'PATCH')
+   assert.ok(stage.completedAt)
+ }
+ await supplyCall(url,{status:'completed',materialMode:'our_materials'},409,'PATCH')
+}
+for(const url of [plateUrl,topUrl]){
+ await finishFactoryStages(url)
+ const finished=await supplyCall(url,{status:'completed'},200,'PATCH')
+ assert.equal(finished.progress,100)
+ assert.ok(finished.actualEndDate)
+ const snapshot=await supplyCall(url)
+ const external=snapshot.ProductionStage.filter(s=>['DOSTAVKA','MONTAZH'].includes(s.code))
+ assert.equal(external.length,2)
+ assert.ok(external.every(s=>s.status==='pending'))
+ for(const body of [{status:'completed'},{status:'active'},{progress:100},{notes:'late'},
+   {type:'COUNTERTOP',plannedEndDate:'2099-01-02'},{materialMode:'partner_materials'},
+   {partnerId:null},{attributes:{test:true}},{materialsReceived:true}]){
+   await supplyCall(url,body,409,'PATCH')
+ }
+ await supplyCall(url,undefined,409,'DELETE')
+ await supplyCall(url+'/mail',{action:'confirm-date',date:agreedDate},409)
+ await call(url+'/stages',{code:'late',name:'Late',order:10},409,'POST')
+ await call('/api/stages/'+external[0].id,{status:'completed'},409,'PATCH')
+ await call('/api/stages/'+external[0].id,undefined,409,'DELETE')
+ assert.deepEqual(await supplyCall(url),snapshot)
+ console.log('OPS03C1_TERMINAL',url,finished.actualEndDate)
+}
 for(const link of [{projectId:project.id},{dealId:deal.id},{contactId:client.id}]){
   await call('/api/tasks',{title:'Чужая задача',...link},404,'POST',otherManagerAuth)
 }
@@ -745,7 +789,7 @@ const [closeRace,mailRace]=await Promise.all([
  ]),
  fetch(new URL(topUrl+'/mail',base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:agreedDate})})
 ])
-assert.ok([200,409].includes(mailRace.status),'mail/closure overlap: '+mailRace.status+' '+await mailRace.text())
+assert.equal(mailRace.status,409,'mail/closure overlap: '+mailRace.status+' '+await mailRace.text())
 assert.deepEqual(closeRace.map(x=>x.status).sort(),[200,409])
 const closeRaceBodies=await Promise.all(closeRace.map(x=>x.json()))
 let closed
@@ -759,7 +803,7 @@ if(closeRace[0].status===200){
 const closedMailRecord=(await supplyCall(prefix+'/productions')).find(row=>row.id===top.id)
 assert.equal(closedMailRecord.plannedEndDate.slice(0,10),agreedDate)
 assert.ok(Date.parse(closedMailRecord.partnerConfirmedAt)<=Date.parse(closed.project.completedAt),'date confirmation must precede closure')
-if(closeRace[0].status===409)assert.equal(mailRace.status,200,'failed closure leaves project open')
+assert.equal(closedMailRecord.status,'completed','production remains terminal regardless of project race')
 const repeatedMail=await Promise.all(Array.from({length:4},()=>supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)))
 assert.equal(repeatedMail.length,4)
 assert.deepEqual((await supplyCall(prefix+'/productions')).find(row=>row.id===top.id),closedMailRecord)
@@ -2431,6 +2475,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call(root,{status:'active',materialsReceived:true},409,'PATCH',managerAuth)
  assert.equal((await debtDb.production.findUnique({where:{id:order.id}})).materialsReceivedAt,null)
  await call(root,{progress:25},200,'PATCH',managerAuth)
+ await call(root,undefined,409,'DELETE',managerAuth)
  // Keep the terminal guard on the original order; use this isolated zero-value order for valid transitions.
  const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-closed-'+stamp}
  await supplyCall(prefix+'/productions',closedProductionPayload,409)
@@ -2442,6 +2487,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await call(livePrefix,{status:'active'},200,'PATCH',managerAuth)
  const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-race-'+stamp},201)
  const liveUrl='/api/productions/'+live.id
+ await supplyCall(liveUrl,{status:'active'},200,'PATCH')
+ await finishFactoryStages(liveUrl)
+ await supplyCall(liveUrl,{status:'paused'},200,'PATCH')
+ await supplyCall(liveUrl,{status:'completed'},409,'PATCH')
  await supplyCall(liveUrl,{status:'active'},200,'PATCH')
  const racers=await Promise.all([{status:'paused'},{status:'completed'}].map(async body=>{
    const res=await fetch(new URL(liveUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify(body)})

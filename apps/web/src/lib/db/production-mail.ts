@@ -1,3 +1,4 @@
+import { editable } from './production-policy'
 import {lockFinancialWriter} from './financial-lock-order'
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
@@ -116,6 +117,7 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
     // Scope has been checked under the project row lock. Confirming a date mutates
     // the production order and must obey the same terminal guard as PATCH.
     if (production.Project.status === 'completed') throw new ConflictError('Заказ уже закрыт.')
+    if (!editable(production.status)) throw new ConflictError('Нельзя изменить срок закрытого наряда.')
     dateRange(production.plannedStartDate, date)
     const reply = await tx.productionMail.findFirst({
       where: { productionId: id, direction: 'incoming' }, select: { id: true },

@@ -1,3 +1,4 @@
+import { allowedStatus, editable, incompleteFactoryStages, knownStatus, templateCode } from './production-policy'
 import {lockFinancialWriter} from './financial-lock-order'
 import {lockOpenOrder} from './project-open'
 import type {Prisma,Production,ProductionStage} from '@prisma/client'
@@ -66,7 +67,15 @@ export function validateProgress(value:unknown):number{
  if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>100)throw new ValidationError('Прогресс должен быть числом от 0 до 100.')
  return value
 }
-const transitions:Record<string,string[]>={planning:['active'],active:['paused','completed'],paused:['active'],completed:[]}
+
+async function lockedStages(tx: Prisma.TransactionClient, id:string) {
+ return tx.$queryRaw<Array<{code:string;status:string;completedAt:Date|null}>>`
+  SELECT code,status,"completedAt" FROM "ProductionStage"
+  WHERE "productionId"=${id} ORDER BY id FOR UPDATE`
+}
+function requireEditable(status:string) {
+ if(!editable(status))throw new ConflictError('Наряд закрыт или его статус требует проверки.')
+}
 const include={ProductionStage:{orderBy:{order:'asc' as const}},Counterparty:true}
 export async function updateProduction(id:string,actor:SessionUser,value:unknown){
  const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','notes','type','attributes'])
@@ -75,11 +84,17 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
     await lockFinancialWriter(tx)
  const p=await lockedProduction(tx,id,actor)
  const data:Prisma.ProductionUncheckedUpdateInput={}
- if(b.status!==undefined&&(typeof b.status!=='string'||!Object.prototype.hasOwnProperty.call(transitions,b.status)))throw new ValidationError('Некорректный статус наряда.')
+ requireEditable(p.status)
+ if(b.status!==undefined&&!knownStatus(b.status))throw new ValidationError('Некорректный статус наряда.')
+ if(b.status!==undefined&&!allowedStatus(p.status,b.status))throw new ConflictError('Этот переход для наряда недоступен.')
  if(b.progress!==undefined)data.progress=validateProgress(b.progress)
- if(p.status==='completed'&&(b.status!==undefined&&b.status!=='completed'||b.progress!==undefined&&b.progress!==100))throw new ConflictError('Наряд завершён.')
  const changing=b.status!==undefined&&b.status!==p.status
- if(changing&&!transitions[p.status]?.includes(b.status as string))throw new ConflictError('Этот переход для наряда недоступен.')
+ if(b.status==='completed'){
+   if(Object.keys(b).some(k=>k!=='status'&&k!=='progress')||(b.progress!==undefined&&b.progress!==100))
+     throw new ConflictError('Завершайте наряд отдельной операцией.')
+   const missing=incompleteFactoryStages(await lockedStages(tx,id))
+   if(missing.length)throw new ConflictError('Завершите обязательные этапы изготовления. Осталось: '+missing.length)
+ }else if(b.progress===100)throw new ConflictError('100% устанавливается при завершении наряда.')
  if(b.materialsReceived!==undefined&&b.materialsReceived!==true)throw new ValidationError('Подтвердите получение материалов.')
  if(b.materialMode!==undefined&&!['our_materials','partner_materials'].includes(b.materialMode as string))throw new ValidationError('Выберите режим материалов.')
  if(b.materialMode!==undefined)data.materialMode=b.materialMode as string
@@ -104,7 +119,16 @@ export async function deleteProduction(id:string,actor:SessionUser){
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
     await lockFinancialWriter(tx)
- await lockedProduction(tx,id,actor)
+ const p=await lockedProduction(tx,id,actor)
+ if(p.status!=='planning'||p.progress!==0||p.actualStartDate||p.actualEndDate||p.materialsReceivedAt||p.partnerConfirmedAt)
+   throw new ConflictError('Удаление доступно только до начала работ.')
+ const stages=await lockedStages(tx,id)
+ if(stages.length!==8||stages.some(s=>!templateCode(s.code)))throw new ConflictError('Состав этапов изменён.')
+ if(await tx.productionStage.findFirst({where:{productionId:id,OR:[
+   {status:{not:'pending'}},{startDate:{not:null}},{endDate:{not:null}},{completedAt:{not:null}},
+   {assigneeId:{not:null}},{notes:{not:null}},{delayReason:{not:null}},{customReason:{not:null}},{expectedCompletionDate:{not:null}}
+ ]},select:{id:true}})||await tx.productionMail.findFirst({where:{productionId:id},select:{id:true}}))
+   throw new ConflictError('По наряду уже есть история.')
  if(await tx.warehouseTransaction.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть складские списания.')
  return tx.production.update({where:{id},data:{deletedAt:new Date()}})
  })
@@ -131,8 +155,9 @@ export async function createProductionStage(id:string,actor:SessionUser,value:un
  const tx=extended as unknown as Prisma.TransactionClient
     await lockFinancialWriter(tx)
  const p=await lockedProduction(tx,id,actor)
- if(p.status==='completed')throw new ConflictError('Наряд завершён.')
+ requireEditable(p.status)
  const data=stageFields(value) as unknown as Prisma.ProductionStageUncheckedCreateInput
+ if(templateCode(data.code))throw new ConflictError('Код зарезервирован шаблоном.')
  if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
  return tx.productionStage.create({data:{...data,id:randomUUID(),productionId:id,updatedAt:new Date()}})
  })
@@ -153,9 +178,14 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  await tx.$queryRaw`SELECT id FROM "ProductionStage" WHERE id=${id} FOR UPDATE`
  const stage=await tx.productionStage.findUnique({where:{id}})
  if(!stage)throw new NotFoundError('Этап не найден.')
- if(p.status==='completed'||stage.status==='completed')throw new ConflictError('Завершённый наряд или этап нельзя изменить или удалить.')
+ requireEditable(p.status)
+ if(stage.productionId!==p.id)throw new ConflictError('Изменился наряд этапа.')
+ if(stage.status==='completed')throw new ConflictError('Завершённый наряд или этап нельзя изменить или удалить.')
+ if(remove&&templateCode(stage.code))throw new ConflictError('Этап шаблона нельзя удалить.')
  if(remove)return tx.productionStage.delete({where:{id}})
  const data=stageFields(value,stage)
+ if(typeof data.code==='string'&&data.code!==stage.code&&(templateCode(stage.code)||templateCode(data.code)))
+   throw new ConflictError('Нельзя изменить код этапа шаблона.')
  if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
  return tx.productionStage.update({where:{id},data:{...data,updatedAt:new Date()}})
  })

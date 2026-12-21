@@ -22,6 +22,8 @@ import type { ProductionData, ProductionUpdateInput } from "@/lib/api/types"
 import { ProductionCorrespondence } from "./production-correspondence"
 import { formatDeadlineLabel, getDeadlineInfo } from "@/lib/utils"
 
+import { editable, incompleteFactoryStages } from "@/lib/db/production-policy"
+
 interface ProductionListProps {
   projectId: string
   canEdit?: boolean
@@ -175,6 +177,8 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
       {productions.map((production) => {
         const waitingForMaterials = production.materialMode !== "partner_materials" && !production.materialsReceivedAt
         const title = production.title ?? getTypeLabel(production)
+        const mutable = editable(production.status)
+        const unfinished = incompleteFactoryStages(production.ProductionStage ?? []).length
         const canStart = production.status === "planning" || production.status === "paused"
         const deadline = production.status === "completed" ? null : getDeadlineInfo(production.plannedEndDate)
         return (
@@ -201,7 +205,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
                 </Badge>
               )}
             </div>
-            {canEdit && (
+            {canEdit && production.status==="planning" && production.progress===0 && (
             <Button
               variant="ghost"
               size="icon"
@@ -257,7 +261,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
               <div className="mt-3 space-y-3">
                 {production.ProductionStage.map(stage=>(
                   <ProductionStageRow key={stage.id} stage={stage}
-                    canEdit={canEditStages&&production.status!=="completed"&&stage.status!=="completed"}
+                    canEdit={canEditStages&&mutable&&stage.status!=="completed"}
                     disabled={updatingId!==null}
                     onChange={change=>updateStage(production.id,stage.id,change)} />
                 ))}
@@ -293,7 +297,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
           {canStart && waitingForMaterials && (
             <p className="text-sm text-muted-foreground">Для запуска подтвердите доставку наших материалов партнёру.</p>
           )}
-          {canEdit && (
+          {canEdit && mutable && (
             <div className="flex flex-wrap gap-2">
               {canStart && waitingForMaterials && (
                 <Button variant="outline" size="sm" disabled={updatingId !== null}
@@ -308,15 +312,15 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
                 </Button>
               )}
               {production.status === "active" && (
-                <Button size="sm" variant="outline" disabled={updatingId !== null}
+                <Button size="sm" variant="outline" disabled={updatingId !== null || unfinished > 0}
                   onClick={() => updateProduction(production.id, { status: "completed" })}>
-                  Отметить готовность
+                  {unfinished ? "Осталось этапов изготовления: "+unfinished : "Отметить готовность"}
                 </Button>
               )}
             </div>
           )}
           {actionError?.id === production.id && <p role="alert" className="text-sm text-destructive">{actionError.message}</p>}
-          <ProductionCorrespondence id={production.id} address={production.Counterparty?.email} canEdit={canEdit}
+          <ProductionCorrespondence id={production.id} address={production.Counterparty?.email} canEdit={canEdit && mutable}
             onDateConfirmed={(date) => setProductions((items) => items.map((item) => item.id === production.id
               ? { ...item, plannedEndDate: new Date(date), partnerConfirmedAt: new Date() }
               : item))}
@@ -369,7 +373,7 @@ function ProductionStageRow({stage,canEdit,disabled,onChange}:{stage:ProductionS
 function ProductionProgress({progress,disabled,onSave}:{progress:number;disabled:boolean;onSave:(progress:number)=>Promise<void>}){
  const [value,setValue]=useState(String(progress))
  const n=Number(value)
- return <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Прогресс наряда, % <input type="number" min={0} max={100} value={value}
+ return <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Прогресс наряда, % <input type="number" min={0} max={100} step="any" value={value}
    onChange={e=>setValue(e.target.value)} disabled={disabled} className="ml-1 h-9 w-20 rounded-lg border border-input bg-card px-2"/></label>
-   <Button size="sm" variant="outline" disabled={disabled||value.trim()===""||!Number.isFinite(n)||n<0||n>100||n===progress} onClick={()=>void onSave(n)}>Сохранить прогресс</Button></div>
+   <Button size="sm" variant="outline" disabled={disabled||value.trim()===""||!Number.isFinite(n)||n<0||n>=100||n===progress} onClick={()=>void onSave(n)}>Сохранить прогресс</Button></div>
 }
