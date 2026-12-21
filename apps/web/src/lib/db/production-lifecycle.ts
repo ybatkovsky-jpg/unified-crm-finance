@@ -80,7 +80,7 @@ function requireEditable(status:string) {
 }
 const include={ProductionStage:{orderBy:{order:'asc' as const}},Counterparty:true}
 export async function updateProduction(id:string,actor:SessionUser,value:unknown){
- const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','notes','type','attributes'])
+ const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','partnerMaterialsConfirmed','notes','type','attributes'])
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
     await lockFinancialWriter(tx)
@@ -97,10 +97,21 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
    const missing=incompleteFactoryStages(await lockedStages(tx,id))
    if(missing.length)throw new ConflictError('Завершите обязательные этапы изготовления. Осталось: '+missing.length)
  }else if(b.progress===100)throw new ConflictError('100% устанавливается при завершении наряда.')
+ if(b.partnerMaterialsConfirmed!==undefined){
+   if(b.partnerMaterialsConfirmed!==true||Object.keys(b).length!==1)
+     throw new ValidationError('Подтвердите материалы отдельной операцией.')
+   if(!actor.roleCodes.some(role=>['admin','director','supply'].includes(role)))throw new AccessError(403)
+   if(p.materialMode!=='partner_materials'||!p.partnerId)
+     throw new ConflictError('Укажите партнёра и режим его материалов.')
+   if(!await tx.counterparty.findFirst({where:{id:p.partnerId,deletedAt:null},select:{id:true}}))
+     throw new ConflictError('Партнёр недоступен.')
+   if(p.partnerMaterialsConfirmedAt)return tx.production.findUniqueOrThrow({where:{id},include})
+   data.partnerMaterialsConfirmedAt=new Date()
+ }
  if(b.materialsReceived!==undefined&&b.materialsReceived!==true)throw new ValidationError('Подтвердите получение материалов.')
  if(b.materialMode!==undefined&&!['our_materials','partner_materials'].includes(b.materialMode as string))throw new ValidationError('Выберите режим материалов.')
  if(b.materialMode!==undefined&&b.materialMode!==p.materialMode){
-   if(p.partnerConfirmedAt)throw new ConflictError('Нельзя изменить режим после подтверждения партнёра.')
+   if(p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt)throw new ConflictError('Нельзя изменить режим после подтверждения партнёра.')
    if(await tx.warehouseTransaction.findFirst({where:{productionId:id,type:'out'},select:{id:true}}))
      throw new ConflictError('Нельзя изменить режим после списания материалов.')
  }
@@ -109,7 +120,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(changing&&b.status==='active'){
  await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.projectId} FOR UPDATE`
  if((b.materialMode??p.materialMode??'our_materials')==='our_materials'&&!p.materialsReceivedAt&&b.materialsReceived!==true)throw new ConflictError('Подтвердите доставку наших материалов партнёру.')
- if((b.materialMode??p.materialMode)==='partner_materials'&&!p.partnerConfirmedAt)
+ if((b.materialMode??p.materialMode)==='partner_materials'&&!p.partnerMaterialsConfirmedAt)
    throw new ConflictError('Сначала получите подтверждение от партнёра.')
  await requireOrderKickoff(p.projectId,tx)
  if(!p.actualStartDate)data.actualStartDate=new Date()
@@ -118,7 +129,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.plannedStartDate!==undefined)data.plannedStartDate=parseDate(b.plannedStartDate)
  if(b.plannedEndDate!==undefined)data.plannedEndDate=parseDate(b.plannedEndDate)
  dateRange(b.plannedStartDate===undefined?p.plannedStartDate:data.plannedStartDate as Date|null,b.plannedEndDate===undefined?p.plannedEndDate:data.plannedEndDate as Date|null)
- if(b.partnerId!==undefined&&b.partnerId!==p.partnerId&&p.partnerConfirmedAt)
+ if(b.partnerId!==undefined&&b.partnerId!==p.partnerId&&(p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt))
    throw new ConflictError('Нельзя изменить партнёра после подтверждения.')
  for(const key of ['partnerId','notes'] as const){if(b[key]!==undefined){if(b[key]!==null&&typeof b[key]!=='string')throw new ValidationError('Некорректное поле '+key);data[key]=b[key] as string|null}}
  if(b.type!==undefined){if(b.type!==null&&!['PLATE','COUNTERTOP'].includes(b.type as string))throw new ValidationError('Выберите вид производства.');data.type=b.type as string|null}
@@ -134,7 +145,7 @@ export async function deleteProduction(id:string,actor:SessionUser){
  const tx=extended as unknown as Prisma.TransactionClient
     await lockFinancialWriter(tx)
  const p=await lockedProduction(tx,id,actor)
- if(p.status!=='planning'||p.progress!==0||p.actualStartDate||p.actualEndDate||p.materialsReceivedAt||p.partnerConfirmedAt)
+ if(p.status!=='planning'||p.progress!==0||p.actualStartDate||p.actualEndDate||p.materialsReceivedAt||p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt)
    throw new ConflictError('Удаление доступно только до начала работ.')
  const stages=await lockedStages(tx,id)
  if(stages.length!==8||stages.some(s=>!templateCode(s.code)))throw new ConflictError('Состав этапов изменён.')
