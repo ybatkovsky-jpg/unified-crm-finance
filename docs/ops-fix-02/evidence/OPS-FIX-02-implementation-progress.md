@@ -37,3 +37,11 @@
 2. Проверить CI (smoke-pilot) на новом коммите; исправить несовместимости старых фикстур при необходимости.
 3. Выполнить обязательный UI WH-12 360/768/1440px, screenshots/browser errors.
 4. Полная регрессия UAT-06 и evidence-публикация; затем передать Вере. UAT-07 пока НЕ принят; merge/deploy/UAT-08/KVANT запрещены.
+
+## Addendum — CI SUCCESS on final HEAD 2f0d4c9 (более поздний срез)
+
+- Итоговый HEAD ветки: `2f0d4c9fed27a5a4fcfd4cfb0e835712cb5662d7`. Дополнительные коммиты после2d7125d: `7fdced8` smoke manual reserve reason/key; `dfe4616` manual reservation movements kept visible in general history (reservationId null for manual); `ada109a` first FK migration; `fdc4b66` final provenance decision + `20261222102000` drops purchaseRequestItemId FK so released ledger survives deletion of request line with original id (historical provenance); `2f0d4c9` smoke race fixture uses unbarcoded article null because nonempty articles unique.
+- **GitHub Actions CRM container run `50773377199` на `2f0d4c9`: SUCCESS.** Smoke job steps build image, tsc/npm tests in image, full smoke-pilot and backup recovery all passed. legacy-upgrade/dependency-evidence skipped as before. Earlier runs on intermediate commits failed on obsolete smoke assumptions and were fixed; final is green.
+- Итоговые миграции: `20261222100000_warehouse_integrity`, `20261222101000_warehouse_reservation_request_set_null`, `20261222102000_warehouse_reservation_request_history_link`. Final schema: FK WarehouseReservation→WarehouseItem/Project/BOMItem; no FK purchaseRequestItemId (nullable historical provenance preserved). Manual reservations active (source manual) still require actor+reason. Opening+manual ledger visible via GET.
+- `tsc --noEmit` exit0 and `npm test`1226 passed/10 skipped remained green before smoke-only later commits. CI on final HEAD independently ran type/tests+smoke+build SUCCESS.
+- Что осталось: dedicated unit/integration tests for new warehouse logic; full UAT-07 API re-run on final HEAD (fixed DB currently from earlier commit+partial migrations; need fresh migrate deploy with final migrations); mandatory UI WH-12 360/768/1440; final Vera review. UAT-07 still not accepted.
