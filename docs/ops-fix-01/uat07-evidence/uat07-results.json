@@ -1,0 +1,470 @@
+{
+  "stamp": "17541981b0",
+  "checks": [
+    {
+      "id": "WH-01",
+      "title": "Создание складской карточки; дубль артикула; отрицательное количество",
+      "ok": false,
+      "detail": "create201 id=c24db14a-13af-4b60-b886-4ea5933805e3 qty10 reserved0 available10; negative qty-5→HTTP201 id=2a16739a-a1ec-4dd7-9baf-d84c46257033; duplicate article UAT07-ART-17541981b0 second→HTTP201 id=a8cc9513-b7c0-47a1-9585-4b2682676421",
+      "extra": {
+        "negative": {
+          "data": {
+            "id": "2a16739a-a1ec-4dd7-9baf-d84c46257033",
+            "name": "UAT07 Negative 17541981b0",
+            "article": "UAT07-NEG-17541981b0",
+            "category": "UAT07",
+            "quantity": -5,
+            "reservedQty": 0,
+            "availableQty": 0,
+            "minQuantity": 0,
+            "unit": "шт",
+            "location": "UAT07-изолированный",
+            "createdAt": "2026-12-21T07:54:28.082Z",
+            "updatedAt": "2026-12-21T07:54:28.081Z"
+          }
+        },
+        "duplicate": {
+          "data": {
+            "id": "a8cc9513-b7c0-47a1-9585-4b2682676421",
+            "name": "UAT07 Dup Two 17541981b0",
+            "article": "UAT07-DUP-17541981b0",
+            "category": "UAT07",
+            "quantity": 2,
+            "reservedQty": 0,
+            "availableQty": 2,
+            "minQuantity": 0,
+            "unit": "шт",
+            "location": "UAT07-изолированный",
+            "createdAt": "2026-12-21T07:54:28.121Z",
+            "updatedAt": "2026-12-21T07:54:28.120Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "WH-02",
+      "title": "Приход из закупки; конкурентная повторная приёмка",
+      "ok": true,
+      "detail": "receive concurrent→[200, 409]; quantity10→15 available10→15; in-tx trace count=1 id=8fc55b6e-5083-4578-a5fa-0f38490bbe92",
+      "extra": {
+        "statuses": [
+          200,
+          409
+        ]
+      }
+    },
+    {
+      "id": "WH-03",
+      "title": "Адресное резервирование под заявку",
+      "ok": true,
+      "detail": "quantity10 reserved5 available5; reservation remaining5 id=b0d8eb1a-4961-493a-8032-5e527b618acf, project=5134e333-1336-42d7-bf89-ada42741bd43, bomItem=2b887939-cd7c-4e0e-a1dd-dbf0072988d6",
+      "extra": {
+        "reservation": {
+          "id": "b0d8eb1a-4961-493a-8032-5e527b618acf",
+          "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+          "bomItemId": "2b887939-cd7c-4e0e-a1dd-dbf0072988d6",
+          "quantity": 5.0,
+          "remaining": 5.0,
+          "purchaseRequestItemId": "f29ca1e5-04ba-4725-a93c-f71e739ae87a"
+        }
+      }
+    },
+    {
+      "id": "WH-04",
+      "title": "Повтор reserve/idempotency (фактическая поддержка)",
+      "ok": false,
+      "detail": "identical warehouse POST twice with idempotencyKey→[201, 201]; reservedQty=2.0, reserve-tx=2. Idempotency field accepted/ignored, duplicate movement if >1",
+      "extra": {
+        "responses": [
+          {
+            "data": {
+              "deliveryId": null,
+              "deliveryInvoiceItemId": null,
+              "id": "d9cb4808-7d27-4122-85d7-1e8b5032b508",
+              "warehouseItemId": "757afc86-ce5c-4a69-93ad-57d410dfed5a",
+              "bomItemId": null,
+              "projectId": null,
+              "purchaseRequestItemId": null,
+              "productionId": null,
+              "reservationId": null,
+              "type": "reserve",
+              "quantity": 1,
+              "unitCost": null,
+              "notes": "UAT07 idempotency probe",
+              "createdAt": "2026-12-21T07:54:33.203Z"
+            },
+            "item": {
+              "id": "757afc86-ce5c-4a69-93ad-57d410dfed5a",
+              "name": "UAT07 Idem 17541981b0",
+              "article": "UAT07-IDEM-17541981b0",
+              "category": "UAT07",
+              "quantity": 5,
+              "reservedQty": 1,
+              "availableQty": 4,
+              "minQuantity": 0,
+              "unit": "шт",
+              "location": "UAT07-изолированный",
+              "createdAt": "2026-12-21T07:54:33.174Z",
+              "updatedAt": "2026-12-21T07:54:33.200Z"
+            }
+          },
+          {
+            "data": {
+              "deliveryId": null,
+              "deliveryInvoiceItemId": null,
+              "id": "e2cc25b1-d995-409d-80eb-fe14858bd09e",
+              "warehouseItemId": "757afc86-ce5c-4a69-93ad-57d410dfed5a",
+              "bomItemId": null,
+              "projectId": null,
+              "purchaseRequestItemId": null,
+              "productionId": null,
+              "reservationId": null,
+              "type": "reserve",
+              "quantity": 1,
+              "unitCost": null,
+              "notes": "UAT07 idempotency probe",
+              "createdAt": "2026-12-21T07:54:33.228Z"
+            },
+            "item": {
+              "id": "757afc86-ce5c-4a69-93ad-57d410dfed5a",
+              "name": "UAT07 Idem 17541981b0",
+              "article": "UAT07-IDEM-17541981b0",
+              "category": "UAT07",
+              "quantity": 5,
+              "reservedQty": 2,
+              "availableQty": 3,
+              "minQuantity": 0,
+              "unit": "шт",
+              "location": "UAT07-изолированный",
+              "createdAt": "2026-12-21T07:54:33.174Z",
+              "updatedAt": "2026-12-21T07:54:33.225Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "WH-05",
+      "title": "Списание own reservation; запрет потребления чужого резерва",
+      "ok": true,
+      "detail": "own out4→HTTP201; after {'id': 'dcfd2ccd-cbd1-4ea9-b33a-3a86ad285778', 'name': 'UAT07 Own 17541981b0', 'article': 'UAT07-OWN-17541981b0', 'quantity': 10.0, 'reservedQty': 5.0, 'availableQty': 5.0} → {'id': 'dcfd2ccd-cbd1-4ea9-b33a-3a86ad285778', 'name': 'UAT07 Own 17541981b0', 'article': 'UAT07-OWN-17541981b0', 'quantity': 6.0, 'reservedQty': 1.0, 'availableQty': 5.0} (qty/res/avail), own release/out present; foreign project out6 reserved resource→HTTP400, state unchanged=True; msg=Insufficient available stock including own reservation",
+      "extra": {
+        "afterOwn": {
+          "id": "dcfd2ccd-cbd1-4ea9-b33a-3a86ad285778",
+          "name": "UAT07 Own 17541981b0",
+          "article": "UAT07-OWN-17541981b0",
+          "quantity": 6.0,
+          "reservedQty": 1.0,
+          "availableQty": 5.0
+        },
+        "foreign": {
+          "status": 400,
+          "body": {
+            "error": "Validation failed",
+            "message": "Insufficient available stock including own reservation"
+          }
+        }
+      }
+    },
+    {
+      "id": "WH-06",
+      "title": "Недостаток остатка; конкурентное списание; гонка reserve/out",
+      "ok": true,
+      "detail": "concurrent out7×2→[400, 201], final qty=3.0 avail=3.0 tx=1; insufficient out4→400 unchanged=True; reserve3/out3→[400, 201], final {'id': '7428a4f8-2d97-4938-8384-76f5e10be7c4', 'name': 'UAT07 race2b 17541981b0', 'article': 'UAT07-R2B-17541981b0', 'quantity': 2.0, 'reservedQty': 0.0, 'availableQty': 2.0}, tx=[('out', 3.0)]",
+      "extra": {
+        "race1": {
+          "id": "60bc80a9-ed50-4750-b6ca-69dc748ac534",
+          "name": "UAT07 race1b 17541981b0",
+          "article": "UAT07-R1B-17541981b0",
+          "quantity": 3.0,
+          "reservedQty": 0.0,
+          "availableQty": 3.0
+        },
+        "race2": {
+          "id": "7428a4f8-2d97-4938-8384-76f5e10be7c4",
+          "name": "UAT07 race2b 17541981b0",
+          "article": "UAT07-R2B-17541981b0",
+          "quantity": 2.0,
+          "reservedQty": 0.0,
+          "availableQty": 2.0
+        }
+      }
+    },
+    {
+      "id": "WH-07",
+      "title": "Частичное и полное освобождение резерва",
+      "ok": true,
+      "detail": "reserve3→201; release1→201; release2→201; final {'id': '313e44af-9df1-425d-83b6-6b0d1717e4c1', 'name': 'UAT07 rel 17541981b0', 'article': 'UAT07-REL-17541981b0', 'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0}; over-release→400, unchanged=True",
+      "extra": {
+        "tx": [
+          [
+            "reserve",
+            3.0
+          ],
+          [
+            "release",
+            1.0
+          ],
+          [
+            "release",
+            2.0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "WH-08",
+      "title": "Частичная приёмка и отмена: полученное сохранено, остаток освобождён",
+      "ok": true,
+      "detail": "receiveA→200; mid QA={'id': '79101465-f9a9-48e3-b64e-384382463b29', 'name': 'UAT07 PartA 17541981b0', 'article': 'UAT07-PA-17541981b0', 'quantity': 7.0, 'reservedQty': 2.0, 'availableQty': 5.0}, QB={'id': '76ff2e0b-f737-4c58-a6da-d87f4eb8dfc2', 'name': 'UAT07 PartB 17541981b0', 'article': 'UAT07-PB-17541981b0', 'quantity': 5.0, 'reservedQty': 2.0, 'availableQty': 3.0}; cancel→200; final QA={'id': '79101465-f9a9-48e3-b64e-384382463b29', 'name': 'UAT07 PartA 17541981b0', 'article': 'UAT07-PA-17541981b0', 'quantity': 7.0, 'reservedQty': 0.0, 'availableQty': 7.0}, QB={'id': '76ff2e0b-f737-4c58-a6da-d87f4eb8dfc2', 'name': 'UAT07 PartB 17541981b0', 'article': 'UAT07-PB-17541981b0', 'quantity': 5.0, 'reservedQty': 0.0, 'availableQty': 5.0}; QA in retained=True; reservations after cancel=2",
+      "extra": {
+        "midA": {
+          "item": {
+            "id": "79101465-f9a9-48e3-b64e-384382463b29",
+            "name": "UAT07 PartA 17541981b0",
+            "article": "UAT07-PA-17541981b0",
+            "quantity": 7.0,
+            "reservedQty": 2.0,
+            "availableQty": 5.0
+          },
+          "tx": [
+            {
+              "id": "bc9d4ded-37e3-4e02-8930-ebc45390cd40",
+              "type": "reserve",
+              "quantity": 2.0,
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": "b79031da-6f28-4433-ba99-3ec21d60d35e",
+              "purchaseRequestItemId": null
+            },
+            {
+              "id": "59408cbc-0c58-46d8-9f1c-366a701130d9",
+              "type": "in",
+              "quantity": 2.0,
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": null,
+              "purchaseRequestItemId": "3ac4fc50-30ec-416d-b93d-02fbd10ac8bd"
+            }
+          ],
+          "reservations": [
+            {
+              "id": "b79031da-6f28-4433-ba99-3ec21d60d35e",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "quantity": 2.0,
+              "remaining": 2.0,
+              "purchaseRequestItemId": "3ac4fc50-30ec-416d-b93d-02fbd10ac8bd"
+            }
+          ]
+        },
+        "endA": {
+          "item": {
+            "id": "79101465-f9a9-48e3-b64e-384382463b29",
+            "name": "UAT07 PartA 17541981b0",
+            "article": "UAT07-PA-17541981b0",
+            "quantity": 7.0,
+            "reservedQty": 0.0,
+            "availableQty": 7.0
+          },
+          "tx": [
+            {
+              "id": "bc9d4ded-37e3-4e02-8930-ebc45390cd40",
+              "type": "reserve",
+              "quantity": 2.0,
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": "b79031da-6f28-4433-ba99-3ec21d60d35e",
+              "purchaseRequestItemId": null
+            },
+            {
+              "id": "59408cbc-0c58-46d8-9f1c-366a701130d9",
+              "type": "in",
+              "quantity": 2.0,
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": null,
+              "purchaseRequestItemId": "3ac4fc50-30ec-416d-b93d-02fbd10ac8bd"
+            },
+            {
+              "id": "f12c8f8f-ce16-4a5f-8602-8c5613251319",
+              "type": "release",
+              "quantity": 2.0,
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": "b79031da-6f28-4433-ba99-3ec21d60d35e",
+              "purchaseRequestItemId": null
+            }
+          ],
+          "reservations": [
+            {
+              "id": "b79031da-6f28-4433-ba99-3ec21d60d35e",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "bomItemId": "15ec45c2-0323-4200-a9d5-06ad1cffa9cf",
+              "quantity": 2.0,
+              "remaining": 0.0,
+              "purchaseRequestItemId": "3ac4fc50-30ec-416d-b93d-02fbd10ac8bd"
+            }
+          ]
+        },
+        "endB": {
+          "item": {
+            "id": "76ff2e0b-f737-4c58-a6da-d87f4eb8dfc2",
+            "name": "UAT07 PartB 17541981b0",
+            "article": "UAT07-PB-17541981b0",
+            "quantity": 5.0,
+            "reservedQty": 0.0,
+            "availableQty": 5.0
+          },
+          "tx": [
+            {
+              "id": "85906720-f1bb-4157-9f79-62b8bd6665bf",
+              "type": "reserve",
+              "quantity": 2.0,
+              "bomItemId": "55f4a555-cc61-4555-a8e0-2b704416b7ef",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": "c369ebd3-5e9b-4010-8b12-d520a9b6db0c",
+              "purchaseRequestItemId": null
+            },
+            {
+              "id": "27ef1f39-7ab2-430c-b63a-33cfa69f0ec4",
+              "type": "release",
+              "quantity": 2.0,
+              "bomItemId": "55f4a555-cc61-4555-a8e0-2b704416b7ef",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "reservationId": "c369ebd3-5e9b-4010-8b12-d520a9b6db0c",
+              "purchaseRequestItemId": null
+            }
+          ],
+          "reservations": [
+            {
+              "id": "c369ebd3-5e9b-4010-8b12-d520a9b6db0c",
+              "projectId": "5134e333-1336-42d7-bf89-ada42741bd43",
+              "bomItemId": "55f4a555-cc61-4555-a8e0-2b704416b7ef",
+              "quantity": 2.0,
+              "remaining": 0.0,
+              "purchaseRequestItemId": "9af6a943-befd-405b-9b1d-4b3f54ed0f4b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "WH-09",
+      "title": "Закрытый финансовый период: отказ, rollback, reopen, повтор",
+      "ok": true,
+      "detail": "close 2026-12→201; out closed→409, unchanged=True; reopen→200; retry→201, final qty=4.0, tx=1; msg=Финансовый период 2026-12 закрыт. Переоткройте его с причиной или оформите корректировку в открытом периоде.",
+      "extra": {
+        "closedId": "7ff48dfb-b135-43d2-b238-c9422d105be3",
+        "blocked": {
+          "error": "Conflict",
+          "message": "Финансовый период 2026-12 закрыт. Переоткройте его с причиной или оформите корректировку в открытом периоде."
+        }
+      }
+    },
+    {
+      "id": "WH-10",
+      "title": "Роли: чтение и изменение (фактическая матрица)",
+      "ok": true,
+      "detail": "matrix email/list/detail/writeReserve=[('admin@local', 200, 200, 201), ('director@local', 200, 200, 201), ('manager-a@local', 200, 200, 201), ('manager-b@local', 200, 200, 201), ('supply@local', 200, 200, 201), ('accountant@local', 200, 200, 201), ('storekeeper@local', 200, 200, 201), ('technologist@local', 200, 200, 201), ('installer@local', 403, 403, 403)]; anon list/write=401/401; allowed writes=8, reserve tx=8, reservedQty=8.0",
+      "extra": {
+        "matrix": [
+          {
+            "email": "admin@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "director@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "manager-a@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "manager-b@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "supply@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "accountant@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "storekeeper@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "technologist@local",
+            "readList": 200,
+            "readDetail": 200,
+            "writeReserve": 201
+          },
+          {
+            "email": "installer@local",
+            "readList": 403,
+            "readDetail": 403,
+            "writeReserve": 403
+          }
+        ]
+      }
+    },
+    {
+      "id": "WH-11",
+      "title": "Количественная и стоимостная сверка",
+      "ok": false,
+      "detail": "items=16 negative=1 available≠qty−reserved=1 reservedQty≠Σ addressed remaining=2 missing unitCost on BOM out=False; discrepancies sample=[{'id': '757afc86-ce5c-4a69-93ad-57d410dfed5a', 'name': 'UAT07 Idem 17541981b0', 'reservedQty': 2.0, 'sumRemaining': 0.0}, {'id': 'a1913c03-93f4-41e4-bf75-0356ad0ff997', 'name': 'UAT07 roles 17541981b0', 'reservedQty': 8.0, 'sumRemaining': 0.0}]; negative sample=[('UAT07 Negative 17541981b0', -5.0, 0.0, 0.0)]; valued BOM out total=100.0",
+      "extra": {
+        "resdiff": [
+          {
+            "id": "757afc86-ce5c-4a69-93ad-57d410dfed5a",
+            "name": "UAT07 Idem 17541981b0",
+            "reservedQty": 2.0,
+            "sumRemaining": 0.0
+          },
+          {
+            "id": "a1913c03-93f4-41e4-bf75-0356ad0ff997",
+            "name": "UAT07 roles 17541981b0",
+            "reservedQty": 8.0,
+            "sumRemaining": 0.0
+          }
+        ],
+        "neg": [
+          {
+            "id": "2a16739a-a1ec-4dd7-9baf-d84c46257033",
+            "name": "UAT07 Negative 17541981b0",
+            "quantity": -5.0,
+            "reservedQty": 0.0,
+            "availableQty": 0.0
+          }
+        ],
+        "bad": [
+          {
+            "id": "2a16739a-a1ec-4dd7-9baf-d84c46257033",
+            "name": "UAT07 Negative 17541981b0",
+            "quantity": -5.0,
+            "reservedQty": 0.0,
+            "availableQty": 0.0
+          }
+        ]
+      }
+    }
+  ]
+}
