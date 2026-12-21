@@ -25,6 +25,23 @@ export async function getSession(tx?: Prisma.TransactionClient): Promise<Session
   return token?resolveSession(token,tx):null;
 }
 
+/**
+ * Re-read a live session under row locks. Call AFTER the user-administration
+ * advisory lock: advisory -> User -> RefreshToken is the project-wide order.
+ * Logout (RefreshToken update) serializes on the session row; role changes,
+ * deactivation and password reset serialize on the advisory lock.
+ */
+export async function getSessionForUpdate(tx: Prisma.TransactionClient): Promise<SessionUser | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const payload = await verifySession(token);
+  if (!payload?.sid) return null;
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id=${payload.sub} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM "RefreshToken" WHERE id=${payload.sid} AND "userId"=${payload.sub} FOR UPDATE`;
+  return resolveSession(token, tx);
+}
+
 /** Resolve a signed cookie against the current database session and role state. */
 export async function resolveSession(token:string,tx:Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient):Promise<SessionUser|null>{
   const payload = await verifySession(token);

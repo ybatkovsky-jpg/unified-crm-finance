@@ -52,6 +52,33 @@ const SKILL_TAG_LABELS: Record<string, string> = {
   universal: "Универсал",
 }
 
+type CreationPayload = {
+  title: string
+  partnerId: string | null
+  materialMode: string
+  type: "PLATE" | "COUNTERTOP"
+  plannedStartDate: string | undefined
+  plannedEndDate: string | undefined
+  notes: string | undefined
+}
+type CreationAttempt = { key: string; fingerprint: string; state: "submitting" | "uncertain"; payload: CreationPayload }
+const attemptStorageKey = (projectId: string) => `crm:create-production-attempt:${projectId}`
+const readCreationAttempt = (projectId: string): CreationAttempt | null => {
+  try {
+    const raw = window.sessionStorage.getItem(attemptStorageKey(projectId))
+    if (!raw) return null
+    const value = JSON.parse(raw) as CreationAttempt
+    if (!value?.key || !value.fingerprint || !value.payload) return null
+    return { ...value, state: "uncertain" }
+  } catch { return null }
+}
+const saveCreationAttempt = (projectId: string, attempt: CreationAttempt | null) => {
+  try {
+    if (attempt) window.sessionStorage.setItem(attemptStorageKey(projectId), JSON.stringify(attempt))
+    else window.sessionStorage.removeItem(attemptStorageKey(projectId))
+  } catch { /* storage unavailable: keep in-memory attempt for this mounted form */ }
+}
+
 export function CreateProductionModal({ projectId, onCreate }: CreateProductionModalProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -65,7 +92,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   const [plannedStartDate, setPlannedStartDate] = useState("")
   const [plannedEndDate, setPlannedEndDate] = useState("")
   const [notes, setNotes] = useState("")
-  const createAttempt = useRef<{ key: string; fingerprint: string } | null>(null)
+  const createAttempt = useRef<CreationAttempt | null>(null)
   const submitting = useRef(false)
 
   // Counterparties — fetched ONLY to resolve skill tags (badges) for the selected
@@ -87,8 +114,25 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
     }
   }, [open])
 
+  // A lost response survives closing/reopening the dialog (and client-side navigation)
+  // within this browser tab. Never mint a new key for an unresolved attempt.
+  useEffect(() => {
+    const saved = readCreationAttempt(projectId)
+    if (!saved) return
+    createAttempt.current = saved
+    setTitle(saved.payload.title)
+    setType(saved.payload.type)
+    setPartnerId(saved.payload.partnerId ?? "")
+    setMaterialMode(saved.payload.materialMode)
+    setPlannedStartDate(saved.payload.plannedStartDate ?? "")
+    setPlannedEndDate(saved.payload.plannedEndDate ?? "")
+    setNotes(saved.payload.notes ?? "")
+    setError("Есть незавершённая отправка. Повторите исходный запрос или явно откажитесь от него.")
+  }, [projectId])
+
   const resetForm = () => {
     createAttempt.current = null
+    saveCreationAttempt(projectId, null)
     setTitle("")
     setType("PLATE")
     setPartnerId("")
@@ -102,7 +146,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   const handleOpenChange = (isOpen: boolean) => {
     if (submitting.current) return
     setOpen(isOpen)
-    if (!isOpen) {
+    if (!isOpen && createAttempt.current?.state !== "uncertain") {
       resetForm()
     }
   }
@@ -114,27 +158,35 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const payload: CreationPayload = {
+      title: title.trim(),
+      partnerId: partnerId || null,
+      materialMode: materialMode || "our_materials",
+      type: type,
+      plannedStartDate: plannedStartDate || undefined,
+      plannedEndDate: plannedEndDate || undefined,
+      notes: notes || undefined,
+    }
+    const fingerprint = JSON.stringify({ projectId, ...payload })
+    const previous = createAttempt.current
+    if (previous?.state === "uncertain" && previous.fingerprint !== fingerprint) {
+      setError("Результат предыдущей отправки неизвестен. Сначала повторите исходный запрос или откажитесь от него.")
+      return
+    }
     if (submitting.current) return
     submitting.current = true
     setError(null)
     setLoading(true)
 
     try {
-      const payload = {
-        title: title.trim(),
-        partnerId: partnerId || null,
-        materialMode: materialMode || "our_materials",
-        type: type,
-        plannedStartDate: plannedStartDate || undefined,
-        plannedEndDate: plannedEndDate || undefined,
-        notes: notes || undefined,
-      }
-      const fingerprint = JSON.stringify({ projectId, ...payload })
       if (!createAttempt.current || createAttempt.current.fingerprint !== fingerprint) {
-        createAttempt.current = { key: crypto.randomUUID(), fingerprint }
+        createAttempt.current = { key: crypto.randomUUID(), fingerprint, state: "submitting", payload }
       }
+      createAttempt.current.state = "submitting"
+      saveCreationAttempt(projectId, createAttempt.current)
       const response = await productionsApi.createProduction(projectId, { ...payload, idempotencyKey: createAttempt.current.key })
       createAttempt.current = null
+      saveCreationAttempt(projectId, null)
 
       setOpen(false)
       resetForm()
@@ -145,10 +197,17 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
+        // A definite HTTP rejection means no uncertain attempt remains.
+        createAttempt.current = null
+        saveCreationAttempt(projectId, null)
         setError(err.message)
       } else {
+        if (createAttempt.current) {
+          createAttempt.current = { ...createAttempt.current, state: "uncertain", payload }
+          saveCreationAttempt(projectId, createAttempt.current)
+        }
         console.error("Failed to create production:", err)
-        setError("Не удалось создать производство. Попробуйте снова.")
+        setError("Результат отправки неизвестен. Повторите отправку: тот же запрос безопасен и не создаст дубль.")
       }
     } finally {
       submitting.current = false
@@ -299,6 +358,20 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
           </div>
 
           <DialogFooter>
+            {createAttempt.current?.state === "uncertain" && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => {
+                  createAttempt.current = null
+                  resetForm()
+                  setError(null)
+                }}
+              >
+                Отказаться от повторения
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
