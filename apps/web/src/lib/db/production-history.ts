@@ -4,7 +4,7 @@ import { ValidationError } from './errors'
 export type ProductionAction =
   | 'create' | 'update' | 'delete' | 'confirm-date'
   | 'stage-add' | 'stage-update' | 'stage-delete'
-  | 'mail-send' | 'mail-result' | 'mail-receive' | 'mail-attach'
+  | 'mail-send' | 'mail-result' | 'mail-receive' | 'mail-attach' | 'cancel'
 
 // Only bind after authorization. Scope ends with COMMIT or ROLLBACK.
 export async function productionContext(tx: Prisma.TransactionClient, actorId:string, action:ProductionAction) {
