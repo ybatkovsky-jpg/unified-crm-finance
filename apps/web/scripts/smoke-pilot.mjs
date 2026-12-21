@@ -2494,7 +2494,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const livePrefix='/api/projects/'+p.id
  assert.equal((await call(livePrefix)).kickoff.ready,true)
  await call(livePrefix,{status:'active'},200,'PATCH',managerAuth)
- const cancelOrder=await supplyCall(livePrefix+'/productions',{title:'C3 cancellation',materialMode:'our_materials',idempotencyKey:'smoke-prod-c3-'+stamp},201)
+ // C3 uses its own project so the E04 restore fixture remains exactly two orders.
+ const cancelDeal=await call('/api/deals',{title:'C3 cancellation '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:cancelProject}=await call('/api/deals/'+cancelDeal.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const cancelOrder=await supplyCall('/api/projects/'+cancelProject.id+'/productions',{title:'C3 cancellation',materialMode:'our_materials',idempotencyKey:'smoke-prod-c3-'+stamp},201)
  const cancelRoot='/api/productions/'+cancelOrder.id
  const cancelCommand={reason:'Synthetic smoke cancellation',idempotencyKey:'smoke-cancel-c3-'+stamp}
  await call(cancelRoot+'/cancel',cancelCommand,401,'POST',{})
