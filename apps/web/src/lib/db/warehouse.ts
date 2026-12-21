@@ -380,7 +380,10 @@ export class WarehouseRepository {
           warehouseItemId: itemId,
           bomItemId: input.bomItemId,
           projectId: deliveryReceipt?.projectId ?? receipt?.projectId ?? reservation?.projectId ?? specification?.BOM.projectId,
-          reservationId: reservation?.id,
+          // Manual reservations are a global stock pool, not project-bound history.
+          // Keep their movements in the general (visible) warehouse history; the
+          // ledger row still carries source/createdBy/reason.
+          reservationId: reservation && reservation.source !== 'manual' ? reservation.id : undefined,
           productionId: input.productionId,
           unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
           purchaseRequestItemId: receipt?.purchaseRequestItemId ?? deliveryReceipt?.purchaseRequestItemId,
