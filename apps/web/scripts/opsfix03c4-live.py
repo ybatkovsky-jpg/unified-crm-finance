@@ -33,7 +33,7 @@ def create():
 def reserve(pid,quantity=2):
     return dict(warehouseItemId=stock,bomItemId=bom,quantity=quantity,reason="C4 synthetic allocation",idempotencyKey=key())
 def snapshot():
-    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY id') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox")]
+    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox")]
 def balance():
     return rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))[0]
 def remaining(r):
