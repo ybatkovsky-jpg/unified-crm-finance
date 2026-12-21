@@ -20,6 +20,7 @@ import {
 import { productionsApi, ApiClientError } from "@/lib/api/productions"
 import type { ProductionData, ProductionUpdateInput } from "@/lib/api/types"
 import { useMe } from "@/components/layout/use-me"
+import { ProductionReadiness } from "./production-readiness"
 import { ProductionCancel } from "./production-cancel"
 import { ProductionCorrespondence } from "./production-correspondence"
 import { formatDeadlineLabel, getDeadlineInfo } from "@/lib/utils"
@@ -180,7 +181,9 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
   return (
     <div className="space-y-3">
       {productions.map((production) => {
-        const waitingForMaterials = production.materialMode !== "partner_materials" && !production.materialsReceivedAt
+        const partnerMode = production.materialMode === "partner_materials"
+        const waitingForMaterials = partnerMode ? !production.partnerMaterialsConfirmedAt : !production.materialsReceivedAt
+        const canConfirmPartner = !meLoading && !!me?.roleCodes?.some(role=>["admin","director","supply"].includes(role))
         const title = production.title ?? getTypeLabel(production)
         const mutable = editable(production.status)
         const unfinished = incompleteFactoryStages(production.ProductionStage ?? []).length
@@ -238,11 +241,16 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
             </div>
           )}
 
+          <ProductionReadiness id={production.id} revision={JSON.stringify(production)} />
+          {partnerMode && <p className="text-sm">{production.partnerMaterialsConfirmedAt ? "Наличие материалов партнёра подтверждено: "+new Date(production.partnerMaterialsConfirmedAt).toLocaleString("ru-RU") : "Наличие материалов партнёра не подтверждено"}</p>}
+          {canEdit && mutable && partnerMode && !production.partnerMaterialsConfirmedAt && canConfirmPartner && production.partnerId && <Button size="sm" variant="outline" disabled={updatingId!==null} onClick={()=>updateProduction(production.id,{partnerMaterialsConfirmed:true})}>Подтвердить наличие материалов партнёра</Button>}
+          {canEdit && mutable && production.status==="planning" && !production.partnerConfirmedAt && !production.partnerMaterialsConfirmedAt && <label className="flex flex-wrap items-center gap-2 text-sm">Режим материалов
+            <select className="max-w-full rounded border bg-background p-2" value={production.materialMode??"our_materials"} disabled={updatingId!==null} onChange={e=>updateProduction(production.id,{materialMode:e.target.value})}><option value="our_materials">Наши материалы</option><option value="partner_materials">Материалы партнёра</option></select></label>}
           {/* Progress Bar */}
           {production.progress > 0 && (
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Прогресс</span>
+                <span>Прогресс изготовления</span>
                 <span>{Math.round(production.progress)}%</span>
               </div>
               <Progress value={production.progress} className="h-2" />
@@ -308,11 +316,11 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
             <p className="text-sm text-muted-foreground line-clamp-2">{production.notes}</p>
           )}
           {canStart && waitingForMaterials && (
-            <p className="text-sm text-muted-foreground">Для запуска подтвердите доставку наших материалов партнёру.</p>
+            <p className="text-sm text-muted-foreground">{partnerMode ? "Для запуска подтвердите наличие материалов партнёра." : "Для запуска подтвердите доставку наших материалов партнёру."}</p>
           )}
           {canEdit && mutable && (
             <div className="flex flex-wrap gap-2">
-              {canStart && waitingForMaterials && (
+              {canStart && waitingForMaterials && !partnerMode && (
                 <Button variant="outline" size="sm" disabled={updatingId !== null}
                   onClick={() => updateProduction(production.id, { materialsReceived: true })}>
                   Материалы доставлены
