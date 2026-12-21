@@ -19,3 +19,9 @@ Branch `fix/warehouse-integrity`, commit `9e2ccdd15c104f67ec0ba57420d442b8f862a1
 - Real headless Chrome final UI script with logs cleared **14/14 PASS**, clean events only intentional400; updated results `uat07-ui-results.json`, console `uat07-02g-ui-console.txt`, screenshots refreshed.
 - Smoke-pilot direct warehouse calls updated to supply required keys (period out and manager issue race); previous manual reserve already reason/key. CI run `50794909024` on `9e2ccdd` launched; result recorded separately.
 - Remaining: await final CI result, publish evidence review by Vera. No main merge/rebase/deploy.
+
+## OPS-FIX-02G — final HEAD and CI SUCCESS
+
+- Runtime hardening commit: `9e2ccdd15c104f67ec0ba57420d442b8f862a1b3` (code, unit tests, mandatory keys). Subsequent smoke-only commits `767bc9c` and `c2fbe3ff2f8f787ecef50f6d70aebd20648a45bf` add required idempotency keys to remaining smoke-pilot warehouse calls; no runtime code changed after9e2ccdd.
+- **Final branch HEAD `c2fbe3ff2f8f787ecef50f6d70aebd20648a45bf`; GitHub Actions CRM container run `50795912438` — SUCCESS**: image build, in-container type/tests, full smoke-pilot and backup recovery all passed. Earlier run50794909024 on9e2ccdd failed only because obsolete smoke warehouse calls lacked the now-required key; fixed in767/c2f, all negative smoke calls given valid keys so they exercise the intended business rejection. Log `opsfix02g-ci-final-success-50795912438.log`.
+- Final verified evidence: UAT-07 API11/11, review checks6/6, real-browser UI14/14 clean events, unit suite1233 passed/113 files+7 skipped, tsc/build okay. Runtime validated on9e2ccdd; final CI on c2f includes same runtime and passes full smoke. Publish for Vera independent assessment of WH-REV-01…06 closure. No merge/rebase/deploy; main untouched by this work.
