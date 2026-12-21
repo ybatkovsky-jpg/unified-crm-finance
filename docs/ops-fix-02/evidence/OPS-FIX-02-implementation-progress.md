@@ -60,3 +60,9 @@
 - Проверено: список склада на360/768/1440 (scrollW=vw, rows47, search); поиск по артикулу — одна строка нужной карточки; пустой результат — rows0; карточка/история «Начальный остаток» на всех трёх ширинах, controls видны для supply; реальные UI-формы supply: Приём+2 → qty7 (tx in2), Резерв2 → qty7 reserved2 avail5 (ledger manual), Расход1 → qty6 reserved2 avail4 (out1), Разрезерв1 → qty6 reserved1 avail5 (release1); после каждой операции данные UI/API совпали с БД через последующий API-get. Недостаток Расход999 →400 `Insufficient available stock: have 5`, состояние неизменно. Под accountant@local форма/кнопка Применить скрыта (hasApply=false), доступ к чтению сохранён.
 - Browser events: 3×ERR_CONNECTION_REFUSED (вспомогательный запрос при навигации/раннем старте, URL не был сохранён в этом логе) и ожидаемый 400 на insufficient. Все проверки дали PASS; это не было ошибкой операции. В финальный отчёт Вере указать ограничение.
 - Финальный HEAD ветки `08b559c...`, CI run50791692990 на нём запущен; результат — отдельно. После этого UAT-07 API и UI подтверждены на одном коде (UI-коммит меняет только отображение формы).
+
+## Addendum 4 — FINAL CI SUCCESS on HEAD 08b559c
+
+- GitHub Actions CRM container run **50791692990** on `08b559cca0f8c91d66cd50a9f3805e73e3a3095d`: **SUCCESS**. In-container type/tests, build image, full smoke-pilot and backup recovery passed. legacy-upgrade/dependency-evidence skipped as usual. Log `opsfix02-ci-final-success-50791692990.log`.
+- Итоговый HEAD `08b559c` (от2f0d4c9 один UI-коммит). API11/11 проверен на2f0d4c9; UI14/14 проверен на08b559c; UI-коммит меняет только скрытие формы для read-only ролей и не меняет API/БД. CI финальногоHEAD SUCCESS. Готовый пакет для независимой приёмки Вера.
+- Merge/deploy/UAT-08/KVANT PARITY not authorized.
