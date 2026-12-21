@@ -800,6 +800,7 @@ model ProjectStage {
 }
 
 model Production {
+  ProductionCancellation ProductionCancellation?
   id               String            @id
   projectId        String
   title            String?
@@ -2101,4 +2102,16 @@ model ProductionHistory {
 
   @@index([productionId, id])
   @@index([entity, entityId, id])
+}
+
+model ProductionCancellation {
+  productionId String @id
+  actorId String
+  reason String
+  previousStatus String
+  idempotencyKey String
+  createdAt DateTime @default(now())
+  Production Production @relation(fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([actorId, idempotencyKey])
+  @@index([createdAt])
 }
