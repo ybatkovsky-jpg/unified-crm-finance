@@ -18,8 +18,8 @@ import { notifyDealStageChange } from '../notifications/events'
 type Target = { dealId: string } | { projectId: string } | { contractId: string }
 type Step = { code: string; title: string; role?: 'technologist' | 'supply' | 'accountant'; stage?: string; days?: number }
 
-export async function syncDealWorkflow(target: Target, actorId: string) {
-  return prisma.$transaction(async (tx) => {
+export async function syncDealWorkflow(target: Target, actorId: string, existingTx?: Prisma.TransactionClient) {
+  const run = async (tx: Prisma.TransactionClient) => {
     const filter = 'dealId' in target ? { id: target.dealId }
       : 'projectId' in target ? { OR: [{ projectId: target.projectId }, { Project: { id: target.projectId } }] }
       : { OR: [{ contractId: target.contractId }, { Contract: { id: target.contractId } }, { Project: { contractId: target.contractId } }] }
@@ -144,7 +144,8 @@ export async function syncDealWorkflow(target: Target, actorId: string) {
       include: { User_Task_assigneeIdToUser: { select: { id: true, name: true, email: true } } },
     })
     return wanted.flatMap(step => rows.filter(task => task.id === prefix + step.code))
-  })
+  }
+  return existingTx ? run(existingTx) : prisma.$transaction(tx => run(tx as unknown as Prisma.TransactionClient))
 }
 
 export async function syncDealWorkflowAfterChange(target: Target, actorId: string) {

@@ -8,7 +8,11 @@ async function main() {
   const title = 'OPS03B injected sync failure ' + randomUUID().slice(0, 8)
   const idempotencyKey = 'ops03b-injected-' + randomUUID().replace(/-/g, '').slice(0, 24)
   const command = { title, partnerId: null, materialMode: 'our_materials', type: 'PLATE', notes: 'controlled outbox integration', plannedStartDate: null, plannedEndDate: null }
-  const created = await createProductionIdempotent({ actorId, projectId, idempotencyKey, command })
+  const authorize = async (tx: any, targetProjectId: string) => {
+    const project = await tx.project.findFirst({ where: { id: targetProjectId, deletedAt: null, managerId: actorId }, select: { id: true } })
+    if (!project) throw new Error('Production project access denied')
+  }
+  const created = await createProductionIdempotent({ actorId, projectId, idempotencyKey, command, authorize })
   if (!created.outboxId) throw new Error('outbox not created')
   const counts = async () => ({ task: await prisma.task.count({ where: { projectId } }), notification: await prisma.notification.count() })
   const before = await counts()
@@ -21,7 +25,7 @@ async function main() {
   const again = await processProductionOutbox(created.outboxId)
   const final = await prisma.productionWorkflowOutbox.findUniqueOrThrow({ where: { id: created.outboxId } })
   const afterAgain = await counts()
-  const sameReplay = await createProductionIdempotent({ actorId, projectId, idempotencyKey, command })
+  const sameReplay = await createProductionIdempotent({ actorId, projectId, idempotencyKey, command, authorize })
   const productions = await prisma.production.count({ where: { projectId, title } })
   const result = { projectId, actorId, title, idempotencyKey, productionId: created.production.id, outboxId: created.outboxId,
     failed, pending: { status: pending.status, attempts: pending.attempts, lastError: pending.lastError }, afterFailure,

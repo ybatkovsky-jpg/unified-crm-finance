@@ -54,12 +54,16 @@ export async function createProductionIdempotent(input: {
   projectId: string
   idempotencyKey: string
   command: ProductionCreationCommand
+  authorize: (tx: Prisma.TransactionClient, projectId: string) => Promise<void>
 }): Promise<{ production: Awaited<ReturnType<typeof prisma.production.create>> & { deletedAt?: Date | null }; replayed: boolean; outboxId: string | null }> {
   const key = validateProductionIdempotencyKey(input.idempotencyKey)
   const hash = productionCreationHash(input.projectId, input.command)
   const run = async (tx: Prisma.TransactionClient) => {
     await lockFinancialWriter(tx)
     await lockOpenOrder(tx, input.projectId)
+    // Re-check CURRENT object rights inside the transaction, after locking the
+    // project row. This also covers P2002 replay paths below.
+    await input.authorize(tx, input.projectId)
     // Lookup after the project lock: concurrent same-project creators serialize here.
     const record = await tx.productionOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: input.actorId, operation: PRODUCTION_CREATE_OPERATION, idempotencyKey: key } } })
     if (record) return replay(tx, record, hash)
@@ -88,36 +92,76 @@ export async function createProductionIdempotent(input: {
   } catch (error) {
     if ((error as { code?: string }).code === 'P2002') {
       const record = await prisma.productionOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: input.actorId, operation: PRODUCTION_CREATE_OPERATION, idempotencyKey: key } } })
-      if (record) return prisma.$transaction(tx => replay(tx as unknown as Prisma.TransactionClient, record, hash)) as any
+      if (record) return prisma.$transaction(async tx => {
+        const client = tx as unknown as Prisma.TransactionClient
+        await lockFinancialWriter(client)
+        await lockOpenOrder(client, input.projectId)
+        await input.authorize(client, input.projectId)
+        return replay(client, record, hash)
+      }) as any
     }
     throw error
   }
 }
 
-type SyncImpl = (target: { projectId: string }, actorId: string) => Promise<unknown>
+export type ProductionSyncImpl = (target: { projectId: string }, actorId: string, tx: Prisma.TransactionClient) => Promise<unknown>
+class OutboxLeaseLostError extends Error {}
 
-/** Durable outbox consumer. At-least-once delivery + deterministic workflow sync = idempotent effects. */
-export async function processProductionOutbox(eventId: string, syncImpl: SyncImpl = syncDealWorkflow as unknown as SyncImpl): Promise<{ processed: boolean; error?: string }> {
+/**
+ * Durable fenced consumer. Workflow effects and marking `processed` commit in
+ * ONE transaction; a crash after state changes rolls both back. An expired
+ * consumer cannot overwrite a newer claim because every final write is fenced
+ * by leaseToken. Backoff and expired-lease recovery are respected.
+ */
+export async function processProductionOutbox(eventId: string, syncImpl?: ProductionSyncImpl): Promise<{ processed: boolean; error?: string }> {
   const now = new Date()
-  const staleBefore = new Date(now.getTime() - OUTBOX_LEASE_MS)
   const event = await prisma.productionWorkflowOutbox.findUnique({ where: { id: eventId } })
-  if (!event || event.status === 'processed') return { processed: false }
+  if (!event || event.status === 'processed' || event.availableAt > now) return { processed: false }
+  const token = randomUUID()
   const claimed = await prisma.productionWorkflowOutbox.updateMany({
-    where: { id: eventId, OR: [{ status: 'pending' }, { status: 'processing', availableAt: { lte: now } }] },
-    data: { status: 'processing', attempts: { increment: 1 }, availableAt: new Date(now.getTime() + OUTBOX_LEASE_MS), lastError: null },
+    where: { id: eventId, OR: [{ status: 'pending' }, { status: 'processing' }], availableAt: { lte: now } },
+    data: { status: 'processing', attempts: { increment: 1 }, availableAt: new Date(now.getTime() + OUTBOX_LEASE_MS), leaseToken: token, lastError: null },
   })
-  // A concurrent consumer may hold a fresh lease. Also allow retry after a crashed
-  // worker once the lease's availableAt is stale; explicit retries use pending rows.
   if (claimed.count === 0) return { processed: false }
   try {
-    await syncImpl({ projectId: event.projectId }, event.actorId)
-    await prisma.productionWorkflowOutbox.updateMany({ where: { id: eventId, status: 'processing' }, data: { status: 'processed', processedAt: new Date(), availableAt: new Date(), lastError: null } })
-    return { processed: true }
+    const updated = await prisma.$transaction(async tx => {
+      const client = tx as unknown as Prisma.TransactionClient
+      if (syncImpl) await syncImpl({ projectId: event.projectId }, event.actorId, client)
+      else await syncDealWorkflow({ projectId: event.projectId }, event.actorId, client)
+      const result = await client.productionWorkflowOutbox.updateMany({
+        where: { id: eventId, status: 'processing', leaseToken: token },
+        data: { status: 'processed', processedAt: new Date(), availableAt: new Date(), lastError: null, leaseToken: null },
+      })
+      if (result.count !== 1) throw new OutboxLeaseLostError('Outbox lease was lost to a newer consumer.')
+      return true
+    })
+    return { processed: updated }
   } catch (error) {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 1500)
     const backoffMs = Math.min(5 * 60_000, 1000 * Math.pow(2, Math.min(10, event.attempts)))
-    await prisma.productionWorkflowOutbox.updateMany({ where: { id: eventId, status: 'processing' }, data: { status: 'pending', lastError: message, availableAt: new Date(Date.now() + backoffMs) } })
+    const pending = await prisma.productionWorkflowOutbox.updateMany({
+      where: { id: eventId, status: 'processing', leaseToken: token },
+      data: { status: 'pending', lastError: message, availableAt: new Date(Date.now() + backoffMs), leaseToken: null },
+    })
+    if (pending.count !== 1) return { processed: false, error: 'Outbox lease was lost to a newer consumer.' }
     console.error('[production-outbox] workflow sync failed; event retained for retry', { eventId, message })
     return { processed: false, error: message }
   }
+}
+
+/** Independent bounded batch runner for cron/CLI; no HTTP POST is required. */
+export async function processProductionOutboxBatch(options: { limit?: number; now?: Date; syncImpl?: ProductionSyncImpl } = {}) {
+  const now = options.now ?? new Date()
+  const events = await prisma.productionWorkflowOutbox.findMany({
+    where: { status: { in: ['pending', 'processing'] }, availableAt: { lte: now } },
+    orderBy: [{ availableAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], take: Math.min(Math.max(options.limit ?? 25, 1), 100),
+  })
+  let processed = 0, failed = 0, skipped = 0
+  for (const event of events) {
+    const result = await processProductionOutbox(event.id, options.syncImpl)
+    if (result.processed) processed++
+    else if (result.error) failed++
+    else skipped++
+  }
+  return { selected: events.length, processed, failed, skipped }
 }

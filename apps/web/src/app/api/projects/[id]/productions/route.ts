@@ -16,7 +16,7 @@ import { prisma } from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
 import { productionProjectScope, productionError, objectBody } from '@/lib/db/production-lifecycle'
-import { ValidationError } from '@/lib/db/errors'
+import { ValidationError, NotFoundError } from '@/lib/db/errors'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -114,7 +114,11 @@ export async function POST(
       throw new ValidationError('Дата окончания не может быть раньше даты начала.')
     }
 
-    const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey : request.headers.get('idempotency-key') ?? ''
+    if (body.idempotencyKey !== undefined && typeof body.idempotencyKey !== 'string') throw new ValidationError('idempotencyKey must be a string.')
+    const headerKey = request.headers.get('idempotency-key')
+    const bodyKey = body.idempotencyKey as string | undefined
+    if (bodyKey !== undefined && headerKey !== null && bodyKey !== headerKey) throw new ValidationError('Разные idempotencyKey в теле и заголовке.')
+    const idempotencyKey = bodyKey ?? headerKey ?? ''
     if (!idempotencyKey) throw new ValidationError('idempotencyKey is required.')
     const command = {
       title,
@@ -125,7 +129,13 @@ export async function POST(
       plannedStartDate,
       plannedEndDate,
     }
-    const result = await createProductionIdempotent({ actorId: session.id, projectId, idempotencyKey, command })
+    const result = await createProductionIdempotent({
+      actorId: session.id, projectId, idempotencyKey, command,
+      authorize: async (tx, targetProjectId) => {
+        const current = await tx.project.findFirst({ where: { id: targetProjectId, ...productionProjectScope(session, true) }, select: { id: true } })
+        if (!current) throw new NotFoundError('Заказ не найден.')
+      },
+    })
     if (result.outboxId) {
       // Delivery is best-effort here, durability is the outbox row committed above.
       // A retry of the same idempotent request retries the pending event.

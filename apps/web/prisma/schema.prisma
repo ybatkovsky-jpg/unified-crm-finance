@@ -2074,6 +2074,7 @@ model ProductionWorkflowOutbox {
   projectId   String
   actorId     String
   status      String    @default("pending")
+  leaseToken  String?
   attempts    Int       @default(0)
   lastError   String?
   availableAt DateTime  @default(now())

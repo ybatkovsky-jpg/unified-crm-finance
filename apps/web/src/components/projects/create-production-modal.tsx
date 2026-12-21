@@ -65,7 +65,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   const [plannedStartDate, setPlannedStartDate] = useState("")
   const [plannedEndDate, setPlannedEndDate] = useState("")
   const [notes, setNotes] = useState("")
-  const createAttemptKey = useRef<string | null>(null)
+  const createAttempt = useRef<{ key: string; fingerprint: string } | null>(null)
 
   // Counterparties — fetched ONLY to resolve skill tags (badges) for the selected
   // partner; the select itself searches server-side via /api/search/entities.
@@ -87,7 +87,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
   }, [open])
 
   const resetForm = () => {
-    createAttemptKey.current = null
+    createAttempt.current = null
     setTitle("")
     setType("PLATE")
     setPartnerId("")
@@ -116,10 +116,7 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
     setLoading(true)
 
     try {
-      const idempotencyKey = createAttemptKey.current ?? crypto.randomUUID()
-      createAttemptKey.current = idempotencyKey
-      const response = await productionsApi.createProduction(projectId, {
-        idempotencyKey,
+      const payload = {
         title: title.trim(),
         partnerId: partnerId || null,
         materialMode: materialMode || "our_materials",
@@ -127,7 +124,13 @@ export function CreateProductionModal({ projectId, onCreate }: CreateProductionM
         plannedStartDate: plannedStartDate || undefined,
         plannedEndDate: plannedEndDate || undefined,
         notes: notes || undefined,
-      })
+      }
+      const fingerprint = JSON.stringify({ projectId, ...payload })
+      if (!createAttempt.current || createAttempt.current.fingerprint !== fingerprint) {
+        createAttempt.current = { key: crypto.randomUUID(), fingerprint }
+      }
+      const response = await productionsApi.createProduction(projectId, { ...payload, idempotencyKey: createAttempt.current.key })
+      createAttempt.current = null
 
       onCreate?.(response.data)
 
