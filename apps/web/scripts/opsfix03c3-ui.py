@@ -47,7 +47,7 @@ try:
         for width in (360,768,1440):
             page.set_viewport_size(dict(width=width,height=960))
             capture(card,"before",width); button.click()
-            dialog=page.get_by_role("alertdialog"); expect(dialog).to_be_visible()
+            dialog=page.get_by_role("dialog",name="Отменить наряд «"+p["title"]+"»?",exact=True); expect(dialog).to_be_visible()
             confirm=dialog.get_by_role("button",name="Подтвердить отмену")
             expect(confirm).to_be_disabled()
             dialog.get_by_label("Причина отмены").fill("Synthetic UI cancellation")
