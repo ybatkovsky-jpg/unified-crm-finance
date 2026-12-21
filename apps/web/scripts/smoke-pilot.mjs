@@ -815,9 +815,9 @@ assert.equal(completedMargin.expenseBreakdown.ledger,summary.spent)
 
 const stock = await supplyCall('/api/warehouse', { name: 'Учебный материал · ' + stamp, quantity: 8 }, 201)
 const stockRoute = '/api/warehouse/' + stock.id
-const reservations = await Promise.all(Array.from({ length: 2 }, () => fetch(new URL(stockRoute + '/transactions', base), {
+const reservations = await Promise.all(Array.from({ length: 2 }, (_, index) => fetch(new URL(stockRoute + '/transactions', base), {
  method: 'POST', headers: { ...supplyAuth, 'content-type': 'application/json' },
- body: JSON.stringify({ type: 'reserve', quantity: 5 }),
+ body: JSON.stringify({ type: 'reserve', quantity: 5, notes: 'Учебный производственный резерв', idempotencyKey: 'smoke-reserve-' + stamp + '-' + index }),
 })))
 assert.deepEqual(reservations.map(response => response.status).sort(), [201, 400])
 await Promise.all(reservations.map(response => response.json()))
