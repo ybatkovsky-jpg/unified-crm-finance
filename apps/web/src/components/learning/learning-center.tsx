@@ -46,7 +46,12 @@ export function LearningCenter({ programId }: { programId?: string }) {
   const [publication, setPublication] = useState<{ id: string; count: number }>()
 
   async function refresh() {
-    try { setData(await learningRequest()) }
+    try {
+      const updated: Overview = await learningRequest()
+      setData(updated)
+      setActive(previous => previous && updated.assignments.some(a =>
+        a.id === previous.assignmentId && a.roleAllowed && !a.retiredAt && !a.completedAt) ? previous : undefined)
+    }
     catch (err) { setError(err instanceof Error ? err.message : "Не удалось загрузить обучение.") }
   }
 
@@ -101,7 +106,7 @@ export function LearningCenter({ programId }: { programId?: string }) {
             {assignment.retiredAt && <div className="rounded border p-3"><p>Редакция отменена: {assignment.retiredReason}. Прежние результаты сохранены.</p>{assignment.retirementAcknowledgedAt?<p>Отмена подтверждена</p>:<Button disabled={busy} onClick={()=>action({action:"acknowledge-retirement",id:assignment.id})}>Подтвердить отмену редакции</Button>}</div>}
             <p className="text-sm">Материалы: {assignment.acknowledged.length} из {assignment.materials.length} · {assignment.progress}% · срок {new Date(assignment.dueAt).toLocaleDateString("ru-RU")}</p>
             <progress className="w-full accent-primary" value={assignment.progress} max={100} aria-label="Прогресс ознакомления" />
-            <p className="text-sm">{assignment.completedAt ? "Аттестация пройдена" : new Date(assignment.dueAt) < new Date() ? "Обучение просрочено" : assignment.attempts.some(a => a.passed === false) ? "Тестирование не пройдено" : assignment.progress === 100 ? "Ожидает тестирования" : assignment.progress > 0 ? "Обучается" : "Ожидает начала"} · Попытки {assignment.attempts.filter(a => a.submittedAt).length} из {assignment.maxAttempts}</p>
+            <p className="text-sm">{assignment.completedAt ? "Аттестация пройдена" : assignment.retiredAt ? "Аттестация отменена" : new Date(assignment.dueAt) < new Date() ? "Обучение просрочено" : assignment.attempts.some(a => a.passed === false) ? "Тестирование не пройдено" : assignment.progress === 100 ? "Ожидает тестирования" : assignment.progress > 0 ? "Обучается" : "Ожидает начала"} · Попытки {assignment.attempts.filter(a => a.submittedAt).length} из {assignment.maxAttempts}</p>
             {assignment.materials.map(material => <details className="rounded border p-3" key={material.id}>
               <summary className="cursor-pointer font-medium">{material.title} {assignment.acknowledged.includes(material.id) ? "✓" : ""}</summary>
               <div className="mt-4"><MaterialContent material={material} /></div>
@@ -216,9 +221,9 @@ export function LearningCenter({ programId }: { programId?: string }) {
           {data.management.results.filter(result => result.discrepancy).map(result => <p key={result.id} className="text-sm text-destructive">{result.user.name} · {result.program.title} · {result.taskId}: {result.discrepancy === "task_missing_or_deleted" ? "Задача отсутствует или удалена" : result.discrepancy === "completed_task_open" ? "Обучение завершено, задача не закрыта" : "Задача закрыта, обучение не завершено"}</p>)}
         </CardContent></Card>
         <Card><CardHeader><CardTitle>Результаты сотрудников</CardTitle></CardHeader><CardContent>
-          <p className="mb-3 text-sm">Назначено: {data.management.results.length} · Завершено: {data.management.results.filter(result => result.completedAt).length} · Просрочено: {data.management.results.filter(result => !result.completedAt && new Date(result.dueAt) < new Date()).length}</p>
+          <p className="mb-3 text-sm">Назначено: {data.management.results.length} · Завершено: {data.management.results.filter(result => result.completedAt).length} · Просрочено: {data.management.results.filter(result => !result.program.retiredAt && !result.completedAt && new Date(result.dueAt) < new Date()).length} · Ожидают подтверждения отмены — {data.management.results.filter(result => result.program.retiredAt && !result.retirementAcknowledgedAt).length}</p>
           <div className="overflow-auto"><table className="min-w-[570px] w-full text-sm text-left"><thead><tr className="border-b"><th className="p-2">Сотрудник</th><th className="p-2">Курс</th><th className="p-2">Материалов</th><th className="p-2">Балл</th><th className="p-2">Срок</th><th className="p-2">Статус</th></tr></thead>
-          <tbody>{data.management.results.map(result => <tr key={result.id} className="border-b"><td className="p-2">{result.user.name}</td><td className="p-2">{result.program.title}</td><td className="p-2">{result.acknowledged.length}</td><td className="p-2">{result.attempts.at(-1)?.score ?? "—"}</td><td className="p-2">{new Date(result.dueAt).toLocaleDateString("ru-RU")}</td><td className="p-2">{result.program.retiredAt ? (result.retirementAcknowledgedAt?"Отмена подтверждена":"Ожидает подтверждения отмены") : result.completedAt ? "Пройдено" : "Открыто"}</td></tr>)}</tbody></table></div>
+          <tbody>{data.management.results.map(result => <tr key={result.id} className="border-b"><td className="p-2">{result.user.name}</td><td className="p-2">{result.program.title} · v{result.program.version}</td><td className="p-2">{result.acknowledged.length}</td><td className="p-2">{result.attempts.at(-1)?.score ?? "—"}</td><td className="p-2">{new Date(result.dueAt).toLocaleDateString("ru-RU")}</td><td className="p-2">{result.program.retiredAt ? (result.retirementAcknowledgedAt?"Отмена подтверждена":"Ожидает подтверждения отмены") : result.completedAt ? "Пройдено" : "Открыто"}</td></tr>)}</tbody></table></div>
         </CardContent></Card>
       </section>}
     </>}

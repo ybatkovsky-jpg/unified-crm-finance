@@ -10,7 +10,7 @@ async function catalog() {
   return prisma.learningProgram.findMany({
     where: { publishedAt: { not: null } },
     orderBy: [{ code: 'asc' }, { version: 'desc' }], distinct: ['code'],
-    select: { id: true, code: true, title: true, roleCodes: true },
+    select: { id: true, code: true, title: true, roleCodes: true, retiredAt: true },
   })
 }
 
@@ -38,7 +38,7 @@ export async function duties(userId: string, roles: string[], manage: boolean) {
     catalog(),
     manage ? prisma.user.findMany({ where: activeUser, select: person, orderBy: { name: 'asc' } }) : [],
   ])
-  const visible = programs.filter(p => manage || p.roleCodes.some(r => roles.includes(r)))
+  const visible = programs.filter(p => manage || (!p.retiredAt && p.roleCodes.some(r => roles.includes(r))))
   const codes = new Set(visible.map(p => p.code))
   const rows = functions.filter(f => manage || f.FunctionAssignment.length).map(f => ({
     id: f.id, name: f.name, department: f.Department.name, description: f.description,
@@ -51,7 +51,7 @@ export async function duties(userId: string, roles: string[], manage: boolean) {
   return {
     functions: rows, users, today: today.toISOString().slice(0,10),
     programs: visible.filter(p => manage || rows.some(f => f.programCodes.includes(p.code)))
-      .map(({ id, code, title }) => ({ id, code, title })),
+      .map(({ id, code, title, retiredAt }) => ({ id, code, title, retired: Boolean(retiredAt) })),
   }
 }
 

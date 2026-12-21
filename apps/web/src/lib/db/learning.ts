@@ -53,6 +53,41 @@ export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: s
 
 export const BULK_ASSIGN_LIMIT = 50
 
+// Called inside the same leadership lock and transaction as publication and retirement.
+export async function assignFunctionProgram(tx: Tx, actorId: string, functionId: string, programId: string,
+  preview: boolean, expected: unknown) {
+  const fn = await tx.orgFunction.findFirst({
+    where: { id: functionId, deletedAt: null, Department: { deletedAt: null } },
+    select: { profile: { select: { programCodes: true } } },
+  })
+  const program = await tx.learningProgram.findUnique({ where: { id: programId } })
+  if (!program?.publishedAt || program.retiredAt || !fn?.profile?.programCodes.includes(program.code))
+    throw new NotFoundError('Действующая программа не привязана к функции.')
+  if (await tx.learningProgram.findFirst({ where: { code: program.code, version: { gt: program.version }, publishedAt: { not: null } } }))
+    throw new ConflictError('Опубликована новая редакция. Обновите страницу.')
+  const users = await tx.user.findMany({
+    where: { isActive: true, deletedAt: null, FunctionAssignment: { some: { functionId } } },
+    select: { id: true, name: true, UserRole: { select: { Role: { select: { code: true } } } },
+      LearningAssignment: { where: { programId }, select: { id: true } } },
+    orderBy: { id: 'asc' },
+  })
+  const recipients = users.map(user => ({
+    id: user.id, name: user.name,
+    reason: user.LearningAssignment.length ? 'Уже назначено' :
+      user.UserRole.some(r => program.roleCodes.includes(r.Role.code)) ? null : 'Роль не подходит',
+  }))
+  const ids = recipients.filter(r => !r.reason).map(r => r.id)
+  if (!preview) {
+    if (!Array.isArray(expected) || !ids.length || ids.length !== expected.length || ids.some((id,i) => expected[i] !== id))
+      throw new ConflictError('Список получателей изменился. Проверьте его повторно.')
+    if (ids.length > BULK_ASSIGN_LIMIT) throw new ValidationError('За один раз можно назначить обучение 50 сотрудникам.')
+    for (const id of ids) await createAssignment(tx, id, actorId, program)
+    await tx.auditLog.create({ data: { id: randomUUID(), entityType: 'learning_program', entityId: programId,
+      action: 'assign_function', userId: actorId, changes: { functionId, assignedCount: ids.length } } })
+  }
+  return { version: program.version, recipients, count: ids.length, limit: BULK_ASSIGN_LIMIT }
+}
+
 export function parseBulkUserIds(input: unknown): string[] {
   if (!Array.isArray(input) || input.length === 0 || input.length > BULK_ASSIGN_LIMIT ||
       !input.every(id => typeof id === 'string' && id.length > 0 && id.length <= 128 && id.trim() === id) ||
@@ -179,6 +214,8 @@ async function ownAssignment(tx: Tx, id: string, userId: string) {
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`
   const user = await tx.user.findUnique({ where: { id: userId }, include: { UserRole: { include: { Role: true } } } })
   await tx.$queryRaw`SELECT id FROM "LearningAssignment" WHERE id=${id} AND "userId"=${userId} FOR UPDATE`
+  await tx.$queryRaw`SELECT id FROM "LearningProgram" WHERE id IN
+    (SELECT "programId" FROM "LearningAssignment" WHERE id=${id} AND "userId"=${userId}) FOR SHARE`
   const assignment = await tx.learningAssignment.findFirst({ where: { id, userId }, include: { program: true } })
   if (!assignment || assignment.program.retiredAt || !user?.isActive || user.deletedAt || !user.UserRole.some(role => assignment.program.roleCodes.includes(role.Role.code))) throw new NotFoundError('Назначение не найдено или недоступно текущей роли.')
   return assignment
@@ -300,8 +337,14 @@ export async function retireProgram(id:string,actorId:string,reason:string){
  if(program.retiredAt)return
  const now=new Date()
  await tx.learningProgram.update({where:{id},data:{retiredAt:now,retiredReason:reason.trim()}})
- const assignments=await tx.learningAssignment.findMany({where:{programId:id}})
- for(const a of assignments)await notify(tx,a.userId,'Редакция обучения отменена',program.title+' — подтвердите ознакомление',a.id+':retired')
+ const assignments=await tx.learningAssignment.findMany({where:{programId:id},include:{task:true}})
+ for(const a of assignments){
+   if(!a.completedAt && a.task && !a.task.deletedAt && !['done','cancelled'].includes(a.task.status)){
+     const cancelled=await tx.task.update({where:{id:a.taskId},data:{status:'cancelled',updatedAt:now}})
+     await auditTask(tx,actorId,'learning_retire',a.task,cancelled,undefined,reason.trim())
+   }
+   await notify(tx,a.userId,'Редакция обучения отменена',program.title+' — подтвердите ознакомление',a.id+':retired')
+ }
  await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'learning_program',entityId:id,action:'retire',changes:{reason:reason.trim()}}})
  })
 }

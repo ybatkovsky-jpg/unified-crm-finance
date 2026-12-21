@@ -10,7 +10,7 @@ export type DutyFunction = {
 export type Duties = {
   functions: DutyFunction[]
   users: Person[]
-  programs: { id: string; title: string; code: string }[]
+  programs: { id: string; title: string; code: string; retired?: boolean }[]
   today: string
   canManage: boolean
 }

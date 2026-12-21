@@ -7,6 +7,7 @@ import { isAdminOrDirector, requireSectionAccess, requireSectionWrite } from '@/
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutation'
 import { prisma } from '@/lib/db/prisma'
+import { assignFunctionProgram } from '@/lib/db/learning'
 import { acknowledge, assignPublishedPrograms, bulkAssign, learningOverview, previewPublication, publishProgram, saveAnswers, saveProgram, startAttempt, retireProgram, acknowledgeRetirement } from '@/lib/db/learning'
 
 export async function GET() {
@@ -38,12 +39,21 @@ export async function POST(request: Request) {
       await acknowledgeRetirement(body.id,session.id)
       return NextResponse.json({ok:true})
     }
-    if (['create', 'sales-draft', 'sales-draft-v2', 'preview-publication', 'publish', 'assign', 'preview-bulk-assign', 'assign-bulk'].includes(body.action)) {
+    if (['create', 'sales-draft', 'sales-draft-v2', 'preview-publication', 'publish', 'assign', 'preview-bulk-assign', 'assign-bulk', 'preview-function', 'assign-function'].includes(body.action)) {
       if (!isAdminOrDirector(session)) return NextResponse.json({ error: 'Недостаточно прав' }, { status: 403 })
+      const byFunction = body.action === 'preview-function' || body.action === 'assign-function'
+      if (byFunction) {
+        const deniedOrg = requireSectionWrite(session, 'org')
+        if (deniedOrg) return deniedOrg
+        if (![body.functionId, body.id].every(id => typeof id === 'string' && id.trim() && id.length <= 200))
+          return NextResponse.json({ error: 'Validation failed', message: 'Выберите функцию и программу' }, { status: 400 })
+      }
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Prisma.TransactionClient
         await lockUserAdministration(tx)
         if (!await hasLiveLeadership(tx, session.id)) return NextResponse.json({ error: 'Недостаточно прав' }, { status: 403 })
+        if (byFunction) return NextResponse.json(await assignFunctionProgram(tx, session.id, body.functionId,
+          body.id, body.action === 'preview-function', body.expected))
         if (body.action === 'sales-draft') return NextResponse.json(await saveProgram(tx, salesDraft, session.id), { status: 201 })
         if (body.action === 'sales-draft-v2') return NextResponse.json(await saveProgram(tx, salesDraftV2, session.id), { status: 201 })
         if (body.action === 'create') return NextResponse.json(await saveProgram(tx, body.program, session.id), { status: 201 })

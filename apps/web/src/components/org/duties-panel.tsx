@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { dutyRequest, saveDuty, type Duties, type DutyFunction } from '@/lib/api/duties'
+import { FunctionLearning } from './function-learning'
 
 const selectStyle = 'min-h-10 w-full rounded-lg border bg-background px-3 text-sm'
 const date = (value: string) => value.slice(0, 10).split('-').reverse().join('.')
@@ -96,11 +97,13 @@ function FunctionDetails({ fn, data, manage, saved }: {
         <h3 className="flex items-center gap-2 font-semibold"><BookOpen size={18}/>Регламенты и обучение</h3>
         {data.programs.filter(p => manage || fn.programCodes.includes(p.code)).map(p => manage ?
           <label key={p.code} className="flex items-center gap-2 text-sm"><input type="checkbox" name="program" value={p.code}
-            defaultChecked={fn.programCodes.includes(p.code)} />{p.title}</label> :
+            defaultChecked={fn.programCodes.includes(p.code)} />{p.title}{p.retired && ' · Редакция отменена'}</label> :
           <Link className="block text-primary underline" key={p.code} href={'/learning?program=' + encodeURIComponent(p.id) + '#knowledge'}>{p.title}</Link>)}
         {!(manage ? data.programs : fn.programCodes).length && <p className="text-sm text-muted-foreground">Нет доступных программ</p>}
         {manage && <Button disabled={busy} type="submit">Сохранить обязанности</Button>}
       </form>
+      {manage && <FunctionLearning key={fn.id + JSON.stringify(fn.programCodes)} functionId={fn.id}
+        programs={data.programs.filter(p => !p.retired && fn.programCodes.includes(p.code))} />}
     </section>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <section className="space-y-4 rounded-2xl border bg-card p-5">
