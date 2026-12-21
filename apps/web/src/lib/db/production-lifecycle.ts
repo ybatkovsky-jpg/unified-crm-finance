@@ -1,3 +1,4 @@
+import {readProductionReadiness} from './production-readiness-query'
 import {canConfirmPartnerMaterials,partnerMaterialsReady,canChangeMaterialMode} from './production-material-policy'
 import { releaseProductionReservations } from './production-reservation-release'
 import { productionContext } from './production-history'
@@ -112,6 +113,7 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.materialsReceived!==undefined&&b.materialsReceived!==true)throw new ValidationError('Подтвердите получение материалов.')
  if(b.materialMode!==undefined&&!['our_materials','partner_materials'].includes(b.materialMode as string))throw new ValidationError('Выберите режим материалов.')
  if(b.materialMode!==undefined&&b.materialMode!==p.materialMode){
+   if(await tx.productionMaterialAllocation.findFirst({where:{productionId:id},select:{productionId:true}}))throw new ConflictError('Сначала урегулируйте распределённую потребность наряда.')
    if(p.status!=='planning'||changing)throw new ConflictError('Изменяйте режим материалов отдельной операцией до запуска.')
    if(p.materialsReceivedAt||b.materialsReceived===true)throw new ConflictError('Нельзя изменить режим после подтверждения доставки материалов.')
    if(!canChangeMaterialMode(p.partnerConfirmedAt,p.partnerMaterialsConfirmedAt,false))throw new ConflictError('Нельзя изменить режим после подтверждения партнёра.')
@@ -128,6 +130,10 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if((b.materialMode??p.materialMode??'our_materials')==='our_materials'&&!p.materialsReceivedAt&&b.materialsReceived!==true)throw new ConflictError('Подтвердите доставку наших материалов партнёру.')
  if(!partnerMaterialsReady((b.materialMode??p.materialMode) as string|null,p.partnerMaterialsConfirmedAt))
    throw new ConflictError('Сначала получите подтверждение от партнёра.')
+ if((b.materialMode??p.materialMode??'our_materials')==='our_materials'){
+   const readiness=await readProductionReadiness(tx,p.projectId,id)
+   if(!readiness.productionFullyCovered)throw new ConflictError('Выделенная потребность наряда не полностью обеспечена собственными материалами.')
+ }
  await requireOrderKickoff(p.projectId,tx)
  if(!p.actualStartDate)data.actualStartDate=new Date()
  }
