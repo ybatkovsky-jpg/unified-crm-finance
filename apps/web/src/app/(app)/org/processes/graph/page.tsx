@@ -527,6 +527,51 @@ export default function GraphPage() {
                   onChange={(e) => edit({ hours: Number(e.target.value) })}
                 />
               </label>
+              <div className="grid w-full gap-3 md:grid-cols-2">
+                <label>
+                  Описание поручения
+                  <textarea
+                    className="rounded-lg border bg-background p-2"
+                    rows={4}
+                    maxLength={4000}
+                    placeholder="Что нужно сделать и какой результат передать"
+                    value={typeof node.description === 'string' ? node.description : ''}
+                    onChange={(e) => edit({ description: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Чек-лист · один пункт на строку
+                  <textarea
+                    className="rounded-lg border bg-background p-2"
+                    rows={4}
+                    maxLength={15049}
+                    placeholder="До 50 пунктов по 300 символов"
+                    value={Array.isArray(node.checklist) ? node.checklist.join('\n') : ''}
+                    onChange={(e) => {
+                      const checklist = e.target.value ? e.target.value.split('\n') : []
+                      edit({ checklist, ...(!checklist.length ? { requireChecklist: false } : {}) })
+                    }}
+                    onBlur={(e) => {
+                      const checklist = e.target.value
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                      if (checklist.join('\n') !== e.target.value)
+                        edit({ checklist, ...(!checklist.length ? { requireChecklist: false } : {}) })
+                    }}
+                  />
+                </label>
+              </div>
+              {!!node.checklist?.length && (
+                <label className="!flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={node.requireChecklist === true}
+                    onChange={(e) => edit({ requireChecklist: e.target.checked })}
+                  />
+                  Требовать все отметки перед сдачей
+                </label>
+              )}
               <p className="basis-full text-sm">
                 Согласует {node.recipient === 'head' ? 'инициатор запуска' : 'руководитель функции'}.
                 Получатель и согласующий должны быть разными сотрудниками.

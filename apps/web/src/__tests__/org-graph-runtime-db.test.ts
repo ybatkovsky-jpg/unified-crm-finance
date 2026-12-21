@@ -272,6 +272,42 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       })
       for (const w of overdue)
         expect((w.journal as { action: string }[]).filter((e) => e.action === 'overdue')).toHaveLength(1)
+      const details = { description: 'Проверьте размеры', checklist: ['Ширина', 'Высота'] }
+      const checklistGraph = {
+        ...graph,
+        nodes: graph.nodes.map((n) =>
+          n.kind === 'task' ? { ...n, ...details, requireChecklist: n.id === '2' } : n,
+        ),
+      }
+      const checklistVersion = await prisma.orgProcessGraphVersion.create({
+        data: { draftId: draft.id, title: 'Чек-лист', number: 10, graph: checklistGraph, publishedBy: boss },
+      })
+      const checklistRun = await launchGraph(checklistVersion.id, randomUUID(), boss)
+      const taskId = checklistRun.work.find((w) => w.nodeId === '2')!.taskId!
+      const check = (index: number, checked = true, actor = worker) =>
+        actGraph(checklistRun.id, '2', 'checkItem', actor, false, undefined, undefined, { index, checked })
+      const readTask = () => prisma.task.findUniqueOrThrow({ where: { id: taskId } })
+      const submit = () => actGraph(checklistRun.id, '2', 'submit', worker, false)
+      expect(await readTask()).toMatchObject({ ...details, checkedItems: [] })
+      await expect(check(2)).rejects.toMatchObject({ statusCode: 400 })
+      await expect(check(0, true, reviewer)).rejects.toMatchObject({ statusCode: 409 })
+      await expect(check(0, true, boss)).rejects.toMatchObject({ statusCode: 404 })
+      await expect(submit()).rejects.toMatchObject({ statusCode: 409 })
+      await Promise.all([check(0), check(1), check(1)])
+      expect((await readTask()).checkedItems).toEqual([0, 1])
+      const saved = await prisma.orgProcessGraphWork.findUniqueOrThrow({ where: { taskId } })
+      expect((saved.journal as { action: string }[]).filter((e) => e.action === 'checkItem')).toHaveLength(2)
+      await submit()
+      await expect(check(1, false)).rejects.toMatchObject({ statusCode: 409 })
+      await actGraph(checklistRun.id, '2', 'return', reviewer, false, 'Сверить ещё раз')
+      await check(0, false)
+      await expect(submit()).rejects.toMatchObject({ statusCode: 409 })
+      await check(0)
+      await submit()
+      await actGraph(checklistRun.id, '2', 'approve', reviewer, false)
+      await expect(check(1, false)).rejects.toMatchObject({ statusCode: 409 })
+      await actGraph(checklistRun.id, '3', 'submit', worker, false)
+      await stopGraph(checklistRun.id, boss, true, 'Тест завершён')
     } finally {
       await prisma.orgProcessGraphTrigger.updateMany({ where: { actorId: boss }, data: { enabled: false } })
       await prisma.user.updateMany({ where: { id: { in: users } }, data: { isActive: false } })

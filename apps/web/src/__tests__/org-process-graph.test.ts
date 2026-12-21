@@ -15,6 +15,30 @@ const graph: ProcessGraph = {
   ],
 }
 it('validates connected graph', () => expect(validateGraph(graph)).toEqual(graph))
+it('проверяет описание и перечень действий перед публикацией', () => {
+  const withTask = (fields: object) => ({
+    ...graph,
+    nodes: graph.nodes.map((n) => (n.kind === 'task' ? { ...n, ...fields } : n)),
+  })
+  const valid = withTask({
+    description: 'Проверьте замеры',
+    checklist: ['Длина', 'Ширина'],
+    requireChecklist: true,
+  })
+  expect(validateGraph(valid)).toEqual(valid)
+  for (const fields of [
+    { description: 4 },
+    { description: 'я'.repeat(4001) },
+    { checklist: 'a' },
+    { checklist: [false] },
+    { checklist: ['  '] },
+    { checklist: ['б'.repeat(301)] },
+    { checklist: Array(51).fill('а') },
+    { requireChecklist: true },
+    { requireChecklist: 1 },
+  ])
+    expect(() => validateGraph(withTask(fields))).toThrow()
+})
 it('pauses at decision', () =>
   expect(previewGraph(graph)).toMatchObject({ complete: false, path: [graph.nodes[0], graph.nodes[1]] }))
 it('previews yes', () =>

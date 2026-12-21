@@ -24,6 +24,7 @@ type Run = {
     assigneeId: string
     reviewerId: string
     taskId: string | null
+    task: { checkedItems: number[] } | null
     dueDate: string
   }[]
 }
@@ -44,6 +45,7 @@ function statusLabel(value: string) {
     decide: 'Решение',
     stop: 'Остановка',
     elapsed: 'Задержка завершена',
+    checkItem: 'Чек-лист',
     submit: 'Передано на согласование',
     approve: 'Согласовано',
     return: 'Возврат на доработку',
@@ -177,6 +179,14 @@ export default function RunsPage() {
                 {new Date(event.at).toLocaleString('ru-RU')} · {statusLabel(event.action)} ·{' '}
                 {run.version.graph.nodes.find((n) => n.id === event.nodeId)?.title}
                 {event.choice && (event.choice === 'yes' ? ' · Да' : ' · Нет')}{' '}
+                {event.action === 'checkItem' &&
+                  event.index !== undefined &&
+                  ' · ' +
+                    (event.checked ? 'Отмечено' : 'Снята отметка') +
+                    ' «' +
+                    (run.version.graph.nodes.find((n) => n.id === event.nodeId)?.checklist?.[event.index] ??
+                      event.index + 1) +
+                    '»'}
                 {event.taskId && ' · Задача ' + event.taskId}
                 {event.reason && ' · Причина — ' + event.reason}
               </p>
@@ -238,6 +248,9 @@ export default function RunsPage() {
             .filter((n) => run.status !== 'stopped' && run.state.nodes[n.id] === 'active')
             .map((n) => {
               const w = run.work.find((w) => w.nodeId === n.id)
+              const checked = w?.task?.checkedItems ?? []
+              const incomplete =
+                n.requireChecklist && n.checklist?.some((_, index) => !checked.includes(index))
               return (
                 <section key={n.id} className="border rounded p-3">
                   <h2>{n.title}</h2>
@@ -256,9 +269,46 @@ export default function RunsPage() {
                       <p>
                         {statusLabel(w.status)} · {new Date(w.dueDate).toLocaleString('ru-RU')}
                       </p>
+                      {n.description && (
+                        <p className="my-2 whitespace-pre-wrap break-words">{n.description}</p>
+                      )}
+                      {!!n.checklist?.length && (
+                        <fieldset className="my-3 space-y-2 rounded-lg border p-3">
+                          <legend className="px-1 text-sm font-medium">
+                            Чек-лист · {checked.length} из {n.checklist.length}
+                          </legend>
+                          {n.checklist.map((item, index) => (
+                            <label key={index} className="flex items-start gap-2">
+                              <input
+                                type="checkbox"
+                                className="mt-1"
+                                checked={checked.includes(index)}
+                                disabled={
+                                  busy ||
+                                  w.assigneeId !== data?.actor ||
+                                  !['working', 'returned'].includes(w.status)
+                                }
+                                onChange={(e) =>
+                                  void send({
+                                    action: 'checkItem',
+                                    runId: run.id,
+                                    nodeId: n.id,
+                                    index,
+                                    checked: e.target.checked,
+                                  })
+                                }
+                              />
+                              <span className="min-w-0 break-words">{item}</span>
+                            </label>
+                          ))}
+                          {incomplete && (
+                            <p className="text-sm text-muted-foreground">Для сдачи нужны все отметки.</p>
+                          )}
+                        </fieldset>
+                      )}
                       {w.status === 'returned' && <p>Причина возврата — {lastReturn(w)}</p>}
                       {w.assigneeId === data?.actor && ['working', 'returned'].includes(w.status) && (
-                        <button disabled={busy} onClick={() => act('submit', n.id)}>
+                        <button disabled={busy || incomplete} onClick={() => act('submit', n.id)}>
                           На согласование
                         </button>
                       )}

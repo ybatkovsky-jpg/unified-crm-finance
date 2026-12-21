@@ -20,7 +20,7 @@ export async function GET(request:Request){
    ...(draft || version ? {version:scope} : {}),
    ...(manage ? {} : {OR:[{startedBy:actor.id},{work:{some:{OR:[{assigneeId:actor.id},{reviewerId:actor.id}]}}}]}),
   },
-  include:{version:true,work:true},orderBy:{createdAt:'desc'},take:100,
+  include:{version:true,work:{include:{task:{select:{checkedItems:true}}}}},orderBy:{createdAt:'desc'},take:100,
  })
  const versions=manage?await prisma.orgProcessGraphVersion.findMany({where:{...scope,draft:{pausedAt:null}},select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}):[]
  return NextResponse.json({runs,versions,actor:actor.id,manage})
@@ -43,12 +43,13 @@ export async function POST(request:Request){
   }else if(b.action==='stop'&&valid(b.runId)){
    if(!manage)return NextResponse.json({error:'Forbidden'},{status:403})
    run=await stopGraph(b.runId,actor.id,manage,b.reason)
-  }else if(['decide','submit','approve','return','retry'].includes(b.action)&&valid(b.runId)&&(b.action==='retry'||valid(b.nodeId))){
+  }else if(['decide','submit','approve','return','retry','checkItem'].includes(b.action)&&valid(b.runId)&&(b.action==='retry'||valid(b.nodeId))){
    if(b.action==='retry'&&!manage)return NextResponse.json({error:'Forbidden'},{status:403})
    if(b.reason!==undefined&&(typeof b.reason!=='string'||b.reason.length>4000))return NextResponse.json({error:'Invalid reason'},{status:400})
-   run=await actGraph(b.runId,b.nodeId??'',b.action,actor.id,manage,b.reason,b.choice)
+   run=await actGraph(b.runId,b.nodeId??'',b.action,actor.id,manage,b.reason,b.choice,
+     b.action==='checkItem'?{index:b.index,checked:b.checked}:undefined)
   }else return NextResponse.json({error:'Invalid action'},{status:400})
-  scheduleCalendarReconcileForUsers(run.work.map(w=>w.assigneeId))
+  if(b.action!=='checkItem')scheduleCalendarReconcileForUsers(run.work.map(w=>w.assigneeId))
   return NextResponse.json(run)
  }catch(e){return mapErrorToResponse(e,'graph run')}
 }

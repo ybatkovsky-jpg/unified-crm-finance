@@ -12,6 +12,9 @@ export type GraphNode = {
   y: number
   functionId?: string
   hours?: number
+  description?: string
+  checklist?: string[]
+  requireChecklist?: boolean
 }
 export type GraphEdge = { id: string; source: string; target: string; branch?: 'yes' | 'no' }
 export type ProcessGraph = { nodes: GraphNode[]; edges: GraphEdge[] }
@@ -54,6 +57,22 @@ export function validateGraph(raw: unknown): ProcessGraph {
       throw Error('Укажите функцию и срок поручения')
     if (n.kind === 'task' && n.recipient !== undefined && !['responsible', 'head'].includes(n.recipient))
       throw Error('Выберите роль получателя')
+    if (n.kind === 'task') {
+      if (n.description !== undefined && (typeof n.description !== 'string' || n.description.length > 4000))
+        throw Error('Описание поручения не должно превышать 4000 символов')
+      if (
+        n.checklist !== undefined &&
+        (!Array.isArray(n.checklist) ||
+          n.checklist.length > 50 ||
+          n.checklist.some((item) => typeof item !== 'string' || !item.trim() || item.length > 300))
+      )
+        throw Error('В чек-листе допустимо до 50 непустых пунктов по 300 символов')
+      if (
+        n.requireChecklist !== undefined &&
+        (typeof n.requireChecklist !== 'boolean' || (n.requireChecklist && !n.checklist?.length))
+      )
+        throw Error('Добавьте пункты обязательного чек-листа')
+    }
     if (n.kind === 'delay' && (!Number.isInteger(n.minutes) || n.minutes! < 1 || n.minutes! > 43200))
       throw Error('Задержка от 1 до 43 200 минут')
     if (
@@ -136,7 +155,14 @@ export function validateGraph(raw: unknown): ProcessGraph {
       x: n.x,
       y: n.y,
       ...(n.kind === 'task'
-        ? { functionId: n.functionId, hours: n.hours, ...(n.recipient ? { recipient: n.recipient } : {}) }
+        ? {
+            functionId: n.functionId,
+            hours: n.hours,
+            ...(n.recipient ? { recipient: n.recipient } : {}),
+            ...(n.description !== undefined ? { description: n.description } : {}),
+            ...(n.checklist !== undefined ? { checklist: [...n.checklist] } : {}),
+            ...(n.requireChecklist !== undefined ? { requireChecklist: n.requireChecklist } : {}),
+          }
         : {}),
       ...(n.kind === 'delay' ? { minutes: n.minutes } : {}),
       ...(n.kind === 'result'

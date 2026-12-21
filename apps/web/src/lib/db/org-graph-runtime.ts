@@ -74,6 +74,9 @@ async function sync(
       data: {
         id: randomUUID(),
         title: n.title,
+        description: n.description?.trim() || null,
+        checklist: n.checklist ?? [],
+        checkedItems: [],
         type: 'org',
         status: 'todo',
         orgFunctionId: n.functionId,
@@ -243,6 +246,7 @@ export async function actGraph(
   manage: boolean,
   reason?: string,
   choice?: 'yes' | 'no',
+  change?: { index: number; checked: boolean },
 ) {
   return prisma.$transaction(
     async (extended) => {
@@ -250,7 +254,7 @@ export async function actGraph(
       await tx.$queryRaw`SELECT id FROM "OrgProcessGraphRun" WHERE id=${runId} FOR UPDATE`
       const run = await tx.orgProcessGraphRun.findUnique({
         where: { id: runId },
-        include: { version: true, work: true },
+        include: { version: true, work: { include: { task: { select: { checkedItems: true } } } } },
       })
       if (!run) throw new NotFoundError('Запуск недоступен')
       const graph = validateGraph(run.version.graph),
@@ -278,6 +282,57 @@ export async function actGraph(
       const work = run.work.find((w) => w.nodeId === nodeId)
       if (!work || ![work.assigneeId, work.reviewerId].includes(actorId))
         throw new NotFoundError('Поручение недоступно')
+      if (action === 'checkItem') {
+        if (
+          actorId !== work.assigneeId ||
+          !['working', 'returned'].includes(work.status) ||
+          !work.taskId ||
+          !work.task
+        )
+          throw new ConflictError('Менять отметки может только исполнитель до сдачи поручения')
+        if (
+          !change ||
+          !Number.isInteger(change.index) ||
+          change.index < 0 ||
+          !node?.checklist?.[change.index] ||
+          typeof change.checked !== 'boolean'
+        )
+          throw new ValidationError('Неверный пункт чек-листа')
+        const checked = new Set(work.task.checkedItems)
+        if (checked.has(change.index) === change.checked) return run
+        if (change.checked) checked.add(change.index)
+        else checked.delete(change.index)
+        await tx.task.update({
+          where: { id: work.taskId },
+          data: { checkedItems: [...checked].sort((a, b) => a - b), updatedAt: new Date() },
+        })
+        await tx.orgProcessGraphWork.update({
+          where: { id: work.id },
+          data: {
+            journal: [
+              ...(Array.isArray(work.journal) ? work.journal : []),
+              {
+                action,
+                actorId,
+                at: new Date().toISOString(),
+                index: change.index,
+                checked: change.checked,
+              },
+            ],
+          },
+        })
+        return tx.orgProcessGraphRun.findUniqueOrThrow({
+          where: { id: runId },
+          include: { work: true, version: true },
+        })
+      }
+      if (
+        action === 'submit' &&
+        actorId === work.assigneeId &&
+        node?.requireChecklist &&
+        node.checklist?.some((_, index) => !work.task?.checkedItems.includes(index))
+      )
+        throw new ConflictError('Перед сдачей отметьте все пункты чек-листа')
       let status: string
       if (action === 'submit' && actorId === work.assigneeId && ['working', 'returned'].includes(work.status))
         status = 'review'
