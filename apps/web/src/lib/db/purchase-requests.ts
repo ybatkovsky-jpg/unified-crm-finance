@@ -122,7 +122,8 @@ export type PurchaseRequestWithRelations = PurchaseRequest & {
 // Validate the relation inside the write transaction, including requests
 // without stock reservations. Foreign and absent BOM lines look identical.
 async function assertPurchaseBomItems(tx: Prisma.TransactionClient, projectId: string, items: PurchaseRequestItemCreateInput[]) {
-  if (!Array.isArray(items) || items.some(item => !item || typeof item.bomItemId !== 'string' || !item.bomItemId || typeof item.quantity !== 'number' || !Number.isFinite(item.quantity) || item.quantity <= 0)) {
+  const invalidPrice = (price: unknown) => price !== undefined && (typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > 9_999_999_999_999.99);
+  if (!Array.isArray(items) || items.some(item => !item || typeof item.bomItemId !== 'string' || !item.bomItemId || typeof item.quantity !== 'number' || !Number.isFinite(item.quantity) || item.quantity <= 0 || invalidPrice(item.price))) {
     throw new ValidationError('Некорректная позиция закупки.');
   }
   const ids = [...new Set(items.map(item => item.bomItemId))];

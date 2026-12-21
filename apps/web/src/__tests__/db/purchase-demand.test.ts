@@ -30,6 +30,20 @@ describe('OPS procurement demand per BOMItem',()=>{
     await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity:1},{bomItemId:'i1',quantity:2}])).rejects.toBeInstanceOf(ValidationError)
     for(const quantity of [0,-1,Number.NaN,Number.POSITIVE_INFINITY]) await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity}])).rejects.toBeInstanceOf(ValidationError)
   })
+  it('rejects sub-micro input instead of rounding it into cumulative over-allocation',async()=>{
+    const o=makeTx()
+    for(const quantity of [0.0000004,1.0000001,0.0000000001]) await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity}])).rejects.toBeInstanceOf(ValidationError)
+  })
+  it('does not use a positive tolerance at the demand boundary (micro-unit exact comparison)',async()=>{
+    // 100 − 99.999999 = exactly 0.000001. Even 0.000002 (old epsilon would allow it) must fail.
+    const o=makeTx([row('a','draft','ordered',99.999999)])
+    await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity:0.000001}])).resolves.toBeTruthy()
+    await expect(assertPurchaseDemandAvailable(tx(o),'p1',[{bomItemId:'i1',quantity:0.000002}])).rejects.toBeInstanceOf(ConflictError)
+  })
+  it('fails closed if stored quantity has sub-micro precision',async()=>{
+    const o=makeTx([row('a','draft','ordered',0.0000004)])
+    await expect(getPurchaseDemandSnapshot(tx(o),'p1')).rejects.toBeInstanceOf(ConflictError)
+  })
   it('rejects foreign BOM lines and draft BOM allocation',async()=>{
     await expect(assertPurchaseDemandAvailable(tx(makeTx()),'p1',[{bomItemId:'foreign',quantity:1}])).rejects.toBeInstanceOf(NotFoundError)
     await expect(assertPurchaseDemandAvailable(tx(makeTx([],undefined,'draft')),'p1',[{bomItemId:'i1',quantity:1}])).rejects.toBeInstanceOf(ConflictError)

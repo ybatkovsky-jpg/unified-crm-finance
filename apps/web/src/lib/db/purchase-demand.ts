@@ -10,7 +10,7 @@ import { ConflictError, NotFoundError, ValidationError } from './errors';
 export const ACTIVE_PURCHASE_REQUEST_STATUSES = ['draft', 'sent', 'responded', 'partial'] as const;
 const ACTIVE_STATUSES = new Set<string>(ACTIVE_PURCHASE_REQUEST_STATUSES);
 const RELEASED_STATUSES = new Set(['closed', 'cancelled']);
-const QUANTITY_EPSILON = 1e-6;
+const QUANTITY_SCALE = 1_000_000;
 
 export type DemandInputLine = { bomItemId: string; quantity: number };
 
@@ -30,8 +30,24 @@ export type PurchaseDemandSnapshot = {
   items: PurchaseDemandItem[];
 };
 
-function addQuantity(current: number, quantity: number): number {
-  return Math.round((current + quantity) * 1_000_000) / 1_000_000;
+/**
+ * OPS-FIX-01D hardening: quantities are stored as integer micro-units. New
+ * inputs with more than 6 decimal places are rejected instead of rounded;
+ * historical stored quantities with sub-micro precision fail closed for
+ * reconciliation, so rounding can never manufacture available demand.
+ */
+function toMicros(value: number, source: 'requested' | 'stored' = 'stored'): number {
+  const invalid = source === 'requested'
+    ? new ValidationError('Количество позиции закупки допускает не более шести знаков после запятой.')
+    : new ConflictError('Количество в исторических данных имеет точность выше 1e-6; требуется сверка.');
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw invalid;
+  const scaled = value * QUANTITY_SCALE;
+  const micros = Math.round(scaled);
+  // Only IEEE-754 representation noise is tolerated, never a positive demand
+  // tolerance. The relative part keeps large valid 6-decimal values accepted.
+  const representableNoise = Math.max(1e-6, Math.abs(scaled) * Number.EPSILON * 8);
+  if (Math.abs(scaled - micros) > representableNoise || !Number.isSafeInteger(micros)) throw invalid;
+  return micros;
 }
 
 /**
@@ -83,8 +99,8 @@ export async function getPurchaseDemandSnapshot(
     },
   });
 
-  const received = new Map<string, number>();
-  const reserved = new Map<string, number>();
+  const receivedMicros = new Map<string, number>();
+  const reservedMicros = new Map<string, number>();
   const requestIds = new Map<string, Set<string>>();
   const contributing = (row: { bomItemId: string; PurchaseRequest: { id: string } }) => {
     const set = requestIds.get(row.bomItemId) ?? new Set<string>();
@@ -93,11 +109,9 @@ export async function getPurchaseDemandSnapshot(
   };
   for (const row of rows) {
     if (options.excludeItemId && row.id === options.excludeItemId) continue;
-    if (!Number.isFinite(row.quantity) || row.quantity <= 0) {
-      throw new ConflictError('Обнаружено некорректное количество позиции закупки; требуется сверка.');
-    }
+    const quantityMicros = toMicros(row.quantity);
     if (row.itemStatus === 'received') {
-      received.set(row.bomItemId, addQuantity(received.get(row.bomItemId) ?? 0, row.quantity));
+      receivedMicros.set(row.bomItemId, (receivedMicros.get(row.bomItemId) ?? 0) + quantityMicros);
       contributing(row);
       continue;
     }
@@ -105,7 +119,7 @@ export async function getPurchaseDemandSnapshot(
       throw new ConflictError('Обнаружен неизвестный статус позиции закупки; требуется сверка.');
     }
     if (ACTIVE_STATUSES.has(row.PurchaseRequest.status)) {
-      reserved.set(row.bomItemId, addQuantity(reserved.get(row.bomItemId) ?? 0, row.quantity));
+      reservedMicros.set(row.bomItemId, (reservedMicros.get(row.bomItemId) ?? 0) + quantityMicros);
       contributing(row);
     } else if (!RELEASED_STATUSES.has(row.PurchaseRequest.status)) {
       throw new ConflictError('Обнаружен неизвестный статус закупочной заявки; требуется сверка.');
@@ -116,15 +130,16 @@ export async function getPurchaseDemandSnapshot(
     bomId: bom.id,
     status: bom.status,
     items: bom.BOMItem.map(item => {
-      const receivedQty = received.get(item.id) ?? 0;
-      const reservedQty = reserved.get(item.id) ?? 0;
+      const demandMicros = toMicros(item.quantity);
+      const receivedQtyMicros = receivedMicros.get(item.id) ?? 0;
+      const reservedQtyMicros = reservedMicros.get(item.id) ?? 0;
       return {
         id: item.id,
         name: item.name,
-        demand: item.quantity,
-        received: receivedQty,
-        reserved: reservedQty,
-        remaining: addQuantity(item.quantity, -receivedQty - reservedQty),
+        demand: demandMicros / QUANTITY_SCALE,
+        received: receivedQtyMicros / QUANTITY_SCALE,
+        reserved: reservedQtyMicros / QUANTITY_SCALE,
+        remaining: (demandMicros - receivedQtyMicros - reservedQtyMicros) / QUANTITY_SCALE,
         requestIds: [...(requestIds.get(item.id) ?? new Set<string>())].sort(),
       };
     }),
@@ -144,12 +159,14 @@ export async function assertPurchaseDemandAvailable(
 ): Promise<PurchaseDemandSnapshot | null> {
   if (!requested.length) return null;
   const seen = new Set<string>();
+  const requestedMicros = new Map<number, number>();
   for (const line of requested) {
     if (typeof line.bomItemId !== 'string' || !line.bomItemId || typeof line.quantity !== 'number' || !Number.isFinite(line.quantity) || line.quantity <= 0) {
       throw new ValidationError('Некорректная позиция закупки.');
     }
     if (seen.has(line.bomItemId)) throw new ValidationError('Позиция спецификации указана в заявке повторно.');
     seen.add(line.bomItemId);
+    requestedMicros.set(requested.indexOf(line), toMicros(line.quantity, 'requested'));
   }
 
   const snapshot = await getPurchaseDemandSnapshot(tx, projectId, options);
@@ -159,11 +176,14 @@ export async function assertPurchaseDemandAvailable(
   for (const line of requested) {
     const item = byId.get(line.bomItemId);
     if (!item) throw new NotFoundError('Позиция спецификации этого проекта не найдена.');
+    const requestedQtyMicros = requestedMicros.get(requested.indexOf(line))!;
+    const remainingMicros = Math.round(item.remaining * QUANTITY_SCALE);
     // Historical over-allocation is never increased. A quantity edit that is
     // not above the previous value is a safe reduction, even if the old total
     // still exceeds demand and `remaining` is negative.
-    const safeReduction = options.allowNotAbovePrevious !== undefined && line.quantity <= options.allowNotAbovePrevious + QUANTITY_EPSILON;
-    if (line.quantity > item.remaining + QUANTITY_EPSILON && !safeReduction) {
+    const safeReduction = options.allowNotAbovePrevious !== undefined
+      && requestedQtyMicros <= toMicros(options.allowNotAbovePrevious);
+    if (requestedQtyMicros > remainingMicros && !safeReduction) {
       throw new ConflictError(`Недостаточно нераспределённой потребности по позиции «${item.name}»: доступно ${item.remaining}, запрошено ${line.quantity}.`);
     }
   }
