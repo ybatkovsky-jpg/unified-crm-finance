@@ -144,9 +144,10 @@ export async function processProductionOutbox(eventId: string, syncImpl?: Produc
   } catch (error) {
     // Never persist raw Prisma/driver errors: they may contain SQL or data.
     const raw = error instanceof Error ? error.message : ''
-    const prismaCode = (error as { code?: string }).code
+    const prismaCode = error !== null && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
+    const safeDiagnosticCodes = new Set(['OPS03B_CONTROLLED_SYNC_FAILURE', 'OPS03B1_AFTER_EFFECTS_BEFORE_PROCESSED'])
     const message = error instanceof OutboxLeaseLostError ? 'Outbox lease lost'
-      : /^[A-Z0-9_]{3,80}$/.test(raw) ? raw
+      : safeDiagnosticCodes.has(raw) ? raw
       : typeof prismaCode === 'string' && /^[A-Z0-9_]+$/.test(prismaCode) ? `Workflow sync failed (${prismaCode})`
       : 'Workflow synchronization failed'
     const backoffMs = Math.min(300_000, 1000 * Math.pow(2, Math.min(10, Math.max(0, claimedAttempts - 1))))

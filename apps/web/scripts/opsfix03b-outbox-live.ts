@@ -13,7 +13,7 @@ async function main() {
     const project = await tx.project.findFirst({ where: { id: targetProjectId, deletedAt: null, managerId: actorId }, select: { id: true } })
     if (!project) throw new Error('Production project access denied')
   }
-  const taskSnapshot = async (client: any = prisma) => client.task.findMany({ where: { projectId }, orderBy: { id: 'asc' }, select: { id: true, title: true, status: true, updatedAt: true, completedAt: true, deletedAt: true } })
+  const taskSnapshot = async (client: any = prisma) => client.task.findMany({ where: { projectId }, orderBy: { id: 'asc' } })
   const created = await createProductionIdempotent({ actorId, projectId, idempotencyKey, command, authorize })
   if (!created.outboxId) throw new Error('outbox not created')
   const before = JSON.stringify(await taskSnapshot())
@@ -46,7 +46,7 @@ async function main() {
     again, effectsUnchangedAfterProcessed: afterAgain === afterRetry, sameReplay: { replayed: sameReplay.replayed, sameId: sameReplay.production.id === created.production.id }, productions }
   console.log(JSON.stringify(result, null, 2))
   await prisma.$disconnect()
-  const ok = effectsSeenInsideTx && failed.processed === false && pending.status === 'pending' && pending.attempts === 1 && afterFailure === before && immediate.processed === false && afterImmediate.attempts === 1 && retried.processed === true && processed.status === 'processed' && processed.attempts === 2 && processed.lastError === null && JSON.stringify(notificationsBefore) === JSON.stringify(notificationsAfter) && notificationsAfter === notificationsAgain && again.processed === false && afterAgain === afterRetry && sameReplay.replayed === true && sameReplay.production.id === created.production.id && productions === 1
+  const ok = effectsSeenInsideTx && afterRetry !== before && pending.lastError === 'OPS03B1_AFTER_EFFECTS_BEFORE_PROCESSED' && failed.processed === false && pending.status === 'pending' && pending.attempts === 1 && afterFailure === before && immediate.processed === false && afterImmediate.attempts === 1 && retried.processed === true && processed.status === 'processed' && processed.attempts === 2 && processed.lastError === null && JSON.stringify(notificationsBefore) === JSON.stringify(notificationsAfter) && notificationsAfter === notificationsAgain && again.processed === false && afterAgain === afterRetry && sameReplay.replayed === true && sameReplay.production.id === created.production.id && productions === 1
   if (!ok) process.exitCode = 1
 }
 main().catch(error => { console.error(error); process.exit(1) })
