@@ -1,3 +1,4 @@
+import { lockGraphActivity } from './org-graph-activity'
 import { workDay } from '../org/cover'
 import { randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
@@ -193,7 +194,13 @@ export function wakeGraph(runId: string, now: Date) {
   )
 }
 
-export async function launchGraphTx(tx: Tx, versionId: string, eventKey: string, actorId: string) {
+export async function launchGraphTx(
+  tx: Tx,
+  versionId: string,
+  eventKey: string,
+  actorId: string,
+  scheduledFor?: Date,
+) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${eventKey}))::text`
   const existing = await tx.orgProcessGraphRun.findUnique({
     where: { eventKey },
@@ -204,6 +211,9 @@ export async function launchGraphTx(tx: Tx, versionId: string, eventKey: string,
       throw new ConflictError('Ключ уже занят')
     return existing
   }
+  const activity = await lockGraphActivity(tx, versionId)
+  if (activity.pausedAt || (scheduledFor && activity.resumedAt && scheduledFor <= activity.resumedAt))
+    return null
   const version = await tx.orgProcessGraphVersion.findUnique({ where: { id: versionId } })
   if (!version) throw new NotFoundError('Версия недоступна')
   const graph = validateGraph(version.graph),
@@ -214,9 +224,16 @@ export async function launchGraphTx(tx: Tx, versionId: string, eventKey: string,
   return sync(tx, run.id, graph, state, actorId)
 }
 export function launchGraph(versionId: string, eventKey: string, actorId: string) {
-  return prisma.$transaction((tx) => launchGraphTx(tx as unknown as Tx, versionId, eventKey, actorId), {
-    isolationLevel: 'ReadCommitted',
-  })
+  return prisma.$transaction(
+    async (tx) => {
+      const run = await launchGraphTx(tx as unknown as Tx, versionId, eventKey, actorId)
+      if (!run) throw new ConflictError('Новые запуски процесса приостановлены')
+      return run
+    },
+    {
+      isolationLevel: 'ReadCommitted',
+    },
+  )
 }
 export async function actGraph(
   runId: string,

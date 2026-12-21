@@ -1,3 +1,5 @@
+import { setGraphPaused } from '@/lib/db/org-graph-activity'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionAccess,requireSectionWrite,isAdminOrDirector } from '@/lib/auth/permissions'
@@ -21,6 +23,12 @@ export async function POST(request:Request){
  const b=await request.json().catch(()=>null)
  if(!b)return NextResponse.json({error:'Invalid body'},{status:400})
  try{
+  if(b.action==='activity'){
+   if(typeof b.id!=='string'||!b.id||typeof b.expectedUpdatedAt!=='string'||typeof b.paused!=='boolean')
+    return NextResponse.json({error:'Invalid body',message:'Укажите схему, время изменения и состояние'},{status:400})
+   try{return NextResponse.json(await setGraphPaused(b.id,b.expectedUpdatedAt,b.paused,actor.id))}
+   catch(error){return mapErrorToResponse(error,'change graph activity')}
+  }
   if(b.action==='preview')return NextResponse.json(previewGraph(b.graph,b.choices))
   if(b.action==='save'){
    if(typeof b.title!=='string'||!b.title.trim()||b.title.length>200||!Array.isArray(b.graph?.nodes)||!Array.isArray(b.graph?.edges)||b.graph.nodes.length>100||b.graph.edges.length>200||JSON.stringify(b.graph).length>200000)return NextResponse.json({error:'Invalid draft'},{status:400})

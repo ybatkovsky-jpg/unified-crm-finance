@@ -8,6 +8,8 @@ type Template = { id: string; title: string; versions: { number: number }[] }
 type Entry = {
   id: string
   title: string
+  pausedAt: string | null
+  updatedAt: string
   versions: { id: string; number: number; _count: { runs: number } }[]
 }
 
@@ -23,6 +25,30 @@ export function ProcessRegistry({ manage, templates }: { manage: boolean; templa
       })
       .catch(() => setError('Не удалось загрузить схемы. Обновите страницу.'))
   }, [manage])
+  const [pending, setPending] = useState('')
+  async function toggle(d: Entry) {
+    setPending(d.id)
+    setError('')
+    try {
+      const response = await fetch('/api/org/process-graphs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'activity',
+          id: d.id,
+          expectedUpdatedAt: d.updatedAt,
+          paused: !d.pausedAt,
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw Error(result.message || 'Не удалось изменить состояние процесса')
+      setEntries((items) => items?.map((item) => (item.id === d.id ? { ...item, ...result } : item)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось изменить состояние процесса')
+    } finally {
+      setPending('')
+    }
+  }
   const action = buttonVariants({ variant: 'outline', size: 'sm' })
   return (
     <>
@@ -62,6 +88,11 @@ export function ProcessRegistry({ manage, templates }: { manage: boolean; templa
                       ? 'Опубликована версия ' + version.number + ' · Незавершённых запусков ' + active
                       : 'Черновик'}
                   </p>
+                  {d.pausedAt && (
+                    <p role="status" className="text-sm font-medium">
+                      Новые запуски на паузе. Текущие продолжаются.
+                    </p>
+                  )}
                 </div>
                 <Link className={action} href={'/org/processes/graph?id=' + d.id}>
                   Схема
@@ -77,12 +108,26 @@ export function ProcessRegistry({ manage, templates }: { manage: boolean; templa
                     <Link className={action} href={'/org/processes/runs?draft=' + d.id}>
                       История
                     </Link>
-                    <Link
-                      className={buttonVariants({ size: 'sm' })}
-                      href={'/org/processes/runs?version=' + version.id}
+                    <button
+                      className={action}
+                      disabled={!!pending}
+                      onClick={() => void toggle(d)}
+                      title="Для всех версий. Текущие запуски продолжатся. Пропущенные сроки не догоняются."
                     >
-                      Запустить
-                    </Link>
+                      {pending === d.id
+                        ? 'Сохранение…'
+                        : d.pausedAt
+                          ? 'Возобновить запуски'
+                          : 'Приостановить запуски'}
+                    </button>
+                    {!d.pausedAt && (
+                      <Link
+                        className={buttonVariants({ size: 'sm' })}
+                        href={'/org/processes/runs?version=' + version.id}
+                      >
+                        Запустить
+                      </Link>
+                    )}
                   </>
                 )}
               </article>

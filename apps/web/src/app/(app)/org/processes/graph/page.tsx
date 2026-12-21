@@ -17,6 +17,7 @@ import { arrangeGraph, copyGraph } from '@/lib/org/graph-layout'
 import { processEdge, processEdgeTypes } from '@/components/org/polling-edge'
 import Link from 'next/link'
 type Draft = {
+  pausedAt: string | null
   updatedAt: string
   id: string
   title: string
@@ -290,7 +291,11 @@ export default function GraphPage() {
         <Link href="/org/processes">← Бизнес-процессы</Link>
         {draft?.versions[0] && (
           <>
-            <Link href={'/org/processes/runs?version=' + draft.versions[0].id}>Запустить</Link>
+            {draft.pausedAt ? (
+              <span>Новые запуски на паузе</span>
+            ) : (
+              <Link href={'/org/processes/runs?version=' + draft.versions[0].id}>Запустить</Link>
+            )}
             <Link href={'/org/processes/runs?draft=' + id}>История</Link>
             <Link href={'/org/processes/triggers?version=' + draft.versions[0].id}>Условия старта</Link>
           </>

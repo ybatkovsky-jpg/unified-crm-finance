@@ -13,7 +13,7 @@ export async function GET(){
  if(!isAdminOrDirector(actor))return error('Forbidden',403)
  const [rules,versions,stages,actors]=await Promise.all([
  prisma.orgProcessGraphTrigger.findMany({orderBy:{id:'asc'}}),
- prisma.orgProcessGraphVersion.findMany({select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}),
+ prisma.orgProcessGraphVersion.findMany({select:{id:true,title:true,number:true,draft:{select:{pausedAt:true}}},orderBy:{publishedAt:'desc'}}),
  prisma.dealStage.findMany({select:{id:true,name:true,pipelineId:true}}),
  prisma.user.findMany({where:{isActive:true,deletedAt:null,UserRole:{some:{Role:{code:{in:['admin','director']}}}}},select:{id:true,name:true}})
  ])

@@ -22,7 +22,7 @@ export async function GET(request:Request){
   },
   include:{version:true,work:true},orderBy:{createdAt:'desc'},take:100,
  })
- const versions=manage?await prisma.orgProcessGraphVersion.findMany({where:scope,select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}):[]
+ const versions=manage?await prisma.orgProcessGraphVersion.findMany({where:{...scope,draft:{pausedAt:null}},select:{id:true,title:true,number:true},orderBy:{publishedAt:'desc'}}):[]
  return NextResponse.json({runs,versions,actor:actor.id,manage})
 }
 export async function POST(request:Request){

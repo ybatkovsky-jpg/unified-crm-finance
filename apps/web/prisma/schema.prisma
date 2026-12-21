@@ -1867,6 +1867,8 @@ model OrgProcessStep {
 }
 
 model OrgProcessGraphDraft {
+  pausedAt DateTime?
+  resumedAt DateTime?
   id String @id @default(uuid())
   title String
   graph Json

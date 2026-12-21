@@ -3,6 +3,7 @@ import { it, expect } from 'vitest'
 import { prisma } from '@/lib/db/prisma'
 import { launchGraph, actGraph, stopGraph } from '@/lib/db/org-graph-runtime'
 import { enqueueStageGraphRuns } from '@/lib/db/org-graph-triggers'
+import { setGraphPaused } from '@/lib/db/org-graph-activity'
 import { tick } from '@/lib/db/org-graph-tick'
 import type { Prisma } from '@prisma/client'
 it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
@@ -79,6 +80,15 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
           publishedBy: boss,
         },
       })
+      const paused = await setGraphPaused(draft.id, draft.updatedAt.toISOString(), true, boss)
+      await expect(setGraphPaused(draft.id, draft.updatedAt.toISOString(), false, boss)).rejects.toThrow(
+        'изменена',
+      )
+      await expect(launchGraph(v.id, randomUUID(), boss)).rejects.toThrow('приостановлены')
+      const latestVersion = await prisma.orgProcessGraphVersion.findFirstOrThrow({
+        where: { draftId: draft.id, number: 2 },
+      })
+      await expect(launchGraph(latestVersion.id, randomUUID(), boss)).rejects.toThrow('приостановлены')
       expect((await launchGraph(v.id, key, boss)).version.number).toBe(1)
       await expect(actGraph(run.id, '2', 'approve', worker, false)).rejects.toThrow()
       await actGraph(run.id, '2', 'submit', worker, false)
@@ -90,6 +100,34 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       const joined = await actGraph(run.id, '3', 'approve', reviewer, false)
       expect(joined.state).toMatchObject({ nodes: { '4': 'done', '5': 'active' } })
       expect((await actGraph(run.id, '5', 'decide', boss, true, undefined, 'no')).status).toBe('done')
+      const skipped = await prisma.orgProcessGraphTrigger.create({
+        data: { versionId: v.id, actorId: boss, nextAt: new Date(Date.now() - 60000), intervalMinutes: 60 },
+      })
+      const skippedStage = await prisma.orgProcessGraphTrigger.create({
+        data: { versionId: v.id, actorId: boss, stageId },
+      })
+      await prisma.$transaction((tx) =>
+        enqueueStageGraphRuns(tx as unknown as Prisma.TransactionClient, stageId, randomUUID()),
+      )
+      await tick()
+      expect(await prisma.orgProcessGraphRun.count({ where: { versionId: v.id } })).toBe(1)
+      await setGraphPaused(draft.id, paused.updatedAt.toISOString(), false, boss)
+      await tick()
+      expect(await prisma.orgProcessGraphRun.count({ where: { versionId: v.id } })).toBe(1)
+      const next = await prisma.orgProcessGraphTrigger.findUniqueOrThrow({ where: { id: skipped.id } })
+      expect(next.enabled).toBe(true)
+      expect(+next.nextAt!).toBe(+skipped.nextAt! + 3600000)
+      await tick(next.nextAt!)
+      expect(await prisma.orgProcessGraphRun.count({ where: { versionId: v.id } })).toBe(2)
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: draft.id, userId: boss, action: { in: ['pause', 'resume'] } },
+        }),
+      ).toBe(2)
+      await prisma.orgProcessGraphTrigger.updateMany({
+        where: { id: { in: [skipped.id, skippedStage.id] } },
+        data: { enabled: false },
+      })
       const stopKey = randomUUID()
       const stopping = await launchGraph(v.id, stopKey, boss)
       await actGraph(stopping.id, '2', 'submit', worker, false)
@@ -212,8 +250,9 @@ it.runIf(process.env.ORG_CONTROL_TEST_DB === '1')(
       expect(
         await prisma.orgProcessGraphRun.count({ where: { eventKey: 'stage:' + rule.id + ':' + historyId } }),
       ).toBe(1)
-      const now = new Date(),
-        due = new Date(+now - 60000)
+      // Проверяем новый срок после возобновления, а не пропущенный во время паузы.
+      const due = new Date(Date.now() + 1000),
+        now = new Date(+due + 60000)
       const schedule = await prisma.orgProcessGraphTrigger.create({
         data: { versionId: v.id, actorId: boss, nextAt: due, intervalMinutes: 60 },
       })

@@ -12,7 +12,7 @@ type Rule = {
 }
 type Data = {
   rules: Rule[]
-  versions: { id: string; title: string; number: number }[]
+  versions: { id: string; title: string; number: number; draft: { pausedAt: string | null } }[]
   stages: { id: string; name: string; pipelineId: string }[]
   actors: { id: string; name: string }[]
 }
@@ -99,6 +99,7 @@ export default function TriggersPage() {
                 {data.versions.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.title} v{v.number}
+                    {v.draft.pausedAt ? ' · на паузе' : ''}
                   </option>
                 ))}
               </select>
@@ -179,6 +180,8 @@ export default function TriggersPage() {
           {data.rules.map((r) => (
             <section key={r.id} className="border rounded p-3">
               <p>
+                {data.versions.find((v) => v.id === r.versionId)?.draft.pausedAt &&
+                  'Запуски приостановлены · '}
                 {data.versions.find((v) => v.id === r.versionId)?.title} ·{' '}
                 {r.enabled ? 'Включено' : 'Отключено'}
               </p>

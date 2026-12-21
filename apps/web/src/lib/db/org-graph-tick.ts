@@ -10,7 +10,7 @@ export async function tick(now = new Date()) {
   })
   for (const run of waiting) await wakeGraph(run.id, now)
   const rules = await prisma.orgProcessGraphTrigger.findMany({
-    where: { enabled: true, stageId: null, nextAt: { lte: now } },
+    where: { enabled: true, stageId: null, version: { draft: { pausedAt: null } }, nextAt: { lte: now } },
     take: 100,
     orderBy: { nextAt: 'asc' },
   })
@@ -22,16 +22,17 @@ export async function tick(now = new Date()) {
         const fresh = await tx.orgProcessGraphTrigger.findUnique({ where: { id: rule.id } })
         if (!fresh?.enabled || fresh.stageId || !fresh.nextAt || fresh.nextAt > now || !fresh.intervalMinutes)
           return
+        const interval = fresh.intervalMinutes * 60000
+        const elapsed = Math.floor((+now - +fresh.nextAt) / interval)
+        const latest = new Date(+fresh.nextAt + elapsed * interval)
         await launchGraphTx(
           tx,
           fresh.versionId,
           'schedule:' + fresh.id + ':' + fresh.nextAt.toISOString(),
           fresh.actorId,
+          latest,
         )
-        const interval = fresh.intervalMinutes * 60000
-        const nextAt = new Date(
-          +fresh.nextAt + (Math.floor((+now - +fresh.nextAt) / interval) + 1) * interval,
-        )
+        const nextAt = new Date(+latest + interval)
         await tx.orgProcessGraphTrigger.update({ where: { id: fresh.id }, data: { nextAt } })
       },
       { isolationLevel: 'ReadCommitted' },
