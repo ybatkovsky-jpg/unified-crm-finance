@@ -99,11 +99,18 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  }else if(b.progress===100)throw new ConflictError('100% устанавливается при завершении наряда.')
  if(b.materialsReceived!==undefined&&b.materialsReceived!==true)throw new ValidationError('Подтвердите получение материалов.')
  if(b.materialMode!==undefined&&!['our_materials','partner_materials'].includes(b.materialMode as string))throw new ValidationError('Выберите режим материалов.')
+ if(b.materialMode!==undefined&&b.materialMode!==p.materialMode){
+   if(p.partnerConfirmedAt)throw new ConflictError('Нельзя изменить режим после подтверждения партнёра.')
+   if(await tx.warehouseTransaction.findFirst({where:{productionId:id,type:'out'},select:{id:true}}))
+     throw new ConflictError('Нельзя изменить режим после списания материалов.')
+ }
  if(b.materialMode!==undefined)data.materialMode=b.materialMode as string
  if(b.materialsReceived===true&&!p.materialsReceivedAt)data.materialsReceivedAt=new Date()
  if(changing&&b.status==='active'){
  await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.projectId} FOR UPDATE`
  if((b.materialMode??p.materialMode??'our_materials')==='our_materials'&&!p.materialsReceivedAt&&b.materialsReceived!==true)throw new ConflictError('Подтвердите доставку наших материалов партнёру.')
+ if((b.materialMode??p.materialMode)==='partner_materials'&&!p.partnerConfirmedAt)
+   throw new ConflictError('Сначала получите подтверждение от партнёра.')
  await requireOrderKickoff(p.projectId,tx)
  if(!p.actualStartDate)data.actualStartDate=new Date()
  }
@@ -111,6 +118,8 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.plannedStartDate!==undefined)data.plannedStartDate=parseDate(b.plannedStartDate)
  if(b.plannedEndDate!==undefined)data.plannedEndDate=parseDate(b.plannedEndDate)
  dateRange(b.plannedStartDate===undefined?p.plannedStartDate:data.plannedStartDate as Date|null,b.plannedEndDate===undefined?p.plannedEndDate:data.plannedEndDate as Date|null)
+ if(b.partnerId!==undefined&&b.partnerId!==p.partnerId&&p.partnerConfirmedAt)
+   throw new ConflictError('Нельзя изменить партнёра после подтверждения.')
  for(const key of ['partnerId','notes'] as const){if(b[key]!==undefined){if(b[key]!==null&&typeof b[key]!=='string')throw new ValidationError('Некорректное поле '+key);data[key]=b[key] as string|null}}
  if(b.type!==undefined){if(b.type!==null&&!['PLATE','COUNTERTOP'].includes(b.type as string))throw new ValidationError('Выберите вид производства.');data.type=b.type as string|null}
  if(b.attributes!==undefined){if(!b.attributes||typeof b.attributes!=='object'||Array.isArray(b.attributes))throw new ValidationError('Некорректные атрибуты.');data.attributes=b.attributes as Prisma.InputJsonValue}
