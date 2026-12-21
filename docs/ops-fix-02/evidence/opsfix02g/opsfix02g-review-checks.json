@@ -1,0 +1,35 @@
+{
+  "stamp": "853680875f",
+  "checks": [
+    {
+      "id": "REV01 missing key rejected",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"idempotencyKey is required.\"} before={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} after={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1->1"
+    },
+    {
+      "id": "REV03 boolean quantity rejected",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"type and quantity are required\"} state={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1"
+    },
+    {
+      "id": "REV02 overflow rejected",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"Некорректное количество: quantity (не более 6 знаков после запятой).\"} state={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1"
+    },
+    {
+      "id": "REV04 FIFO oldest reduced first",
+      "ok": true,
+      "detail": "{\"states\": [201, 201, 201], \"rows\": [{\"id\": \"7bc1723e-d4b2-4267-a262-a48294d65434\", \"reason\": \"FIFO oldest\", \"remaining\": \"1.0\", \"createdAt\": \"2026-12-21 11:48:01.145000\"}, {\"id\": \"b1d480df-ad74-48d5-a896-c823188f4417\", \"reason\": \"FIFO newest\", \"remaining\": \"2.0\", \"createdAt\": \"2026-12-21 11:48:01.260000\"}], \"item\": {\"quantity\": 10.0, \"reservedQty\": 3.0, \"availableQty\": 7.0}}"
+    },
+    {
+      "id": "REV04 FIFO spans oldest then next",
+      "ok": true,
+      "detail": "{\"state\": {\"quantity\": 10.0, \"reservedQty\": 1.0, \"availableQty\": 9.0}, \"rows\": [{\"reason\": \"FIFO oldest\", \"remaining\": 0.0}, {\"reason\": \"FIFO newest\", \"remaining\": 1.0}]}"
+    },
+    {
+      "id": "REV concurrent normalized article one wins one409",
+      "ok": true,
+      "detail": "statuses=[409, 201] dbcount=1 bodies=['{\"error\":\"Conflict\",\"message\":\"\\\\nInvalid `prisma.warehouseItem.create()` invocation:\\\\n\\\\n\\\\nUnique con', '{\"data\":{\"id\":\"5fddbf37-2c1c-40a7-9450-75fed9e98bc3\",\"name\":\"02G concurrent 853680875f 1\",\"article\":']"
+    }
+  ]
+}
