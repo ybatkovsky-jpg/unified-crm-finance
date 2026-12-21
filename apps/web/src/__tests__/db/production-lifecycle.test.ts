@@ -1,3 +1,5 @@
+import {vi} from 'vitest'
+vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-secret-not-for-runtime'})
 import {describe,it,expect} from 'vitest'
 import {parseDate,validateProgress,objectBody} from '@/lib/db/production-lifecycle'
 describe('production validation',()=>{
