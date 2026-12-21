@@ -66,6 +66,10 @@ export function warehouseQuantityMicros(value: unknown, allowZero = false): numb
   return quantityMicros(value, 'quantity', allowZero);
 }
 
+export function selectIssueReservations<T extends {bomItemId:string|null;projectId:string|null;productionId?:string|null}>(rows:T[],bomItemId:string,projectId:string|undefined,productionId?:string):T[]{
+ return rows.filter(r=>r.bomItemId===bomItemId&&r.projectId===projectId&&(!r.productionId||r.productionId===productionId)).sort((a,b)=>Number(!!b.productionId)-Number(!!a.productionId))
+}
+
 export type ManualReservationRow = { id: string; source: string; remaining: number; createdAt: Date };
 
 /** FIFO allocation over manual reservation ledger rows; UUID only breaks equal timestamps. */
@@ -372,7 +376,7 @@ export class WarehouseRepository {
       if(input.type==='release'&&reservation&&inputM>quantityMicros(reservation.remaining,'reservation remaining',true))throw new ConflictError('Резерв уже освобождён или количество превышено.');
       if(input.type==='release'&&!reservation&&inputM>reservedM-addressed)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
       if(input.type==='out'&&input.bomItemId){
-        const own=reservations.filter(r=>r.bomItemId===input.bomItemId&&r.projectId===specification?.BOM.projectId&&(!r.productionId||r.productionId===input.productionId)).sort((a,b)=>Number(!!b.productionId)-Number(!!a.productionId));
+        const own=selectIssueReservations(reservations,input.bomItemId,specification?.BOM.projectId,input.productionId);
         const usable=own.reduce((sum,r)=>safeAddMicros(sum,reservationM(r)),0);
         if(inputM>safeAddMicros(availableM,usable))throw new ValidationError('Insufficient available stock including own reservation');
         let neededM=inputM;
