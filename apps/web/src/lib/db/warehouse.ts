@@ -372,7 +372,7 @@ export class WarehouseRepository {
       if(input.type==='release'&&reservation&&inputM>quantityMicros(reservation.remaining,'reservation remaining',true))throw new ConflictError('Резерв уже освобождён или количество превышено.');
       if(input.type==='release'&&!reservation&&inputM>reservedM-addressed)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
       if(input.type==='out'&&input.bomItemId){
-        const own=reservations.filter(r=>r.bomItemId===input.bomItemId&&r.projectId===specification?.BOM.projectId);
+        const own=reservations.filter(r=>r.bomItemId===input.bomItemId&&r.projectId===specification?.BOM.projectId&&(!r.productionId||r.productionId===input.productionId)).sort((a,b)=>Number(!!b.productionId)-Number(!!a.productionId));
         const usable=own.reduce((sum,r)=>safeAddMicros(sum,reservationM(r)),0);
         if(inputM>safeAddMicros(availableM,usable))throw new ValidationError('Insufficient available stock including own reservation');
         let neededM=inputM;
@@ -380,7 +380,7 @@ export class WarehouseRepository {
           const remainingM=reservationM(r);const usedM=Math.min(neededM,remainingM);
           if(usedM<=0)break;
           await tx.warehouseReservation.update({where:{id:r.id},data:{remaining:microsToQuantity(remainingM-usedM)}});
-          await tx.warehouseTransaction.create({data:{id:randomUUID(),warehouseItemId:itemId,projectId:r.projectId,bomItemId:r.bomItemId,reservationId:r.id,type:'release',quantity:microsToQuantity(usedM),notes:'Освобождение при списании'}});
+          await tx.warehouseTransaction.create({data:{id:randomUUID(),warehouseItemId:itemId,projectId:r.projectId,bomItemId:r.bomItemId,reservationId:r.id,productionId:r.productionId,type:'release',quantity:microsToQuantity(usedM),notes:'Освобождение при списании'}});
           reservedM-=usedM;availableM=safeAddMicros(availableM,usedM);neededM-=usedM;
         }
       }
@@ -438,7 +438,7 @@ export class WarehouseRepository {
           // Keep their movements in the general (visible) warehouse history; the
           // ledger row still carries source/createdBy/reason.
           reservationId: reservation && reservation.source !== 'manual' ? reservation.id : undefined,
-          productionId: input.productionId,
+          productionId: input.productionId ?? reservation?.productionId,
           unitCost: receipt ? receipt.unitCost : specification ? Number(specification.price) : undefined,
           purchaseRequestItemId: receipt?.purchaseRequestItemId ?? deliveryReceipt?.purchaseRequestItemId,
           deliveryId:deliveryReceipt?.deliveryId,
