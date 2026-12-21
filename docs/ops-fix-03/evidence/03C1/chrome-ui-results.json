@@ -1,0 +1,242 @@
+{
+  "sha": "ca21b957dd9d1fb928fce5344292f1ab75c506af",
+  "production": "8ea45aca-c954-4151-b8fc-dabfe0d71a09",
+  "project": "7f3b23e2-d1bb-404f-845a-e29a0db1027c",
+  "captures": [
+    {
+      "phase": "before",
+      "width": 360,
+      "file": "before-360.png",
+      "client": 302,
+      "scroll": 302,
+      "left": 28,
+      "right": 332
+    },
+    {
+      "phase": "before",
+      "width": 768,
+      "file": "before-768.png",
+      "client": 686,
+      "scroll": 686,
+      "left": 40,
+      "right": 728
+    },
+    {
+      "phase": "before",
+      "width": 1440,
+      "file": "before-1440.png",
+      "client": 723,
+      "scroll": 723,
+      "left": 288,
+      "right": 1013.328125
+    },
+    {
+      "phase": "ready",
+      "width": 360,
+      "file": "ready-360.png",
+      "client": 302,
+      "scroll": 302,
+      "left": 28,
+      "right": 332
+    },
+    {
+      "phase": "ready",
+      "width": 768,
+      "file": "ready-768.png",
+      "client": 686,
+      "scroll": 686,
+      "left": 40,
+      "right": 728
+    },
+    {
+      "phase": "ready",
+      "width": 1440,
+      "file": "ready-1440.png",
+      "client": 723,
+      "scroll": 723,
+      "left": 288,
+      "right": 1013.328125
+    },
+    {
+      "phase": "completed",
+      "width": 360,
+      "file": "completed-360.png",
+      "client": 302,
+      "scroll": 302,
+      "left": 28,
+      "right": 332
+    },
+    {
+      "phase": "completed",
+      "width": 768,
+      "file": "completed-768.png",
+      "client": 686,
+      "scroll": 686,
+      "left": 40,
+      "right": 728
+    },
+    {
+      "phase": "completed",
+      "width": 1440,
+      "file": "completed-1440.png",
+      "client": 723,
+      "scroll": 723,
+      "left": 288,
+      "right": 1013.328125
+    }
+  ],
+  "writes": [
+    [
+      "/api/stages/e0e4373e-e962-420d-9c91-f56780b3521a",
+      200
+    ],
+    [
+      "/api/productions/8ea45aca-c954-4151-b8fc-dabfe0d71a09",
+      200
+    ]
+  ],
+  "errors": [],
+  "chrome": "159.0.8154.107",
+  "before": {
+    "status": "active",
+    "progress": 0.0,
+    "end": null,
+    "stages": [
+      [
+        "DOSTAVKA",
+        "pending",
+        false
+      ],
+      [
+        "KONTROL_KACHESTVA",
+        "completed",
+        true
+      ],
+      [
+        "MONTAZH",
+        "pending",
+        false
+      ],
+      [
+        "POLIROVKA",
+        "completed",
+        true
+      ],
+      [
+        "POSTUPLENIE",
+        "completed",
+        true
+      ],
+      [
+        "RASKROY",
+        "completed",
+        true
+      ],
+      [
+        "UPAKOVKA",
+        "active",
+        false
+      ],
+      [
+        "ZAKAZ_MATERIALOV",
+        "completed",
+        true
+      ]
+    ]
+  },
+  "ready": {
+    "status": "active",
+    "progress": 0.0,
+    "end": null,
+    "stages": [
+      [
+        "DOSTAVKA",
+        "pending",
+        false
+      ],
+      [
+        "KONTROL_KACHESTVA",
+        "completed",
+        true
+      ],
+      [
+        "MONTAZH",
+        "pending",
+        false
+      ],
+      [
+        "POLIROVKA",
+        "completed",
+        true
+      ],
+      [
+        "POSTUPLENIE",
+        "completed",
+        true
+      ],
+      [
+        "RASKROY",
+        "completed",
+        true
+      ],
+      [
+        "UPAKOVKA",
+        "completed",
+        true
+      ],
+      [
+        "ZAKAZ_MATERIALOV",
+        "completed",
+        true
+      ]
+    ]
+  },
+  "completed": {
+    "status": "completed",
+    "progress": 100.0,
+    "end": "2026-12-21T15:53:50.893000",
+    "stages": [
+      [
+        "DOSTAVKA",
+        "pending",
+        false
+      ],
+      [
+        "KONTROL_KACHESTVA",
+        "completed",
+        true
+      ],
+      [
+        "MONTAZH",
+        "pending",
+        false
+      ],
+      [
+        "POLIROVKA",
+        "completed",
+        true
+      ],
+      [
+        "POSTUPLENIE",
+        "completed",
+        true
+      ],
+      [
+        "RASKROY",
+        "completed",
+        true
+      ],
+      [
+        "UPAKOVKA",
+        "completed",
+        true
+      ],
+      [
+        "ZAKAZ_MATERIALOV",
+        "completed",
+        true
+      ]
+    ]
+  },
+  "result": "PASS"
+}
