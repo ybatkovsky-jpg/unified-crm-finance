@@ -347,6 +347,10 @@ export class WarehouseRepository {
           if(!production)throw new NotFoundError('Наряд не найден.');
           if(!canIssueProductionMaterials(production))
             throw new ConflictError('Наряд не готов к списанию наших материалов.');
+          const allocation=await tx.productionMaterialAllocation.findUnique({where:{productionId_bomItemId:{productionId:input.productionId,bomItemId:input.bomItemId!}}});
+          if(!allocation)throw new ConflictError('Потребность наряда не распределена.');
+          const ownIssues=await tx.warehouseTransaction.findMany({where:{productionId:input.productionId,bomItemId:input.bomItemId,type:'out'},select:{quantity:true}});
+          if(BigInt(safeAddMicros(sumWarehouseQuantitiesMicros(ownIssues.map(r=>r.quantity)),inputM))>allocation.quantityMicros)throw new ConflictError('Списание превышает выделенную потребность наряда.');
         }
         // OPS-FIX-02G.2: never aggregate Float quantities in PostgreSQL.
         // PostgreSQL sum(0.1::float8 + 0.2::float8) = 0.30000000000000004,
@@ -377,7 +381,8 @@ export class WarehouseRepository {
       if(input.type==='release'&&reservation&&inputM>quantityMicros(reservation.remaining,'reservation remaining',true))throw new ConflictError('Резерв уже освобождён или количество превышено.');
       if(input.type==='release'&&!reservation&&inputM>reservedM-addressed)throw new ValidationError('Нельзя освобождать адресный резерв без его идентификатора.');
       if(input.type==='out'&&input.bomItemId){
-        const own=selectIssueReservations(reservations,input.bomItemId,specification?.BOM.projectId,input.productionId);
+        const own=selectIssueReservations(reservations,input.bomItemId,specification?.BOM.projectId,input.productionId).filter(r=>!input.productionId||r.productionId===input.productionId);
+        if(input.productionId&&inputM>own.reduce((sum,r)=>safeAddMicros(sum,reservationM(r)),0))throw new ConflictError('Недостаточно собственного резерва наряда на этой складской позиции.');
         const usable=own.reduce((sum,r)=>safeAddMicros(sum,reservationM(r)),0);
         if(inputM>safeAddMicros(availableM,usable))throw new ValidationError('Insufficient available stock including own reservation');
         let neededM=inputM;
