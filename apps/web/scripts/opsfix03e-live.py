@@ -70,6 +70,12 @@ try:
     foreign=login("OPS03E_M2","manager_designer")
     manager=roles["manager_designer"]
     req(manager,"GET",path)
+    collection="/api/projects/"+project+"/productions"
+    assert p in {item["id"] for item in req(manager,"GET",collection).json()["data"]}
+    req(foreign,"GET",collection,code=404)
+    req(installer,"GET",collection,code=404)
+    assert ipid in {item["id"] for item in req(installer,"GET","/api/projects/"+ip+"/productions").json()["data"]}
+    print("E4_COLLECTION_SCOPE_PASS")
     req(foreign,"GET",path,code=404)
     req(foreign,"GET",path+"/stages",code=404)
     req(foreign,"GET",path+"/readiness",code=404)
