@@ -13,7 +13,7 @@ import json
 import traceback
 from decimal import Decimal
 
-from g4_financial_diagnostics import FinancialHarness, collect_state, finance_snapshot, increment_evidence, warehouse_unchanged
+from g4_financial_diagnostics import FinancialHarness, collect_state, finance_snapshot, increment_evidence, settle_database, warehouse_unchanged
 from g4_financial_oracle import OracleMismatch, OracleSchemaError, classify_hypothesis, dec, money_str
 from g4_fixtures import G4StandardFixture, new_key, now_iso
 from g4_harness_common import HarnessError
@@ -291,7 +291,7 @@ def main() -> None:
 
         # FIN-08 — repeated read stability + mandatory independent recomputation on final state.
         # Snapshot ALL public tables before/after each GET: includes AuditLog and finance/operation rows.
-        snap_before = finance_snapshot(h)
+        snap_before = settle_database(h)
         read1 = collect_state(h, accountant, pid(), "FIN-08-read-1")
         snap_after1 = finance_snapshot(h)
         read2 = collect_state(h, accountant, pid(), "FIN-08-read-2")
@@ -336,6 +336,8 @@ def main() -> None:
             "databaseSnapshotAfterRead1": snap_public(snap_after1),
             "databaseSnapshotAfterRead2": snap_public(snap_after2),
             "databaseSnapshotUnchanged": True,
+            "baselineWaitedForPriorAsyncEffects": True,
+            "baselineStableIntervals": snap_before.get("settledAfterStableIntervals"),
             "snapshotContainsAuditLog": snap_before["containsAuditLog"],
             "snapshotContainsTransaction": snap_before["containsTransaction"],
             "cashReconciliationForFinalState": read2["cashReconciliation"],

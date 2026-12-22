@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import subprocess
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -106,6 +107,30 @@ def finance_snapshot(h: FinancialHarness) -> dict:
         "containsTransaction": "Transaction" in snapshot,
         "_snapshot": snapshot,
     }
+
+
+def settle_database(h: FinancialHarness, timeout: float = 8.0) -> dict:
+    """Wait for async effects of prior writes (e.g. payment notifications) to quiesce.
+
+    FIN-08 compares database snapshots around read-only GETs. The baseline must be
+    taken after prior fire-and-forget notifications settle, otherwise a delayed
+    write caused by an earlier payment would be misattributed to GET.
+    """
+    deadline = time.monotonic() + timeout
+    previous = finance_snapshot(h)
+    stable_intervals = 0
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        current = finance_snapshot(h)
+        if current["digest"] == previous["digest"]:
+            stable_intervals += 1
+            if stable_intervals >= 2:
+                current["settledAfterStableIntervals"] = stable_intervals + 1
+                return current
+        else:
+            stable_intervals = 0
+        previous = current
+    raise AssertionError("database did not settle before FIN-08 baseline")
 
 
 def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> dict:
