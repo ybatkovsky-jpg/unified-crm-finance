@@ -1,4 +1,4 @@
-﻿# OPS-FIX-03F — final engineering acceptance and closure
+# OPS-FIX-03F — final engineering acceptance and closure
 
 **OPS-FIX-03F: PASS — ACCEPTED / CLOSED. F validation CLOSED; E4 regression CLOSED; E3 regression CLOSED. Engineering acceptance GO. Merge/production deploy HOLD pending owner and remaining plan/G.**
 
@@ -28,7 +28,7 @@ Deleted-partner replay was added to the harness from Vera's exact patch, applied
 
 - F1 audit: `689eba0f` static findings F01–F05 and plan. F1.2/F2 field inventory committed.
 - Strict shared calendar date parser and parity across production create/PATCH, lifecycle, mail confirm-date and production-list UI: `0789df0d`, `690dc15f`, `0f1ffd67`, `7788ba93`, `f6fa065b`; boundary tests `1c9ff40d`, plus API/mail tests `b87cdcf5`, `b02797c7`. Date-only contract rejects offsets/timestamps/invalid leap/month/day/reversed persisted range, supports valid leap date UTC, null/empty clear and omitted PATCH retain; actual stage instant semantics unchanged.
-- F3 validation hardening: `c2cc6965`, scoped empty guard/project-stage replay compatibility `52066bbf` / `611?`; final validated production-only guard `615b3a01` (with duplicate/equivalent branch history as recorded). Empty/mixed unknown payload rejected; attrs/status/partner/progress/stage fields validated; explicit null/empty status and malformed completion rejected; valid fractional progress12.5 preserved; completedAt server-owned consistent; rejections atomic. Existing project-stage empty completed replay preserved.
+- F3 validation hardening: `c2cc6965`, scoped empty guard/project-stage replay compatibility `52066bbf`; final validated production-only guard `615b3a01` (with duplicate/equivalent branch history as recorded). Empty/mixed unknown payload rejected; attrs/status/partner/progress/stage fields validated; explicit null/empty status and malformed completion rejected; valid fractional progress12.5 preserved; completedAt server-owned consistent; rejections atomic. Existing project-stage empty completed replay preserved.
 - Create partner validation after authorized replay lookup, new creations only: `d43d2ba7` and focused `514929e3`; allows legitimate replay after deletion, rejects deleted/unknown/blank/mismatched new partner.
 - Shared quantity mechanism verified: numeric only, positive, at most6 decimal places, integer micro-unit safe range, bounded by BOM demand/allocated demand/own reserve/available stock; no rewrite needed. Live harness added 24 negative quantity checks across allocation/reserve/warehouse and two create partner-denial checks: `d071fcc0`.
 - Deleted-partner replay integration harness accepted on exact final candidate `a136bdfc`.
