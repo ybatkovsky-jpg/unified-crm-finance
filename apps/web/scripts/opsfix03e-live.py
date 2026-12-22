@@ -1,0 +1,78 @@
+"""E4 partial live harness. Disposable local D8 clone only; no external mail."""
+import os, re, uuid, subprocess
+from urllib.parse import urlsplit
+from concurrent.futures import ThreadPoolExecutor
+import requests, psycopg2
+assert __debug__
+e=os.environ
+dsn=e["OPS03E_DSN"]
+u=urlsplit(dsn)
+assert u.hostname=="127.0.0.1" and u.path=="/unified_crm_03e_verify" and not u.query and not u.fragment
+origin=e["OPS03E_ORIGIN"]
+assert re.fullmatch(r"http://127\.0\.0\.1:[1-9]\d{3,4}",origin)
+assert subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()==e["OPS03E_SHA"]
+db=psycopg2.connect(dsn)
+db.set_session(readonly=True,autocommit=True)
+def rows(q,args=()):
+    with db.cursor() as c:
+        c.execute(q,args)
+        return c.fetchall()
+assert rows("select current_database()")==[("unified_crm_03e_verify",)]
+def req(s,m,p,b=None,code=200):
+    r=s.request(m,origin+p,json=b,headers={"Origin":origin},timeout=30,allow_redirects=False)
+    print(m,p,r.status_code,flush=True)
+    if code is not None: assert r.status_code==code,(p,r.status_code,code)
+    return r
+def login(prefix,role):
+    s=requests.Session()
+    s.trust_env=False
+    user=req(s,"POST","/api/auth/login",dict(email=e[prefix+"_EMAIL"],password=e[prefix+"_PASSWORD"])).json()["user"]
+    assert set(user["roleCodes"])=={role}, "Use single-role synthetic accounts"
+    return s
+def key(): return str(uuid.uuid4())
+def snapshot():
+    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","WarehouseOperationIdempotency","Production","ProductionStage","ProductionHistory","ProductionCancellation","ProductionWorkflowOutbox","ProductionMaterialAllocation","ProductionMaterialAllocationHistory")]
+try:
+    a=login("ADMIN","admin")
+    w=login("OPS03E_W","storekeeper")
+    w2=login("OPS03E_W","storekeeper")
+    stock=e["OPS03E_STOCK_ID"]; bom=e["OPS03E_BOM_ITEM_ID"]; project=e["OPS03E_PROJECT_ID"]
+    def create():
+        pid=req(a,"POST","/api/projects/"+project+"/productions",dict(title="E4-"+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials"),201).json()["data"]["id"]
+        path="/api/productions/"+pid
+        req(a,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=3))
+        return pid,path
+    def reserve():
+        return dict(warehouseItemId=stock,bomItemId=bom,quantity=3,reason="E4 synthetic reserve",idempotencyKey=key())
+    p,path=create()
+    before=snapshot()
+    req(w,"GET",path,code=403)
+    req(w,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=2),403)
+    assert snapshot()==before
+    cmd=reserve()
+    rid=req(w,"POST",path+"/reserve",cmd,201).json()["reservationId"]
+    before=snapshot()
+    assert req(w,"POST",path+"/reserve",cmd).json()==dict(reservationId=rid,replayed=True)
+    req(w,"POST",path+"/reserve",{**cmd,"quantity":2},409)
+    assert snapshot()==before
+    req(a,"PATCH",path,dict(status="active",materialsReceived=True))
+    issue=dict(type="out",quantity=1,bomItemId=bom,productionId=p,idempotencyKey=key())
+    wp="/api/warehouse/"+stock+"/transactions"
+    req(w,"POST",wp,issue,201)
+    before=snapshot()
+    req(w,"POST",wp,issue,201)
+    req(w,"POST",wp,{**issue,"quantity":2},409)
+    assert snapshot()==before
+    req(w,"POST",wp,{**issue,"idempotencyKey":key()},201)
+    assert rows('SELECT remaining FROM "WarehouseReservation" WHERE id=%s',(rid,))==[(1.0,)]
+    print("E4_W_ADDRESSED_REPLAY_PASS")
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,w2,"POST",wp,{**issue,"idempotencyKey":key()},None)
+        y=pool.submit(req,a,"POST",path+"/cancel",dict(reason="E4 race",idempotencyKey=key()),None)
+        assert x.result().status_code in (201,409)
+        assert y.result().status_code==200
+    assert rows('SELECT remaining FROM "WarehouseReservation" WHERE id=%s',(rid,))==[(0.0,)]
+    assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
+    print("E4_W_CANCEL_RACE_PASS")
+finally:
+    db.close()
