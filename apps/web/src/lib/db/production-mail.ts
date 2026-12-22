@@ -1,3 +1,4 @@
+import { parseProductionCalendarDate } from './production-calendar-date'
 import { productionContext } from './production-history'
 import { lockProjectRow } from './project-open'
 import { requireOrderKickoff } from './order-kickoff'
@@ -6,7 +7,7 @@ import {lockFinancialWriter} from './financial-lock-order'
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import type { Prisma } from '@prisma/client'
-import { dateRange, lockProductionRow, parseDate, freshProductionActor, AccessError } from './production-lifecycle'
+import { dateRange, lockProductionRow, freshProductionActor, AccessError } from './production-lifecycle'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { permitsProductionAction, productionActionScope } from '@/lib/auth/production-actions'
 import type { SessionUser } from '@/lib/auth/session'
@@ -185,7 +186,7 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new ValidationError('Укажите согласованную дату в формате ГГГГ-ММ-ДД.')
   }
-  const date = parseDate(value)
+  const date = parseProductionCalendarDate(value)
   if (!date) throw new ValidationError('Укажите согласованную дату.')
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as Prisma.TransactionClient
