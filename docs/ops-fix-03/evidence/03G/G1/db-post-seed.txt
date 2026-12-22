@@ -1,0 +1,12 @@
+public_base_tables 111
+prisma_migrations total,finished (81, 81)
+User 10
+Project 3
+Production 0
+ProductionStage 0
+ProductionMail 1
+ProductionMaterialAllocationHistory 0
+Counterparty 4
+WarehouseItem 3
+Role 8
+noninternal allocation triggers 5

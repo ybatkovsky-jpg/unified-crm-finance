@@ -1,0 +1,20 @@
+PrismaClientKnownRequestError: 
+Invalid `tx.role.findUniqueOrThrow()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03e-seed.ts:25:29
+
+  22 }))
+  23 const fixture=await prisma.$transaction(async tx=>{
+  24  for(const a of accounts){
+→ 25   const role=await tx.role.findUniqueOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7459)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async <anonymous> (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03e-seed.ts:25:15)
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03e-seed.ts:23:16) {
+  code: 'P2025',
+  meta: { modelName: 'Role', cause: 'Expected a record, found none.' },
+  clientVersion: '6.6.0'
+}
