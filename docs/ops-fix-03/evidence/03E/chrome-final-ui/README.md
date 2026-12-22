@@ -23,3 +23,5 @@ report.json: sha56e309ab matches,53 reports all PASS. 45 PNG39KB–176KB. New pe
 - technologist-assigned-stage-execution — assigned technologist actually starts and completes stage through UI.
 
 Loopback stdout E4_MAIL_LOOPBACK_LISTENING and E4_SMTP_ACCEPTED; no external mail. Server+loopback stopped. Final exact-SHA CI and Vera verdict tracked in companion evidence/acceptance update.
+
+Final exact-SHA CI run50975533858 on56e309ab: SUCCESS; image build, types/tests, pilot and backup recovery passed. Legacy smoke markers preserved. Full log attached ci-50975533858.txt.
