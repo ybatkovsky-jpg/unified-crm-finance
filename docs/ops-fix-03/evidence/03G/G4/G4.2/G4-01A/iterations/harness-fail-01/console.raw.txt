@@ -1,0 +1,22 @@
+PASS A01 Клиент, контакт и сделка :: {'contactId': '78d82a32-d60b-469e-b599-5ade22f4bc3e', 'dealId': '5aec1454-765f-44ba-ab29-b71b72390017'}
+PASS A02 Договор, проект, подписание :: {'status': 'signed', 'signedAt': datetime.datetime(2026, 12, 22, 15, 38, 3, 179000), 'amount': Decimal('500000.00')}
+PASS A03 График платежей и аванс :: {'prepayment': '350000.00', 'final': '150000.00'}
+PASS A04 BOM из четырёх позиций :: {'bomId': '153160d8-74a3-4050-b79e-b1cd48469c2a', 'total': '180000', 'items': 4}
+PASS A05 Закупка, счёт, согласование :: {'purchaseRequestId': 'dff34357-82a3-4b16-b8af-bc4c688f6a84', 'invoiceId': '29ee688e-61aa-4a39-94af-67a266cb78ed', 'localOutboundEmailOnly': 'g4-supplier-r20261223-g4a-01@example.invalid'}
+G4_01A_FAIL KeyError('productionId')
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 210, in main
+    stock_observe("before_receipt", {})
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 110, in stock_observe
+    pid = fixture.data["productionId"]
+          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+KeyError: 'productionId'
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 650, in <module>
+    main()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 210, in main
+    stock_observe("before_receipt", {})
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 110, in stock_observe
+    pid = fixture.data["productionId"]
+          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+KeyError: 'productionId'

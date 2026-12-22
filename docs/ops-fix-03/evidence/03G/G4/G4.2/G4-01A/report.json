@@ -1,0 +1,1935 @@
+{
+  "gate": "G4-01A standard order core flow",
+  "candidateSha": "db13ea41af888ee1caaa3c41032bf0bd6572b85d",
+  "runId": "r20261223-g4a-04",
+  "startedAt": "2026-12-22T15:41:30.190395+00:00",
+  "status": "PASS",
+  "checks": [
+    {
+      "id": "A01",
+      "name": "Клиент, контакт и сделка",
+      "ok": true,
+      "detail": {
+        "contactId": "8c98d67d-1888-45ed-928e-edeba522520c",
+        "dealId": "3d12ce6a-f062-4ff9-9d31-cbacefe2c196"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A02",
+      "name": "Договор, проект, подписание",
+      "ok": true,
+      "detail": {
+        "status": "signed",
+        "signedAt": "2026-12-22 15:41:33.393000",
+        "amount": "500000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A03",
+      "name": "График платежей и аванс",
+      "ok": true,
+      "detail": {
+        "prepayment": "350000.00",
+        "final": "150000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A04",
+      "name": "BOM из четырёх позиций",
+      "ok": true,
+      "detail": {
+        "bomId": "185a7119-ce9a-4b62-9016-b0bc2f765361",
+        "total": "180000",
+        "items": 4
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A05",
+      "name": "Закупка, счёт, согласование",
+      "ok": true,
+      "detail": {
+        "purchaseRequestId": "7e8a6825-6b4f-42fc-8d25-a2519b164560",
+        "invoiceId": "7c7ba285-963c-4140-9bda-86dc4a2d2032",
+        "localOutboundEmailOnly": "g4-supplier-r20261223-g4a-04@example.invalid"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A06",
+      "name": "Фактическое поступление материалов",
+      "ok": true,
+      "detail": {
+        "warehouseItems": 4,
+        "quantities": {
+          "G4-LDSP-r20261223-g4a-04": "30",
+          "G4-MDF-r20261223-g4a-04": "10",
+          "G4-HARD-r20261223-g4a-04": "20",
+          "G4-EDGE-r20261223-g4a-04": "200"
+        },
+        "state": "Q/0/Q per item"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A07",
+      "name": "Распределение и резервирование",
+      "ok": true,
+      "detail": {
+        "productionFullyCovered": true,
+        "state": "Q/Q/0 per item"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A08",
+      "name": "Активация производства",
+      "ok": true,
+      "detail": {
+        "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+        "status": "active"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A09",
+      "name": "Списание материалов",
+      "ok": true,
+      "detail": {
+        "state": "0/0/0 per item",
+        "issueCount": 12
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A10",
+      "name": "Шесть обязательных производственных этапов",
+      "ok": true,
+      "detail": {
+        "stages": [
+          {
+            "code": "ZAKAZ_MATERIALOV",
+            "status": "completed",
+            "startDate": "2026-12-22 15:41:37.788000",
+            "completedAt": "2026-12-22 15:41:37.866000"
+          },
+          {
+            "code": "POSTUPLENIE",
+            "status": "completed",
+            "startDate": "2026-12-22 15:41:37.871000",
+            "completedAt": "2026-12-22 15:41:37.938000"
+          },
+          {
+            "code": "RASKROY",
+            "status": "completed",
+            "startDate": "2026-12-22 15:41:37.943000",
+            "completedAt": "2026-12-22 15:41:38.012000"
+          },
+          {
+            "code": "POLIROVKA",
+            "status": "completed",
+            "startDate": "2026-12-22 15:41:38.017000",
+            "completedAt": "2026-12-22 15:41:38.082000"
+          },
+          {
+            "code": "KONTROL_KACHESTVA",
+            "status": "completed",
+            "startDate": "2026-12-22 15:41:38.087000",
+            "completedAt": "2026-12-22 15:41:38.152000"
+          },
+          {
+            "code": "UPAKOVKA",
+            "status": "completed",
+            "startDate": "2026-12-22 15:41:38.157000",
+            "completedAt": "2026-12-22 15:41:38.222000"
+          }
+        ]
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A11",
+      "name": "Завершение производства",
+      "ok": true,
+      "detail": {
+        "status": "completed",
+        "progress": 100,
+        "actualEndDate": "2026-12-22T15:41:38.255Z"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A12",
+      "name": "Фактическая доставка",
+      "ok": true,
+      "detail": {
+        "deliveryId": "6500020e-9272-46f3-9f67-e347fa4910ce",
+        "cost": "10000.00",
+        "stockUnchanged": true
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A15",
+      "name": "Окончательный расчёт клиента (до монтажа)",
+      "ok": true,
+      "detail": {
+        "finalAmount": "150000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A13",
+      "name": "Фактический монтаж после полной оплаты, без исключения",
+      "ok": true,
+      "detail": {
+        "installationId": "081c867a-f6cb-462f-a062-61e73caf3be7",
+        "status": "completed",
+        "noException": true
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A14",
+      "name": "Подписание акта",
+      "ok": true,
+      "detail": {
+        "acceptanceActId": "545b4f46-cbf7-4c3c-b4f7-51bd97b07d3b"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A16",
+      "name": "Оплата поставщика и бонуса",
+      "ok": true,
+      "detail": {
+        "invoicePayments": [
+          "100000.00",
+          "80000.00"
+        ],
+        "designerBonus": "25000.00",
+        "manualCostRows": [
+          "00b8c1c5-8611-4592-9039-ee62983818b2",
+          "15d76bd6-bab2-4bc3-9d87-de75acb7c2a6",
+          "13e4af8a-6f61-4e36-a0ed-a3ee8ca0d25c"
+        ]
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A17",
+      "name": "Проверка семи условий закрытия",
+      "ok": true,
+      "detail": {
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": true,
+          "work_completed": true,
+          "act_signed": true,
+          "client_paid": true,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": true
+        }
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A18",
+      "name": "Атомарное закрытие проекта и перевод сделки в won",
+      "ok": true,
+      "detail": {
+        "project": {
+          "status": "completed",
+          "completedAt": "2026-12-22 15:41:40.647000",
+          "warrantyEndDate": "2028-12-22 15:41:40.647000"
+        },
+        "deal": {
+          "stageId": "6dfa1661-d0be-47bc-b212-b17884f5fc09",
+          "closedAt": "2026-12-22 15:41:40.686000",
+          "code": "won",
+          "isWonStage": true
+        }
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A19",
+      "name": "Итоговая сверка денежных и складских данных",
+      "ok": true,
+      "detail": {
+        "cashResult": "260000.00",
+        "stockItemsReconciled": 4,
+        "confirmedExpenseRows": 5
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A20",
+      "name": "История, аудит, повторные запросы и отсутствие дублей",
+      "ok": true,
+      "detail": {
+        "productionCreateHistory": 9,
+        "productionStageCompletedAudit": 6,
+        "businessKeyDuplicateCounts": {
+          "Project_by_deal": 0,
+          "Contract_by_deal": 0,
+          "PurchaseRequest_per_project": 0,
+          "Invoice_number": 0,
+          "Production_per_project": 0,
+          "ProductionStage_code": 0,
+          "BOMItem_article": 0,
+          "WarehouseItem_article": 0,
+          "Reservation_production_bom": 0,
+          "ProjectPayment_type": 0
+        },
+        "replayContracts": {
+          "productionSameKeyIdentical": {
+            "status": 201,
+            "sameId": true,
+            "snapshotUnchanged": true
+          },
+          "productionSameKeyChanged": {
+            "status": 409,
+            "message": "Ключ идемпотентности уже использован с другим содержимым запроса.",
+            "snapshotUnchanged": true
+          },
+          "invoiceSameKeyIdenticalUnpaid": {
+            "status": 409,
+            "message": "Этот запрос оплаты уже проведён.",
+            "snapshotUnchanged": true
+          },
+          "invoiceSameKeyChangedUnpaid": {
+            "status": 409,
+            "message": "Этот запрос оплаты уже проведён.",
+            "snapshotUnchanged": true
+          },
+          "invoiceNewKeyAfterFull": {
+            "status": 409,
+            "message": "Счёт уже оплачен.",
+            "snapshotUnchanged": true
+          },
+          "invoiceSameKeyIdenticalAfterFull": {
+            "status": 409,
+            "message": "Счёт уже оплачен.",
+            "snapshotUnchanged": true
+          },
+          "completionReplay": {
+            "status": 409,
+            "message": "Заказ уже закрыт.",
+            "snapshotUnchanged": true
+          }
+        },
+        "onlySyntheticEmailRecipient": "g4-supplier-r20261223-g4a-04@example.invalid"
+      },
+      "evidence": {}
+    }
+  ],
+  "data": {
+    "fixture": {
+      "title": "G4-01A стандартный заказ r20261223-g4a-04",
+      "contractAmount": "500000.00"
+    },
+    "executionOrderNote": "COR-01: final client payment precedes installation; installation uses no director exception.",
+    "blockedCompletions": [
+      {
+        "label": "after convert before contract signing",
+        "status": 409,
+        "conditions": {
+          "contract_signed": false,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Договор подписан; Этапы заказа завершены; Акт приёмки подписан; Все деньги клиента получены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "dd63a49e193e6d32"
+      },
+      {
+        "label": "after production activation before completion",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": false,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Производство, поставки и монтаж завершены; Акт приёмки подписан; Все деньги клиента получены; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "ce11e1d02c91541d"
+      },
+      {
+        "label": "after client delivery before final client payment",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Акт приёмки подписан; Все деньги клиента получены; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "b91c033c3c247bfa"
+      },
+      {
+        "label": "after installation before act and settlements",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": true,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Акт приёмки подписан; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "0ac1292eb3c159ba"
+      },
+      {
+        "label": "after first partial supplier payment before full supplier payment",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": true,
+          "client_paid": true,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "0304f6ec8fa276d7"
+      },
+      {
+        "label": "after full supplier payment before designer bonus",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": true,
+          "client_paid": true,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "d3959be516193006"
+      },
+      {
+        "label": "after designer bonus before project stages and manual cost records",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": true,
+          "client_paid": true,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": true
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "5c74ea6a8675b669"
+      },
+      {
+        "label": "after settlements before project stages completed",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": true,
+          "client_paid": true,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": true
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "b945476bdd08b261"
+      }
+    ],
+    "stockPoints": {
+      "before_receipt": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        }
+      },
+      "after_receipt": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "0.00",
+            "availableQty": "30.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "0.0",
+            "availableQty": "30.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc"
+          ],
+          "reservation": null
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "0.00",
+            "availableQty": "10.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "0.0",
+            "availableQty": "10.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "b72ef557-74be-468b-8ce2-a778844f1e0c"
+          ],
+          "reservation": null
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "0.00",
+            "availableQty": "20.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "0.0",
+            "availableQty": "20.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "67a59783-f30d-4a3f-b927-699e34e513b0"
+          ],
+          "reservation": null
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "0.00",
+            "availableQty": "200.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "0.0",
+            "availableQty": "200.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644"
+          ],
+          "reservation": null
+        }
+      },
+      "after_production_create_before_allocation": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "0.00",
+            "availableQty": "30.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "0.0",
+            "availableQty": "30.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc"
+          ],
+          "reservation": null
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "0.00",
+            "availableQty": "10.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "0.0",
+            "availableQty": "10.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "b72ef557-74be-468b-8ce2-a778844f1e0c"
+          ],
+          "reservation": null
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "0.00",
+            "availableQty": "20.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "0.0",
+            "availableQty": "20.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "67a59783-f30d-4a3f-b927-699e34e513b0"
+          ],
+          "reservation": null
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "0.00",
+            "availableQty": "200.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "0.0",
+            "availableQty": "200.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644"
+          ],
+          "reservation": null
+        }
+      },
+      "after_allocation_before_reserve": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "0.00",
+            "availableQty": "30.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "0.0",
+            "availableQty": "30.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc"
+          ],
+          "reservation": null
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "0.00",
+            "availableQty": "10.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "0.0",
+            "availableQty": "10.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "b72ef557-74be-468b-8ce2-a778844f1e0c"
+          ],
+          "reservation": null
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "0.00",
+            "availableQty": "20.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "0.0",
+            "availableQty": "20.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "67a59783-f30d-4a3f-b927-699e34e513b0"
+          ],
+          "reservation": null
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "0.00",
+            "availableQty": "200.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "0.0",
+            "availableQty": "200.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644"
+          ],
+          "reservation": null
+        }
+      },
+      "after_reserve": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "30.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "30.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "30.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc",
+            "dc06c31b-20dc-4cde-87a6-d621a312ad04"
+          ],
+          "reservation": {
+            "id": "50c40a4f-9e2b-4f76-929c-d9d1f0f9d6b7",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 30.0,
+            "remaining": 30.0
+          }
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "10.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "10.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "10.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "b72ef557-74be-468b-8ce2-a778844f1e0c",
+            "f50a97c1-84a7-4509-ad7b-b18be951051a"
+          ],
+          "reservation": {
+            "id": "c690b7f5-bca1-4f9f-996c-abb5fd4e806a",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 10.0,
+            "remaining": 10.0
+          }
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "20.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "20.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "20.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "67a59783-f30d-4a3f-b927-699e34e513b0",
+            "c6d07922-2779-4e5b-9b10-0c404d878c28"
+          ],
+          "reservation": {
+            "id": "3e6291cd-a697-4908-877c-b5c29c68067c",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 20.0,
+            "remaining": 20.0
+          }
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "200.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "200.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "200.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644",
+            "1a9325f8-b64e-4d24-9c9d-70c0e2c1a32a"
+          ],
+          "reservation": {
+            "id": "41b2f68d-cc59-4df0-ae90-9d2a1ee02670",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 200.0,
+            "remaining": 200.0
+          }
+        }
+      },
+      "after_issue": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "release": 1,
+            "reserve": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc",
+            "aaeaf2da-e64b-4679-9148-b8359492bedd",
+            "dc06c31b-20dc-4cde-87a6-d621a312ad04",
+            "f6b473fd-8e33-43f9-a958-f213fa09f609"
+          ],
+          "reservation": {
+            "id": "50c40a4f-9e2b-4f76-929c-d9d1f0f9d6b7",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 30.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "in": 1,
+            "out": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "77d2488e-629d-4976-a600-8b0796c1eac5",
+            "b72ef557-74be-468b-8ce2-a778844f1e0c",
+            "e547b7fd-e6c2-4ce4-b795-f3003c466fb2",
+            "f50a97c1-84a7-4509-ad7b-b18be951051a"
+          ],
+          "reservation": {
+            "id": "c690b7f5-bca1-4f9f-996c-abb5fd4e806a",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 10.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "out": 1,
+            "in": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0770fbe0-1a20-4bc1-8d2f-f618f883f5e6",
+            "67a59783-f30d-4a3f-b927-699e34e513b0",
+            "c6d07922-2779-4e5b-9b10-0c404d878c28",
+            "fbca3d73-bab2-4369-9ee2-677cc53629e4"
+          ],
+          "reservation": {
+            "id": "3e6291cd-a697-4908-877c-b5c29c68067c",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 20.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "out": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644",
+            "18a8951d-2a93-45fc-9b66-a01035cbdd10",
+            "1a9325f8-b64e-4d24-9c9d-70c0e2c1a32a",
+            "2bc517ee-041d-41de-acf0-35a2e279d65c"
+          ],
+          "reservation": {
+            "id": "41b2f68d-cc59-4df0-ae90-9d2a1ee02670",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 200.0,
+            "remaining": 0.0
+          }
+        }
+      },
+      "after_client_delivery": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "release": 1,
+            "reserve": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc",
+            "aaeaf2da-e64b-4679-9148-b8359492bedd",
+            "dc06c31b-20dc-4cde-87a6-d621a312ad04",
+            "f6b473fd-8e33-43f9-a958-f213fa09f609"
+          ],
+          "reservation": {
+            "id": "50c40a4f-9e2b-4f76-929c-d9d1f0f9d6b7",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 30.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "in": 1,
+            "out": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "77d2488e-629d-4976-a600-8b0796c1eac5",
+            "b72ef557-74be-468b-8ce2-a778844f1e0c",
+            "e547b7fd-e6c2-4ce4-b795-f3003c466fb2",
+            "f50a97c1-84a7-4509-ad7b-b18be951051a"
+          ],
+          "reservation": {
+            "id": "c690b7f5-bca1-4f9f-996c-abb5fd4e806a",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 10.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "out": 1,
+            "in": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0770fbe0-1a20-4bc1-8d2f-f618f883f5e6",
+            "67a59783-f30d-4a3f-b927-699e34e513b0",
+            "c6d07922-2779-4e5b-9b10-0c404d878c28",
+            "fbca3d73-bab2-4369-9ee2-677cc53629e4"
+          ],
+          "reservation": {
+            "id": "3e6291cd-a697-4908-877c-b5c29c68067c",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 20.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "out": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644",
+            "18a8951d-2a93-45fc-9b66-a01035cbdd10",
+            "1a9325f8-b64e-4d24-9c9d-70c0e2c1a32a",
+            "2bc517ee-041d-41de-acf0-35a2e279d65c"
+          ],
+          "reservation": {
+            "id": "41b2f68d-cc59-4df0-ae90-9d2a1ee02670",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 200.0,
+            "remaining": 0.0
+          }
+        }
+      },
+      "final_after_completion": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "release": 1,
+            "reserve": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc",
+            "aaeaf2da-e64b-4679-9148-b8359492bedd",
+            "dc06c31b-20dc-4cde-87a6-d621a312ad04",
+            "f6b473fd-8e33-43f9-a958-f213fa09f609"
+          ],
+          "reservation": {
+            "id": "50c40a4f-9e2b-4f76-929c-d9d1f0f9d6b7",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 30.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "in": 1,
+            "out": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "77d2488e-629d-4976-a600-8b0796c1eac5",
+            "b72ef557-74be-468b-8ce2-a778844f1e0c",
+            "e547b7fd-e6c2-4ce4-b795-f3003c466fb2",
+            "f50a97c1-84a7-4509-ad7b-b18be951051a"
+          ],
+          "reservation": {
+            "id": "c690b7f5-bca1-4f9f-996c-abb5fd4e806a",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 10.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "out": 1,
+            "in": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0770fbe0-1a20-4bc1-8d2f-f618f883f5e6",
+            "67a59783-f30d-4a3f-b927-699e34e513b0",
+            "c6d07922-2779-4e5b-9b10-0c404d878c28",
+            "fbca3d73-bab2-4369-9ee2-677cc53629e4"
+          ],
+          "reservation": {
+            "id": "3e6291cd-a697-4908-877c-b5c29c68067c",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 20.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "out": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644",
+            "18a8951d-2a93-45fc-9b66-a01035cbdd10",
+            "1a9325f8-b64e-4d24-9c9d-70c0e2c1a32a",
+            "2bc517ee-041d-41de-acf0-35a2e279d65c"
+          ],
+          "reservation": {
+            "id": "41b2f68d-cc59-4df0-ae90-9d2a1ee02670",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 200.0,
+            "remaining": 0.0
+          }
+        }
+      }
+    },
+    "activationRefusals": [
+      {
+        "label": "fully allocated, zero reserved",
+        "status": 409,
+        "message": "Выделенная потребность наряда не полностью обеспечена собственными материалами.",
+        "snapshotUnchanged": true
+      },
+      {
+        "label": "three of four lines reserved",
+        "status": 409,
+        "message": "Выделенная потребность наряда не полностью обеспечена собственными материалами.",
+        "snapshotUnchanged": true
+      }
+    ],
+    "prematureProductionCompletion": {
+      "status": 409,
+      "message": "Завершите обязательные этапы изготовления. Осталось: 6",
+      "snapshotUnchanged": true
+    },
+    "operationSideEffects": {
+      "delivery_delivered": {
+        "confirmedExpenseIdsBefore": [],
+        "confirmedExpenseIdsAfter": [],
+        "automaticExpenseCreated": false
+      },
+      "installation_completed": {
+        "confirmedExpenseIdsBefore": [],
+        "confirmedExpenseIdsAfter": [],
+        "automaticExpenseCreated": false
+      },
+      "designer_bonus_mark_paid": {
+        "confirmedExpenseIdsBefore": [
+          "739d920e-ecef-442b-9b94-411e456a805c",
+          "e736c944-c70f-470a-8824-01fda21a2a38"
+        ],
+        "confirmedExpenseIdsAfter": [
+          "739d920e-ecef-442b-9b94-411e456a805c",
+          "e736c944-c70f-470a-8824-01fda21a2a38"
+        ],
+        "automaticExpenseCreated": false
+      },
+      "manual_actual_payments": {
+        "note": "No normal delivery/installation/bonus operation created an expense; manual confirmed payout rows are supported, tracked by operation reference. Not an accrual-policy claim.",
+        "rows": [
+          {
+            "label": "delivery",
+            "id": "00b8c1c5-8611-4592-9039-ee62983818b2",
+            "amount": "10000",
+            "source": "manual",
+            "operationRef": "6500020e-9272-46f3-9f67-e347fa4910ce"
+          },
+          {
+            "label": "installation",
+            "id": "15d76bd6-bab2-4bc3-9d87-de75acb7c2a6",
+            "amount": "25000",
+            "source": "manual",
+            "operationRef": "081c867a-f6cb-462f-a062-61e73caf3be7"
+          },
+          {
+            "label": "bonus",
+            "id": "13e4af8a-6f61-4e36-a0ed-a3ee8ca0d25c",
+            "amount": "25000",
+            "source": "manual",
+            "operationRef": "8243c045-f994-4cfc-bd83-21b1b7457843"
+          }
+        ],
+        "confirmedExpenseIds": [
+          "00b8c1c5-8611-4592-9039-ee62983818b2",
+          "13e4af8a-6f61-4e36-a0ed-a3ee8ca0d25c",
+          "15d76bd6-bab2-4bc3-9d87-de75acb7c2a6",
+          "739d920e-ecef-442b-9b94-411e456a805c",
+          "e736c944-c70f-470a-8824-01fda21a2a38"
+        ]
+      }
+    },
+    "invoicePaymentContract": {
+      "firstPayment": {
+        "body": {
+          "amount": 100000,
+          "date": "2026-12-22T15:41:39.471Z",
+          "categoryId": "acd909c2-8091-47c1-8048-02bd1b3f95e0",
+          "description": "G4-01A supplier invoice partial payment 100000.00; first half",
+          "idempotencyKey": "G4SUP1-405a429e97a947969bb7c2a23eac7d5b"
+        },
+        "transactionId": "739d920e-ecef-442b-9b94-411e456a805c",
+        "source": "invoice_payment",
+        "invoiceId": "7c7ba285-963c-4140-9bda-86dc4a2d2032"
+      },
+      "sameKeyIdenticalWhileUnpaid": {
+        "status": 409,
+        "message": "Этот запрос оплаты уже проведён.",
+        "snapshotUnchanged": true
+      },
+      "sameKeyChangedWhileUnpaid": {
+        "status": 409,
+        "message": "Этот запрос оплаты уже проведён.",
+        "snapshotUnchanged": true
+      },
+      "secondPayment": {
+        "body": {
+          "amount": 80000,
+          "date": "2026-12-22T15:41:39.693Z",
+          "categoryId": "acd909c2-8091-47c1-8048-02bd1b3f95e0",
+          "description": "G4-01A supplier invoice final remainder 80000.00",
+          "idempotencyKey": "G4SUP2-102114218801497d94ac65272eccdbba"
+        },
+        "transactionId": "e736c944-c70f-470a-8824-01fda21a2a38",
+        "paidAt": "2026-12-22 15:41:39.693000"
+      },
+      "newKeyAfterFull": {
+        "status": 409,
+        "message": "Счёт уже оплачен.",
+        "snapshotUnchanged": true
+      },
+      "sameKeyIdenticalAfterFull": {
+        "status": 409,
+        "message": "Счёт уже оплачен.",
+        "snapshotUnchanged": true
+      },
+      "confirmedInvoiceExpenseRows": [
+        "739d920e-ecef-442b-9b94-411e456a805c",
+        "e736c944-c70f-470a-8824-01fda21a2a38"
+      ]
+    },
+    "closureConditionEvidence": {
+      "allSevenFalseObserved": true,
+      "conditionFalseChecks": {
+        "contract_signed": [
+          {
+            "checkpoint": "after convert before contract signing",
+            "status": 409,
+            "reason": "Договор подписан",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ],
+        "stages_completed": [
+          {
+            "checkpoint": "after convert before contract signing",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after production activation before completion",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after client delivery before final client payment",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after installation before act and settlements",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after first partial supplier payment before full supplier payment",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after full supplier payment before designer bonus",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after designer bonus before project stages and manual cost records",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after settlements before project stages completed",
+            "status": 409,
+            "reason": "Этапы заказа завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ],
+        "act_signed": [
+          {
+            "checkpoint": "after convert before contract signing",
+            "status": 409,
+            "reason": "Акт приёмки подписан",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after production activation before completion",
+            "status": 409,
+            "reason": "Акт приёмки подписан",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after client delivery before final client payment",
+            "status": 409,
+            "reason": "Акт приёмки подписан",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after installation before act and settlements",
+            "status": 409,
+            "reason": "Акт приёмки подписан",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ],
+        "client_paid": [
+          {
+            "checkpoint": "after convert before contract signing",
+            "status": 409,
+            "reason": "Все деньги клиента получены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after production activation before completion",
+            "status": 409,
+            "reason": "Все деньги клиента получены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after client delivery before final client payment",
+            "status": 409,
+            "reason": "Все деньги клиента получены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ],
+        "designer_bonus_paid": [
+          {
+            "checkpoint": "after convert before contract signing",
+            "status": 409,
+            "reason": "Бонус дизайнеру выплачен",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after production activation before completion",
+            "status": 409,
+            "reason": "Бонус дизайнеру выплачен",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after client delivery before final client payment",
+            "status": 409,
+            "reason": "Бонус дизайнеру выплачен",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after installation before act and settlements",
+            "status": 409,
+            "reason": "Бонус дизайнеру выплачен",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after first partial supplier payment before full supplier payment",
+            "status": 409,
+            "reason": "Бонус дизайнеру выплачен",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after full supplier payment before designer bonus",
+            "status": 409,
+            "reason": "Бонус дизайнеру выплачен",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ],
+        "work_completed": [
+          {
+            "checkpoint": "after production activation before completion",
+            "status": 409,
+            "reason": "Производство, поставки и монтаж завершены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ],
+        "supplier_invoices_paid": [
+          {
+            "checkpoint": "after production activation before completion",
+            "status": 409,
+            "reason": "Все счета поставщикам оплачены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after client delivery before final client payment",
+            "status": 409,
+            "reason": "Все счета поставщикам оплачены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after installation before act and settlements",
+            "status": 409,
+            "reason": "Все счета поставщикам оплачены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          },
+          {
+            "checkpoint": "after first partial supplier payment before full supplier payment",
+            "status": 409,
+            "reason": "Все счета поставщикам оплачены",
+            "reasonPresentInResponse": true,
+            "snapshotUnchanged": true
+          }
+        ]
+      },
+      "conditionTimeline": [
+        {
+          "step": "after contract signing",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": false,
+            "work_completed": true,
+            "act_signed": false,
+            "client_paid": false,
+            "supplier_invoices_paid": true,
+            "designer_bonus_paid": false
+          }
+        },
+        {
+          "step": "after prepayment",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": false,
+            "work_completed": true,
+            "act_signed": false,
+            "client_paid": false,
+            "supplier_invoices_paid": true,
+            "designer_bonus_paid": false
+          }
+        },
+        {
+          "step": "after final client payment",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": false,
+            "work_completed": true,
+            "act_signed": false,
+            "client_paid": true,
+            "supplier_invoices_paid": false,
+            "designer_bonus_paid": false
+          }
+        },
+        {
+          "step": "after acceptance act before settlements",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": false,
+            "work_completed": true,
+            "act_signed": true,
+            "client_paid": true,
+            "supplier_invoices_paid": false,
+            "designer_bonus_paid": false
+          }
+        },
+        {
+          "step": "after full supplier invoice payment before bonus",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": false,
+            "work_completed": true,
+            "act_signed": true,
+            "client_paid": true,
+            "supplier_invoices_paid": true,
+            "designer_bonus_paid": false
+          }
+        },
+        {
+          "step": "all seven statuses except project stages completed",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": false,
+            "work_completed": true,
+            "act_signed": true,
+            "client_paid": true,
+            "supplier_invoices_paid": true,
+            "designer_bonus_paid": true
+          }
+        },
+        {
+          "step": "all seven closure conditions met",
+          "conditions": {
+            "contract_signed": true,
+            "stages_completed": true,
+            "work_completed": true,
+            "act_signed": true,
+            "client_paid": true,
+            "supplier_invoices_paid": true,
+            "designer_bonus_paid": true
+          }
+        }
+      ]
+    },
+    "oracle": {
+      "cash": {
+        "contractAmount": "500000.00",
+        "received": "500000.00",
+        "spent": "240000.00",
+        "receivable": "0.00",
+        "overpayment": "0.00",
+        "cashResult": "260000.00"
+      },
+      "invoicePaymentTransactionIds": [
+        "739d920e-ecef-442b-9b94-411e456a805c",
+        "e736c944-c70f-470a-8824-01fda21a2a38"
+      ],
+      "manualCostTransactionIds": [
+        "00b8c1c5-8611-4592-9039-ee62983818b2",
+        "15d76bd6-bab2-4bc3-9d87-de75acb7c2a6",
+        "13e4af8a-6f61-4e36-a0ed-a3ee8ca0d25c"
+      ],
+      "stock": {
+        "G4-LDSP-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "release": 1,
+            "reserve": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "303f89ee-5ea1-4293-9d9e-5e4b46ca4ddc",
+            "aaeaf2da-e64b-4679-9148-b8359492bedd",
+            "dc06c31b-20dc-4cde-87a6-d621a312ad04",
+            "f6b473fd-8e33-43f9-a958-f213fa09f609"
+          ],
+          "reservation": {
+            "id": "50c40a4f-9e2b-4f76-929c-d9d1f0f9d6b7",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 30.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-MDF-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "in": 1,
+            "out": 1,
+            "reserve": 1
+          },
+          "movementIds": [
+            "77d2488e-629d-4976-a600-8b0796c1eac5",
+            "b72ef557-74be-468b-8ce2-a778844f1e0c",
+            "e547b7fd-e6c2-4ce4-b795-f3003c466fb2",
+            "f50a97c1-84a7-4509-ad7b-b18be951051a"
+          ],
+          "reservation": {
+            "id": "c690b7f5-bca1-4f9f-996c-abb5fd4e806a",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 10.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-HARD-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "out": 1,
+            "in": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0770fbe0-1a20-4bc1-8d2f-f618f883f5e6",
+            "67a59783-f30d-4a3f-b927-699e34e513b0",
+            "c6d07922-2779-4e5b-9b10-0c404d878c28",
+            "fbca3d73-bab2-4369-9ee2-677cc53629e4"
+          ],
+          "reservation": {
+            "id": "3e6291cd-a697-4908-877c-b5c29c68067c",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 20.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-EDGE-r20261223-g4a-04": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "in": 1,
+            "out": 1,
+            "reserve": 1,
+            "release": 1
+          },
+          "movementIds": [
+            "0be11bb6-e7a4-4d70-9c80-306832c15644",
+            "18a8951d-2a93-45fc-9b66-a01035cbdd10",
+            "1a9325f8-b64e-4d24-9c9d-70c0e2c1a32a",
+            "2bc517ee-041d-41de-acf0-35a2e279d65c"
+          ],
+          "reservation": {
+            "id": "41b2f68d-cc59-4df0-ae90-9d2a1ee02670",
+            "productionId": "4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca",
+            "source": "production",
+            "createdBy": "f19c23d7-18f5-4288-96a1-c880b2db2d79",
+            "quantity": 200.0,
+            "remaining": 0.0
+          }
+        }
+      },
+      "blockedMeasures": [
+        "accrued profit/margin (OWNER-01/02)",
+        "inventory valuation (OWNER-03)",
+        "business timezone boundaries (OWNER-07)"
+      ]
+    },
+    "policyObservation_projectResult": {
+      "policyStatus": "NOT APPROVED / G4-01B",
+      "cashResult": "260000",
+      "reportedResultExpense": "300000",
+      "reportedResultProfit": "200000",
+      "reportedMargin": 40,
+      "hypothesis": "Manual delivery/installation/bonus payout rows may coexist with projectResult fallback for the same completed objects; runtime probe required, not asserted as PASS/FAIL here."
+    },
+    "replayContracts": {
+      "productionSameKeyIdentical": {
+        "status": 201,
+        "sameId": true,
+        "snapshotUnchanged": true
+      },
+      "productionSameKeyChanged": {
+        "status": 409,
+        "message": "Ключ идемпотентности уже использован с другим содержимым запроса.",
+        "snapshotUnchanged": true
+      },
+      "invoiceSameKeyIdenticalUnpaid": {
+        "status": 409,
+        "message": "Этот запрос оплаты уже проведён.",
+        "snapshotUnchanged": true
+      },
+      "invoiceSameKeyChangedUnpaid": {
+        "status": 409,
+        "message": "Этот запрос оплаты уже проведён.",
+        "snapshotUnchanged": true
+      },
+      "invoiceNewKeyAfterFull": {
+        "status": 409,
+        "message": "Счёт уже оплачен.",
+        "snapshotUnchanged": true
+      },
+      "invoiceSameKeyIdenticalAfterFull": {
+        "status": 409,
+        "message": "Счёт уже оплачен.",
+        "snapshotUnchanged": true
+      },
+      "completionReplay": {
+        "status": 409,
+        "message": "Заказ уже закрыт.",
+        "snapshotUnchanged": true
+      }
+    }
+  },
+  "result": "G4-01A_CORE_FLOW_PASS",
+  "blockedByPolicy": [
+    "G4-01B profit/margin",
+    "inventory valuation/FIFO",
+    "business timezone boundaries"
+  ],
+  "blockedByScope": [
+    "quantity-level partial physical receipt (not the partial cash payment contract probe)",
+    "claims/rework",
+    "overpayment/refund"
+  ],
+  "uiParity": "NOT CLOSED — separate G4-10 UI parity assertion; this harness is API/DB core-flow only",
+  "finishedAt": "2026-12-22T15:41:40.956852+00:00"
+}

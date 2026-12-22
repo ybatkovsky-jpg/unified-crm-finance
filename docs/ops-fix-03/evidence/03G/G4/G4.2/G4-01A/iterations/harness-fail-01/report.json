@@ -1,0 +1,90 @@
+{
+  "gate": "G4-01A standard order core flow",
+  "candidateSha": "3b698f563a141b7715a1fcc68cb00db2cee1f037",
+  "runId": "r20261223-g4a-01",
+  "startedAt": "2026-12-22T15:37:59.999246+00:00",
+  "status": "FAIL",
+  "checks": [
+    {
+      "id": "A01",
+      "name": "Клиент, контакт и сделка",
+      "ok": true,
+      "detail": {
+        "contactId": "78d82a32-d60b-469e-b599-5ade22f4bc3e",
+        "dealId": "5aec1454-765f-44ba-ab29-b71b72390017"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A02",
+      "name": "Договор, проект, подписание",
+      "ok": true,
+      "detail": {
+        "status": "signed",
+        "signedAt": "2026-12-22 15:38:03.179000",
+        "amount": "500000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A03",
+      "name": "График платежей и аванс",
+      "ok": true,
+      "detail": {
+        "prepayment": "350000.00",
+        "final": "150000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A04",
+      "name": "BOM из четырёх позиций",
+      "ok": true,
+      "detail": {
+        "bomId": "153160d8-74a3-4050-b79e-b1cd48469c2a",
+        "total": "180000",
+        "items": 4
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A05",
+      "name": "Закупка, счёт, согласование",
+      "ok": true,
+      "detail": {
+        "purchaseRequestId": "dff34357-82a3-4b16-b8af-bc4c688f6a84",
+        "invoiceId": "29ee688e-61aa-4a39-94af-67a266cb78ed",
+        "localOutboundEmailOnly": "g4-supplier-r20261223-g4a-01@example.invalid"
+      },
+      "evidence": {}
+    }
+  ],
+  "data": {
+    "fixture": {
+      "title": "G4-01A стандартный заказ r20261223-g4a-01",
+      "contractAmount": "500000.00"
+    },
+    "executionOrderNote": "COR-01: final client payment precedes installation; installation uses no director exception.",
+    "blockedCompletions": [
+      {
+        "label": "after convert before contract signing",
+        "status": 409,
+        "conditions": {
+          "contract_signed": false,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Договор подписан; Этапы заказа завершены; Акт приёмки подписан; Все деньги клиента получены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "e62eadae90928fca"
+      }
+    ]
+  },
+  "error": "KeyError('productionId')",
+  "traceback": "Traceback (most recent call last):\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\apps\\web\\scripts\\opsfix03g-g4-01-standard.py\", line 210, in main\n    stock_observe(\"before_receipt\", {})\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\apps\\web\\scripts\\opsfix03g-g4-01-standard.py\", line 110, in stock_observe\n    pid = fixture.data[\"productionId\"]\n          ~~~~~~~~~~~~^^^^^^^^^^^^^^^^\nKeyError: 'productionId'\n",
+  "finishedAt": "2026-12-22T15:38:04.089109+00:00"
+}

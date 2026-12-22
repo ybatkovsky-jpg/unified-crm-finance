@@ -1,0 +1,6 @@
+Independent post-run confirmation (after verification and evidence copy)
+database unified_crm_g4_01a_verify count = 0
+port 3173 connect_ex = 10035 (nonzero means no listener)
+wip HEAD = db13ea41af888ee1caaa3c41032bf0bd6572b85d
+primary run exit = 0 (run-meta + exit-codes)
+runtime diff baseline a136..HEAD (src/prisma/package/next config) = empty
