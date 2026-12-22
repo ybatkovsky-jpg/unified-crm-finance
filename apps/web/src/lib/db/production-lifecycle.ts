@@ -1,3 +1,4 @@
+import { parseProductionCalendarDate } from './production-calendar-date'
 import {readProductionReadiness} from './production-readiness-query'
 import {canConfirmPartnerMaterials,partnerMaterialsReady,canChangeMaterialMode} from './production-material-policy'
 import { releaseProductionReservations } from './production-reservation-release'
@@ -152,8 +153,8 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(!p.actualStartDate)data.actualStartDate=new Date()
  }
  if(changing){data.status=b.status as string;if(b.status==='completed'){data.actualEndDate=new Date();data.progress=100}}
- if(b.plannedStartDate!==undefined)data.plannedStartDate=parseDate(b.plannedStartDate)
- if(b.plannedEndDate!==undefined)data.plannedEndDate=parseDate(b.plannedEndDate)
+ if(b.plannedStartDate!==undefined)data.plannedStartDate=parseProductionCalendarDate(b.plannedStartDate)
+ if(b.plannedEndDate!==undefined)data.plannedEndDate=parseProductionCalendarDate(b.plannedEndDate)
  dateRange(b.plannedStartDate===undefined?p.plannedStartDate:data.plannedStartDate as Date|null,b.plannedEndDate===undefined?p.plannedEndDate:data.plannedEndDate as Date|null)
  if(b.partnerId!==undefined&&b.partnerId!==p.partnerId&&(p.status!=='planning'||changing||p.materialsReceivedAt||p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt))
    throw new ConflictError('Нельзя изменить партнёра после подтверждения.')
