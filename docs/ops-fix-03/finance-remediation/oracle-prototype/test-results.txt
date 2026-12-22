@@ -17,6 +17,13 @@ test_ORT25_invalid_money_types_rejected_without_change (__main__.Plan2HardeningT
 test_ORT26_projection_rebuilds_exactly_from_journal (__main__.Plan2HardeningTests.test_ORT26_projection_rebuilds_exactly_from_journal) ... ok
 test_ORT27_designer_bonus_multiple_acts_partial_payment (__main__.Plan2HardeningTests.test_ORT27_designer_bonus_multiple_acts_partial_payment) ... ok
 test_ORT28_adjustment_after_advance_applied_and_later_payments (__main__.Plan2HardeningTests.test_ORT28_adjustment_after_advance_applied_and_later_payments) ... ok
+test_ORT29_repeat_act_with_changed_obligation_is_conflict (__main__.Plan3ResidualTests.test_ORT29_repeat_act_with_changed_obligation_is_conflict) ... ok
+test_ORT30_designer_bonus_attributes_to_latest_act_even_when_default_exists (__main__.Plan3ResidualTests.test_ORT30_designer_bonus_attributes_to_latest_act_even_when_default_exists) ... ok
+test_ORT31_value_preserved_in_suspense_after_financial_correction (__main__.Plan3ResidualTests.test_ORT31_value_preserved_in_suspense_after_financial_correction) ... ok
+test_ORT32_continue_operations_after_journal_rebuild (__main__.Plan3ResidualTests.test_ORT32_continue_operations_after_journal_rebuild) ... ok
+test_ORT33_reverse_act_with_other_open_acts_reallocates_advance_and_payments (__main__.Plan3ResidualTests.test_ORT33_reverse_act_with_other_open_acts_reallocates_advance_and_payments) ... ok
+test_ORT34_generative_inventory_quantity_and_value_conservation (__main__.Plan3ResidualTests.test_ORT34_generative_inventory_quantity_and_value_conservation) ... ok
+test_ORT35_generative_replay_idempotency_and_atomic_failures (__main__.Plan3ResidualTests.test_ORT35_generative_replay_idempotency_and_atomic_failures) ... ok
 test_01_advance_350k_before_act_revenue_zero (__main__.RequiredOracleTests.test_01_advance_350k_before_act_revenue_zero) ... ok
 test_02_signed_act_500k_recognizes_revenue_and_advance_released (__main__.RequiredOracleTests.test_02_signed_act_500k_recognizes_revenue_and_advance_released) ... ok
 test_03_supplier_payment_does_not_change_accrued_cost (__main__.RequiredOracleTests.test_03_supplier_payment_does_not_change_accrued_cost) ... ok
@@ -29,6 +36,6 @@ test_09_overpayment_is_rejected_without_state_change (__main__.RequiredOracleTes
 test_10_business_date_boundary_utc10 (__main__.RequiredOracleTests.test_10_business_date_boundary_utc10) ... ok
 
 ----------------------------------------------------------------------
-Ran 28 tests in 0.011s
+Ran 35 tests in 0.076s
 
 OK

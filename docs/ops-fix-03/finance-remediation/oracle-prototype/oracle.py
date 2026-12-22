@@ -207,10 +207,11 @@ class ProjectLedger:
     """Single-project pure diagnostic ledger; all state changes are journal effects."""
 
     SCALARS = ("cash_received", "cash_spent", "advance_balance", "receivable",
-               "revenue_recognized", "wip_cost", "recognized_cost")
+               "revenue_recognized", "wip_cost", "recognized_cost", "material_suspense_value")
     MAPS = ("recognized_by_key", "wip_by_key", "inventory_qty", "inventory_value",
             "workshop_qty", "workshop_value", "ap", "act_revenue", "act_cost",
-            "act_open_receivable", "act_cash_collected", "act_advance_applied")
+            "act_open_receivable", "act_cash_collected", "act_advance_applied",
+            "material_suspense_by_item", "material_suspense_qty")
 
     def __init__(self, project_id: str, contract_amount_kopecks: int):
         _strict_kopecks(contract_amount_kopecks, "contract_amount")
@@ -280,10 +281,38 @@ class ProjectLedger:
 
     @classmethod
     def replay_from_journal(cls, journal, project_id: str, contract_amount_kopecks: int):
-        """Rebuild projection/state from full event effects only (no callbacks/metadata)."""
+        """Rebuild projection/state AND operational metadata to continue operations."""
         obj = cls(project_id, contract_amount_kopecks)
         for ev in journal:
             obj._apply_effect(ev.effect, 1)
+        # Rebuild journal index, idempotency results, adjustments and obligation metadata
+        # by scanning event payloads (effects remain the sole financial truth).
+        for ev in journal:
+            obj.events[ev.event_id] = ev
+            if ev.kind == "acceptance_act":
+                act_id = ev.payload["actId"]
+                obligation = ev.payload["obligationId"]
+                obj.obligation_to_act[obligation] = act_id
+                if act_id not in obj.act_order:
+                    obj.act_order.append(act_id)
+                obj.signed_acts[act_id] = {"amount": ev.payload["amount"], "signedAt": ev.payload["signedAt"],
+                                           "businessDate": ev.payload["businessDate"], "obligationId": obligation,
+                                           "eventId": ev.event_id}
+            elif ev.kind == "reversal":
+                original_id = ev.payload["original"]
+                obj.reversed_originals.add(original_id)
+                original = obj.events.get(original_id)
+                if original is not None and original.kind == "acceptance_act":
+                    act_id = original.payload["actId"]
+                    obligation = original.payload["obligationId"]
+                    if obj.obligation_to_act.get(obligation) == act_id:
+                        obj.obligation_to_act.pop(obligation, None)
+                    if act_id in obj.act_order:
+                        obj.act_order.remove(act_id)
+                    obj.signed_acts.pop(act_id, None)
+            elif ev.kind == "material_cost_correction":
+                obj.adjusted_originals.add(ev.payload["original"])
+        return obj
         return obj
 
     # ---------------- weighted-average inventory / workshop WIP ----------------
@@ -468,9 +497,13 @@ class ProjectLedger:
         amount_kopecks = _strict_kopecks(amount_kopecks, "act amount")
         bd = business_date(signed_at)
         event_id = event_id or ("acceptance_act:" + act_id)
+        requested_obligation = obligation_id
         old = self.events.get(event_id)
         if old is not None:
-            if old.kind == "acceptance_act" and old.payload["actId"] == act_id and old.payload["amount"] == amount_kopecks and old.payload["signedAt"] == signed_at.isoformat():
+            old_arg = old.payload.get("obligationArg", old.payload.get("obligationId"))
+            if (old.kind == "acceptance_act" and old.payload["actId"] == act_id
+                    and old.payload["amount"] == amount_kopecks and old.payload["signedAt"] == signed_at.isoformat()
+                    and old_arg == requested_obligation):
                 return old.result
             raise DuplicateKeyConflict("event key reused with different payload")
         if act_id in self.signed_acts:
@@ -483,7 +516,7 @@ class ProjectLedger:
         if self.revenue_recognized + amount_kopecks > self.contract_amount:
             raise PolicyError("multiple acts may not exceed contract amount")
         payload = {"actId": act_id, "amount": amount_kopecks, "signedAt": signed_at.isoformat(),
-                   "obligationId": obligation_id, "businessDate": bd}
+                   "obligationId": obligation_id, "obligationArg": requested_obligation, "businessDate": bd}
         applied_adv = min(self.advance_balance, amount_kopecks)
         new_receivable = amount_kopecks - applied_adv
         prefix = obligation_id + "|"
@@ -511,23 +544,32 @@ class ProjectLedger:
             raise ValidationError("unknown cost kind")
         amount_kopecks = _strict_kopecks(amount_kopecks, "cost amount")
         bd = business_date(at)
-        obligation_id = self._require_obligation(obligation_id)
-        payload = {"kind": kind, "amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd,
-                   "claimId": claim_id, "obligationId": obligation_id}
-        old = self._existing(event_id, "performed_work_cost", payload)
+        requested_obligation = obligation_id
+        old = self.events.get(event_id)
         if old is not None:
-            return old.result
+            base_matches = (old.kind == "performed_work_cost" and old.payload.get("kind") == kind
+                            and old.payload.get("amount") == amount_kopecks
+                            and old.payload.get("at") == at.isoformat()
+                            and old.payload.get("claimId") == claim_id)
+            old_arg = old.payload.get("obligationArg", old.payload.get("obligationId"))
+            if base_matches and old_arg == requested_obligation:
+                return old.result
+            raise DuplicateKeyConflict("event key reused with different payload")
+        obligation_id = self._require_obligation(obligation_id)
         if kind == "designer_bonus":
             if not self.signed_acts:
                 raise PolicyError("designer bonus is not earned before signed acceptance act")
             if self.receivable != 0 or self.advance_balance != 0 or self.cash_received < self.contract_amount:
                 raise PolicyError("designer bonus is earned only after signed act and full client payment")
-            # Earned bonus is a period cost after all revenue/payment conditions; if no
-            # explicit obligation was supplied, attribute it to the latest recognized act.
-            if obligation_id == "default" and "default" not in self.obligation_to_act and self.act_order:
+            # Earned bonus is a period cost after all revenue/payment conditions. If the
+            # caller omitted an explicit obligation (default), attribute to the LATEST signed
+            # act, even when an earlier act happened to claim the literal 'default' key.
+            if obligation_id == "default" and self.act_order:
                 obligation_id = self.signed_acts[self.act_order[-1]]["obligationId"]
-        effect = self._cost_effect(amount_kopecks, kind, obligation_id)
-        ev, _ = self._post(event_id, "performed_work_cost", payload, effect, amount_kopecks)
+        payload = {"kind": kind, "amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd,
+                   "claimId": claim_id, "obligationId": obligation_id, "obligationArg": requested_obligation}
+        ev, _ = self._post(event_id, "performed_work_cost", payload,
+                           self._cost_effect(amount_kopecks, kind, obligation_id), amount_kopecks)
         return ev.result
 
     # ---------------- supplier AP / cash ----------------
@@ -622,15 +664,30 @@ class ProjectLedger:
             prefix = obligation + "|"
             rec_keys = {k: v for k, v in self.recognized_by_key.items() if k.startswith(prefix) and v > 0}
             rec_total = sum(rec_keys.values())
+            # Restoring the reversed act's consideration creates customer advance. Contract
+            # practice applies available advance to other unpaid earned acts in signing order.
+            available_adv = self.advance_balance + adv_applied + cash_coll
+            other_alloc: dict[str, int] = {}
+            for other in self.act_order:
+                if other == act_id:
+                    continue
+                other_open = self.act_open_receivable.get(other, 0)
+                take = min(other_open, available_adv)
+                if take > 0:
+                    other_alloc[other] = take
+                    available_adv -= take
+            other_take_total = sum(other_alloc.values())
             effect = _merge(
-                {"revenue_recognized": -rev, "receivable": -open_amt,
-                 "advance_balance": adv_applied + cash_coll,
+                {"revenue_recognized": -rev, "receivable": -open_amt - other_take_total,
+                 "advance_balance": available_adv - self.advance_balance,
                  "recognized_cost": -rec_total, "wip_cost": rec_total,
                  "act_revenue": {act_id: -rev}, "act_open_receivable": {act_id: -open_amt},
                  "act_cash_collected": {act_id: -cash_coll}, "act_advance_applied": {act_id: -adv_applied},
                  "act_cost": {act_id: -rec_total}},
                 {"recognized_by_key": {k: -v for k, v in rec_keys.items()},
                  "wip_by_key": dict(rec_keys)} if rec_total else {},
+                {"act_open_receivable": {a: -take for a, take in other_alloc.items()},
+                 "act_advance_applied": dict(other_alloc)} if other_alloc else {},
             )
         else:
             effect = self._cost_inverse_current(original)
@@ -671,8 +728,52 @@ class ProjectLedger:
         # A material cost may have been WIP when posted and later released to recognized
         # cost by an act. Correct it in its CURRENT financial location, never in both.
         effect = self._cost_inverse_current(original)
+        ph_qty = original.effect.get("workshop_qty", {})
+        ph_value = original.effect.get("workshop_value", {})
+        if len(ph_qty) != 1 or len(ph_value) != 1:
+            raise ReversalError("material correction requires one physical item movement")
+        item_id = next(iter(ph_qty))
+        qm = -ph_qty[item_id]
+        value_micro = -ph_value[item_id]
+        if qm <= 0 or value_micro <= 0 or value_micro % MICRO != 0:
+            raise ReversalError("invalid physical movement for material correction")
+        cost = value_micro // MICRO
+        # ORC-RES-03: value must not vanish. Debit an explicit suspense value register,
+        # without fabricating warehouse/workshop quantity or physical return.
+        compensation = {"material_suspense_value": cost,
+                        "material_suspense_by_item": {item_id: cost},
+                        "material_suspense_qty": {item_id: qm}}
+        effect = _merge(effect, compensation)
         ev, _ = self._post(correction_event_id, "material_cost_correction", payload, effect, correction_event_id)
         self.adjusted_originals.add(original_event_id)
+        return ev.result
+
+    def return_corrected_material_to_stock(self, item_id: str, qty, event_id: str, at: datetime):
+        """Clear suspense by an explicit physical return of corrected material qty to stock."""
+        qm = qty_micro(qty)
+        bd = business_date(at)
+        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "corrected_material_return", payload)
+        if old is not None:
+            return old.result
+        sq = self.material_suspense_qty.get(item_id, 0)
+        sv = self.material_suspense_by_item.get(item_id, 0)
+        if qm <= 0 or qm > sq:
+            raise ValidationError("insufficient corrected-material suspense quantity")
+        if qm == sq:
+            cost = sv
+        else:
+            cost = round_kopecks(Fraction(sv * qm, sq))
+            if cost > sv:
+                cost = sv
+        effect = _merge(
+            {"material_suspense_value": -cost,
+             "material_suspense_by_item": {item_id: -cost},
+             "material_suspense_qty": {item_id: -qm}},
+            {"inventory_qty": {item_id: qm}, "inventory_value": {item_id: cost * MICRO}},
+        )
+        new_value = round_kopecks(Fraction(self.inventory_value.get(item_id, 0) + cost * MICRO, MICRO))
+        ev, _ = self._post(event_id, "corrected_material_return", payload, effect, new_value)
         return ev.result
 
     # ---------------- projection ----------------
@@ -725,6 +826,10 @@ class ProjectLedger:
             "supplierPayables": {k: v for k, v in self.ap.items() if v > 0},
             "inventoryValueKopecks": sum(round_kopecks(Fraction(self.inventory_value.get(i, 0), MICRO)) for i in inv_items),
             "workshopWipValueKopecks": sum(round_kopecks(Fraction(self.workshop_value.get(i, 0), MICRO)) for i in workshop_items),
+            "materialSuspenseValueKopecks": self.material_suspense_value,
+            "materialSuspense": {i: {"qtyMicro": self.material_suspense_qty.get(i, 0),
+                                      "valueKopecks": self.material_suspense_by_item.get(i, 0)}
+                                 for i in sorted(set(self.material_suspense_qty) | set(self.material_suspense_by_item))},
             "inventory": {i: {"qtyMicro": self.inventory_qty.get(i, 0),
                                "valueKopecks": round_kopecks(Fraction(self.inventory_value.get(i, 0), MICRO))}
                           for i in sorted(inv_items)},

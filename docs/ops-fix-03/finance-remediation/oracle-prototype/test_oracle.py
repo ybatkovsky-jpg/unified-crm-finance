@@ -525,5 +525,224 @@ class Plan2HardeningTests(unittest.TestCase):
         self.assertEqual(corrected["wipCostKopecks"], 0)
 
 
+def _qty_from_micro(m: int) -> str:
+    return format(Decimal(m) / Decimal(o.MICRO), "f")
+
+
+class Plan3ResidualTests(unittest.TestCase):
+    """ORT-29..ORT-35 after PLAN.2 residual ORC-RES-01..05."""
+
+    def test_ORT29_repeat_act_with_changed_obligation_is_conflict(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("a1", o.kopecks("200000.00"), T, obligation_id="a1")
+        s = l.snapshot()
+        # identical replay is allowed and does nothing
+        l.recognize_acceptance_act("a1", o.kopecks("200000.00"), T, obligation_id="a1")
+        self.assertEqual(l.snapshot(), s)
+        with self.assertRaises(o.DuplicateKeyConflict):
+            l.recognize_acceptance_act("a1", o.kopecks("200000.00"), T, obligation_id="a2")
+        self.assertEqual(l.snapshot(), s)
+        self.assertIn("a1", l.obligation_to_act.values())
+
+    def test_ORT30_designer_bonus_attributes_to_latest_act_even_when_default_exists(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("a1", o.kopecks("200000.00"), T)  # no obligation -> literal default
+        l.recognize_acceptance_act("a2", o.kopecks("300000.00"), T, obligation_id="a2")
+        l.receive_customer_cash(o.kopecks("150000.00"), "final", T)
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        s = l.snapshot()
+        self.assertEqual(s["recognizedDirectCostKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(s["recognizedCostByObligation"], {"a2": o.kopecks("25000.00")})
+        self.assertEqual(s["actResults"]["a1"]["recognizedCostKopecks"], 0)
+        self.assertEqual(s["actResults"]["a2"]["recognizedCostKopecks"], o.kopecks("25000.00"))
+
+    def test_ORT31_value_preserved_in_suspense_after_financial_correction(self):
+        l = ledger()
+        l.receive_inventory_value("sheet", "30", 1050000, "in", T)
+        l.issue_to_workshop("sheet", "30", "issue", T)
+        l.consume_workshop_material("sheet", "18", "consume", T)
+        l.correct_material_cost_only("consume", "corr", T, "wrong project", "director")
+        s = l.snapshot()
+        self.assertEqual(s["wipCostKopecks"], 0)
+        self.assertEqual(s["materialSuspenseValueKopecks"], 630000)
+        self.assertEqual(s["materialSuspense"]["sheet"], {"qtyMicro": o.qty_micro("18"), "valueKopecks": 630000})
+        self.assertEqual(s["inventoryValueKopecks"] + s["workshopWipValueKopecks"] + s["materialSuspenseValueKopecks"], 1050000)
+        # explicit physical return of corrected quantity clears suspense into stock
+        l.return_corrected_material_to_stock("sheet", "18", "return-susp", T)
+        after = l.snapshot()
+        self.assertEqual(after["materialSuspenseValueKopecks"], 0)
+        self.assertEqual(after["inventoryValueKopecks"], 630000)
+        self.assertEqual(after["workshopWipValueKopecks"], 420000)
+        self.assertEqual(after["inventoryValueKopecks"] + after["workshopWipValueKopecks"], 1050000)
+
+    def test_ORT32_continue_operations_after_journal_rebuild(self):
+        l = o.ProjectLedger("P-CONT", o.kopecks("1000000.00"))
+        l.receive_customer_cash(o.kopecks("400000.00"), "adv", T)
+        l.receive_inventory_value("m", "10", 100000, "in", T)
+        l.issue_to_workshop("m", "10", "issue", T)
+        l.consume_workshop_material("m", "4", "consume", T, obligation_id="a1")
+        l.recognize_acceptance_act("a1", o.kopecks("300000.00"), T, obligation_id="a1")
+        rebuilt = o.ProjectLedger.replay_from_journal(l.journal(), l.project_id, l.contract_amount)
+        self.assertEqual(rebuilt.snapshot(), l.snapshot())
+
+        def continue_both(name, *args, **kwargs):
+            a = getattr(l, name)(*args, **kwargs)
+            b = getattr(rebuilt, name)(*args, **kwargs)
+            self.assertEqual(b, a)
+            self.assertEqual(rebuilt.snapshot(), l.snapshot())
+
+        continue_both("incur_performed_work_cost", "installation", o.kopecks("20000.00"), "inst-a2", T, obligation_id="a2")
+        continue_both("receive_customer_cash", o.kopecks("200000.00"), "pay2", T)
+        continue_both("recognize_acceptance_act", "a2", o.kopecks("300000.00"), T, obligation_id="a2")
+        continue_both("reverse_event", "acceptance_act:a1", "rev-a1", T, "correction", "director")
+        self.assertEqual(rebuilt.snapshot()["revenueRecognizedKopecks"], l.snapshot()["revenueRecognizedKopecks"])
+        self.assertEqual(rebuilt.obligation_to_act, l.obligation_to_act)
+        self.assertEqual(rebuilt.act_order, l.act_order)
+        self.assertTrue(rebuilt.reversed_originals)
+        self.assertEqual(o.ProjectLedger.replay_from_journal(rebuilt.journal(), rebuilt.project_id, rebuilt.contract_amount).snapshot(), rebuilt.snapshot())
+
+    def test_ORT33_reverse_act_with_other_open_acts_reallocates_advance_and_payments(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("a1", o.kopecks("200000.00"), T, obligation_id="a1")
+        l.recognize_acceptance_act("a2", o.kopecks("300000.00"), T, obligation_id="a2")
+        l.receive_customer_cash(o.kopecks("100000.00"), "partial", T)
+        pre = l.snapshot()
+        self.assertEqual(pre["earnedReceivableKopecks"], o.kopecks("50000.00"))
+        self.assertEqual(l.act_cash_collected.get("a2"), o.kopecks("100000.00"))
+        l.reverse_event("acceptance_act:a1", "rev-a1", T, "correct act1", "director")
+        s = l.snapshot()
+        self.assertEqual(s["revenueRecognizedKopecks"], o.kopecks("300000.00"))
+        self.assertEqual(s["earnedReceivableKopecks"], 0)
+        self.assertEqual(s["customerAdvancesKopecks"], o.kopecks("150000.00"))
+        self.assertEqual(s["cash"]["receivedKopecks"], o.kopecks("450000.00"))
+        self.assertEqual(set(s["actResults"]), {"a2"})
+        self.assertEqual(s["actResults"]["a2"]["revenueKopecks"], o.kopecks("300000.00"))
+        # a2: original advance150k + reallocated50k from reversed a1's restored consideration; cash collected100k
+        self.assertEqual(l.act_advance_applied.get("a2"), o.kopecks("200000.00"))
+        self.assertEqual(l.act_cash_collected.get("a2"), o.kopecks("100000.00"))
+        self.assertNotIn("a2", l.act_open_receivable)
+        self.assertNotIn("a1", l.act_advance_applied)
+        self.assertEqual(s["earnedReceivableKopecks"] + s["customerAdvancesKopecks"], s["cash"]["receivedKopecks"] - s["revenueRecognizedKopecks"])
+
+    def test_ORT34_generative_inventory_quantity_and_value_conservation(self):
+        import random
+        rng = random.Random(20261223)
+        l = ledger()
+        total_qty = 0
+        total_value = 0
+        lost_qty = 0
+        seq = 0
+        for _ in range(140):
+            seq += 1
+            action = rng.choice(["receive", "issue", "return", "issue", "consume", "scrap"])
+            inv = l.snapshot()["inventory"].get("x", {"qtyMicro": 0})
+            ws = l.snapshot()["workshop"].get("x", {"qtyMicro": 0})
+            if action == "receive":
+                qm = rng.randint(250000, 4000000)
+                value = rng.randint(100, 250000)
+                l.receive_inventory_value("x", _qty_from_micro(qm), value, f"in-{seq}", T)
+                total_qty += qm
+                total_value += value
+            elif action == "issue" and inv["qtyMicro"] > 0:
+                qm = rng.randint(1, inv["qtyMicro"])
+                l.issue_to_workshop("x", _qty_from_micro(qm), f"issue-{seq}", T)
+            elif action == "return" and ws["qtyMicro"] > 0:
+                qm = rng.randint(1, ws["qtyMicro"])
+                l.return_workshop_to_stock("x", _qty_from_micro(qm), f"return-{seq}", T)
+            elif action == "consume" and ws["qtyMicro"] > 0:
+                qm = rng.randint(1, ws["qtyMicro"])
+                l.consume_workshop_material("x", _qty_from_micro(qm), f"consume-{seq}", T)
+                lost_qty += qm
+            elif action == "scrap" and ws["qtyMicro"] > 0:
+                qm = rng.randint(1, ws["qtyMicro"])
+                l.scrap_workshop_material("x", _qty_from_micro(qm), f"scrap-{seq}", T, "defect", "director")
+                lost_qty += qm
+            s = l.snapshot()
+            self.assertEqual(s["inventoryValueKopecks"] + s["workshopWipValueKopecks"] + s["wipCostKopecks"] + s["recognizedDirectCostKopecks"] + s["materialSuspenseValueKopecks"], total_value)
+            self.assertEqual(s["inventory"].get("x", {"qtyMicro": 0})["qtyMicro"] + s["workshop"].get("x", {"qtyMicro": 0})["qtyMicro"] + s["materialSuspense"].get("x", {"qtyMicro": 0})["qtyMicro"] + lost_qty, total_qty)
+            self.assertGreaterEqual(s["inventoryValueKopecks"], 0)
+            self.assertGreaterEqual(s["workshopWipValueKopecks"], 0)
+        self.assertGreater(seq, 0)
+        rebuilt = o.ProjectLedger.replay_from_journal(l.journal(), l.project_id, l.contract_amount)
+        self.assertEqual(rebuilt.snapshot(), l.snapshot())
+
+    def test_ORT35_generative_replay_idempotency_and_atomic_failures(self):
+        import random
+        rng = random.Random(20261224)
+        contract = o.kopecks("10000000.00")  # 10 million RUB, ample for random receipts
+        l = o.ProjectLedger("P-GEN", contract)
+        l.receive_inventory_value("m", "1", 1000, "base-key", T)
+        history = [lambda: l.receive_inventory_value("m", "1", 1000, "base-key", T)]
+        seq = 0
+        for _ in range(120):
+            seq += 1
+            action = rng.choice(["receipt", "issue", "return", "payout", "customer_cash", "delivery"])
+            s = l.snapshot()
+            inv = s["inventory"].get("m", {"qtyMicro": 0})
+            ws = s["workshop"].get("m", {"qtyMicro": 0})
+            if action == "receipt":
+                qm = rng.randint(250000, 3000000)
+                args = ("m", _qty_from_micro(qm), rng.randint(1, 50000), f"gen-in-{seq}", T)
+                closure = lambda a=args: l.receive_inventory_value(*a)
+            elif action == "issue" and inv["qtyMicro"] > 0:
+                qm = rng.randint(1, inv["qtyMicro"])
+                args = ("m", _qty_from_micro(qm), f"gen-issue-{seq}", T)
+                closure = lambda a=args: l.issue_to_workshop(*a)
+            elif action == "return" and ws["qtyMicro"] > 0:
+                qm = rng.randint(1, ws["qtyMicro"])
+                args = ("m", _qty_from_micro(qm), f"gen-return-{seq}", T)
+                closure = lambda a=args: l.return_workshop_to_stock(*a)
+            elif action == "payout":
+                args = (rng.randint(1, 500000), f"gen-payout-{seq}", T)
+                closure = lambda a=args: l.pay_performed_work_cash(*a)
+            elif action == "customer_cash" and s["cash"]["receivedKopecks"] < contract:
+                max_amt = contract - s["cash"]["receivedKopecks"]
+                args = (rng.randint(1, min(max_amt, 500000)), f"gen-cash-{seq}", T)
+                closure = lambda a=args: l.receive_customer_cash(*a)
+            else:
+                args = ("delivery", rng.randint(1, 50000), f"gen-delivery-{seq}", T)
+                closure = lambda a=args: l.incur_performed_work_cost(*a)
+            closure()
+            history.append(closure)
+            # replay a random earlier successful event: exact same result, no state change
+            if rng.random() < 0.7:
+                replay_closure = rng.choice(history)
+                before_replay = l.snapshot()
+                replay_closure()
+                self.assertEqual(l.snapshot(), before_replay)
+            # one invalid op per iteration must be atomic (no state/journal change)
+            before_bad = l.snapshot()
+            events_before_bad = len(l.events)
+            bad_kind = rng.choice(["negative", "float_money", "naive_date", "changed_key", "over_issue", "overpay"])
+            cur = l.snapshot()
+            if bad_kind == "negative":
+                with self.assertRaises(o.ValidationError):
+                    l.pay_performed_work_cash(-1, f"bad-neg-{seq}", T)
+            elif bad_kind == "float_money":
+                with self.assertRaises(o.ValidationError):
+                    l.receive_inventory_value("m", "1", 1.5, f"bad-float-{seq}", T)
+            elif bad_kind == "naive_date":
+                with self.assertRaises(o.ValidationError):
+                    l.pay_performed_work_cash(100, f"bad-date-{seq}", datetime(2026, 12, 20, 12, 0))
+            elif bad_kind == "changed_key":
+                with self.assertRaises(o.DuplicateKeyConflict):
+                    l.receive_inventory_value("m", "1", 1001, "base-key", T)
+            elif bad_kind == "over_issue":
+                avail = cur["inventory"].get("m", {"qtyMicro": 0})["qtyMicro"]
+                with self.assertRaises(o.ValidationError):
+                    l.issue_to_workshop("m", _qty_from_micro(avail + 1), f"bad-overissue-{seq}", T)
+            else:
+                remaining = contract - cur["cash"]["receivedKopecks"]
+                with self.assertRaises(o.OverpaymentError):
+                    l.receive_customer_cash(remaining + 1, f"bad-overpay-{seq}", T)
+            self.assertEqual(l.snapshot(), before_bad)
+            self.assertEqual(len(l.events), events_before_bad)
+        rebuilt = o.ProjectLedger.replay_from_journal(l.journal(), l.project_id, l.contract_amount)
+        self.assertEqual(rebuilt.snapshot(), l.snapshot())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

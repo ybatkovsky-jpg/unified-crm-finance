@@ -1,12 +1,12 @@
-# FIN-R10 Pure Oracle Prototype — PLAN.2 hardened (v2)
+# FIN-R10 Pure Oracle Prototype — PLAN.3 hardened (v3, 35 tests)
 
-Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants and the ORACLE-FIX-01…08 hardening requested by Vera. No runtime/schema/migrations changed.
+Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants, ORACLE-FIX-01…08 and PLAN.3 residual ORC-RES-01…05. No runtime/schema/migrations changed.
 
 ## Files / run
 
 - `oracle.py` — event-sourced `ProjectLedger` with full additive effects, WIP by performance obligation, exact signed reversal, state-aware cost correction, weighted-average inventory, shop-WIP transfer/consumption/return/scrap, AP/cash, designer-bonus earned condition, UTC+10 businessDate, derived projection.
-- `test_oracle.py` — **28** unittest cases: original 14 (10 required minimal + 4 OD extras) preserved/updated + `Plan2HardeningTests` ORT-15…ORT-28.
-- `test-results.txt` — actual run log: `Ran 28 tests ... OK`, exit_code=0; `py_compile` exit0.
+- `test_oracle.py` — **35** unittest cases: original 14 (10 required minimal + 4 OD extras) + `Plan2HardeningTests` ORT-15…ORT-28 + `Plan3ResidualTests` ORT-29…ORT-35 (incl. two seeded generative tests).
+- `test-results.txt` — actual run log: `Ran 35 tests ... OK`, exit_code=0; `py_compile` exit0.
 - Run by path: `python -X utf8 test_oracle.py` (or the absolute path).
 
 ## ORACLE-FIX-01…08 resolution mapping
@@ -25,3 +25,15 @@ Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/D
 ## Deliberate prototype limits (not claimed passed)
 
 Tax rate/VAT computation (OD-01), overhead allocation/actual operating/net profit (OD-12), FX (OD-11 later), multi-line residual allocation, approval/reopen state machine, RBAC/DB transaction locks are design/schema gates, not modeled in this pure invariant prototype. `taxes=None`, `operatingProfitKopecks=None`, `netProfitKopecks=None` with `profitStatus`; only management gross profit is computed. No target-profit tuning. No runtime imports or changes.
+
+## PLAN.3 residual fixes ORC-RES-01…05
+
+| ID | Fix | Proof |
+|---|---|---|
+| ORC-RES-01 | Act replay compares requested `obligationArg` (including `None` vs explicit) plus act amount/date/id; payload stores both resolved `obligationId` and original argument. Changed obligation raises DuplicateKeyConflict, no state change. | ORT29 identical replay okay; same event id changed obligation `a1`→`a2` rejected, snapshot unchanged. |
+| ORC-RES-02 | Designer bonus with default/omitted obligation now always attributes to the latest signed act's obligation, even if an earlier act claimed literal `default`. | ORT30: a1 uses default, a2 uses a2; after full payment bonus25k recognized only in a2/actResults[a2].cost25k; a1 cost0. |
+| ORC-RES-03 P0 | Financial-only material correction now posts compensating value to explicit `material_suspense_value` / `material_suspense_by_item` / `material_suspense_qty` (asset suspense), never vanishing value and never inventing workshop qty. Explicit `return_corrected_material_to_stock` moves suspense value+qty to inventory when physical return actually occurs. Full consumption reversal still restores workshop qty/value. | ORT31: consume18 of30 value1050000 → correction WIP0, workshop qty12/value420000, suspense value630000 qty18 total preservation1050000; explicit return clears suspense, inventory630000+workshop420000=1050000. ORT34 generative conservation includes suspense. |
+| ORC-RES-04 | `replay_from_journal` rebuilds projection AND operational metadata: journal index/results, obligations, act order, signed acts, reversed/adjusted sets. Rebuilt ledger can continue operations with identical results/snapshots. | ORT32 replays then continues both live/rebuilt with installation, receipt, act2, reversal; results and final snapshots equal; journal replay again equal. ORT34/35 replay equality. |
+| ORC-RES-05 | Reversing one act when other acts have unpaid receivable restores its advance+cash consideration, then automatically re-applies available advance to other open earned acts in signing order. Updates other act's `act_advance_applied`, open receivable, aggregate receivable/advance without changing cash. | ORT33: advance350, a1 200 (a1 advance200), a2 300 (advance150 + AR150), customer payment100 → a2 AR50/cash-collected100. Reverse a1: revenue300, AR0, customer advance150, cash450, a2 advance_applied becomes200 (150+50 reallocated) + cash collected100 covers a2 revenue300. a1 removed; totals reconcile cash450 = revenue300 + advance150. |
+
+PLAN.3 tests ORT-29…35 all pass; previous 28 preserved. Generative tests use fixed seeds 20261223/20261224 and deterministically assert quantity/value conservation and replay/idempotency/atomic failure state unchanged + journal replay.

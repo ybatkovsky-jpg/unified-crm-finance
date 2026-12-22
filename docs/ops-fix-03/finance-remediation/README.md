@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — финансовое исправление CRM (design only)
 
-Status: **G4-FIN-REMEDIATION-PLAN.1 architecture corrections mostly ACCEPTED; ARCH-COR-05 returned for precision correction; pure-oracle PLAN.2 hardening delivered for Vera review (28 tests).** All 19 policies (OWNER-01…07 and OD-01…12) remain owner-approved. Schema freeze/runtime/migrations/G4-02…10/G5 HOLD. Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed. Design/prototype only under `docs/ops-fix-03/finance-remediation/`.
+Status: **G4-FIN-REMEDIATION-PLAN.2 accepted with follow-up (28/28); PLAN.3 detailed schema & migration design delivered for Vera review; pure oracle PLAN.3 hardened ORC-RES-01…05 and now 35/35 tests pass.** All 19 policies (OWNER-01…07 and OD-01…12) remain owner-approved. Schema freeze/runtime/migrations/G4-02…10/G5 HOLD. Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed. Design/prototype only under `docs/ops-fix-03/finance-remediation/`.
 
 ## Objective
 
@@ -26,6 +26,7 @@ Design a coherent remediation for the confirmed P0s and the financial accounting
 | [od-dependency-matrix.md](od-dependency-matrix.md) | OD-01…12 → schema fields/constraints/tests dependencies. |
 | [OD-DECISIONS.md](OD-DECISIONS.md) | Owner approval record for OD-01…12 (2026-12-23). |
 | [oracle-prototype/](oracle-prototype/README.md) | Pure independent oracle prototype with stdlib tests; no Prisma/server/DB/runtime imports. |
+| [schema-design/](schema-design/README.md) | PLAN.3 SD-01…SD-10 detailed technical model: ER, fields/constraints/indexes, posting rules, locking, RBAC, migration/openings, API compatibility, report switch, backup/rollback, test matrix. Design only; schema freeze HOLD. |
 | [regression-plan.md](regression-plan.md) | Regression matrix: P0s, weighted average, WIP/acts, partial receipts/payments, claims, periods/timezone, reporting consistency, migration replay/rollback. |
 | [acceptance-gates.md](acceptance-gates.md) | Gates G0 design → G1 open decisions → G2 implementation readiness → G3 migration/cutover → G4 functional/financial remediation → G5 release (HOLD). |
 | [risk-register.md](risk-register.md) | Risks/mitigations and remaining owner decisions OD-01…12 not implicitly approved by OWNER-01…07. |
