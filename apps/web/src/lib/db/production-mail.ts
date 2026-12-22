@@ -6,7 +6,7 @@ import {lockFinancialWriter} from './financial-lock-order'
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import type { Prisma } from '@prisma/client'
-import { dateRange, lockProductionRow, parseDate, freshProductionActor } from './production-lifecycle'
+import { dateRange, lockProductionRow, parseDate, freshProductionActor, AccessError } from './production-lifecycle'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { permitsProductionAction, productionActionScope } from '@/lib/auth/production-actions'
 import type { SessionUser } from '@/lib/auth/session'
@@ -40,8 +40,24 @@ export function listProductionMail(productionId: string | null) {
   })
 }
 
-export function findOutgoingMail(id: string, productionId: string) {
-  return prisma.productionMail.findFirst({ where: { id, productionId, direction: 'outgoing' }, select: mailSelect })
+export async function authorizeManualMailbox(actorId:string,productionId:string) {
+ return prisma.$transaction(async tx=>{
+  const actor=await freshProductionActor(tx,actorId)
+  if(productionActionScope(actor.roleCodes,'mail')==='none')throw new AccessError(403)
+  await getMailProduction(productionId,actor,true,tx)
+ })
+}
+export function findOutgoingMail(id: string, productionId: string, actorId:string) {
+ return prisma.$transaction(async tx=>{
+  const actor=await freshProductionActor(tx,actorId)
+  if(productionActionScope(actor.roleCodes,'mail')==='none')throw new AccessError(403)
+  await lockFinancialWriter(tx)
+  await lockProductionRow(tx,productionId)
+  const p=await getMailProduction(productionId,actor,true,tx)
+  await lockProjectRow(tx,p.projectId)
+  await getMailProduction(productionId,actor,true,tx)
+  return tx.productionMail.findFirst({where:{id,productionId,direction:'outgoing'},select:mailSelect})
+ })
 }
 
 // Financial writer -> production -> project -> mail row. No network I/O in this transaction.
@@ -96,9 +112,14 @@ export async function storeIncomingMail(data: {
   mailbox: string; uid: number; addressFrom: string; addressTo: string; messageId?: string;
   subject: string; body: string; references: string[]; warning?: string;
   attachments: { name: string; content: Uint8Array<ArrayBuffer> }[];
-}, actorId:string) {
+}, actorId:string, manualProductionId?:string) {
   return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
+    if(manualProductionId!==undefined){
+      const actor=await freshProductionActor(tx,actorId)
+      if(productionActionScope(actor.roleCodes,'mail')==='none')throw new AccessError(403)
+      await getMailProduction(manualProductionId,actor,true,tx)
+    }
     await lockFinancialWriter(tx)
     const key=JSON.stringify([data.mailbox,data.uid])
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261223,hashtext(${key}))`
