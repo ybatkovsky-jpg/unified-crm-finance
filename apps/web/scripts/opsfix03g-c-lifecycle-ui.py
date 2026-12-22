@@ -152,7 +152,7 @@ try:
         for code, stage_status, dated in stages:
             if code in ("DOSTAVKA", "MONTAZH"):
                 expected = ("pending", False)
-            elif code == "UPAKOVKA" and not expected_completed:
+            elif code == "UPAKOVKA" and phase == "before":
                 expected = ("active", False)
             else:
                 expected = ("completed", True)
