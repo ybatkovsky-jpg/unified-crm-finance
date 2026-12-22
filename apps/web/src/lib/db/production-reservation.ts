@@ -40,6 +40,8 @@ export async function reserveProduction(productionId:string,actorId:string,comma
   await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.projectId} FOR UPDATE`
   const project=await tx.project.findFirst({where:{id:p.projectId,deletedAt:null}})
   if(!project)throw new NotFoundError('Проект не найден.')
+  const fresh=await tx.bOMItem.findUnique({where:{id:bomItemId}})
+  if(!fresh||fresh.bomId!==part.bomId)throw new NotFoundError('Строка спецификации не найдена.')
   const prior=await tx.warehouseOperationIdempotency.findUnique({where:{actorId_operation_idempotencyKey:{actorId,operation,idempotencyKey}}})
   if(prior){
    if(prior.requestHash!==requestHash||!prior.transactionId)throw new ConflictError('Ключ уже использован.')
@@ -50,7 +52,6 @@ export async function reserveProduction(productionId:string,actorId:string,comma
   if(project.status==='completed'||!['planning','active','paused'].includes(p.status)||p.materialMode!=='our_materials')throw new ConflictError('Наряд не допускает резервирование.')
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${warehouseItemId} FOR UPDATE`
   const stock=await tx.warehouseItem.findUnique({where:{id:warehouseItemId}})
-  const fresh=await tx.bOMItem.findUniqueOrThrow({where:{id:bomItemId}})
   if(!stock||fresh.bomId!==part.bomId||stock.unit!==fresh.unit||(fresh.article?stock.article!==fresh.article:stock.name!==fresh.name))throw new ConflictError('Материал не соответствует спецификации.')
   const reserved=await tx.warehouseReservation.findMany({where:{bomItemId,remaining:{gt:0}},select:{remaining:true}})
   const issued=await tx.warehouseTransaction.findMany({where:{bomItemId,type:'out'},select:{quantity:true}})
