@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { ImapFlow } from 'imapflow'
 import { simpleParser } from 'mailparser'
 import nodemailer from 'nodemailer'
-import { getMailboxCursor, storeIncomingMail } from '@/lib/db/production-mail'
+import { getMailboxCursor, storeIncomingMail, authorizeManualMailbox } from '@/lib/db/production-mail'
 import { ConflictError } from '@/lib/db/errors'
 
 const RAW_LIMIT = 12 * 1024 * 1024
@@ -56,7 +56,8 @@ export async function sendProductionMail(data: { addressTo: string; subject: str
   }
 }
 
-export async function syncProductionMailbox(actorId:string) {
+export async function syncProductionMailbox(actorId:string,manualProductionId?:string) {
+  if(manualProductionId!==undefined)await authorizeManualMailbox(actorId,manualProductionId)
   const { address, imapHost, imapPort, auth, local } = config()
   const client = new ImapFlow({
     host: imapHost, port: imapPort, secure: !local, doSTARTTLS: local ? false : undefined,
@@ -104,7 +105,7 @@ export async function syncProductionMailbox(actorId:string) {
           body: (mail?.text ?? '').slice(0, 32000), references, attachments,
           warning: !mail ? 'Размер письма превышает лимит CRM. Откройте оригинал в почтовом ящике.'
             : attachments.length < files.length ? 'Часть вложений превышает лимит CRM. Откройте оригинал в почтовом ящике.' : undefined,
-        },actorId)
+        },actorId,manualProductionId)
         processed++
         if (saved.productionId) linked++
       }
