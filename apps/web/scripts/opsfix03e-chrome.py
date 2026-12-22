@@ -176,6 +176,59 @@ with sync_playwright() as pw:
                 finally:
                     ctx.close()
             print("E3_CHROME_REVOKED_MANAGER_PASS",3)
+            # Combined M+T: global read/assigned execution must not broaden own dates/create.
+            call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["manager_designer","technologist"]})
+            try:
+                for width in (360,768,1440):
+                    ctx=browser.new_context(viewport={"width":width,"height":900},locale="ru-RU")
+                    try:
+                        email,password=env["OPS03E_M_EMAIL"],env["OPS03E_M_PASSWORD"]
+                        response=ctx.request.post(origin+"/api/auth/login",data={"email":email,"password":password},headers={"Origin":origin})
+                        assert response.status==200
+                        me=ctx.request.get(origin+"/api/auth/me").json()
+                        assert set(me.get("user",me.get("data",me))["roleCodes"])=={"manager_designer","technologist"}
+                        page=ctx.new_page()
+                        for index in (0,1):
+                            project,pid,sid=fixtures[index]
+                            page.goto(origin+"/projects/"+project,wait_until="networkidle")
+                            card=page.locator(f'[data-production-id="{pid}"]')
+                            card.wait_for()
+                            assert card.get_by_role("button",name="Сохранить плановые даты").count()==int(index==0)
+                            assert card.get_by_role("button",name="Запустить производство").count()==0
+                            card.get_by_text("Этапы наряда",exact=True).click()
+                            assert card.get_by_role("button",name="Начать этап").count()==0
+                        report.append({"case":"combined-manager-technologist","width":width,"status":"PASS"})
+                    finally:
+                        ctx.close()
+            finally:
+                call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["manager_designer"]})
+            print("E3_CHROME_COMBINED_ROLE_PASS",3)
+            # Mail and partner controls: synthetic partner, no external mail.
+            project=projects[0]
+            partner=call(admin,"POST","/api/projects/"+project+"/productions",{"title":"E3 partner "+str(uuid.uuid4()),"type":"PLATE","materialMode":"partner_materials","partnerId":env["OPS03E_PARTNER_ID"],"idempotencyKey":str(uuid.uuid4())})
+            for prefix,role in roles:
+                if role not in ("admin","director","supply","manager_designer","technologist") or prefix=="OPS03E_M2":
+                    continue
+                ctx=browser.new_context(viewport={"width":360,"height":900},locale="ru-RU")
+                try:
+                    login(ctx,prefix,role)
+                    page=ctx.new_page()
+                    page.goto(origin+"/projects/"+project,wait_until="networkidle")
+                    card=page.locator(f'[data-production-id="{partner["id"]}"]')
+                    card.wait_for()
+                    allowed=role in ("admin","director","supply")
+                    assert card.get_by_role("button",name="Подтвердить наличие материалов партнёра").count()==int(allowed)
+                    summary=card.get_by_text("Переписка по наряду",exact=True)
+                    summary.focus()
+                    page.keyboard.press("Enter")
+                    assert card.get_by_role("button",name="Отправить наряд").count()==int(allowed)
+                    assert card.get_by_role("button",name="Проверить ответы").count()==int(allowed)
+                    page.screenshot(path=str(out/f"partner-mail-{prefix}.png"),animations="disabled")
+                    report.append({"case":"partner-mail-controls","role":prefix,"width":360,"status":"PASS"})
+                finally:
+                    ctx.close()
+            print("E3_CHROME_PARTNER_MAIL_CONTROLS_PASS",5)
+
         finally:
             admin.close()
 
