@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutation'
+import { freshProductionActor } from './production-lifecycle'
+import { productionActionScope } from '@/lib/auth/production-actions'
 import { assertCancellableProductionStatus, assertCancellationReplay, ProductionCancellationError, type ProductionCancellationCommand } from './production-cancellation-policy'
 
 type Tx = Prisma.TransactionClient
@@ -55,8 +56,8 @@ function toResult(record: CancellationRecord, replayed: boolean): ProductionCanc
 }
 async function cancelTx(tx: Tx, input: CancelProductionInput, deps: ProductionCancellationDependencies) {
   const { productionId, actorId, command } = input
-  await lockUserAdministration(tx)
-  if (!(await hasLiveLeadership(tx, actorId))) throw new ProductionCancellationError(403, 'Недостаточно полномочий для отмены наряда.')
+  const actor=await freshProductionActor(tx,actorId)
+  if (productionActionScope(actor.roleCodes,'cancel')==='none') throw new ProductionCancellationError(403, 'Недостаточно полномочий для отмены наряда.')
   await deps.lockFinancialWriter(tx)
   const key = JSON.stringify(['production-cancellation', actorId, command.idempotencyKey])
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}::text,0::bigint))`
