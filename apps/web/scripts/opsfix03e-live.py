@@ -53,7 +53,20 @@ try:
         return pid,path
     def reserve():
         return dict(warehouseItemId=stock,bomItemId=bom,quantity=3,reason="E4 synthetic reserve",idempotencyKey=key())
+    installer=roles["installer"]
+    ip=e["OPS03E_PROJECT_ID_INSTALLER"]
+    ipid=req(a,"POST","/api/projects/"+ip+"/productions",dict(title="E4 installer "+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials"),201).json()["data"]["id"]
+    ipath="/api/productions/"+ipid
+    req(installer,"GET",ipath)
+    req(installer,"GET",ipath+"/stages")
+    req(installer,"GET",ipath+"/readiness")
+    req(installer,"GET",ipath+"/mail")
+    before=snapshot()
+    req(installer,"PATCH",ipath,dict(plannedEndDate="2027-02-01"),403)
+    assert snapshot()==before
     p,path=create()
+    req(installer,"GET",path,code=404)
+    print("E4_INSTALLER_OWN_READ_PASS")
     foreign=login("OPS03E_M2","manager_designer")
     manager=roles["manager_designer"]
     req(manager,"GET",path)
@@ -220,5 +233,18 @@ try:
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))==independent
     assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
     print("E4_W_COMPLETION_RACE_PASS")
+    # Two distinct planning orders compete for the same BOM capacity.
+    pa,ap=create()
+    pb,bp=create()
+    occupied=rows('SELECT coalesce(sum("occupiedMicros"),0) FROM crm_d_allocation_capacity WHERE "bomItemId"=%s AND "productionId" NOT IN (%s,%s)',(bom,pa,pb))[0][0]
+    target=int((50000000-occupied)//1000000)-3
+    assert target>3
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,a,"PUT",ap+"/allocation",dict(bomItemId=bom,quantity=target),None)
+        y=pool.submit(req,roles["supply"],"PUT",bp+"/allocation",dict(bomItemId=bom,quantity=target),None)
+        assert sorted([x.result().status_code,y.result().status_code])==[200,409]
+    assert rows('SELECT sum("occupiedMicros")<=50000000 FROM crm_d_allocation_capacity WHERE "bomItemId"=%s',(bom,))==[(True,)]
+    assert rows('SELECT count(*) FROM "ProductionMaterialAllocationHistory" WHERE "productionId" IN (%s,%s)',(pa,pb))==[(3,)]
+    print("E4_ALLOCATION_CONTENTION_PASS")
 finally:
     db.close()
