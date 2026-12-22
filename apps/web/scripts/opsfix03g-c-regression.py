@@ -88,8 +88,8 @@ write.close()
 
 # CR-09 legal cancellation, durable replay identical, immutable metadata/terminal.
 cp,cprod,_=create(); cbody={"reason":"G2 CR synthetic cancellation","idempotencyKey":str(uuid.uuid4())}
-c1=req(a,"POST",cp+"/cancel",cbody,200); row1=rows('select status,"cancelledAt","cancelledBy","cancelReason" from "Production" where id=%s',(cprod["id"],)); assert row1[0][0]=="cancelled" and row1[0][1] and row1[0][2]==actor and row1[0][3]==cbody["reason"],row1
-c2=req(a,"POST",cp+"/cancel",cbody,200); row2=rows('select status,"cancelledAt","cancelledBy","cancelReason" from "Production" where id=%s',(cprod["id"],)); assert row2==row1
+c1=req(a,"POST",cp+"/cancel",cbody,200); row1=rows('select status from "Production" where id=%s',(cprod["id"],))+rows('select "actorId",reason,"previousStatus","createdAt" from "ProductionCancellation" where "productionId"=%s',(cprod["id"],)); assert row1[0]==("cancelled",) and row1[1][0]==actor and row1[1][1]==cbody["reason"] and row1[1][2]=="planning" and row1[1][3],row1
+c2=req(a,"POST",cp+"/cancel",cbody,200); row2=rows('select status from "Production" where id=%s',(cprod["id"],))+rows('select "actorId",reason,"previousStatus","createdAt" from "ProductionCancellation" where "productionId"=%s',(cprod["id"],)); assert row2==row1
 before=snap(cprod["id"]); req(a,"PATCH",cp,{"notes":"must not change"},409); req(a,"PATCH",cp,{"status":"active"},409); req(a,"DELETE",cp,None,409); assert snap(cprod["id"])==before
 print("CR09_CANCELLATION_PASS",c1.status_code,c2.status_code,flush=True)
 print(json.dumps(dict(result="PARTIAL_PASS",cr=["CR01","CR03","CR04","CR06","CR07","CR09"],sha=e["OPS03G_C_SHA"])),flush=True)
