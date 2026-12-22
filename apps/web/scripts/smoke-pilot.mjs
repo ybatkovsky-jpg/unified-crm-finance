@@ -2416,7 +2416,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  ]){
    await call(url,body,401,method,{})
    const absentUrl=url.startsWith('/api/purchase-requests/group?bomId=')?'/api/purchase-requests/group?bomId='+crypto.randomUUID():url.replace(root,'/api/purchase-requests/'+crypto.randomUUID())
-    assert.deepEqual(await call(url,body,method==='POST'?403:404,method,otherManagerAuth),await call(absentUrl,body,404,method,otherManagerAuth))
+    assert.deepEqual(await call(url,body,404,method,otherManagerAuth),await call(absentUrl,body,404,method,otherManagerAuth))
  }
  assert.deepEqual(await stored(),initial);assert.equal((await logs()).length,0)
  assert.ok(!(await call('/api/purchase-requests',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===pr.id))
