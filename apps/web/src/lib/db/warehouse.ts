@@ -100,7 +100,7 @@ async function assertUniqueArticle(tx: Pick<Prisma.TransactionClient, '$queryRaw
   if (rows.length) throw new ConflictError('Артикул уже используется другой складской карточкой.');
 }
 
-export type WarehouseApplyContext = { actorId: string; idempotencyKey?: string };
+export type WarehouseApplyContext = { actorId: string; idempotencyKey?: string; authorizeSession?: (tx: Prisma.TransactionClient) => Promise<void>; authorizeObject?: (tx: Prisma.TransactionClient) => Promise<void> };
 
 export const warehouseIssueSelect = {
   where: { type: 'out' },
@@ -291,7 +291,9 @@ export class WarehouseRepository {
       throw new ValidationError('Некорректная трассировка прихода.');
     }
     const apply=async (tx: Prisma.TransactionClient) => {
+      await context?.authorizeSession?.(tx);
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await context?.authorizeObject?.(tx);
       const readReplay = async () => {
         if (!context?.idempotencyKey) return null;
         const record = await tx.warehouseOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: context.actorId, operation: WAREHOUSE_OPERATION, idempotencyKey: context.idempotencyKey } } });
@@ -473,6 +475,7 @@ export class WarehouseRepository {
       return existingTx?await apply(existingTx):await prisma.$transaction(tx=>apply(tx as unknown as Prisma.TransactionClient));
     } catch (error) {
       if (context?.idempotencyKey && (error as { code?: string }).code === 'P2002') {
+        if(context.authorizeSession || context.authorizeObject) return prisma.$transaction(tx=>apply(tx as unknown as Prisma.TransactionClient));
         const record = await prisma.warehouseOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: context.actorId, operation: WAREHOUSE_OPERATION, idempotencyKey: context.idempotencyKey } } });
         if (record) {
           if (record.requestHash !== requestHash) throw new ConflictError('Ключ идемпотентности уже использован с другим содержимым операции.');
