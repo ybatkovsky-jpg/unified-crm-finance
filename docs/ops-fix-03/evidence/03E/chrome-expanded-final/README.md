@@ -17,3 +17,5 @@ report.json: sha matches626,47 reports all PASS. 39 PNG (39KB–176KB). Cases in
 Real product defects found by expanding Chrome and fixed before final: revoked-manager empty error paragraph due missing message in ApiClientError/401 -> fixed9d399c94+5c20690c and retested; combined M+T showed dates editor on foreign project -> fixed422110f0+44ec060c and retested. Other retries were harness expectations/timing only: role PATCH response shape+restore, dialog role, alert strict-mode, allocation quantity, async disclosure/focus guards. Initial matrix evidence is separate under ../chrome-initial/ accepted at47903887.
 
 Known scope boundary per Vera runbook: actual mail mutations send/sync/attach and denied partner confirmation clicks were not part of this matrix; server E4 live24/24 covers API/loopback mail auth/replay. Final container CI and Vera verdict tracked separately. No main/fix/prod/UAT08 changes.
+
+Final exact-SHA CI run50973324946 on6268290d: SUCCESS; image build, types/tests, pilot and backup recovery passed. Legacy smoke markers OPS03C3_CANCEL, OPS03C2_MAIL_HISTORY, OPS03C1_TERMINAL x2, E04_RESTORE x2 present. Full log attached ci-50973324946.txt.
