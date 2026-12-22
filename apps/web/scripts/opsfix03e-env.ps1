@@ -14,12 +14,7 @@ if (-not $env:OPS03E_ENV_FILE) { $env:OPS03E_ENV_FILE = Join-Path ([System.IO.Pa
 if (Test-Path -LiteralPath $env:OPS03E_ENV_FILE) {
     # Parse only generated assignments; never execute arbitrary script content.
     foreach ($line in Get-Content -LiteralPath $env:OPS03E_ENV_FILE) {
-        if ($line -notmatch '^\$env:((?:ADMIN|OPS03E_[A-Z0-9_]+)_(?:EMAIL|PASSWORD|ID)(?:_FOREIGN)?) = '([a-zA-Z0-9@._-]+)'') { throw 'Unexpected fixture environment line' }
-        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
-    }
-}
-Write-Host 'E4 local environment configured; no application started.'
-) { throw 'Unexpected fixture environment line' }
+        if ($line -notmatch '^\$env:((?:ADMIN|OPS03E_[A-Z0-9_]+)_(?:EMAIL|PASSWORD|ID)(?:_FOREIGN)?) = ''([a-zA-Z0-9@._-]+)''$') { throw 'Unexpected fixture environment line' }
         [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
     }
 }
