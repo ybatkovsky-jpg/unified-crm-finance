@@ -27,7 +27,7 @@ async function main(){
    await tx.userRole.create({data:{userId:a.id,roleId:role.id}})
   }
   const projects=[]
-  for(const prefix of ['OPS03E_M','OPS03E_M2']){
+  for(const prefix of ['OPS03E_M','OPS03E_M2','OPS03E_I']){
    const owner=accounts.find(a=>a.prefix===prefix)!
    const id=randomUUID(), contactId=randomUUID(), contractId=randomUUID(), bomId=randomUUID(), partId=randomUUID()
    const article='E4-'+id
@@ -53,11 +53,11 @@ async function main(){
  })
  const lines=accounts.flatMap(a=>[`$env:${a.prefix}_EMAIL = '${a.email}'`,`$env:${a.prefix}_PASSWORD = '${a.password}'`,`$env:${a.prefix}_ID = '${a.id}'`])
  for(const [i,p] of fixture.projects.entries()){
-  const suffix=i===0?'':'_FOREIGN'
+  const suffix=i===0?'':i===1?'_FOREIGN':'_INSTALLER'
   lines.push(`$env:OPS03E_PROJECT_ID${suffix} = '${p.id}'`,`$env:OPS03E_BOM_ITEM_ID${suffix} = '${p.partId}'`,`$env:OPS03E_STOCK_ID${suffix} = '${p.stockId}'`)
  }
  lines.push(`$env:OPS03E_PARTNER_ID = '${fixture.partnerId}'`,`$env:OPS03E_MAIL_ID = '${fixture.mailId}'`,`$env:OPS03E_ATTACHMENT_ID = '${fixture.attachmentId}'`)
  writeFileSync(output,lines.join('\n')+'\n',{flag:'wx',mode:0o600})
- console.log('E4_BASE_FIXTURE_SEED_PASS (9 accounts, 2 projects, 2 BOMs, 2 empty stock cards, partner); keep credentials file local, never commit it.')
+ console.log('E4_BASE_FIXTURE_SEED_PASS (9 accounts, 3 projects, 3 BOMs, 3 empty stock cards, partner); keep credentials file local, never commit it.')
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>prisma.$disconnect())
