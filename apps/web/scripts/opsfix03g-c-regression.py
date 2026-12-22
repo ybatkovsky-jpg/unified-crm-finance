@@ -54,7 +54,7 @@ print("CR04_DRAFT_DELETE_PASS",flush=True)
 hp,hpprod,hpbody=create()
 audit=rows('select entity,"actorId","transactionId",action from "ProductionHistory" where "productionId"=%s',(hpprod["id"],))
 assert len(audit)==9 and sum(x[0]=="ProductionStage" for x in audit)==8,(len(audit),audit)
-assert {x[1] for x in audit}=={actor} and len({x[2] for x in audit})==1 and all(x[3]=="CREATE" for x in audit),audit
+assert {x[1] for x in audit}=={actor} and len({x[2] for x in audit})==1 and all(x[3]=="create" for x in audit),audit
 rep=req(a,"POST",base,hpbody,201); assert rep.json()["data"]["id"]==hpprod["id"]
 assert rows('select count(*) from "ProductionHistory" where "productionId"=%s',(hpprod["id"],))==[(9,)]
 print("CR06_PRODUCTION_HISTORY_PASS",9,audit[0][2],flush=True)
