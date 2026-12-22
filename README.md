@@ -202,3 +202,8 @@ docker build -f apps/web/Dockerfile -t unified-crm-finance-web .
 В «Бизнес-процессах» (`/org/processes`) откройте схему из реестра, настройте старт, опубликуйте версию и проверьте историю запуска. Через «Создать копию» можно взять схему из реестра или открытой версии. Копия станет новым черновиком после сохранения. История и автоматические запуски остаются у исходного процесса. «Привести в порядок» выравнивает блоки. Расположение можно вернуть кнопкой «Отменить выравнивание».
 
 Для периодической проверки результата соедините поручение с задержкой и проверкой. Ветку «Нет» верните к задержке. Для продолжения без открытой вкладки требуется [обработчик расписания](.planning/ORG-05C-SCHEDULER.md). Перед запуском примените миграции `20261222090000_org_tree_templates` и `20261222091000_org_wait` и обновите Prisma Client.
+
+
+## OPS-FIX-03D verification candidate
+
+READY FOR LOCAL VERIFICATION only; see [isolated D runbook and acceptance matrix](apps/web/scripts/OPS-FIX-03D.md). PostgreSQL live, Chrome and exact-SHA CI are pending; immutable allocation edit audit is an explicit P1 operational acceptance gate. No production deployment authorized.
