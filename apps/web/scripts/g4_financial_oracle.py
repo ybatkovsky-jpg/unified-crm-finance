@@ -8,9 +8,18 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from math import isfinite
 
 ZERO = Decimal("0")
 HUNDRED = Decimal("100")
+
+
+class OracleSchemaError(ValueError):
+    """Required API numeric field is absent, null, non-numeric or non-finite."""
+
+
+class OracleMismatch(ValueError):
+    """Independent recomputation differs from the API result."""
 
 
 def dec(value) -> Decimal:
@@ -29,6 +38,16 @@ def cents(value) -> int:
 
 def money_str(value) -> str:
     return format(money(value), ".2f")
+
+
+def _required_money(value, field: str) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        raise OracleSchemaError(field + " must be a non-null finite number")
+    if isinstance(value, float) and not isfinite(value):
+        raise OracleSchemaError(field + " must be a finite number")
+    if isinstance(value, Decimal) and not value.is_finite():
+        raise OracleSchemaError(field + " must be a finite Decimal")
+    return money(value)
 
 
 def _in_period(value, period) -> bool:
@@ -137,6 +156,7 @@ def current_formula(raw: dict, period=None) -> dict:
             "amount": money_str(Decimal(amount) / HUNDRED),
         })
 
+    operation_count = sum(1 for row in operations if _in_period(row["date"], period))
     expense = ledger + invoice_fallback + delivery_fallback + installation_fallback + designer_bonus + warehouse_materials
     profit = income - expense
     from decimal import Decimal as D
@@ -146,7 +166,7 @@ def current_formula(raw: dict, period=None) -> dict:
 
     return {
         "income": rub(income), "expense": rub(expense), "profit": rub(profit),
-        "margin": _percent(profit, income),
+        "margin": _percent(profit, income), "transactionCount": operation_count,
         "expenseBreakdown": {
             "ledger": rub(ledger), "invoiceFallback": rub(invoice_fallback),
             "delivery": rub(delivery_fallback), "installation": rub(installation_fallback),
@@ -166,6 +186,7 @@ def serialized_formula(result: dict) -> dict:
     out = {
         "income": money_str(result["income"]), "expense": money_str(result["expense"]),
         "profit": money_str(result["profit"]), "margin": result["margin"],
+        "transactionCount": result["transactionCount"],
         "expenseBreakdown": {k: money_str(v) for k, v in result["expenseBreakdown"].items()},
         "warehouseIssues": result["warehouseIssues"], "kopeckInputs": result["kopeckInputs"],
     }
@@ -173,22 +194,119 @@ def serialized_formula(result: dict) -> dict:
 
 
 def compare_api_result(api_result: dict, computed: dict) -> dict:
-    """Return exact field comparisons between GET finances result and oracle."""
+    """Strictly compare GET finances result with independent current-formula oracle.
+
+    Missing/null/non-numeric/non-finite required fields raise OracleSchemaError;
+    they can never masquerade as zero. A real numeric difference is returned
+    for the caller to stop with UNEXPLAINED_FORMULA_MISMATCH.
+    """
+    if not isinstance(api_result, dict):
+        raise OracleSchemaError("result must be an object")
     differences = []
     for field in ("income", "expense", "profit"):
-        got = money(api_result.get(field))
+        if field not in api_result:
+            raise OracleSchemaError("missing required result." + field)
+        got = _required_money(api_result[field], "result." + field)
         expected = money(computed[field])
         if got != expected:
             differences.append({"field": field, "api": str(got), "oracle": str(expected)})
-    if int(api_result.get("margin") if api_result.get("margin") is not None else 0) != int(computed["margin"]):
-        differences.append({"field": "margin", "api": api_result.get("margin"), "oracle": computed["margin"]})
-    api_b = api_result.get("expenseBreakdown") or {}
+    if "margin" not in api_result:
+        raise OracleSchemaError("missing required result.margin")
+    if isinstance(api_result["margin"], bool) or not isinstance(api_result["margin"], (int, float, Decimal)):
+        raise OracleSchemaError("result.margin must be numeric")
+    if isinstance(api_result["margin"], float) and not isfinite(api_result["margin"]):
+        raise OracleSchemaError("result.margin must be finite")
+    if int(api_result["margin"]) != int(computed["margin"]):
+        differences.append({"field": "margin", "api": api_result["margin"], "oracle": computed["margin"]})
+    api_b = api_result.get("expenseBreakdown")
+    if not isinstance(api_b, dict):
+        raise OracleSchemaError("missing required result.expenseBreakdown object")
     for field in ("ledger", "invoiceFallback", "delivery", "installation", "designerBonus", "warehouseMaterials"):
-        got = money(api_b.get(field))
+        if field not in api_b:
+            raise OracleSchemaError("missing required result.expenseBreakdown." + field)
+        got = _required_money(api_b[field], "result.expenseBreakdown." + field)
         expected = money(computed["expenseBreakdown"][field])
         if got != expected:
             differences.append({"field": "expenseBreakdown." + field, "api": str(got), "oracle": str(expected)})
+    if "transactionCount" not in api_result:
+        raise OracleSchemaError("missing required result.transactionCount")
+    tc = api_result["transactionCount"]
+    if isinstance(tc, bool) or not isinstance(tc, (int, float, Decimal)) or int(tc) != tc:
+        raise OracleSchemaError("result.transactionCount must be an integer number")
+    if int(tc) != int(computed["transactionCount"]):
+        differences.append({"field": "transactionCount", "api": tc, "oracle": computed["transactionCount"]})
+    api_wi = api_result.get("warehouseIssues")
+    if not isinstance(api_wi, list):
+        raise OracleSchemaError("missing required result.warehouseIssues list")
+    oracle_wi = computed.get("warehouseIssues", [])
+    if len(api_wi) != len(oracle_wi):
+        differences.append({"field": "warehouseIssues.length", "api": len(api_wi), "oracle": len(oracle_wi)})
+    else:
+        api_by_id = {item.get("id"): item for item in api_wi if isinstance(item, dict)}
+        if len(api_by_id) != len(api_wi):
+            raise OracleSchemaError("warehouseIssues entries must be objects with distinct ids")
+        for expected in oracle_wi:
+            got = api_by_id.get(expected["id"])
+            if got is None:
+                differences.append({"field": "warehouseIssues.id", "api": None, "oracle": expected["id"]})
+                continue
+            for field in ("quantity", "unitCost", "amount"):
+                if field not in got:
+                    raise OracleSchemaError("missing warehouseIssues." + field)
+            if money(got["quantity"]) != money(expected["quantity"]):
+                differences.append({"field": "warehouseIssues[" + expected["id"] + "].quantity", "api": str(got["quantity"]), "oracle": expected["quantity"]})
+            got_unit = None if got["unitCost"] is None else _required_money(got["unitCost"], "warehouseIssues.unitCost")
+            oracle_unit = None if expected["unitCost"] is None else money(expected["unitCost"])
+            if got_unit != oracle_unit:
+                differences.append({"field": "warehouseIssues[" + expected["id"] + "].unitCost", "api": str(got["unitCost"]), "oracle": expected["unitCost"]})
+            got_amount = _required_money(got["amount"], "warehouseIssues.amount")
+            if got_amount != money(expected["amount"]):
+                differences.append({"field": "warehouseIssues[" + expected["id"] + "].amount", "api": str(got_amount), "oracle": expected["amount"]})
     return {"exactMatch": not differences, "differences": differences}
+
+
+def ensure_exact_match(comparison: dict) -> None:
+    if not comparison.get("exactMatch"):
+        raise OracleMismatch(json_dump(comparison.get("differences", [])))
+
+
+def json_dump(value) -> str:
+    import json
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def classify_hypothesis(confirmed: bool) -> str:
+    """A prediction is not an execution gate: refutation is diagnostic result."""
+    return "HYPOTHESIS_CONFIRMED" if confirmed else "HYPOTHESIS_REFUTED"
+
+
+def reconcile_cash_fields(api: dict, raw: dict) -> dict:
+    """Independently reconcile received/spent/cashResult/receivable/overpayment/payable."""
+    operations = raw["operations"]
+    income = sum((money(row["amount"]) for row in operations if row["type"] == "income"), ZERO)
+    spent = sum((money(row["amount"]) for row in operations if row["type"] == "expense"), ZERO)
+    contract = _required_money(api.get("contractAmount"), "api.contractAmount")
+    outstanding = ZERO
+    for inv in raw["invoices"]:
+        if inv["status"] == "cancelled":
+            continue
+        paid = sum((money(row["amount"]) for row in operations
+                    if row["type"] == "expense" and row.get("invoiceId") == inv["id"]), ZERO)
+        outstanding += max(ZERO, money(inv["totalAmount"]) - paid)
+    expected = {
+        "received": money_str(income), "spent": money_str(spent),
+        "cashResult": money_str(income - spent), "payable": money_str(outstanding),
+        "receivable": money_str(max(ZERO, contract - income)),
+        "overpayment": money_str(max(ZERO, income - contract)),
+    }
+    differences = []
+    for field, expected_value in expected.items():
+        if field not in api:
+            raise OracleSchemaError("missing required api." + field)
+        got = _required_money(api[field], "api." + field)
+        if got != money(expected_value):
+            differences.append({"field": field, "api": str(got), "oracle": expected_value})
+    return {"exactMatch": not differences, "expected": expected, "differences": differences}
 
 
 def breakdown_delta(before: dict, after: dict) -> dict:

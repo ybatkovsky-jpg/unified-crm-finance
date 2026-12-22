@@ -24,7 +24,11 @@ from g4_financial_oracle import (
     confirmed_cash_summary,
     current_formula,
     dec,
+    ensure_exact_match,
     money_str,
+    OracleMismatch,
+    OracleSchemaError,
+    reconcile_cash_fields,
     serialized_formula,
     supplier_liability,
 )
@@ -82,6 +86,28 @@ def _fingerprint(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
+def finance_snapshot(h: FinancialHarness) -> dict:
+    """Read-only full public-schema snapshot (includes AuditLog and finance tables)."""
+    tables = [row[0] for row in h.rows(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema='public' "
+        "AND table_type='BASE TABLE' ORDER BY table_name"
+    )]
+    snapshot = {}
+    for table in tables:
+        quoted = '"' + table.replace('"', '""') + '"'
+        snapshot[table] = [row[0] for row in h.rows("SELECT to_jsonb(t)::text FROM " + quoted + " t ORDER BY 1")]
+    digest = _fingerprint(snapshot)
+    return {
+        "digest": digest,
+        "tableCount": len(tables),
+        "rowCount": sum(len(rows) for rows in snapshot.values()),
+        "rowCounts": {name: len(rows) for name, rows in snapshot.items()},
+        "containsAuditLog": "AuditLog" in snapshot,
+        "containsTransaction": "Transaction" in snapshot,
+        "_snapshot": snapshot,
+    }
+
+
 def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> dict:
     """Capture raw DB facts and GET finances; recompute current formula independently."""
     operations = h.dicts(
@@ -101,7 +127,7 @@ def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> 
         )
         invoices.append(inv)
     warehouse_issues = h.dicts(
-        'SELECT t.id,t."bomItemId",t.quantity,t."unitCost",t."createdAt",'
+        'SELECT t.id,t."bomItemId",t."productionId",t."reservationId",t.quantity,t."unitCost",t."createdAt",'
         'wi.id AS "warehouseItemId",wi.name,wi.unit,b.price AS "bomPrice" '
         'FROM "WarehouseTransaction" t JOIN "WarehouseItem" wi ON wi.id=t."warehouseItemId" '
         'LEFT JOIN "BOMItem" b ON b.id=t."bomItemId" '
@@ -118,6 +144,21 @@ def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> 
     designer_bonus = h.one_dict(
         'SELECT id,amount,status,"paidAt" FROM "DesignerBonus" WHERE "projectId"=%s', (project_id,)
     )
+    excluded_transactions = h.dicts(
+        'SELECT id,type,status,amount,date,"invoiceId","projectId",source,"externalId","description","createdAt","deletedAt" '
+        'FROM "Transaction" WHERE ("projectId"=%s OR "invoiceId" IN (SELECT id FROM "Invoice" WHERE "projectId"=%s)) '
+        'AND (status<>%s OR "deletedAt" IS NOT NULL) ORDER BY id',
+        (project_id, project_id, "confirmed"),
+    )
+    installation_ids = [row["id"] for row in installations]
+    installation_audits = h.dicts(
+        'SELECT id,"userId",action,"entityId",metadata FROM "AuditLog" WHERE "entityType"=%s AND "entityId"=ANY(%s) ORDER BY id',
+        ("installation", installation_ids),
+    ) if installation_ids else []
+    bonus_audits = h.dicts(
+        'SELECT id,"userId",action,"entityId",metadata FROM "AuditLog" WHERE "entityType"=%s AND "entityId"=%s ORDER BY id',
+        ("designer_bonus", designer_bonus["id"]),
+    ) if designer_bonus else []
     raw = {
         "operations": operations,
         "invoices": invoices,
@@ -129,6 +170,7 @@ def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> 
     api = h.get(session, f"/api/projects/{project_id}/finances").json()["data"]
     computed = current_formula(raw)
     comparison = compare_api_result(api["result"], computed)
+    cash_reconciliation = reconcile_cash_fields(api, raw)
     recorded_sources = sorted({
         f"{row['source']}:{'null' if row.get('externalId') is None else row['externalId']}"
         for row in operations if row["type"] == "expense"
@@ -147,6 +189,10 @@ def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> 
         "warehouseOutIds": [row["id"] for row in warehouse_issues],
         "warehouseOutFingerprint": warehouse_fingerprint,
         "recordedSources": recorded_sources,
+        "cashReconciliation": cash_reconciliation,
+        "excludedTransactions": excluded_transactions,
+        "installationAudits": installation_audits,
+        "bonusAudits": bonus_audits,
         "nullProjectInvoiceLinkedExpenses": [
             row for row in operations if row.get("projectId") is None and row.get("invoiceId")
         ],
@@ -158,11 +204,18 @@ def collect_state(h: FinancialHarness, session, project_id: str, label: str) -> 
     }
     h.report["states"][label] = facts
     h.save()
-    if not comparison["exactMatch"]:
+    try:
+        ensure_exact_match(comparison)
+    except OracleMismatch:
         h.report["status"] = "UNEXPLAINED_FORMULA_MISMATCH"
         h.report["data"]["failedState"] = label
         h.save()
         raise AssertionError(("API result differs from independent current-formula recompute", label, comparison["differences"]))
+    except OracleSchemaError:
+        h.report["status"] = "API_SCHEMA_FAILED"
+        h.report["data"]["failedState"] = label
+        h.save()
+        raise
     return facts
 
 
