@@ -4,7 +4,7 @@ import {prisma} from './prisma'
 import {freshProductionActor} from './production-lifecycle'
 import {productionActionScope} from '@/lib/auth/production-actions'
 import {lockFinancialWriter} from './financial-lock-order'
-import {lockBom} from './bom-guard'
+import {lockBomRows} from './bom-guard'
 import {productionAccess,lockProductionRow,projectAccess,objectBody} from './production-lifecycle'
 import {lockOpenOrder} from './project-open'
 import {warehouseQuantityMicros,sumWarehouseQuantitiesMicros,safeAddMicros} from './warehouse'
@@ -27,12 +27,12 @@ export async function setProductionAllocation(id:string,actor:SessionUser,value:
   const p=await productionAccess(id,actor,true,tx)
   const part=await tx.bOMItem.findUnique({where:{id:command.bomItemId},include:{BOM:true}})
   if(!part||part.BOM.projectId!==p.projectId)throw new NotFoundError('Строка спецификации не найдена.')
-  await lockBom(tx,part.bomId)
+  await lockBomRows(tx,part.bomId)
   await lockOpenOrder(tx,p.projectId)
   await projectAccess(tx,p.projectId,actor,true)
   if(p.status!=='planning'||p.materialMode!=='our_materials')throw new ConflictError('Распределение доступно до запуска наряда из наших материалов.')
-  const fresh=await tx.bOMItem.findUniqueOrThrow({where:{id:part.id}})
-  if(fresh.bomId!==part.bomId)throw new ConflictError('Спецификация изменилась.')
+  const fresh=await tx.bOMItem.findUnique({where:{id:part.id}})
+  if(!fresh||fresh.bomId!==part.bomId)throw new ConflictError('Спецификация изменилась.')
   const allocations=await tx.productionMaterialAllocation.findMany({where:{bomItemId:part.id}})
   const capacity=await tx.$queryRaw<Array<{occupied:string}>>`SELECT coalesce(sum("occupiedMicros"),0)::text AS occupied FROM crm_d_allocation_capacity WHERE "bomItemId"=${part.id} AND "productionId"<>${id}`
   const other=BigInt(capacity[0].occupied)
