@@ -364,8 +364,10 @@ class G4StandardFixture:
             },
             expected=201,
         )
-        self.data.setdefault("reserveIds", {})[item["id"]] = response.json()["data"].get("id")
-        return response.json()["data"]
+        result = response.json()
+        assert result.get("reservationId"), result
+        self.data.setdefault("reserveIds", {})[item["id"]] = result["reservationId"]
+        return result
 
     def reserve_all(self):
         return [self.reserve_one(i) for i in range(len(self.bom_items))]
