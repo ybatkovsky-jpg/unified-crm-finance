@@ -11,7 +11,6 @@ import {prisma} from './prisma'
 import {ConflictError,NotFoundError,ValidationError} from './errors'
 import {requireOrderKickoff} from './order-kickoff'
 import type {SessionUser} from '@/lib/auth/session'
-import {canManageProduction,canViewAllProjects} from '@/lib/auth/roles'
 import {getSessionForUpdate} from '@/lib/auth/session'
 import {lockUserAdministration} from '@/lib/auth/user-mutation'
 import {productionActionScope,permitsProductionAction,productionPatchRequiredActions,stagePatchRequiredActions,type ProductionAction} from '@/lib/auth/production-actions'
@@ -33,9 +32,9 @@ const db=prisma as unknown as Prisma.TransactionClient
 // Deny role-wide writes before object lookup; scope owner-only reads/writes
 // in the query so foreign and absent production identifiers look identical.
 export function productionProjectScope(actor:SessionUser,write=false):Prisma.ProjectWhereInput{
- if(write&&!canManageProduction(actor.roleCodes,true))throw new AccessError(403)
- const all=write?canManageProduction(actor.roleCodes,false):canViewAllProjects(actor.roleCodes)
- return {deletedAt:null,...(all?{}:{managerId:actor.id})}
+ const scope=productionActionScope(actor.roleCodes,write?'create':'view')
+ if(scope==='none')throw new AccessError(403)
+ return {deletedAt:null,...(scope==='all'?{}:{managerId:actor.id})}
 }
 export async function projectAccess(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,write:boolean){
  const project=await tx.project.findFirst({where:{id:projectId,...productionProjectScope(actor,write)},select:{managerId:true}})
