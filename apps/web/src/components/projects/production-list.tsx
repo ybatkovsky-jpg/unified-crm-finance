@@ -78,6 +78,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
   const roles=meLoading?[]:me?.roleCodes??[]
   const leadership=!meLoading&&(isAdmin||isDirector)
   const materials=productionActionScope(roles,"materials")==="all"
+  const dates=productionActionScope(roles,"dates")!=="none"
   const view=productionActionScope(roles,"view")!=="none"
   const [productions, setProductions] = useState<ProductionData[]>([])
   const [loading, setLoading] = useState(true)
@@ -89,7 +90,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
   const updateStage = async (productionId:string, stageId:string, change:ProductionStageUpdateInput) => {
     const stage=productions.find(p=>p.id===productionId)?.ProductionStage?.find(s=>s.id===stageId)
     const actions=stagePatchRequiredActions({...change})
-    if(!stage||!actions?.every(action=>leadership||(action==="stageExecute"&&roles.includes("technologist")&&stage.assigneeId===me?.id)))return
+    if(!stage||!actions?.every(action=>leadership||(action==="stageExecute"&&roles.includes("technologist")&&stage.assigneeId===me?.id))){setActionError({id:productionId,message:"Недостаточно полномочий для изменения этапа."});return}
     setUpdatingId(productionId)
     setActionError(null)
     try {
@@ -103,7 +104,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
 
   const updateProduction = async (id: string, change: ProductionUpdateInput) => {
     const actions=productionPatchRequiredActions({...change})
-    if(!actions?.every(action=>productionActionScope(roles,action)==="all"))return
+    if(!actions?.every(action=>productionActionScope(roles,action)==="all"||(action==="dates"&&dates&&productions.some(p=>p.id===id)))){setActionError({id,message:"Недостаточно полномочий."});return}
     setUpdatingId(id)
     setActionError(null)
     try {
@@ -124,7 +125,8 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
       setProductions(response.data)
     } catch (err) {
       console.error("Failed to fetch productions:", err)
-      setError("Не удалось загрузить производства")
+      setProductions([])
+      setError(err instanceof ApiClientError?err.message:"Не удалось загрузить производства")
     } finally {
       setLoading(false)
     }
@@ -146,7 +148,8 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
       onUpdate?.()
     } catch (err) {
       console.error("Failed to delete production:", err)
-      setError("Не удалось удалить производство")
+      setActionError({id:deleteId,message:err instanceof ApiClientError?err.message:"Не удалось удалить производство"})
+      setDeleteId(null)
     } finally {
       setDeleting(false)
     }
@@ -307,6 +310,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
               disabled={updatingId!==null} onSave={progress=>updateProduction(production.id,{progress})}/>
           )}
 
+          {dates&&mutable&&<ProductionDates key={production.id+":"+production.plannedStartDate+":"+production.plannedEndDate} production={production} disabled={updatingId!==null} onSave={change=>updateProduction(production.id,change)}/>}
           {/* Dates */}
           {(production.plannedStartDate || production.plannedEndDate) && (
             <div className="text-xs text-muted-foreground">
@@ -414,4 +418,15 @@ function ProductionProgress({progress,disabled,onSave}:{progress:number;disabled
  return <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Прогресс наряда, % <input type="number" min={0} max={100} step="any" value={value}
    onChange={e=>setValue(e.target.value)} disabled={disabled} className="ml-1 h-9 w-20 rounded-lg border border-input bg-card px-2"/></label>
    <Button size="sm" variant="outline" disabled={disabled||value.trim()===""||!Number.isFinite(n)||n<0||n>=100||n===progress} onClick={()=>void onSave(n)}>Сохранить прогресс</Button></div>
+}
+
+function ProductionDates({production,disabled,onSave}:{production:ProductionData;disabled:boolean;onSave:(change:ProductionUpdateInput)=>Promise<void>}){
+ const date=(v:Date|string|null|undefined)=>v?new Date(v).toISOString().slice(0,10):""
+ const [start,setStart]=useState(date(production.plannedStartDate))
+ const [end,setEnd]=useState(date(production.plannedEndDate))
+ return <div className="flex flex-wrap items-end gap-2">
+ <label className="text-sm">Плановое начало <input type="date" className="block rounded border bg-background p-2" value={start} disabled={disabled} onChange={e=>setStart(e.target.value)}/></label>
+ <label className="text-sm">Плановое окончание <input type="date" className="block rounded border bg-background p-2" value={end} disabled={disabled} onChange={e=>setEnd(e.target.value)}/></label>
+ <Button size="sm" variant="outline" disabled={disabled||!start||!end||end<start||(start===date(production.plannedStartDate)&&end===date(production.plannedEndDate))} onClick={()=>void onSave({plannedStartDate:start,plannedEndDate:end})}>Сохранить плановые даты</Button>
+ </div>
 }
