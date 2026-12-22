@@ -50,6 +50,15 @@ async function replay(tx: Prisma.TransactionClient, record: { requestHash: strin
   return { production, replayed: true, outboxId: outbox?.id ?? null }
 }
 
+/** Validate only new creations, after authorization and replay lookup. */
+export async function validateNewProductionPartner(tx: Pick<Prisma.TransactionClient, 'counterparty'>, partnerId: string | null) {
+  if (partnerId === null) return
+  if (!partnerId.trim() || partnerId !== partnerId.trim()) throw new ValidationError('Некорректный партнёр.')
+  if (!await tx.counterparty.findFirst({ where: { id: partnerId, deletedAt: null }, select: { id: true } })) {
+    throw new ValidationError('Партнёр недоступен.')
+  }
+}
+
 export async function createProductionIdempotent(input: {
   actorId: string
   projectId: string
@@ -73,6 +82,7 @@ export async function createProductionIdempotent(input: {
     // Only a NEW creation is gated by order status. Replay above returns an
     // already-created order even if its project was closed afterwards.
     await assertOpenOrder(tx, input.projectId)
+    await validateNewProductionPartner(tx, input.command.partnerId)
     const now = new Date()
     const id = randomUUID()
     await productionContext(tx,input.actorId,'create')
