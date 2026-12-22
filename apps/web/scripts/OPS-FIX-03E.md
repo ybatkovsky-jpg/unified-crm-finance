@@ -3,7 +3,7 @@
 Status: PREPARATION COMPLETE FOR IMPLEMENTED LIVE SUBSET / NOT FULL E4 READY. This document does not authorize deployment or acceptance.
 Baseline: accepted D8 1e8a969cc42d93f3d11f192a6fda78ef7ff14924.
 Policy: docs/ops-fix-03/OPS-FIX-03E2-action-policy.md.
-Branch: wip/ops-fix-03e. Runtime baseline b24866f74fe632828c76f6962a609796f672bb78: owner reports tsc 0, 1586 passed / 10 skipped, 130 passed / 7 skipped files, Python compile 0.
+Branch: wip/ops-fix-03e. Runtime baseline 45c2d2b93a61d70eeb16fb6a7993f2ecb2ae62f4: owner reports tsc 0, 1586 passed / 10 skipped, 130 passed / 7 skipped files, Python compile 0.
 
 ## Preflight
 Use a disposable local PostgreSQL clone of the accepted D8 fixture. Never use production credentials, production DB, external SMTP/IMAP or production endpoints. Disable background integrations. Record exact SHA, database name, migration status, Node/PostgreSQL/Chrome versions and timezone. Preserve original D8 snapshot. No new E2 migration expected; verify rather than assume.
@@ -54,7 +54,17 @@ Use the clean D8 history clone unified_crm_03e_verify, 81 applied migrations, 11
 ```powershell
 # From apps/web after preflight, exact candidate checkout
 . ./scripts/opsfix03e-env.ps1
-python -m py_compile scripts/opsfix03e-live.py
+python -m py_compile scripts/opsfix03e-live.py scripts/opsfix03e-mail-loopback.py
+$env:PRODUCTION_MAIL_LOCAL_TEST='1'
+$env:PRODUCTION_MAIL_SMTP_HOST='127.0.0.1'
+$env:PRODUCTION_MAIL_IMAP_HOST='127.0.0.1'
+$env:PRODUCTION_MAIL_SMTP_PORT='2525'
+$env:PRODUCTION_MAIL_IMAP_PORT='2993'
+$env:PRODUCTION_MAIL_ADDRESS='factory@example.test'
+$env:PRODUCTION_MAIL_USER='e4'
+$env:PRODUCTION_MAIL_PASSWORD='e4-local-only'
+# Separate terminal: python scripts/opsfix03e-mail-loopback.py
+# Wait for E4_MAIL_LOOPBACK_LISTENING before starting CRM.
 npx tsx scripts/opsfix03e-seed.ts
 # Stop on nonzero exit; restore pristine clone before retrying.
 . ./scripts/opsfix03e-env.ps1
@@ -64,12 +74,20 @@ npx next start --hostname 127.0.0.1 --port 3173
 python scripts/opsfix03e-live.py
 ```
 
-Seed creates nine single-role users, two owned projects with locked BOMs, empty stock cards, synthetic supplier and unmatched mail with attachment. Harness creates stock intake, manual and purchase-request reservations through APIs. It uses read-only SQL for assertions. No real mail send or sync. Do not retry on a mutated clone. Stop on first unexpected HTTP status, assertion or timeout. Save stdout, exit codes, exact SHA, migration status and sanitized before/after counts. Never publish credentials, cookies or DB dumps.
+Seed creates nine single-role users, three owned projects with locked BOMs, empty stock cards, synthetic supplier and unmatched mail with attachment. Harness creates stock intake, manual and purchase-request reservations through APIs. It uses read-only SQL for assertions. Mail send and sync are restricted to the synthetic loopback fixture. Do not retry on a mutated clone. Stop on first unexpected HTTP status, assertion or timeout. Save stdout, exit codes, exact SHA, migration status and sanitized before/after counts. Never publish credentials, cookies or DB dumps.
 
 Required implemented live markers:
+- E4_D8_AUDIT_ROLLBACK_IMMUTABLE_RETENTION_PASS
+- E4_INSTALLER_OWN_READ_PASS
+- E4_COLLECTION_SCOPE_PASS
 - E4_OWNER_SCOPE_AND_ATOMIC_FIELDS_PASS
 - E4_MAIL_ATTACHMENT_SCOPE_PASS
+- E4_MAIL_LOOPBACK_AUTH_REPLAY_PASS
 - E4_ROLE_MUTATION_DENIAL_PASS
+- E4_STAGE_DETAIL_SCOPE_PASS
+- E4_ASSIGNED_TECHNOLOGIST_PASS
+- E4_FOREIGN_MATERIAL_DENIAL_PASS
+- E4_CONCURRENT_RESERVE_KEY_PASS
 - E4_W_ADDRESSED_REPLAY_PASS
 - E4_W_CANCEL_RACE_PASS
 - E4_W_RESERVE_CANCEL_RACE_PASS
@@ -79,7 +97,13 @@ Required implemented live markers:
 - E4_DEMOTED_ROLE_REPLAY_PASS
 - E4_ROLE_CHANGE_RACE_PASS
 - E4_W_COMPLETION_RACE_PASS
+- E4_USER_ADMIN_LOCK_OBSERVED_PASS
+- E4_FINANCIAL_BEFORE_PRODUCTION_LOCK_PASS
+- E4_ALLOCATION_CONTENTION_PASS
 
 Lock order reviewed for reservation: user administration/session -> financial writer -> idempotency -> production -> BOM -> project -> stock. Cancellation/completion release owned reservations under production/project then stock; release does not acquire BOM. BOM membership is rechecked before reserve replay. Actual contention evidence remains pending.
 
 Remaining coverage: assigned technologist and installer positive cases, foreign/mismatched stock/BOM, allocation contention, concurrent same-key replay, loopback SMTP/IMAP, full read-path audit and D8 live audit regression. Do not treat the twelve markers as complete E4 acceptance. E3 browser work remains separate. Exact candidate build and container CI pending. No main/fix/production changes.
+
+## Static review checkpoint
+Collection GET now uses explicit production view scope; allocation uses lockBomRows after fresh actor and production authorization. Detail, stage list, readiness and mail collection use scoped queries; collection and mail use repeatable-read snapshots. Attachment and stage detail use object-scoped queries. Owner reports full regression green at 45c2d2b. Live evidence is not yet collected. Remaining preparation: verify protocol fixture behavior and complete object-lock probes; do not seed until candidate designation.
