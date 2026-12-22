@@ -118,6 +118,64 @@ try:
         reject(a,"POST",path+"/reserve",dict(bomItemId=e["OPS03E_BOM_ITEM_ID"],warehouseItemId=e["OPS03E_STOCK_ID"],quantity=value,reason="F quantity",idempotencyKey=key()))
         reject(a,"POST","/api/warehouse/"+e["OPS03E_STOCK_ID"]+"/transactions",dict(type="in",quantity=value,idempotencyKey=key()))
     print("F_QUANTITY_BOUNDARIES_PASS")
+    # F: idempotent replay after counterparty soft-delete.
+    # Run last because the seeded partner is used by earlier scenarios.
+    partner_id = base["partnerId"]
+    def partner_state():
+        return rows(
+            'SELECT to_jsonb(t)::text FROM "Counterparty" t ORDER BY 1'
+        )
+    assert rows(
+        'SELECT "deletedAt" FROM "Counterparty" WHERE id=%s',
+        (partner_id,),
+    ) == [(None,)]
+    deleted_command = dict(
+        base,
+        title="F deleted partner replay " + key(),
+        idempotencyKey=key(),
+    )
+    deleted_pid = req(
+        a, "POST", collection, deleted_command, 201
+    ).json()["data"]["id"]
+    before = snapshot()
+    partners_before = partner_state()
+    # Exact replay before deletion.
+    replay = req(
+        a, "POST", collection, deleted_command, code=None
+    )
+    assert replay.status_code in (200, 201)
+    assert replay.json()["data"]["id"] == deleted_pid
+    assert snapshot() == before
+    assert partner_state() == partners_before
+    # Independent API soft-delete using ADMIN session.
+    req(a, "DELETE", "/api/counterparties/" + partner_id)
+    deleted = rows(
+        'SELECT "deletedAt" FROM "Counterparty" WHERE id=%s',
+        (partner_id,),
+    )
+    assert len(deleted) == 1
+    assert deleted[0][0] is not None
+    assert snapshot() == before
+    partners_deleted = partner_state()
+    # Exact replay must succeed even after partner deletion.
+    replay = req(
+        a, "POST", collection, deleted_command, code=None
+    )
+    assert replay.status_code in (200, 201)
+    assert replay.json()["data"]["id"] == deleted_pid
+    assert snapshot() == before
+    assert partner_state() == partners_deleted
+    # New command referencing a deleted partner must fail.
+    reject(
+        a,
+        "POST",
+        collection,
+        dict(deleted_command, idempotencyKey=key()),
+        400,
+    )
+    assert snapshot() == before
+    assert partner_state() == partners_deleted
+    print("F_DELETED_PARTNER_REPLAY_PASS")
     print("F_LIVE_PASS")
 finally:
     db.close()
