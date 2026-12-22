@@ -102,7 +102,7 @@ assert req(a,"GET",rp+"/readiness",None).json()["data"]["productionFullyCovered"
 unchanged("PATCH",rp,{"status":"active"},409,rprod["id"])
 req(a,"POST",rp+"/reserve",dict(warehouseItemId=stock,bomItemId=bom,quantity=3,reason="G2 CR positive",idempotencyKey=str(uuid.uuid4())),201)
 assert req(a,"GET",rp+"/readiness",None).json()["data"]["productionFullyCovered"] is True
-req(a,"PATCH",rp,{"status":"active"},200)
+req(a,"PATCH",rp,{"status":"active","materialsReceived":True},200)
 stages={x["code"]:"/api/stages/"+x["id"] for x in rprod["ProductionStage"]}
 req(a,"PATCH",rp,{"status":"completed"},409)
 for code in ["ZAKAZ_MATERIALOV","POSTUPLENIE","RASKROY","POLIROVKA","KONTROL_KACHESTVA","UPAKOVKA"]:
