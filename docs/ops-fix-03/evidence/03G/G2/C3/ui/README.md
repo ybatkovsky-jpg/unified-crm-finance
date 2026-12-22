@@ -1,0 +1,3 @@
+﻿# OPS-FIX-03G G2 C3 original cancellation Chrome UI — PASS exit0
+
+Fresh unified_crm_03c3_verify cloned clean seeded template, server3170 exact runtime current (docs evidence HEAD00c468a4, runtime same candidate28b55ffb/a136), original apps/web/scripts/opsfix03c3-ui.py unchanged, env synthetic admin/director/manager from local credentials. Command exit0 **C3_UI_PASS**. UI artifacts captured under this directory. No runtime modification; server stopped. This is original C3 cancellation UI evidence for CR10 mapping; only VERA may decide which CR10 residual scenarios it closes. It does not automatically cover old C1 lifecycle closing UI. No full C residual PASS claimed.
