@@ -227,6 +227,11 @@ try:
                     "()=>document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))"
                 )
                 card.scroll_into_view_if_needed()
+                # Keep the sticky app header above the card instead of covering its title/status.
+                card.evaluate(
+                    "c=>{const top=c.getBoundingClientRect().top;if(top<140)window.scrollBy(0,top-140)}"
+                )
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
                 filename = phase + "-" + str(width) + ".png"
                 card.screenshot(path=str(out / filename), animations="disabled")
                 dims = card.evaluate(
