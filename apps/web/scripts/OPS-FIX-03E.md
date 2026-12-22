@@ -1,9 +1,9 @@
 # OPS-FIX-03E — authorization acceptance runbook
 
-Status: PREPARATION COMPLETE FOR IMPLEMENTED LIVE SUBSET / NOT FULL E4 READY. This document does not authorize deployment or acceptance.
+Status: READY FOR LOCAL VERIFICATION — NOT ACCEPTED. This document does not authorize deployment or acceptance.
 Baseline: accepted D8 1e8a969cc42d93f3d11f192a6fda78ef7ff14924.
 Policy: docs/ops-fix-03/OPS-FIX-03E2-action-policy.md.
-Branch: wip/ops-fix-03e. Runtime baseline 45c2d2b93a61d70eeb16fb6a7993f2ecb2ae62f4: owner reports tsc 0, 1586 passed / 10 skipped, 130 passed / 7 skipped files, Python compile 0.
+Branch: wip/ops-fix-03e. Runtime baseline 45c2d2b93a61d70eeb16fb6a7993f2ecb2ae62f4; targeted test baseline d65d26080eb0d1a7da882f0c3a69b123d2c84605: owner reports tsc 0, 1595 passed / 10 skipped, 130 passed / 7 skipped files. Executable candidate fb657c854d775fa8dedd23b1efef08758c77442d; this documentation-only successor is the verification checkout.
 
 ## Preflight
 Use a disposable local PostgreSQL clone of the accepted D8 fixture. Never use production credentials, production DB, external SMTP/IMAP or production endpoints. Disable background integrations. Record exact SHA, database name, migration status, Node/PostgreSQL/Chrome versions and timezone. Preserve original D8 snapshot. No new E2 migration expected; verify rather than assume.
@@ -14,6 +14,7 @@ git fetch origin
 git switch wip/ops-fix-03e
 git pull --ff-only
 git rev-parse HEAD
+# Verify exact checkout SHA supplied with READY handoff; do not use a moving HEAD.
 cd apps/web
 npm ci
 npx prisma validate
@@ -40,15 +41,7 @@ Create separate synthetic A/D/M/T/S/W/I/B accounts, two managers, two projects, 
 ## Browser
 After E3 UI alignment, use actual Chrome at 360/768/1440 widths for each role; inspect hidden/disabled actions, keyboard navigation, denial feedback, no forbidden requests or data exposure. Capture screenshots and console/network logs. E2 server acceptance alone does not establish UI acceptance.
 
-## Remaining gates before READY
-- Complete review of all production read paths and ownership TOCTOU.
-- Add targeted attachment/read and actual warehouse replay tests; verify reserve/allocation authorization and lock order.
-- Confirm all new code compiles and full regression passes on exact candidate.
-- Finalize executable live fixtures and evidence collection; this draft is a manual checklist, not an automated UAT harness.
-- Owner/local supervisor executes PostgreSQL/Chrome checks after candidate designation. No main merge, production deployment, E3/F/G or UAT08 closure from this document.
-
-
-## Executable local sequence (do not execute until full READY is authorized)
+## Executable local sequence (authorized for isolated verification only)
 Use the clean D8 history clone unified_crm_03e_verify, 81 applied migrations, 110 tables, empty allocation and allocation history. No migrate deploy is needed if status is current. Keep workers, scheduled jobs and external integrations stopped. Use a private local credentials directory outside the repository, restricted to the current Windows user. Set DATABASE_URL and OPS03E_DSN to the same loopback test DSN and a separate AUTH_SECRET. Set OPS03E_ENV_FILE to a new file in that private directory. Never include secrets in logs or evidence.
 
 ```powershell
@@ -99,11 +92,10 @@ Required implemented live markers:
 - E4_W_COMPLETION_RACE_PASS
 - E4_USER_ADMIN_LOCK_OBSERVED_PASS
 - E4_FINANCIAL_BEFORE_PRODUCTION_LOCK_PASS
+- E4_OBJECT_LOCK_ORDER_PASS
 - E4_ALLOCATION_CONTENTION_PASS
 
 Lock order reviewed for reservation: user administration/session -> financial writer -> idempotency -> production -> BOM -> project -> stock. Cancellation/completion release owned reservations under production/project then stock; release does not acquire BOM. BOM membership is rechecked before reserve replay. Actual contention evidence remains pending.
 
-Remaining coverage: assigned technologist and installer positive cases, foreign/mismatched stock/BOM, allocation contention, concurrent same-key replay, loopback SMTP/IMAP, full read-path audit and D8 live audit regression. Do not treat the twelve markers as complete E4 acceptance. E3 browser work remains separate. Exact candidate build and container CI pending. No main/fix/production changes.
-
-## Static review checkpoint
-Collection GET now uses explicit production view scope; allocation uses lockBomRows after fresh actor and production authorization. Detail, stage list, readiness and mail collection use scoped queries; collection and mail use repeatable-read snapshots. Attachment and stage detail use object-scoped queries. Owner reports full regression green at 45c2d2b. Live evidence is not yet collected. Remaining preparation: verify protocol fixture behavior and complete object-lock probes; do not seed until candidate designation.
+## Static closure and live acceptance boundary
+Collection GET, detail, readiness, stages and mail list use scoped reads; stage detail and attachment use scoped object predicates. Creation authorization has nine additional passing targeted tests. Reservation order is user administration/session -> financial -> idempotency -> production -> BOM -> project -> stock; allocation uses specialized BOM row locking. Live harness includes object lock edges, financial and user-administration probes, D8 immutable audit and loopback mail. These are prepared checks, not observed evidence. The first local run must validate fixture compatibility and every assertion. Any failure blocks acceptance; restore pristine clone before retry. E3 browser, combined-role and remaining manual matrix cases, full D8 regression and container CI are separate acceptance evidence, not waived. No main/fix/production changes.
