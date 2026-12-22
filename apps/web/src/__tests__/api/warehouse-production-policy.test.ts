@@ -7,7 +7,7 @@ vi.mock('@/lib/db/warehouse',()=>({warehouse:{applyTransaction:m.apply}}))
 import {POST} from '@/app/api/warehouse/[id]/transactions/route'
 import type {WarehouseApplyContext} from '@/lib/db/warehouse'
 import type {Prisma} from '@prisma/client'
-const tx={$queryRaw:m.query,bOMItem:{findUnique:m.part},project:{findFirst:m.project},production:{findFirst:m.production}} as unknown as Prisma.TransactionClient
+const tx={$queryRaw:m.query,bOM:{findUnique:async()=>({id:'bom',projectId:'project'})},bOMItem:{findUnique:m.part},project:{findFirst:m.project},production:{findFirst:m.production}} as unknown as Prisma.TransactionClient
 const body={type:'out',quantity:1,bomItemId:'b',productionId:'p',idempotencyKey:'warehouse-test-key-001'}
 function call(value:object=body,headers:Record<string,string>={}){
  return POST(new NextRequest('http://localhost/api/warehouse/w/transactions',{method:'POST',body:JSON.stringify(value),headers}),{params:Promise.resolve({id:'w'})})
