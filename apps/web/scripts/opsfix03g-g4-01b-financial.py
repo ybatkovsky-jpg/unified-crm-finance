@@ -19,6 +19,10 @@ from g4_fixtures import G4StandardFixture, new_key, now_iso
 from g4_harness_common import HarnessError
 
 
+class IsolationError(AssertionError):
+    """Isolated diagnostic fixture unexpectedly contains cross-scenario finance data."""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("scenario", choices=["material", "delivery", "install", "bonus"])
@@ -98,9 +102,10 @@ def main() -> None:
 
         def assert_isolated_no_supplier(state):
             # Delivery/install/bonus fixtures are intentionally purchase-free isolated projects.
-            assert state["supplierLiabilities"] == [] and state["raw"]["invoices"] == [], (
-                "isolated non-purchase scenario unexpectedly has supplier invoices/liability", state["label"]
-            )
+            if state["supplierLiabilities"] != [] or state["raw"]["invoices"] != []:
+                raise IsolationError((
+                    "isolated non-purchase scenario unexpectedly has supplier invoices/liability", state["label"]
+                ))
 
         def common_client():
             contact, deal = fixture.create_client_and_deal(title)
@@ -358,6 +363,10 @@ def main() -> None:
                 h.report["status"] = "API_SCHEMA_FAILED"
             elif isinstance(error, OracleMismatch):
                 h.report["status"] = "UNEXPLAINED_FORMULA_MISMATCH"
+            elif isinstance(error, IsolationError):
+                h.report["status"] = "ISOLATION_FAILED"
+            elif isinstance(error, AssertionError):
+                h.report["status"] = "FIXTURE_INVARIANT_FAILED"
             else:
                 h.report["status"] = "HARNESS_FAIL"
         h.report["error"] = repr(error)
