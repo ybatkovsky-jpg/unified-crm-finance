@@ -1,0 +1,3 @@
+Project cols [('deletedAt',), ('id',), ('name',), ('managerId',)]
+projects 0
+users [('d1e7598b-68f8-4b37-be5b-d046c6cd5224', 'admin@local')]

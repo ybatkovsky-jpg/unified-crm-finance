@@ -1,0 +1,1 @@
+linked project.dealId <-> deal.projectId ('f438a7f0-8204-462c-8eff-bc87c36c2456', 'e12e71a9-c430-4e59-bb9c-be6fec8f979f', 'e12e71a9-c430-4e59-bb9c-be6fec8f979f', 'f438a7f0-8204-462c-8eff-bc87c36c2456')

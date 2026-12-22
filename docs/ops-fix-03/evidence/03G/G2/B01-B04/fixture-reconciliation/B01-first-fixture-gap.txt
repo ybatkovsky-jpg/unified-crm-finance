@@ -1,0 +1,22 @@
+FENCE-01 PASS
+prisma:error 
+Invalid `tx.task.findFirstOrThrow()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03b-fencing-live.ts:93:34
+
+  90 entered.release()
+  91 await resume.promise
+  92 await syncDealWorkflow(target, actor, tx)
+→ 93 const task = await tx.task.findFirstOrThrow(
+An operation failed because it depends on one or more records that were required but not found. Expected a record, found none.
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+false !== true
+
+    at main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03b-fencing-live.ts:139:12) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
