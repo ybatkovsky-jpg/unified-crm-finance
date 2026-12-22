@@ -37,7 +37,7 @@ def occupied(pid):
 def reserve(pid,quantity=2):
     return dict(warehouseItemId=stock,bomItemId=bom,quantity=quantity,reason="C4 synthetic allocation",idempotencyKey=key())
 def snapshot():
-    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox","ProductionMaterialAllocation")]
+    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox","ProductionMaterialAllocation","ProductionMaterialAllocationHistory")]
 def balance():
     return rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))[0]
 def remaining(r):
@@ -51,8 +51,39 @@ try:
     cmd=reserve(p,3); path="/api/productions/"+p
     req(a,"POST",path+"/reserve",cmd,409)
     req(a,"PATCH",path,dict(status="active",materialsReceived=True),409)
-    allocate(p,3); allocate(other,2)
-    assert allocate(p,3)["replayed"] is True
+    def history(pid):
+        return rows('SELECT operation,"beforeQuantityMicros","afterQuantityMicros","actorId","createdAt" FROM "ProductionMaterialAllocationHistory" WHERE "productionId"=%s AND "bomItemId"=%s ORDER BY id',(pid,bom))
+    allocate(p,2); allocate(p,3); allocate(other,2)
+    h=history(p)
+    assert [x[:3] for x in h]==[("CREATE",None,2000000),("UPDATE",2000000,3000000)]
+    assert all(x[3] and x[4] for x in h)
+    assert allocate(p,3)["replayed"] is True and history(p)==h
+    writer=psycopg2.connect(dsn)
+    try:
+        # Force audit append failure; allocation and audit must both roll back.
+        probe=sql.Identifier("d_audit_probe_"+uuid.uuid4().hex)
+        with writer,writer.cursor() as c:
+            c.execute(sql.SQL('ALTER TABLE "ProductionMaterialAllocationHistory" ADD CONSTRAINT {} CHECK ("productionId" IS DISTINCT FROM %s OR "afterQuantityMicros"<>4000000) NOT VALID').format(probe),(p,))
+        try:
+            baseline=snapshot()
+            req(a,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=4),500)
+            assert snapshot()==baseline and history(p)==h
+        finally:
+            with writer,writer.cursor() as c:
+                c.execute(sql.SQL('ALTER TABLE "ProductionMaterialAllocationHistory" DROP CONSTRAINT {}').format(probe))
+        for statement in ('UPDATE "ProductionMaterialAllocationHistory" SET "actorId"=\'forged\' WHERE "productionId"=%s',
+                          'DELETE FROM "ProductionMaterialAllocationHistory" WHERE "productionId"=%s',
+                          'INSERT INTO "ProductionMaterialAllocationHistory" ("productionId","bomItemId","afterQuantityMicros","actorId",operation) SELECT "productionId","bomItemId",1,\'forged\',\'CREATE\' FROM "ProductionMaterialAllocation" WHERE "productionId"=%s',
+                          'TRUNCATE "ProductionMaterialAllocationHistory"'):
+            try:
+                with writer,writer.cursor() as c:
+                    c.execute(statement,(p,) if "%s" in statement else ())
+                raise AssertionError("Audit mutation unexpectedly succeeded")
+            except psycopg2.Error as exc:
+                assert exc.pgcode=="23514" and "ALLOCATION_HISTORY_IMMUTABLE" in str(exc)
+        assert history(p)==h
+    finally: writer.close()
+    print("D_AUDIT_CREATE_UPDATE_REPLAY_ROLLBACK_IMMUTABLE_PASS")
     req(a,"PATCH",path,dict(status="active",materialsReceived=True),409)
     own=req(a,"POST",path+"/reserve",cmd,201).json()["reservationId"]
     assert req(a,"POST",path+"/reserve",cmd).json()==dict(reservationId=own,replayed=True)
@@ -84,7 +115,7 @@ try:
         y=pool.submit(req,b,"POST",path+"/cancel",cancel)
         assert sorted([x.result().json()["replayed"],y.result().json()["replayed"]])==[False,True]
     assert remaining(own)==0 and foreign_snapshot(p)==untouched
-    assert occupied(p)==1000000
+    assert occupied(p)==1000000 and history(p)==h
     assert balance()==(before[0],before[1]-2,before[2]+2)
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseTransaction" t WHERE "warehouseItemId"=%s AND type=\'out\' ORDER BY id',(stock,))==out
     assert rows('SELECT quantity FROM "WarehouseTransaction" WHERE "reservationId"=%s AND type=\'release\' ORDER BY quantity',(own,))==[(1.0,),(2.0,)]
@@ -125,10 +156,12 @@ try:
             sp="/api/stages/"+stage["id"]
             req(a,"PATCH",sp,dict(status="active"))
             req(a,"PATCH",sp,dict(status="completed"))
-    before4=balance(); others4=foreign_snapshot(p4)
+    before4=balance(); others4=foreign_snapshot(p4); h4=history(p4)
+    assert len(h4)==1 and h4[0][:3]==("CREATE",None,2000000)
     req(a,"PATCH",path4,dict(status="completed"))
     assert remaining(r4)==0 and foreign_snapshot(p4)==others4
-    assert occupied(p4)==0
+    assert occupied(p4)==0 and history(p4)==h4
+    print("D_AUDIT_TERMINAL_RETENTION_PASS")
     draft=create(); allocate(draft,1)
     req(a,"DELETE","/api/productions/"+draft)
     assert occupied(draft)==0
@@ -172,7 +205,9 @@ try:
     with ThreadPoolExecutor(2) as pool:
         x=pool.submit(competing,a,xpid); y=pool.submit(competing,b,ypid)
         assert sorted([x.result(),y.result()])==[200,409]
+    assert sorted([len(history(xpid)),len(history(ypid))])==[0,1]
     for pid in (xpid,ypid): req(a,"DELETE","/api/productions/"+pid)
+    assert sorted([len(history(xpid)),len(history(ypid))])==[0,1]
     print("D_ALLOCATION_RACE_PASS")
     print(json.dumps(dict(result="C4_NONEMPTY_PASS",sha=e["OPS03C_SHA"],before=before,after=balance())))
 finally:
