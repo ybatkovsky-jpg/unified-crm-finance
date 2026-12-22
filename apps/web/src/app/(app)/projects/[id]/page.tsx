@@ -837,8 +837,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             </CardHeader>
             <CardContent>
               <ProductionList
-                key={productionRefresh}
+                key={`${project.id}:${productionRefresh}`}
                 projectId={project.id}
+                projectManagerId={project.managerId}
                 canEdit={canEditProduction}
                 canEditStages={(isAdmin||isDirector)&&orderOpen}
                 onUpdate={() => setProductionRefresh((prev) => prev + 1)}
