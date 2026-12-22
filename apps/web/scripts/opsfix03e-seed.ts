@@ -1,4 +1,4 @@
-// E4 account fixture only. Run on a disposable D8 clone, never production.
+// E4 base fixtures. Run on a disposable D8 clone, never production.
 import {PrismaClient} from '@prisma/client'
 import * as bcrypt from 'bcryptjs'
 import {randomUUID,randomBytes} from 'node:crypto'
@@ -44,14 +44,19 @@ async function main(){
   }
   const partnerId=randomUUID()
   await tx.counterparty.create({data:{id:partnerId,name:'E4 synthetic partner '+run,type:'supplier',types:['plate'],email:'partner@example.test',updatedAt:new Date()}})
-  return {projects,partnerId}
+  const mailId=randomUUID(), attachmentId=randomUUID()
+  const actor=accounts.find(a=>a.prefix==='ADMIN')!
+  await tx.$queryRaw`SELECT set_config('crm.production_actor',${actor.id},true),set_config('crm.production_action','mail-receive',true)`
+  const content=Buffer.from('E4 synthetic attachment','utf8')
+  await tx.productionMail.create({data:{id:mailId,direction:'incoming',status:'received',addressFrom:'partner@example.test',addressTo:'factory@example.test',subject:'E4 synthetic reply '+run,body:'Synthetic fixture; no network delivery',Attachment:{create:{id:attachmentId,name:'e4.txt',content,size:content.length}}}})
+  return {projects,partnerId,mailId,attachmentId}
  })
  const lines=accounts.flatMap(a=>[`$env:${a.prefix}_EMAIL = '${a.email}'`,`$env:${a.prefix}_PASSWORD = '${a.password}'`,`$env:${a.prefix}_ID = '${a.id}'`])
  for(const [i,p] of fixture.projects.entries()){
   const suffix=i===0?'':'_FOREIGN'
   lines.push(`$env:OPS03E_PROJECT_ID${suffix} = '${p.id}'`,`$env:OPS03E_BOM_ITEM_ID${suffix} = '${p.partId}'`,`$env:OPS03E_STOCK_ID${suffix} = '${p.stockId}'`)
  }
- lines.push(`$env:OPS03E_PARTNER_ID = '${fixture.partnerId}'`)
+ lines.push(`$env:OPS03E_PARTNER_ID = '${fixture.partnerId}'`,`$env:OPS03E_MAIL_ID = '${fixture.mailId}'`,`$env:OPS03E_ATTACHMENT_ID = '${fixture.attachmentId}'`)
  writeFileSync(output,lines.join('\n')+'\n',{flag:'wx',mode:0o600})
  console.log('E4_BASE_FIXTURE_SEED_PASS (9 accounts, 2 projects, 2 BOMs, 2 empty stock cards, partner); keep credentials file local, never commit it.')
 }
