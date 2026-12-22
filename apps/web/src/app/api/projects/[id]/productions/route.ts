@@ -50,7 +50,7 @@ export async function GET(
     if (!project) return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
 
     const projectProductions = await productions.findMany({
-      where: { projectId },
+      where: { projectId, deletedAt:null, Project:productionProjectScope(session) },
       include: {
         ProductionStage: {
           orderBy: { order: 'asc' },
@@ -62,11 +62,7 @@ export async function GET(
 
     return NextResponse.json({ data: projectProductions })
   } catch (error) {
-    console.error('Failed to fetch productions:', error)
-    return NextResponse.json(
-      { error: 'Failed to fetch productions', message: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    )
+    return productionError(error,'fetch productions')
   }
 }
 
