@@ -19,6 +19,7 @@ import { getSessionForUpdate } from '@/lib/auth/session'
 import { lockUserAdministration } from '@/lib/auth/user-mutation'
 import { requireSectionWrite } from '@/lib/auth/permissions'
 import { productionProjectScope, productionError, objectBody, productionActor } from '@/lib/db/production-lifecycle'
+import { parseProductionCalendarDate } from '@/lib/db/production-calendar-date'
 import { ValidationError, NotFoundError } from '@/lib/db/errors'
 
 interface RouteParams {
@@ -108,8 +109,8 @@ export async function POST(
     if (body.type != null && (typeof body.type !== 'string' || !['PLATE', 'COUNTERTOP'].includes(body.type))) {
       throw new ValidationError('Выберите вид производства.')
     }
-    const plannedStartDate = parsePlannedDate(body.plannedStartDate)
-    const plannedEndDate = parsePlannedDate(body.plannedEndDate)
+    const plannedStartDate = parseProductionCalendarDate(body.plannedStartDate)
+    const plannedEndDate = parseProductionCalendarDate(body.plannedEndDate)
     if (plannedStartDate && plannedEndDate && plannedEndDate < plannedStartDate) {
       throw new ValidationError('Дата окончания не может быть раньше даты начала.')
     }
@@ -167,12 +168,3 @@ export async function POST(
   }
 }
 
-function parsePlannedDate(value: unknown): Date | null {
-  if (value == null || value === '') return null
-  if (typeof value !== 'string') throw new ValidationError('Укажите дату в формате ГГГГ-ММ-ДД.')
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new ValidationError('Укажите корректную дату в формате ГГГГ-ММ-ДД.')
-  }
-  return date
-}
