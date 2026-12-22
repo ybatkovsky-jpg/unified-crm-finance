@@ -3,11 +3,11 @@ import type {SessionUser} from '@/lib/auth/session'
 // This DB unit test does not authenticate requests. Supply a test-only secret
 // before transitive session imports are evaluated, even in a clean worker.
 vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-mail-date-secret-not-for-runtime'})
-const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),incoming:vi.fn(),createMail:vi.fn(),attach:vi.fn(),update:vi.fn(),transaction:vi.fn(),session:vi.fn(),userLock:vi.fn()}))
+const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),incoming:vi.fn(),createMail:vi.fn(),attach:vi.fn(),list:vi.fn(),attachment:vi.fn(),update:vi.fn(),transaction:vi.fn(),session:vi.fn(),userLock:vi.fn()}))
 vi.mock('@/lib/auth/session',()=>({getSession:mocks.session,getSessionForUpdate:mocks.session}))
 vi.mock('@/lib/auth/user-mutation',()=>({lockUserAdministration:mocks.userLock}))
-vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction}}))
-import {confirmProductionMailDate,authorizeManualMailbox,findOutgoingMail,storeIncomingMail,attachIncomingMail} from '@/lib/db/production-mail'
+vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction,productionMail:{findMany:mocks.list},productionMailAttachment:{findFirst:mocks.attachment}}}))
+import {confirmProductionMailDate,authorizeManualMailbox,findOutgoingMail,storeIncomingMail,attachIncomingMail,listProductionMail,getProductionMailAttachment} from '@/lib/db/production-mail'
 const actor={id:'owner',roleCodes:['supply']} as SessionUser
 const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.update},productionMail:{findFirst:mocks.reply,findUnique:mocks.incoming,create:mocks.createMail,updateMany:mocks.attach}}
 beforeEach(()=>{
@@ -109,4 +109,34 @@ describe('E2 manual mail admission and replay',()=>{
   await expect(storeIncomingMail(incoming,actor.id,'x')).resolves.toEqual({id:'existing',productionId:'x'})
   expect(mocks.createMail).not.toHaveBeenCalled()
  })
+})
+
+describe('E2 scoped mail reads',()=>{
+ const owner={...actor,roleCodes:['manager_designer']} as SessionUser
+ it('filters messages by current project ownership in the data query',async()=>{
+  await listProductionMail('x',owner)
+  expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({where:{productionId:'x',Production:{deletedAt:null,Project:{deletedAt:null,managerId:owner.id}}}}))
+ })
+ it('filters attachment content by current ownership in the same query',async()=>{
+  mocks.attachment.mockResolvedValue(null)
+  await expect(getProductionMailAttachment('foreign',owner)).resolves.toBeNull()
+  expect(mocks.attachment).toHaveBeenCalledWith(expect.objectContaining({where:{id:'foreign',Mail:{Production:{deletedAt:null,Project:{deletedAt:null,managerId:owner.id}}}}}))
+ })
+ it('denies unmatched triage to manager before query',()=>{
+  expect(()=>listProductionMail(null,owner)).toThrow()
+  expect(mocks.list).not.toHaveBeenCalled()
+ })
+ it('allows supply unmatched incoming only',async()=>{
+  await listProductionMail(null,actor)
+  expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({where:{productionId:null,direction:'incoming'}}))
+ })
+ for(const role of ['storekeeper','accountant']){
+  it('denies attachment and list for '+role,async()=>{
+   const denied={...actor,roleCodes:[role]} as SessionUser
+   await expect(getProductionMailAttachment('x',denied)).rejects.toMatchObject({statusCode:404})
+   expect(()=>listProductionMail('x',denied)).toThrow()
+   expect(mocks.attachment).not.toHaveBeenCalled()
+   expect(mocks.list).not.toHaveBeenCalled()
+  })
+ }
 })
