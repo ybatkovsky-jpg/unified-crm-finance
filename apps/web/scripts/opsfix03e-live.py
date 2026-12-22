@@ -197,6 +197,10 @@ try:
     # Assigned technologist may execute, but cannot assign or edit structure.
     stages=req(a,"GET",path+"/stages").json()["data"]
     sp="/api/stages/"+stages[0]["id"]
+    req(manager,"GET",sp)
+    req(foreign,"GET",sp,code=404)
+    req(installer,"GET",sp,code=404)
+    print("E4_STAGE_DETAIL_SCOPE_PASS")
     tech=roles["technologist"]
     before=snapshot()
     req(tech,"PATCH",sp,dict(status="active"),403)
@@ -345,6 +349,39 @@ try:
         blocker.close()
     req(a,"POST",lpath+"/cancel",dict(reason="E4 lock probe cleanup",idempotencyKey=key()))
     print("E4_USER_ADMIN_LOCK_OBSERVED_PASS")
+    # Exclusive financial-period lock must block a reservation before it
+    # acquires the production row. Observe both the wait and row availability.
+    fp,fpath=create()
+    blocker=psycopg2.connect(dsn)
+    probe=psycopg2.connect(dsn)
+    try:
+        with blocker.cursor() as c:
+            c.execute("SELECT pg_backend_pid()")
+            blocker_pid=c.fetchone()[0]
+            c.execute("SELECT pg_advisory_xact_lock(19261216,45)")
+        with ThreadPoolExecutor(1) as pool:
+            future=pool.submit(req,w,"POST",fpath+"/reserve",reserve(),None)
+            try:
+                deadline=time.monotonic()+8
+                evidence=[]
+                while time.monotonic()<deadline:
+                    evidence=rows("SELECT pid,wait_event_type,wait_event,pg_blocking_pids(pid) FROM pg_stat_activity WHERE datname=current_database() AND %s=ANY(pg_blocking_pids(pid))",(blocker_pid,))
+                    if evidence: break
+                    time.sleep(.1)
+                assert evidence and not future.done()
+                with probe.cursor() as c:
+                    c.execute('SELECT id FROM "Production" WHERE id=%s FOR UPDATE NOWAIT',(fp,))
+                    assert c.fetchone()==(fp,)
+                print("E4_FINANCIAL_LOCK_EDGE",evidence,flush=True)
+            finally:
+                probe.rollback()
+                blocker.rollback()
+            assert future.result().status_code==201
+    finally:
+        probe.close()
+        blocker.close()
+    req(a,"POST",fpath+"/cancel",dict(reason="E4 financial lock probe cleanup",idempotencyKey=key()))
+    print("E4_FINANCIAL_BEFORE_PRODUCTION_LOCK_PASS")
     # Two distinct planning orders compete for the same BOM capacity.
     pa,ap=create()
     pb,bp=create()
