@@ -2148,5 +2148,5 @@ model ProductionMaterialAllocationHistory {
   createdAt DateTime @default(now())
   operation String
   allocation ProductionMaterialAllocation @relation(fields: [productionId, bomItemId], references: [productionId, bomItemId], onDelete: Restrict, onUpdate: Restrict)
-  @@index([productionId, bomItemId, id], map: "ProductionMaterialAllocationHistory_productionId_bomItemId_id_idx")
+  @@index([productionId, bomItemId, id], map: "allocation_history_production_bom_id_idx")
 }
