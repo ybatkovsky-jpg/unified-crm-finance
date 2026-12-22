@@ -110,6 +110,7 @@ for code in ["ZAKAZ_MATERIALOV","POSTUPLENIE","RASKROY","POLIROVKA","KONTROL_KAC
  if code=="UPAKOVKA":
   req(a,"PATCH",rp,{"status":"completed"},409)
  req(a,"PATCH",stages[code],{"status":"completed"},200)
+req(a,"PATCH",rp,{"status":"completed"},200)
 done=req(a,"GET",rp,None).json()["data"]
 assert done["status"]=="completed" and done["progress"]==100 and done["actualEndDate"],(done["status"],done["progress"],done["actualEndDate"])
 print("CR02_LIFECYCLE_POSITIVE_PASS",flush=True)
