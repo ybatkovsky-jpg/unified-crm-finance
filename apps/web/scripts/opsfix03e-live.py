@@ -38,6 +38,12 @@ try:
     w2=login("OPS03E_W","storekeeper")
     roles={role:login("OPS03E_"+short,role) for short,role in [("D","director"),("M","manager_designer"),("T","technologist"),("S","supply"),("I","installer"),("B","accountant")]}
     stock=e["OPS03E_STOCK_ID"]; bom=e["OPS03E_BOM_ITEM_ID"]; project=e["OPS03E_PROJECT_ID"]
+    wp="/api/warehouse/"+stock+"/transactions"
+    req(a,"POST",wp,dict(type="in",quantity=100,idempotencyKey=key()),201)
+    req(a,"POST",wp,dict(type="reserve",quantity=1,notes="E4 independent manual reserve",idempotencyKey=key()),201)
+    assert rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))==[(100.0,1.0,99.0)]
+    independent=rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))
+    assert independent
     def create():
         pid=req(a,"POST","/api/projects/"+project+"/productions",dict(title="E4-"+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials"),201).json()["data"]["id"]
         path="/api/productions/"+pid
@@ -90,5 +96,7 @@ try:
         assert y.result().status_code==200
     assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p2,))==[(0,)]
     print("E4_W_RESERVE_CANCEL_RACE_PASS")
+    assert rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))==independent
+    print("E4_INDEPENDENT_MANUAL_RESERVE_PASS")
 finally:
     db.close()
