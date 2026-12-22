@@ -31,7 +31,7 @@ def login(prefix,role):
     return s
 def key(): return str(uuid.uuid4())
 def snapshot():
-    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","WarehouseOperationIdempotency","Production","ProductionStage","ProductionHistory","ProductionCancellation","ProductionWorkflowOutbox","ProductionMaterialAllocation","ProductionMaterialAllocationHistory")]
+    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","WarehouseOperationIdempotency","Production","ProductionStage","ProductionHistory","ProductionCancellation","ProductionWorkflowOutbox","ProductionMaterialAllocation","ProductionMaterialAllocationHistory","ProductionMail","ProductionMailAttachment","PurchaseRequest","PurchaseRequestItem")]
 try:
     a=login("ADMIN","admin")
     w=login("OPS03E_W","storekeeper")
@@ -41,7 +41,9 @@ try:
     wp="/api/warehouse/"+stock+"/transactions"
     req(a,"POST",wp,dict(type="in",quantity=100,idempotencyKey=key()),201)
     req(a,"POST",wp,dict(type="reserve",quantity=1,notes="E4 independent manual reserve",idempotencyKey=key()),201)
-    assert rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))==[(100.0,1.0,99.0)]
+    req(a,"POST","/api/purchase-requests",dict(projectId=project,supplierId=e["OPS03E_PARTNER_ID"],idempotencyKey=key(),items=[dict(bomItemId=bom,quantity=1,price=100,warehouseReservation=dict(warehouseItemId=stock,quantity=1))]),201)
+    assert rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))==[(100.0,2.0,98.0)]
+    assert rows('SELECT source,remaining FROM "WarehouseReservation" WHERE "warehouseItemId"=%s ORDER BY source',(stock,))==[("manual",1.0),("purchase_request",1.0)]
     independent=rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))
     assert independent
     def create():
@@ -69,6 +71,21 @@ try:
     assert snapshot()==before
     req(manager,"PATCH",path,dict(plannedEndDate="2027-02-01"))
     print("E4_OWNER_SCOPE_AND_ATOMIC_FIELDS_PASS")
+    attachment="/api/productions/mail/attachments/"+e["OPS03E_ATTACHMENT_ID"]
+    req(manager,"GET",attachment,code=404)
+    before=snapshot()
+    for role in ("manager_designer","technologist","installer","accountant"):
+        req(roles[role],"POST",path+"/mail",dict(action="attach",mailId=e["OPS03E_MAIL_ID"]),403)
+    assert snapshot()==before
+    req(roles["supply"],"POST",path+"/mail",dict(action="attach",mailId=e["OPS03E_MAIL_ID"]))
+    assert req(manager,"GET",attachment).content==b"E4 synthetic attachment"
+    req(foreign,"GET",attachment,code=404)
+    req(w,"GET",attachment,code=404)
+    req(roles["accountant"],"GET",attachment,code=404)
+    before=snapshot()
+    req(roles["supply"],"POST",path+"/mail",dict(action="attach",mailId=e["OPS03E_MAIL_ID"]),409)
+    assert snapshot()==before
+    print("E4_MAIL_ATTACHMENT_SCOPE_PASS")
     before=snapshot()
     req(w,"GET",path,code=403)
     req(w,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=2),403)
@@ -115,5 +132,6 @@ try:
     print("E4_W_RESERVE_CANCEL_RACE_PASS")
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))==independent
     print("E4_INDEPENDENT_MANUAL_RESERVE_PASS")
+    print("E4_INDEPENDENT_PURCHASE_RESERVE_PASS")
 finally:
     db.close()
