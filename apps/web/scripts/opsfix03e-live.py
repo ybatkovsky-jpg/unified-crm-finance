@@ -3,6 +3,7 @@ import os, re, uuid, subprocess
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 import requests, psycopg2
+from psycopg2 import sql
 assert __debug__
 e=os.environ
 dsn=e["OPS03E_DSN"]
@@ -64,6 +65,43 @@ try:
     before=snapshot()
     req(installer,"PATCH",ipath,dict(plannedEndDate="2027-02-01"),403)
     assert snapshot()==before
+    audit_pid,audit_path=create()
+    def history(pid):
+        return rows('SELECT operation,"beforeQuantityMicros","afterQuantityMicros","actorId","createdAt" FROM "ProductionMaterialAllocationHistory" WHERE "productionId"=%s AND "bomItemId"=%s ORDER BY id',(pid,bom))
+    req(a,"PUT",audit_path+"/allocation",dict(bomItemId=bom,quantity=2))
+    h=history(audit_pid)
+    assert [x[:3] for x in h]==[("CREATE",None,3000000),("UPDATE",3000000,2000000)]
+    assert all(x[3]==e["ADMIN_ID"] and x[4] for x in h)
+    assert req(a,"PUT",audit_path+"/allocation",dict(bomItemId=bom,quantity=2)).json()["data"]["replayed"] is True
+    assert history(audit_pid)==h
+    writer=psycopg2.connect(dsn)
+    try:
+        # Force audit append failure; allocation and audit must both roll back.
+        probe=sql.Identifier("d_audit_probe_"+uuid.uuid4().hex)
+        with writer,writer.cursor() as c:
+            c.execute(sql.SQL('ALTER TABLE "ProductionMaterialAllocationHistory" ADD CONSTRAINT {} CHECK ("productionId" IS DISTINCT FROM %s OR "afterQuantityMicros"<>4000000) NOT VALID').format(probe),(audit_pid,))
+        try:
+            baseline=snapshot()
+            req(a,"PUT",audit_path+"/allocation",dict(bomItemId=bom,quantity=4),500)
+            assert snapshot()==baseline and history(audit_pid)==h
+        finally:
+            with writer,writer.cursor() as c:
+                c.execute(sql.SQL('ALTER TABLE "ProductionMaterialAllocationHistory" DROP CONSTRAINT {}').format(probe))
+        for statement in ('UPDATE "ProductionMaterialAllocationHistory" SET "actorId"=\'forged\' WHERE "productionId"=%s',
+                          'DELETE FROM "ProductionMaterialAllocationHistory" WHERE "productionId"=%s',
+                          'INSERT INTO "ProductionMaterialAllocationHistory" ("productionId","bomItemId","afterQuantityMicros","actorId",operation) SELECT "productionId","bomItemId",1,\'forged\',\'CREATE\' FROM "ProductionMaterialAllocation" WHERE "productionId"=%s',
+                          'TRUNCATE "ProductionMaterialAllocationHistory"'):
+            try:
+                with writer,writer.cursor() as c:
+                    c.execute(statement,(audit_pid,) if "%s" in statement else ())
+                raise AssertionError("Audit mutation unexpectedly succeeded")
+            except psycopg2.Error as exc:
+                assert exc.pgcode=="23514" and "ALLOCATION_HISTORY_IMMUTABLE" in str(exc)
+        assert history(audit_pid)==h
+    finally: writer.close()
+    req(a,"POST",audit_path+"/cancel",dict(reason="E4 audit retention",idempotencyKey=key()))
+    assert history(audit_pid)==h
+    print("E4_D8_AUDIT_ROLLBACK_IMMUTABLE_RETENTION_PASS")
     p,path=create()
     req(installer,"GET",path,code=404)
     print("E4_INSTALLER_OWN_READ_PASS")
