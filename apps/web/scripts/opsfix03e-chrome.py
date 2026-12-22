@@ -143,6 +143,42 @@ with sync_playwright() as pw:
             finally:
                 ctx.close()
         print("E3_CHROME_MANAGER_WRITE_FOREIGN_PASS",6)
+        # Actual role mutation revokes the existing browser session. No response interception.
+        admin = browser.new_context()
+        try:
+            login(admin,"ADMIN","admin")
+            project,pid,_ = fixtures[0]
+            endpoint="/api/productions/"+pid
+            for width in (360,768,1440):
+                ctx=browser.new_context(viewport={"width":width,"height":900},locale="ru-RU")
+                try:
+                    login(ctx,"OPS03E_M","manager_designer")
+                    page=ctx.new_page()
+                    page.goto(origin+"/projects/"+project,wait_until="networkidle")
+                    card=page.locator(f'[data-production-id="{pid}"]')
+                    card.wait_for()
+                    before=call(admin,"GET",endpoint)
+                    card.get_by_label("Плановое начало").fill("2092-01-01")
+                    card.get_by_label("Плановое окончание").fill("2092-01-03")
+                    call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["accountant"]})
+                    try:
+                        with page.expect_response(lambda r:r.url==origin+endpoint and r.request.method=="PATCH") as pending:
+                            card.get_by_role("button",name="Сохранить плановые даты").click()
+                        assert pending.value.status==401
+                        assert call(admin,"GET",endpoint)==before
+                        # Require visible error or explicit authentication redirect, never silent success.
+                        page.wait_for_function("""() => location.pathname === '/login' ||
+                            [...document.querySelectorAll('[role=alert]')].some(e=>e.getBoundingClientRect().height>0 && e.textContent.trim())""")
+                        page.screenshot(path=str(out/f"revoked-manager-{width}.png"),animations="disabled")
+                        report.append({"case":"revoked-manager-visible-denial","width":width,"status":"PASS"})
+                    finally:
+                        call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["manager_designer"]})
+                finally:
+                    ctx.close()
+            print("E3_CHROME_REVOKED_MANAGER_PASS",3)
+        finally:
+            admin.close()
+
 
     finally:
         browser.close()
