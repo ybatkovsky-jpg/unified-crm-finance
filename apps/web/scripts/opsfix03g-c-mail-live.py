@@ -454,7 +454,7 @@ for label, session in denied_view_sessions:
     assert "messages" not in response.text and "unmatched" not in response.text
 
 attachment_path = "/api/productions/mail/attachments/" + rbac_attachment
-expected_attachment = rows('SELECT content FROM "ProductionMailAttachment" WHERE id=%s', (rbac_attachment,))[0][0]
+expected_attachment = bytes(rows('SELECT content FROM "ProductionMailAttachment" WHERE id=%s', (rbac_attachment,))[0][0])
 assert expected_attachment == b"E4 loopback attachment"
 for label, session in [
     ("admin", admin),
