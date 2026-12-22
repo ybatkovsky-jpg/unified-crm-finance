@@ -13,7 +13,7 @@ import { requireSectionWrite } from '@/lib/auth/permissions'
 import { freshProductionActor, AccessError, productionError, lockProductionRow } from '@/lib/db/production-lifecycle'
 import { productionActionScope } from '@/lib/auth/production-actions'
 import { canWriteBom } from '@/lib/auth/roles'
-import { lockBom } from '@/lib/db/bom-guard'
+import { lockBomRows } from '@/lib/db/bom-guard'
 import { lockProjectRow } from '@/lib/db/project-open'
 import { NotFoundError } from '@/lib/db/errors'
 import { BomAccessError } from '@/lib/db/bom-guard'
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
         const part=await tx.bOMItem.findUnique({where:{id:input.bomItemId},select:{bomId:true,BOM:{select:{projectId:true}}}})
         if(!part)throw new NotFoundError('Строка спецификации не найдена.')
         if(input.productionId)await lockProductionRow(tx,input.productionId)
-        await lockBom(tx,part.bomId)
+        await lockBomRows(tx,part.bomId)
         await lockProjectRow(tx,part.BOM.projectId)
         const current=await tx.bOMItem.findUnique({where:{id:input.bomItemId},select:{bomId:true,BOM:{select:{projectId:true}}}})
         const project=await tx.project.findFirst({where:{id:part.BOM.projectId,deletedAt:null},select:{managerId:true}})
