@@ -318,7 +318,7 @@ export function ProductionList({ projectId, projectManagerId, canEdit = true, ca
             <div className="text-xs text-muted-foreground">
               {production.plannedStartDate && (
                 <span className="mr-3">
-                  План: с {new Date(production.plannedStartDate).toLocaleDateString("ru-RU")}
+                  План: с {new Date(production.plannedStartDate).toLocaleDateString("ru-RU", { timeZone: "UTC" })}
                 </span>
               )}
               {production.plannedEndDate && (
