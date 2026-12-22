@@ -10,7 +10,12 @@ import { warehouse } from '../../../../../lib/db/warehouse'
 import type { TransactionInput } from '../../../../../lib/db/warehouse'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
-import { requireBomAccess } from '@/lib/auth/bom-access'
+import { freshProductionActor, AccessError, productionError, lockProductionRow } from '@/lib/db/production-lifecycle'
+import { productionActionScope } from '@/lib/auth/production-actions'
+import { canWriteBom } from '@/lib/auth/roles'
+import { lockBom } from '@/lib/db/bom-guard'
+import { lockProjectRow } from '@/lib/db/project-open'
+import { NotFoundError } from '@/lib/db/errors'
 import { BomAccessError } from '@/lib/db/bom-guard'
 
 interface RouteParams {
@@ -49,10 +54,6 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     if (body.bomItemId !== undefined && body.bomItemId !== null && typeof body.bomItemId !== 'string') return NextResponse.json({ error: 'Validation failed', message: 'bomItemId must be a string.' }, { status: 400 })
     if(body.productionId!==undefined&&(typeof body.productionId!=='string'||!body.productionId||body.type!=='out'||typeof body.bomItemId!=='string'))
       return NextResponse.json({error:'Validation failed',message:'Наряд допустим только при списании по спецификации.'},{status:400})
-    if (['out','reserve','release'].includes(body.type) && typeof body.bomItemId === 'string') {
-      const forbidden = await requireBomAccess({ itemId: body.bomItemId }, 'write')
-      if (forbidden) return forbidden
-    }
     const input: TransactionInput = {
       type: body.type,
       quantity: body.quantity,
@@ -60,9 +61,36 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       productionId: body.productionId,
       notes: body.notes,
     }
-    const result = await warehouse.applyTransaction(id, input, undefined, undefined, undefined, undefined, { actorId: session.id, idempotencyKey: rawKey })
+    let live=session
+    const result = await warehouse.applyTransaction(id, input, undefined, undefined, undefined, undefined, { actorId: session.id, idempotencyKey: rawKey,
+      authorizeSession: async tx => {
+        live = await freshProductionActor(tx,session.id)
+        const denied = requireSectionWrite(live,'procurement')
+        if(denied)throw new AccessError(denied.status)
+        const elevated=live.roleCodes.some(role=>['admin','director','supply','storekeeper','technologist'].includes(role))
+        if(input.productionId){
+          if(productionActionScope(live.roleCodes,'issue')==='none')throw new AccessError(403)
+        }else if(!elevated&&(!live.roleCodes.includes('manager_designer')||input.type!=='out'||!input.bomItemId))throw new AccessError(403)
+      },
+      authorizeObject: async tx => {
+        if(!input.bomItemId||!['out','reserve','release'].includes(input.type))return
+        const part=await tx.bOMItem.findUnique({where:{id:input.bomItemId},select:{bomId:true,BOM:{select:{projectId:true}}}})
+        if(!part)throw new NotFoundError('Строка спецификации не найдена.')
+        if(input.productionId)await lockProductionRow(tx,input.productionId)
+        await lockBom(tx,part.bomId)
+        await lockProjectRow(tx,part.BOM.projectId)
+        const current=await tx.bOMItem.findUnique({where:{id:input.bomItemId},select:{bomId:true,BOM:{select:{projectId:true}}}})
+        const project=await tx.project.findFirst({where:{id:part.BOM.projectId,deletedAt:null},select:{managerId:true}})
+        if(!project||current?.bomId!==part.bomId||current.BOM.projectId!==part.BOM.projectId)throw new NotFoundError('Строка спецификации не найдена.')
+        if(input.productionId){
+          const p=await tx.production.findFirst({where:{id:input.productionId,projectId:part.BOM.projectId,deletedAt:null},select:{id:true}})
+          if(!p)throw new NotFoundError('Наряд не найден.')
+        }else if(!canWriteBom(live.roleCodes,project.managerId===live.id))throw new NotFoundError('Строка спецификации не найдена.')
+      }
+    })
     return NextResponse.json({ data: result.transaction, item: result.item }, { status: 201 })
   } catch (error) {
+    if(error instanceof AccessError)return productionError(error,'warehouse transaction')
     if(error instanceof BomAccessError)return NextResponse.json(await error.response.json(),{status:error.response.status})
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
