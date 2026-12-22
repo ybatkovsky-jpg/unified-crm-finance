@@ -32,3 +32,19 @@ Status: **DESIGN ONLY**. Items below are not implemented or waived by this docum
 No business-policy decisions are made by G4.0. When Vera/owner decide an item, add a dated entry below with owner, exact rule, affected scenarios and implementation gate; do not delete the original OPEN text.
 
 - _No decisions recorded in G4.0._
+
+## Owner decision log — 2026-12-23 (Asia/Vladivostok)
+
+Owner Yuri Sergeevich explicitly approved all seven recommended policies in the active conversation. Exact approval time was not supplied; do not infer a timestamp. Canonical record: [OWNER decisions](../../../OPS-FIX-03G-OWNER-DECISIONS.md), commit `a3f0e5fec77a61b12befb0075ada6527163e0855`.
+
+| ID | Approved rule | Status |
+|---|---|---|
+| OWNER-01 | Revenue on signed acceptance act | APPROVED |
+| OWNER-02 | Actual material consumption and performed work cost | APPROVED |
+| OWNER-03 | Weighted-average inventory cost | APPROVED |
+| OWNER-04 | Partial payments without overpayment, exact kopecks | APPROVED |
+| OWNER-05 | Separate claim and linked new production | APPROVED |
+| OWNER-06 | Controlled period reopening with reason and corrective operation | APPROVED |
+| OWNER-07 | Asia/Vladivostok UTC+10 business timezone | APPROVED |
+
+This entry supersedes earlier pending-policy status, not the historical observations or open implementation gaps. G4-STOCK-01 and G4-PROC-01 are P1 OPEN. G4-FIN-01A/B P0 CONFIRMED — FIX HOLD. G4-FIN-REMEDIATION-PLAN GO for design/documentation only. Runtime implementation, financial acceptance, G4-02…10, G5, main/fix/prod/merge/deploy/UAT08 remain HOLD. Effective runtime date and detailed migration rules not yet approved.
