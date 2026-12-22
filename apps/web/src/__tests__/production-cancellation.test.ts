@@ -1,5 +1,6 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest'
-const m=vi.hoisted(()=>({transaction:vi.fn(),lock:vi.fn(),leader:vi.fn()}))
+const m=vi.hoisted(()=>({transaction:vi.fn(),lock:vi.fn(),leader:vi.fn(),session:vi.fn()}))
+vi.mock('@/lib/auth/session',()=>({getSessionForUpdate:m.session,getSession:m.session}))
 vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:m.transaction}}))
 vi.mock('@/lib/auth/user-mutation',()=>({lockUserAdministration:m.lock,hasLiveLeadership:m.leader}))
 import {cancelProduction} from '@/lib/db/production-cancellation'
@@ -11,6 +12,7 @@ beforeEach(()=>{
  vi.resetAllMocks()
  m.transaction.mockImplementation(async fn=>fn(tx))
  m.leader.mockResolvedValue(true)
+ m.session.mockResolvedValue({id:'a',roleCodes:['director']})
  tx.$queryRaw.mockResolvedValueOnce([{one:1}]).mockResolvedValueOnce([{id:'p',projectId:'j',status:'active',deletedAt:null}]).mockResolvedValueOnce([{id:'j',status:'active',deletedAt:null}])
  tx.productionCancellation.findUnique.mockResolvedValue(null)
  tx.productionCancellation.create.mockResolvedValue(record)
@@ -28,9 +30,15 @@ describe('cancelProduction orchestration',()=>{
   expect(deps.processOutbox).toHaveBeenCalledWith('event')
  })
  it('rejects revoked leadership before writes',async()=>{
-  m.leader.mockResolvedValue(false)
+  m.session.mockResolvedValue({id:'a',roleCodes:['supply']})
   await expect(cancelProduction(input,deps)).rejects.toMatchObject({statusCode:403})
   expect(tx.productionCancellation.create).not.toHaveBeenCalled()
+  expect(deps.lockFinancialWriter).not.toHaveBeenCalled()
+ })
+ it('rejects revoked session before replay lookup',async()=>{
+  m.session.mockResolvedValue(null)
+  await expect(cancelProduction(input,deps)).rejects.toMatchObject({statusCode:401})
+  expect(tx.productionCancellation.findUnique).not.toHaveBeenCalled()
   expect(deps.lockFinancialWriter).not.toHaveBeenCalled()
  })
  it('does not process event after transaction failure',async()=>{
