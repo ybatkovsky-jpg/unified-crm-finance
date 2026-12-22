@@ -18,3 +18,5 @@ ROLE_VIEWPORT_MATRIX27, MANAGER_WRITE_FOREIGN6, REVOKED_MANAGER3, COMBINED_ROLE3
 Log e3-chrome-regression/console.txt, seed/loopback/server logs, report.json and PNGs.
 
 All runs used existing guarded local database name sequentially reset from clean accepted D8 template, never production. Each cycle used independent seed, fresh loopback mailbox and server processes; services stopped after each run. Raw cp1251 F/E4 console bytes preserved under raw/; other logs normalized UTF8. Final exact-SHA container CI log attached separately in this directory.
+
+Final exact-SHA container CI run50987440133 on a136bdfc: SUCCESS; smoke/image build/types+tests/pilot+backup recovery passed; legacy-upgrade and dependency-evidence skipped by design; legacy smoke markers preserved. Full log attached ci-50987440133.txt.
