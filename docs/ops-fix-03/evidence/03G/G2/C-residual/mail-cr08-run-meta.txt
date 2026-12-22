@@ -1,0 +1,8 @@
+prefix=mail04
+head=9555eb2d990742a449f4d0e4b08d98dc1a61bfe2
+started=2026-12-23T00:11:23.9011014+10:00
+serverpid=25020 mailpid=24392 health=200
+harness_exit=0
+server=stopped
+mail=stopped
+db=reset_to_clean_template
