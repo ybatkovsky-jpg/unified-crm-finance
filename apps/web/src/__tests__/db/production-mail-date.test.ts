@@ -140,3 +140,16 @@ describe('E2 scoped mail reads',()=>{
   })
  }
 })
+
+describe('F2 mail calendar parity',()=>{
+ it.each(['2026-02-29','2026-04-31','2026-01-01T00:00:00Z','2026-01-01T00:00:00+10:00',42,true,null,''])('rejects invalid confirmation %j before writes',async value=>{
+  await expect(confirmProductionMailDate('x',value,actor)).rejects.toMatchObject({statusCode:400})
+  expect(mocks.transaction).not.toHaveBeenCalled()
+  expect(mocks.update).not.toHaveBeenCalled()
+ })
+ it('stores leap date at UTC midnight',async()=>{
+  mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'active'},plannedStartDate:new Date('2028-02-01')})
+  await confirmProductionMailDate('x','2028-02-29',actor)
+  expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({plannedEndDate:new Date('2028-02-29T00:00:00Z')})}))
+ })
+})
