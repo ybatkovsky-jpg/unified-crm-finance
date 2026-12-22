@@ -335,7 +335,7 @@ def main() -> None:
         # A16 — approval, invoice payment contract/idempotency, bonus, then manual factual costs
         fixture.approve_invoice_payment()
         approval_row = h.one_dict(
-            'SELECT type,entityId,status,amount,"requestedBy","decidedBy","decidedAt" FROM "ApprovalRequest" WHERE id=%s',
+            'SELECT type,"entityId",status,amount,"requestedBy","decidedBy","decidedAt" FROM "ApprovalRequest" WHERE id=%s',
             (fixture.data["approvalId"],),
         )
         assert approval_row["type"] == "payment" and approval_row["entityId"] == invoice_id and approval_row["status"] == "approved", approval_row

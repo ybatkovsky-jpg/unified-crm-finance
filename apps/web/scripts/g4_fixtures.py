@@ -583,7 +583,7 @@ class G4StandardFixture:
             {"percent": 0.05, "amount": 25000, "notes": "G4-01A synthetic designer bonus; not company tariff"},
             expected=200,
         )
-        bonus = self.h.one_dict('SELECT id,amount,status,paidAt FROM "DesignerBonus" WHERE "projectId"=%s', (project_id,))
+        bonus = self.h.one_dict('SELECT id,amount,status,"paidAt" FROM "DesignerBonus" WHERE "projectId"=%s', (project_id,))
         assert bonus and float(bonus["amount"]) == 25000.0, bonus
         self._p(
             "PATCH",
