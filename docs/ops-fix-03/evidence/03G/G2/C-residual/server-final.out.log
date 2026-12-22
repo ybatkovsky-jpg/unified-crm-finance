@@ -1,0 +1,11 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3173
+- Network:       http://127.0.0.1:3173
+✓ Ready in 967ms
+✓ Running next.config.ts took 81ms
+prisma:error 
+Invalid `prisma.production.update()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionHistory\" violates check constraint \"g2cr07_36a3706e9c91436bb1b3846b5de036b9\"", severity: "ERROR", detail: Some("Failing row contains (30, 824f4954-a0db-4def-baa4-187f2191b507, Production, 824f4954-a0db-4def-baa4-187f2191b507, f19c23d7-18f5-4288-96a1-c880b2db2d79, update, UPDATE, 39657, {progress}, {\"id\": \"824f4954-a0db-4def-baa4-187f2191b507\", \"type\": \"PLATE\", ..., {\"id\": \"824f4954-a0db-4def-baa4-187f2191b507\", \"type\": \"PLATE\", ..., 2026-12-22 17:46:01.423+10)."), column: None, hint: None }), transient: false })
