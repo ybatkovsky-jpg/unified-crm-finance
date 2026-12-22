@@ -116,3 +116,15 @@ Owner reports E2/E4 local PASS on c645b6859465eaa50f6c4f35462965e16137ab78 (24/2
 
 ## E3 initial Chrome matrix — observed owner evidence
 Verification checkout 91bf1ce4e5eab15e2df56dfd07931691773b6fb6: fresh D8 clone unified_crm_03e_verify, seed exit 0, Next build exit 0, loopback health 200, Python Chrome exit 0, E3_CHROME_ROLE_VIEWPORT_MATRIX_PASS 27. Nine accounts × 360/768/1440; 27 PNGs (42–176 KB), report SHA matches. Owner visual spot check T/360 confirms assigned-stage start and no lifecycle buttons. Matrix requests GET only after synthetic setup. Evidence local .crm-monitor/opsfix03e-ui-evidence/opsfix03e-chrome-91bf1ce4-0239e6f4-4371-4fa8-a9ea-e6efa98b3571/; not independently retrieved. Server stopped. Initial matrix ACCEPTED; full E3/E HOLD. Remaining gates: real positive UI writes and persisted readback; actual stale-role/session denial with unchanged state and visible feedback; foreign object navigation and network scope; combined roles; warehouse addressed controls and mail/partner surfaces; keyboard/focus; final exact-SHA regression/build/container CI and sanitized evidence. No waiver or deployment authorization.
+
+## Expanded E3 candidate — READY for initial expanded local verification, not acceptance
+Initial evidence published on acceptance/opsfix-03e-evidence at 47903887fcfab8aa6d89978b339bf6555210dab9, docs/ops-fix-03/evidence/03E/chrome-initial/. Preserve it. Expanded executable candidate 9a9d7b7c936b3b112ead08baa877bb71e5d01d1a; use exact docs successor SHA from handoff. Fresh D8 clone, fresh seed, exact candidate build and loopback server, then python scripts/opsfix03e-chrome.py as above. Optional OPS03E_CHROME_OUTPUT parent directory. Do not run E4 live harness on same clone before Chrome. Expected markers (not observed):
+- E3_CHROME_ROLE_VIEWPORT_MATRIX_PASS 27
+- E3_CHROME_MANAGER_WRITE_FOREIGN_PASS 6
+- E3_CHROME_REVOKED_MANAGER_PASS 3
+- E3_CHROME_COMBINED_ROLE_PASS 3
+- E3_CHROME_PARTNER_MAIL_CONTROLS_PASS 5
+- E3_CHROME_WAREHOUSE_ADDRESSED_PASS 1
+- E3_CHROME_PARTNER_CONFIRM_PASS 1
+- E3_CHROME_KEYBOARD_FOCUS_PASS 1
+Total 47 report cases. Stop at first failure, preserve partial report and sanitized logs. Warehouse UI MVP accepts explicit production/BOM identifiers from work assignment; no new project read privileges or server policy changes. Server validates scope and capacity. No searchable selector yet. Mail actual send/sync/attach UI and denied partner confirmation still open; E4 API evidence does not substitute. Warehouse and keyboard scenarios currently at 360 only; partner confirmation at 768. Expanded script runtime compatibility and new UI tsc/full/build/CI unverified. Full E verdict HOLD.
