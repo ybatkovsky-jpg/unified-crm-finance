@@ -273,6 +273,53 @@ with sync_playwright() as pw:
             finally:
                 ctx.close()
             print("E3_CHROME_WAREHOUSE_ADDRESSED_PASS",1)
+            # Partner confirmation through actual UI, then persisted readback.
+            ctx=browser.new_context(viewport={"width":768,"height":900},locale="ru-RU")
+            try:
+                login(ctx,"OPS03E_S","supply")
+                page=ctx.new_page()
+                page.goto(origin+"/projects/"+projects[0],wait_until="networkidle")
+                card=page.locator(f'[data-production-id="{partner["id"]}"]')
+                card.wait_for()
+                endpoint="/api/productions/"+partner["id"]
+                with page.expect_response(lambda r:r.url==origin+endpoint and r.request.method=="PATCH") as pending:
+                    card.get_by_role("button",name="Подтвердить наличие материалов партнёра").click()
+                assert pending.value.status==200
+                saved=call(admin,"GET",endpoint)
+                assert saved["partnerMaterialsConfirmedAt"]
+                page.reload(wait_until="networkidle")
+                card.wait_for()
+                assert card.get_by_role("button",name="Подтвердить наличие материалов партнёра").count()==0
+                report.append({"case":"partner-confirmation-persisted","width":768,"status":"PASS"})
+            finally:
+                ctx.close()
+            print("E3_CHROME_PARTNER_CONFIRM_PASS",1)
+            # Keyboard modal trap and focus restoration on a pristine planning fixture.
+            ctx=browser.new_context(viewport={"width":360,"height":900},locale="ru-RU")
+            try:
+                login(ctx,"ADMIN","admin")
+                page=ctx.new_page()
+                project,pid,_=fixtures[1]
+                page.goto(origin+"/projects/"+project,wait_until="networkidle")
+                card=page.locator(f'[data-production-id="{pid}"]')
+                trigger=card.get_by_role("button",name=re.compile("Удалить наряд"))
+                trigger.focus()
+                page.keyboard.press("Enter")
+                dialog=page.get_by_role("alertdialog")
+                dialog.wait_for()
+                for key in ["Tab"]*5+["Shift+Tab"]*5:
+                    page.keyboard.press(key)
+                    assert dialog.evaluate("(el)=>el.contains(document.activeElement)")
+                page.keyboard.press("Escape")
+                dialog.wait_for(state="hidden")
+                page.wait_for_function("(id)=>document.activeElement?.closest('[data-production-id]')?.getAttribute('data-production-id')===id",arg=pid)
+                assert trigger.evaluate("(el)=>document.activeElement===el")
+                assert call(admin,"GET","/api/productions/"+pid)["status"]=="planning"
+                report.append({"case":"delete-dialog-keyboard-focus","width":360,"status":"PASS"})
+            finally:
+                ctx.close()
+            print("E3_CHROME_KEYBOARD_FOCUS_PASS",1)
+
 
 
         finally:
