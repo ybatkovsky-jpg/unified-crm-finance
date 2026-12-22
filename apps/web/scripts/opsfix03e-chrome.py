@@ -320,6 +320,11 @@ with sync_playwright() as pw:
                 dialog.wait_for()
                 for key in ["Tab"]*5+["Shift+Tab"]*5:
                     page.keyboard.press(key)
+                    # Base UI may briefly focus a sentinel while wrapping focus.
+                    page.wait_for_function(
+                        "(el)=>el.contains(document.activeElement)",
+                        arg=dialog.element_handle(), timeout=1000
+                    )
                     assert dialog.evaluate("(el)=>el.contains(document.activeElement)")
                 page.keyboard.press("Escape")
                 dialog.wait_for(state="hidden")
