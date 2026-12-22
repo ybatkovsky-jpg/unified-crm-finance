@@ -31,9 +31,11 @@ const mailSelect = {
   Attachment: { select: { id: true, name: true, size: true } },
 } as const
 
-export function listProductionMail(productionId: string | null) {
+export function listProductionMail(productionId: string | null, actor:SessionUser) {
+  const scope=productionActionScope(actor.roleCodes,'view')
+  if(scope==='none'||(productionId===null&&productionActionScope(actor.roleCodes,'mail')!=='all'))throw new AccessError(403)
   return prisma.productionMail.findMany({
-    where: { productionId, ...(productionId == null ? { direction: 'incoming' } : {}) },
+    where: { productionId, ...(productionId == null ? { direction: 'incoming' } : {Production:{deletedAt:null,Project:{deletedAt:null,...(scope==='own'?{managerId:actor.id}:{})}}}) },
     select: mailSelect,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 50,
@@ -211,9 +213,11 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
   }, { isolationLevel: 'ReadCommitted' })
 }
 
-export async function getProductionMailAttachment(id: string) {
-  return prisma.productionMailAttachment.findUnique({
-    where: { id },
+export async function getProductionMailAttachment(id: string,actor:SessionUser) {
+  const scope=productionActionScope(actor.roleCodes,'view')
+  if(scope==='none')throw new NotFoundError('Вложение не найдено.')
+  return prisma.productionMailAttachment.findFirst({
+    where: { id,Mail:{Production:{deletedAt:null,Project:{deletedAt:null,...(scope==='own'?{managerId:actor.id}:{})}}} },
     select: { name: true, content: true, Mail: { select: { productionId: true } } },
   })
 }
