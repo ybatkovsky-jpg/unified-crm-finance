@@ -8,16 +8,19 @@ const mocks = vi.hoisted(() => ({
   findProduction: vi.fn(),
   update: vi.fn(),
   queryRaw: vi.fn(),
+  readiness: vi.fn(),
+  partner: vi.fn(),
   createIdempotent: vi.fn(),
   processOutbox: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session }))
 vi.mock('@/lib/db/prisma', () => {
- const tx={project:{findFirst:mocks.findProject},production:{findFirst:mocks.findProduction,update:({where,data}:any)=>mocks.update(where.id,data)},$queryRaw:mocks.queryRaw}
+ const tx={counterparty:{findFirst:mocks.partner},project:{findFirst:mocks.findProject},production:{findFirst:mocks.findProduction,update:({where,data}:any)=>mocks.update(where.id,data)},$queryRaw:mocks.queryRaw}
  return {prisma:{...tx,$transaction:async(fn:any)=>fn(tx)}}
 })
 vi.mock('@/lib/db/projects', () => ({ getProjectManagerId: async () => 'manager-1' }))
+vi.mock('@/lib/db/production-readiness-query',()=>({readProductionReadiness:mocks.readiness}))
 vi.mock('@/lib/db/order-kickoff', () => ({ requireOrderKickoff: vi.fn() }))
 vi.mock('@/lib/db/production', () => ({
   productions: { create: mocks.create, findUnique: mocks.findProduction, update: mocks.update },
@@ -39,6 +42,7 @@ function request(method: 'POST' | 'PATCH', body: object) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.readiness.mockResolvedValue({productionFullyCovered:false})
   mocks.session.mockResolvedValue({ id: 'supply-1', roleCodes: ['supply'] })
   mocks.findProject.mockResolvedValue({ id: 'project-1', managerId: 'manager-1' })
   mocks.findProduction.mockResolvedValue({
@@ -88,7 +92,7 @@ it('не запускает наряд из наших материалов до
   expect(mocks.update).not.toHaveBeenCalled()
 })
 
-it('разрешает запуск после доставки и фиксирует фактическую дату на сервере', async () => {
+it('разрешает запуск после доставки и полного собственного покрытия', async () => {
   mocks.findProduction.mockResolvedValue({
     id: 'production-1',
     projectId: 'project-1',
@@ -96,6 +100,7 @@ it('разрешает запуск после доставки и фиксир�
     materialMode: 'our_materials',
     materialsReceivedAt: new Date(),
   })
+  mocks.readiness.mockResolvedValue({productionFullyCovered:true})
   mocks.update.mockResolvedValue({ id: 'production-1',projectId:'project-1' })
   const response = await PATCH(request('PATCH', { status: 'active' }), {
     params: Promise.resolve({ id: 'production-1' }),
@@ -112,4 +117,25 @@ it('denies a role-wide production write before looking up the object',async()=>{
  mocks.session.mockResolvedValue({id:'tech',roleCodes:['technologist']})
  const r=await POST(request('POST',{title:'Нет права'}),{params:Promise.resolve({id:'project-1'})})
  expect(r.status).toBe(403);expect(mocks.findProject).not.toHaveBeenCalled();expect(mocks.create).not.toHaveBeenCalled()
+})
+
+it('rejects delivered but partially covered own demand',async()=>{
+ mocks.findProduction.mockResolvedValue({id:'production-1',projectId:'project-1',status:'planning',materialMode:'our_materials',materialsReceivedAt:new Date()})
+ const r=await PATCH(request('PATCH',{status:'active'}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(409);expect(mocks.update).not.toHaveBeenCalled()
+})
+it('rejects partner activation with date confirmation only',async()=>{
+ mocks.findProduction.mockResolvedValue({id:'production-1',projectId:'project-1',status:'planning',materialMode:'partner_materials',partnerId:'partner-1',partnerConfirmedAt:new Date(),partnerMaterialsConfirmedAt:null})
+ const r=await PATCH(request('PATCH',{status:'active'}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(409);expect(mocks.update).not.toHaveBeenCalled()
+})
+it('allows confirmed partner activation without own allocation',async()=>{
+ mocks.findProduction.mockResolvedValue({id:'production-1',projectId:'project-1',status:'planning',materialMode:'partner_materials',partnerId:'partner-1',partnerMaterialsConfirmedAt:new Date()})
+ mocks.update.mockResolvedValue({id:'production-1',projectId:'project-1'})
+ const r=await PATCH(request('PATCH',{status:'active'}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(200);expect(mocks.readiness).not.toHaveBeenCalled()
+})
+it('rejects combined partner confirmation and activation',async()=>{
+ const r=await PATCH(request('PATCH',{status:'active',partnerMaterialsConfirmed:true}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(400);expect(mocks.update).not.toHaveBeenCalled()
 })
