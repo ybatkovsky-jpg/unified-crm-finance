@@ -92,5 +92,35 @@ c1=req(a,"POST",cp+"/cancel",cbody,200); row1=rows('select status from "Producti
 c2=req(a,"POST",cp+"/cancel",cbody,200); row2=rows('select status from "Production" where id=%s',(cprod["id"],))+rows('select "actorId",reason,"previousStatus","createdAt" from "ProductionCancellation" where "productionId"=%s',(cprod["id"],)); assert row2==row1
 before=snap(cprod["id"]); req(a,"PATCH",cp,{"notes":"must not change"},409); req(a,"PATCH",cp,{"status":"active"},409); req(a,"DELETE",cp,None,409); assert snap(cprod["id"])==before
 print("CR09_CANCELLATION_PASS",c1.status_code,c2.status_code,flush=True)
-print(json.dumps(dict(result="PARTIAL_PASS",cr=["CR01","CR03","CR04","CR06","CR07","CR09"],sha=e["OPS03G_C_SHA"])),flush=True)
+
+# CR-02 quantitative readiness -> active -> mandatory stages -> completion.
+bom=e["OPS03G_C_BOM_ITEM_ID"]; stock=e["OPS03G_C_STOCK_ID"]
+rp,rprod,_=create()
+req(a,"POST","/api/warehouse/"+stock+"/transactions",dict(type="in",quantity=20,idempotencyKey=str(uuid.uuid4())),201)
+req(a,"PUT",rp+"/allocation",dict(bomItemId=bom,quantity=3),200)
+assert req(a,"GET",rp+"/readiness",None).json()["data"]["productionFullyCovered"] is False
+unchanged("PATCH",rp,{"status":"active"},409,rprod["id"])
+req(a,"POST",rp+"/reserve",dict(warehouseItemId=stock,bomItemId=bom,quantity=3,reason="G2 CR positive",idempotencyKey=str(uuid.uuid4())),201)
+assert req(a,"GET",rp+"/readiness",None).json()["data"]["productionFullyCovered"] is True
+req(a,"PATCH",rp,{"status":"active"},200)
+stages={x["code"]:"/api/stages/"+x["id"] for x in rprod["ProductionStage"]}
+req(a,"PATCH",rp,{"status":"completed"},409)
+for code in ["ZAKAZ_MATERIALOV","POSTUPLENIE","RASKROY","POLIROVKA","KONTROL_KACHESTVA","UPAKOVKA"]:
+ req(a,"PATCH",stages[code],{"status":"active"},200)
+ if code=="UPAKOVKA":
+  req(a,"PATCH",rp,{"status":"completed"},409)
+ req(a,"PATCH",stages[code],{"status":"completed"},200)
+done=req(a,"GET",rp,None).json()["data"]
+assert done["status"]=="completed" and done["progress"]==100 and done["actualEndDate"],(done["status"],done["progress"],done["actualEndDate"])
+print("CR02_LIFECYCLE_POSITIVE_PASS",flush=True)
+
+# CR-05 completed production terminal immutability, full snapshots unchanged.
+for body in [{"status":"active"},{"status":"completed"},{"materialMode":"partner_materials"},{"type":"COUNTERTOP"},{"notes":"late"},{"progress":100},{"partnerId":None},{"attributes":{"x":1}},{"materialsReceived":True}]:
+ unchanged("PATCH",rp,body,409,rprod["id"])
+unchanged("DELETE",rp,None,409,rprod["id"])
+unchanged("PATCH",stages["DOSTAVKA"],{"status":"active"},409,rprod["id"])
+unchanged("DELETE",stages["MONTAZH"],None,409,rprod["id"])
+assert req(a,"GET",rp,None).json()["data"]==done
+print("CR05_COMPLETED_TERMINAL_PASS",flush=True)
+print(json.dumps(dict(result="PASS",cr=["CR01","CR02","CR03","CR04","CR05","CR06","CR07","CR09"],sha=e["OPS03G_C_SHA"])),flush=True)
 db.close()
