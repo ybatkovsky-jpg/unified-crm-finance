@@ -85,6 +85,11 @@ try:
     req(m,"PATCH",path,dict(plannedEndDate=""))
     assert get(a,path)["plannedEndDate"] is None
     print("F_DATE_CREATE_PATCH_REPLAY_PASS")
+    for body in [{},{"notes":"valid","id":"spoof"},{"notes":"valid","attributes":[]},{"notes":"valid","attributes":None},{"notes":"valid","status":None},{"notes":"valid","partnerId":" "},{"notes":"valid","partnerId":"missing-"+key()},{"progress":101},{"progress":-1},{"progress":"12"}]:
+        reject(a,"PATCH",path,body)
+    req(a,"PATCH",path,dict(progress=12.5))
+    assert get(a,path)["progress"]==12.5
+    print("F_FIELDS_PRODUCTION_ATOMIC_PASS")
     mail=path+"/mail"
     req(supply,"POST",mail,dict(action="send",requestId=key(),note="F synthetic"),201)
     req(supply,"POST",mail,dict(action="sync"))
@@ -94,11 +99,6 @@ try:
     req(supply,"POST",mail,dict(action="confirm-date",date="2028-02-29"))
     assert get(a,path)["plannedEndDate"]=="2028-02-29T00:00:00.000Z"
     print("F_DATE_MAIL_PARITY_PASS")
-    for body in [{},{"notes":"valid","id":"spoof"},{"notes":"valid","attributes":[]},{"notes":"valid","attributes":None},{"notes":"valid","status":None},{"notes":"valid","partnerId":" "},{"notes":"valid","partnerId":"missing-"+key()},{"progress":101},{"progress":-1},{"progress":"12"}]:
-        reject(a,"PATCH",path,body)
-    req(a,"PATCH",path,dict(progress=12.5))
-    assert get(a,path)["progress"]==12.5
-    print("F_FIELDS_PRODUCTION_ATOMIC_PASS")
     stage=get(a,path+"/stages")[0]
     sp="/api/stages/"+stage["id"]
     for body in [{},{"status":None},{"status":""},{"status":False},{"status":"completed","completedAt":""},{"status":"completed","startDate":"2028-03-01","completedAt":"2028-02-29"},{"status":"active","completedAt":"2028-02-29"},{"notes":"valid","id":"spoof"}]:
