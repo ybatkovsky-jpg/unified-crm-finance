@@ -1,5 +1,6 @@
 """G2 C residual current-contract checks. Disposable local DB only."""
-import hashlib, json, os, re, subprocess, sys, uuid
+import hashlib, json, os, re, subprocess, sys, threading, uuid
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 import psycopg2
 from psycopg2 import sql
@@ -110,7 +111,16 @@ for code in ["ZAKAZ_MATERIALOV","POSTUPLENIE","RASKROY","POLIROVKA","KONTROL_KAC
  if code=="UPAKOVKA":
   req(a,"PATCH",rp,{"status":"completed"},409)
  req(a,"PATCH",stages[code],{"status":"completed"},200)
-req(a,"PATCH",rp,{"status":"completed"},200)
+second=requests.Session(); second.trust_env=False
+req(second,"POST","/api/auth/login",dict(email=e["ADMIN_EMAIL"],password=e["ADMIN_PASSWORD"]),200)
+gate=threading.Barrier(2)
+def finish(session_obj):
+ gate.wait(timeout=5)
+ return req(session_obj,"PATCH",rp,{"status":"completed"}).status_code
+with ThreadPoolExecutor(max_workers=2) as pool:
+ statuses=sorted(pool.map(finish,[a,second]))
+assert statuses==[200,409],statuses
+print("CR02_CONCURRENT_COMPLETION_PASS",statuses,flush=True)
 done=req(a,"GET",rp,None).json()["data"]
 assert done["status"]=="completed" and done["progress"]==100 and done["actualEndDate"],(done["status"],done["progress"],done["actualEndDate"])
 print("CR02_LIFECYCLE_POSITIVE_PASS",flush=True)
