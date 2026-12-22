@@ -170,7 +170,7 @@ try:
         browser = pw.chromium.launch(channel="chrome", headless=True)
         evidence["chrome"] = browser.version
         context = browser.new_context(
-            viewport={"width": 1440, "height": 960}, service_workers="block", reduced_motion="reduce"
+            viewport={"width": 1440, "height": 1600}, service_workers="block", reduced_motion="reduce"
         )
         context.add_cookies(
             [{"name": "pro_session", "value": admin.cookies["pro_session"], "url": origin, "httpOnly": True}]
@@ -222,7 +222,7 @@ try:
                 expect(card.get_by_role("button", name="Отменить наряд", exact=True)).to_have_count(0)
                 expect(card.get_by_role("button", name="Приостановить", exact=True)).to_have_count(0)
             for width in (360, 768, 1440):
-                page.set_viewport_size({"width": width, "height": 960})
+                page.set_viewport_size({"width": width, "height": 1600})
                 page.evaluate(
                     "()=>document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))"
                 )
