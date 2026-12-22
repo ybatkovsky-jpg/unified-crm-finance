@@ -1,0 +1,7 @@
+prefix=lifecycle04
+head=d854c424c89b7a7c92b256ec25874c5b0c4db10d
+started=2026-12-23T00:24:22.0118155+10:00
+serverpid=9364 health=200
+harness_exit=0
+server=stopped
+db=reset_to_clean_template
