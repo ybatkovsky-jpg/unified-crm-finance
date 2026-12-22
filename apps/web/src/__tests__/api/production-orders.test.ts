@@ -230,3 +230,19 @@ function describeCalendarParity(){
   expect(mocks.update).toHaveBeenCalledWith('production-1',expect.objectContaining({plannedEndDate:new Date('2028-02-29T00:00:00Z')}))
  })
 }
+
+for(const body of [{},{notes:'valid',id:'spoof'},{notes:'valid',attributes:[]},{notes:'valid',attributes:null},{notes:'valid',status:null},{notes:'valid',partnerId:' '},{notes:'valid',partnerId:'missing-partner'}]){
+ it('F3 rejects mixed or empty production command '+JSON.stringify(body),async()=>{
+  mocks.partner.mockResolvedValue(null)
+  const response=await PATCH(request('PATCH',body),{params:Promise.resolve({id:'production-1'})})
+  expect(response.status).toBe(400)
+  expect(mocks.update).not.toHaveBeenCalled()
+ })
+}
+it('F3 permits valid changed partner',async()=>{
+ mocks.partner.mockResolvedValue({id:'partner-1'})
+ mocks.update.mockResolvedValue({id:'production-1',projectId:'project-1'})
+ const response=await PATCH(request('PATCH',{partnerId:'partner-1'}),{params:Promise.resolve({id:'production-1'})})
+ expect(response.status).toBe(200)
+ expect(mocks.update).toHaveBeenCalledWith('production-1',expect.objectContaining({partnerId:'partner-1'}))
+})
