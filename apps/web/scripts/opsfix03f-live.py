@@ -85,6 +85,9 @@ try:
     req(m,"PATCH",path,dict(plannedEndDate=""))
     assert get(a,path)["plannedEndDate"] is None
     print("F_DATE_CREATE_PATCH_REPLAY_PASS")
+    for partner in [" ", "missing-"+key()]:
+        reject(a,"POST",collection,dict(base,partnerId=partner,idempotencyKey=key()))
+    print("F_CREATE_PARTNER_REFERENCE_PASS")
     for body in [{},{"notes":"valid","id":"spoof"},{"notes":"valid","attributes":[]},{"notes":"valid","attributes":None},{"notes":"valid","status":None},{"notes":"valid","partnerId":" "},{"notes":"valid","partnerId":"missing-"+key()},{"progress":101},{"progress":-1},{"progress":"12"}]:
         reject(a,"PATCH",path,body)
     req(a,"PATCH",path,dict(progress=12.5))
@@ -110,6 +113,11 @@ try:
     print("F_FIELDS_STAGE_ATOMIC_PASS")
     reject(m,"PATCH",path,dict(plannedEndDate="2028-03-02",materialsReceived=True),403)
     print("F_E_AUTH_ATOMIC_PASS")
+    for value in [0,-1,0.0000001,1e12,"1",True,None,{}]:
+        reject(a,"PUT",path+"/allocation",dict(bomItemId=e["OPS03E_BOM_ITEM_ID"],quantity=value))
+        reject(a,"POST",path+"/reserve",dict(bomItemId=e["OPS03E_BOM_ITEM_ID"],warehouseItemId=e["OPS03E_STOCK_ID"],quantity=value,reason="F quantity",idempotencyKey=key()))
+        reject(a,"POST","/api/warehouse/"+e["OPS03E_STOCK_ID"]+"/transactions",dict(type="in",quantity=value,idempotencyKey=key()))
+    print("F_QUANTITY_BOUNDARIES_PASS")
     print("F_LIVE_PASS")
 finally:
     db.close()
