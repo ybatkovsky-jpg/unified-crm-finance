@@ -1,0 +1,11 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3170
+- Network:       http://127.0.0.1:3170
+✓ Ready in 876ms
+✓ Running next.config.ts took 525ms
+prisma:error 
+Invalid `prisma.productionWorkflowOutbox.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionWorkflowOutbox\" violates check constraint \"c3_probe_3c00e0ffe1f84408ae4dccf001695d6f\"", severity: "ERROR", detail: Some("Failing row contains (fc6c271e-cd96-4662-971b-25a40993d603, production-cancelled:7408b130-8def-4ecd-aa96-2f7e25fc50c0, production:cancelled, 7408b130-8def-4ecd-aa96-2f7e25fc50c0, f438a7f0-8204-462c-8eff-bc87c36c2456, f19c23d7-18f5-4288-96a1-c880b2db2d79, pending, 0, null, 2026-12-22 07:32:16.47, null, 2026-12-22 07:32:16.47, null)."), column: None, hint: None }), transient: false })
