@@ -1,6 +1,6 @@
 # OPS-FIX-03G G4.0 — Integrated UAT design / catalog (DRAFT FOR VERA APPROVAL)
 
-Status: **G4.0 APPROVED; G4-B0 ACCEPTED WITH FOLLOW-UP; G4-B0.1 read-only recon delivered for review; G4.1A/G4.1B harness implementation and G4.2 execution HOLD.** Prepared after Vera's G2 final functional acceptance (candidate `c8aa944436d44d658b2221192075a6429d829221`, runtime baseline `a136bdfc82630187ba3d9889c99db4657cfd2233`). No new harness or runtime change, no G4 execution PASS claimed. Vera's required corrections (cost-source mutual exclusion, positive notification scenario, real device viewport sizes) are incorporated; B0 package is under `B0/`; B0.1 follow-up is under `B0.1/`.
+Status: **G4.0 APPROVED; G4-B0/B0.1 ACCEPTED FOR G4-01A; Vera authorized G4.1A harness implementation; G4.1B and G4.2 execution remain HOLD pending review of the new test-only candidate.** Candidate harness commit `97e3cfbd50fdcb8db92626f06d19acf412173304` on `wip/ops-fix-03g` (from candidate `c8aa944436d44d658b2221192075a6429d829221`, runtime baseline `a136bdfc82630187ba3d9889c99db4657cfd2233`). No runtime/schema/dependency change and no G4 execution PASS claimed yet. Vera's required corrections are incorporated; B0 is under `B0/`, B0.1 under `B0.1/`, and the new test-only harness review package is under `G4.1A/`.
 
 Documents in this package:
 
