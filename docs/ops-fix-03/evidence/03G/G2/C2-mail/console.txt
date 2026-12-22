@@ -1,0 +1,10 @@
+Error: `cookies` was called outside a request scope. Read more: https://nextjs.org/docs/messages/next-dynamic-api-wrong-context
+    at throwForMissingRequestStore (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\src\server\app-render\work-unit-async-storage.external.ts:469:9)
+    at cookies (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\src\server\request\cookies.ts:146:30)
+    at getSessionForUpdate (D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\auth\session.ts:35:23)
+    at freshProductionActor (D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\production-lifecycle.ts:54:20)
+    at async <anonymous> (D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\production-mail.ts:172:11)
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async status (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c2-mail-live.ts:43:9)
+    at async Promise.all (index 0)
+    at async main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c2-mail-live.ts:49:15)
