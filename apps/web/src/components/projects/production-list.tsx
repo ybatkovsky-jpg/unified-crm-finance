@@ -30,6 +30,7 @@ import { editable, incompleteFactoryStages } from "@/lib/db/production-policy"
 
 interface ProductionListProps {
   projectId: string
+  projectManagerId?: string | null
   canEdit?: boolean
   canEditStages?: boolean
   onUpdate?: () => void
@@ -73,12 +74,13 @@ function getStageStatusColor(status: string): string {
   return STAGE_STATUS_COLORS[status] || STAGE_STATUS_COLORS.pending
 }
 
-export function ProductionList({ projectId, canEdit = true, canEditStages = false, onUpdate }: ProductionListProps) {
+export function ProductionList({ projectId, projectManagerId, canEdit = true, canEditStages = false, onUpdate }: ProductionListProps) {
   const {me,isAdmin,isDirector,loading:meLoading}=useMe()
   const roles=meLoading?[]:me?.roleCodes??[]
   const leadership=!meLoading&&(isAdmin||isDirector)
   const materials=productionActionScope(roles,"materials")==="all"
-  const dates=productionActionScope(roles,"dates")!=="none"
+  const dateScope=productionActionScope(roles,"dates")
+  const dates=dateScope==="all"||(dateScope==="own"&&!!me?.id&&projectManagerId===me.id)
   const view=productionActionScope(roles,"view")!=="none"
   const [productions, setProductions] = useState<ProductionData[]>([])
   const [loading, setLoading] = useState(true)
