@@ -207,3 +207,6 @@ docker build -f apps/web/Dockerfile -t unified-crm-finance-web .
 ## OPS-FIX-03D verification candidate
 
 READY FOR LOCAL VERIFICATION only; see [isolated D runbook and acceptance matrix](apps/web/scripts/OPS-FIX-03D.md). PostgreSQL live, Chrome and exact-SHA CI are pending; immutable allocation edit audit is an explicit P1 operational acceptance gate. No production deployment authorized.
+
+### OPS-FIX-03D.8
+Allocation immutable audit candidate READY FOR LOCAL VERIFICATION; four additive migrations from C4, no historical backfill. Final verification matrix and commands: [D runbook](apps/web/scripts/OPS-FIX-03D.md). Final acceptance requires exact SHA evidence and CI; no waiver or deployment authorization.
