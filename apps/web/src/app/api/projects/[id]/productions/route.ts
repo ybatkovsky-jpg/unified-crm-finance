@@ -37,8 +37,8 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const session = await getSession()
-    const denied = requireSectionWrite(session, 'projects')
-    if (denied || !session) return denied!
+    productionActor(session)
+    if (!session) throw new Error('Unreachable session guard')
     const { id: projectId } = await params
 
     const projectProductions = await prisma.$transaction(async tx => {
