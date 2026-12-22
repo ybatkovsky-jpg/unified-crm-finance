@@ -77,7 +77,7 @@ export async function POST(request: Request, { params }: Params) {
           await createOutgoingMail(message, actor, production.updatedAt)
         } catch (error) {
           if (typeof error === 'object' && error && 'code' in error && error.code === 'P2002') {
-            const existing = await findOutgoingMail(mailId, id)
+            const existing = await findOutgoingMail(mailId, id, actor.id)
             if (existing) return NextResponse.json({ data: existing })
           }
           throw error
@@ -95,7 +95,7 @@ export async function POST(request: Request, { params }: Params) {
         return NextResponse.json({ data: sent }, { status: 201 })
       }
       case 'sync':
-        return NextResponse.json({ data: await syncProductionMailbox(actor.id) })
+        return NextResponse.json({ data: await syncProductionMailbox(actor.id,id) })
       case 'attach':
         if (!(productionActionScope(actor.roleCodes,'mail')==='all')) {
           return NextResponse.json({ error: 'Forbidden', message: 'Входящие без наряда распределяет снабженец или руководитель.' }, { status: 403 })
