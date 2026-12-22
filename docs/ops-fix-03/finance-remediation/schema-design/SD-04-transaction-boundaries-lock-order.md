@@ -1,6 +1,6 @@
 # SD-04 — Transaction boundaries and global lock order (design only)
 
-Status: detailed concurrency design; runtime unchanged/schema freeze HOLD. This must be reconciled with accepted CRM lock conventions **before** implementation.
+Status: detailed concurrency design; runtime unchanged/schema freeze HOLD. **PLAN.4 final global lock matrix with cycle analysis and auth freshness is [../final-design/P4-04-global-lock-matrix.md](../final-design/P4-04-global-lock-matrix.md); use that for final review.**
 
 ## Existing canonical convention (must not be broken)
 

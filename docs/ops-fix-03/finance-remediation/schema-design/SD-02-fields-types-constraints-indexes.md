@@ -1,6 +1,6 @@
 # SD-02 — Proposed fields, types, constraints, indexes (design HOLD)
 
-**Not final Prisma schema.** Types below are target logical/PostgreSQL proposals. IDs `String @id @default(cuid())` unless stated. Money ledger `BigInt` integer kopecks (positive/negative signed only where explicitly stated); quantities `BigInt` micros. Existing tables keep existing `Decimal(15,2)` amounts until additive migration/dual-write proves replacement; never mix units. `DateTime` UTC for instants; `businessDate DateTime @db.Date` means Vladivostok business date represented as date-only; `periodKey CHAR(7)` `YYYY-MM`.
+**PLAN.4 NOTE: SD-COR-01 closure changes one-act-per-obligation wording to AcceptanceAllocation and adds performer liability/suspense/opening fields; final authoritative spec is [../final-design/P4-02-consolidated-er-field-spec.md](../final-design/P4-02-consolidated-er-field-spec.md).** Not final Prisma schema. Types below are target logical/PostgreSQL proposals. IDs `String @id @default(cuid())` unless stated. Money ledger `BigInt` integer kopecks (positive/negative signed only where explicitly stated); quantities `BigInt` micros. Existing tables keep existing `Decimal(15,2)` amounts until additive migration/dual-write proves replacement; never mix units. `DateTime` UTC for instants; `businessDate DateTime @db.Date` means Vladivostok business date represented as date-only; `periodKey CHAR(7)` `YYYY-MM`.
 
 ## Enums (proposal)
 

@@ -1,6 +1,6 @@
 # SD-03 — Financial registers and posting rules (design only)
 
-Status: detailed design for review; no runtime/schema execution. Every command is idempotent, atomic, authorized and append-only (see SD-04/05). `+` increases, `−` decreases. Ledger money is integer kopecks; quantities integer micro-units. **One signed convention:** ORIGINAL positive, REVERSAL negative with `reversalOfId`; original stays posted; sums count every posted signed row once. No `status=REVERSED` subtraction in addition (ARCH-COR-04).
+Status: **PLAN.3 detailed history; PLAN.4 final posting rules in [../final-design/P4-03-final-posting-matrix.md](../final-design/P4-03-final-posting-matrix.md) supersede this file where different (multiple allocation acts; DesignerBonusEarned separate event; performer accrual/partial settlement; suspense governance; opening AR).** No runtime/schema execution. Every command is idempotent, atomic, authorized and append-only (see SD-04/05). `+` increases, `−` decreases. Ledger money is integer kopecks; quantities integer micro-units. **One signed convention:** ORIGINAL positive, REVERSAL negative with `reversalOfId`; original stays posted; sums count every posted signed row once. No `status=REVERSED` subtraction in addition (ARCH-COR-04).
 
 ## Register map
 

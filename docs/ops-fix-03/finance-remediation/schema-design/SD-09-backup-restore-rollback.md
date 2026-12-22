@@ -1,6 +1,6 @@
 # SD-09 — Backup, restore and rollback design (no execution in PLAN.3)
 
-Status: design only; no backups/restores/migrations executed by this package. Production DB access, snapshot content and secrets are not in evidence repo. Separate owner GO required for rehearsal on real snapshot/production window.
+Status: design only; no backups/restores/migrations executed by this package. **PLAN.4 rollback rule supersedes L5: after new-format business operations commit, old-code rollback is forbidden without compatibility proof/proven no new rows; see [../final-design/P4-10-implementation-readiness-report.md](../final-design/P4-10-implementation-readiness-report.md) §4.** Separate owner GO required for rehearsal on real snapshot/production window.
 
 ## 1. Backup strategy before any authorized migration/cutover
 

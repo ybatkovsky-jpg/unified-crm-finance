@@ -744,5 +744,185 @@ class Plan3ResidualTests(unittest.TestCase):
         self.assertEqual(rebuilt.snapshot(), l.snapshot())
 
 
+class Plan4FinalDesignTests(unittest.TestCase):
+    """ORT-36..ORT-42 for PLAN.4 final design readiness."""
+
+    def test_ORT36_multiple_partial_acts_per_one_obligation_with_allocations(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        # One contractual obligation ob1, two acceptance allocations for its two partial acts.
+        l.incur_performed_work_cost("installation", o.kopecks("90000.00"), "cost-a1", T,
+                                    obligation_id="ob1", allocation_id="alloc-a1")
+        l.incur_performed_work_cost("installation", o.kopecks("150000.00"), "cost-a2", T,
+                                    obligation_id="ob1", allocation_id="alloc-a2")
+        l.recognize_acceptance_act("a1", o.kopecks("200000.00"), T, obligation_id="ob1", allocation_id="alloc-a1")
+        s1 = l.snapshot()
+        self.assertEqual(s1["recognizedDirectCostKopecks"], o.kopecks("90000.00"))
+        self.assertEqual(s1["wipCostKopecks"], o.kopecks("150000.00"))
+        self.assertEqual(s1["actResults"]["a1"]["grossProfitKopecks"], o.kopecks("110000.00"))
+        self.assertEqual(s1["actResults"]["a1"]["grossMarginPercent"], 55)
+        l.recognize_acceptance_act("a2", o.kopecks("300000.00"), T, obligation_id="ob1", allocation_id="alloc-a2")
+        s2 = l.snapshot()
+        self.assertEqual(s2["revenueRecognizedKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(s2["recognizedDirectCostKopecks"], o.kopecks("240000.00"))
+        self.assertEqual(s2["wipCostKopecks"], 0)
+        self.assertEqual(s2["actResults"]["a2"]["grossProfitKopecks"], o.kopecks("150000.00"))
+        self.assertEqual(s2["actResults"]["a2"]["grossMarginPercent"], 50)
+        self.assertEqual(l.signed_acts["a1"]["obligationId"], "ob1")
+        self.assertEqual(l.signed_acts["a2"]["obligationId"], "ob1")
+        self.assertEqual(l.signed_acts["a1"]["allocationId"], "alloc-a1")
+        self.assertEqual(l.signed_acts["a2"]["allocationId"], "alloc-a2")
+
+    def test_ORT37_act_then_full_payment_then_single_bonus_accrual(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("act", o.kopecks("500000.00"), T)
+        l.receive_customer_cash(o.kopecks("150000.00"), "final", T)
+        before = l.snapshot()
+        self.assertEqual(before["recognizedDirectCostKopecks"], 0)
+        self.assertEqual(before["customerAdvancesKopecks"], 0)
+        self.assertEqual(before["earnedReceivableKopecks"], 0)
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        after = l.snapshot()
+        self.assertEqual(after["recognizedDirectCostKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(after["accruedLiabilityKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(after["actResults"]["act"]["recognizedCostKopecks"], o.kopecks("25000.00"))
+        # replay same event id is idempotent; a second distinct bonus event is rejected
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        self.assertEqual(l.snapshot(), after)
+        with self.assertRaises(o.DuplicateKeyConflict):
+            l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus-again", T)
+        self.assertEqual(l.snapshot(), after)
+        self.assertEqual(after["cash"]["receivedKopecks"], o.kopecks("500000.00"))
+
+    def test_ORT38_full_payment_then_act_then_single_bonus_accrual(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("500000.00"), "prepay-full", T)
+        self.assertEqual(l.snapshot()["customerAdvancesKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(l.snapshot()["revenueRecognizedKopecks"], 0)
+        with self.assertRaises(o.PolicyError):
+            l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "too-early", T)
+        self.assertEqual(l.snapshot()["recognizedDirectCostKopecks"], 0)
+        l.recognize_acceptance_act("act", o.kopecks("500000.00"), T)
+        s_act = l.snapshot()
+        self.assertEqual(s_act["revenueRecognizedKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(s_act["customerAdvancesKopecks"], 0)
+        self.assertEqual(s_act["earnedReceivableKopecks"], 0)
+        self.assertEqual(s_act["recognizedDirectCostKopecks"], 0)
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        after = l.snapshot()
+        self.assertEqual(after["recognizedDirectCostKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(after["accruedLiabilityKopecks"], o.kopecks("25000.00"))
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        self.assertEqual(l.snapshot(), after)
+        with self.assertRaises(o.DuplicateKeyConflict):
+            l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus-again", T)
+        self.assertEqual(l.snapshot(), after)
+
+    def test_ORT39_opening_receivable_is_not_new_revenue(self):
+        l = ledger()
+        opening = o.kopecks("100000.00")
+        l.import_opening_earned_receivable(opening, "opening-ar", T)
+        s = l.snapshot()
+        self.assertEqual(s["revenueRecognizedKopecks"], 0)
+        self.assertEqual(s["earnedReceivableKopecks"], opening)
+        self.assertEqual(s["openingReceivableKopecks"], opening)
+        self.assertEqual(s["openingBalanceEquityKopecks"], opening)
+        self.assertEqual(s["cash"]["receivedKopecks"], 0)
+        l.receive_customer_cash(opening, "settle-opening", T)
+        after = l.snapshot()
+        self.assertEqual(after["revenueRecognizedKopecks"], 0)
+        self.assertEqual(after["earnedReceivableKopecks"], 0)
+        self.assertEqual(after["openingReceivableKopecks"], 0)
+        self.assertEqual(after["cash"]["receivedKopecks"], opening)
+        self.assertEqual(after["openingBalanceEquityKopecks"], opening)
+        # opening receivable import replay is idempotent
+        l.import_opening_earned_receivable(opening, "opening-ar", T)
+        self.assertEqual(l.snapshot(), after)
+
+    def test_ORT40_performed_work_accrual_and_partial_settlement(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("act", o.kopecks("500000.00"), T)
+        l.incur_performed_work_cost("delivery", o.kopecks("10000.00"), "delivery", T)
+        s = l.snapshot()
+        self.assertEqual(s["recognizedDirectCostKopecks"], o.kopecks("10000.00"))
+        self.assertEqual(s["accruedLiabilityKopecks"], o.kopecks("10000.00"))
+        self.assertEqual(s["liabilityByEvent"], {"delivery": o.kopecks("10000.00")})
+        l.pay_performed_work_cash(o.kopecks("6000.00"), "pay-part", T)
+        mid = l.snapshot()
+        self.assertEqual(mid["cash"]["spentKopecks"], o.kopecks("6000.00"))
+        self.assertEqual(mid["accruedLiabilityKopecks"], o.kopecks("4000.00"))
+        self.assertEqual(mid["liabilityByEvent"], {"delivery": o.kopecks("4000.00")})
+        self.assertEqual(mid["recognizedDirectCostKopecks"], o.kopecks("10000.00"))
+        l.pay_performed_work_cash(o.kopecks("4000.00"), "pay-rest", T)
+        end = l.snapshot()
+        self.assertEqual(end["cash"]["spentKopecks"], o.kopecks("10000.00"))
+        self.assertEqual(end["accruedLiabilityKopecks"], 0)
+        self.assertEqual(end["liabilityByEvent"], {})
+        self.assertEqual(end["recognizedDirectCostKopecks"], o.kopecks("10000.00"))
+        # payment above outstanding accrual is an explicit contractor prepayment asset, not cost
+        l.pay_performed_work_cash(o.kopecks("1000.00"), "prepay-worker", T)
+        extra = l.snapshot()
+        self.assertEqual(extra["contractorPrepaymentKopecks"], o.kopecks("1000.00"))
+        self.assertEqual(extra["recognizedDirectCostKopecks"], o.kopecks("10000.00"))
+
+    def test_ORT41_material_suspense_reason_term_and_approved_closure(self):
+        l = ledger()
+        l.receive_inventory_value("sheet", "30", 1050000, "in", T)
+        l.issue_to_workshop("sheet", "30", "issue", T)
+        l.consume_workshop_material("sheet", "18", "consume", T)
+        due = datetime(2027, 1, 19, 12, 0, tzinfo=UTC)
+        l.correct_material_cost_only("consume", "corr", T, "wrong project", "director",
+                                     responsible_by="accountant-1", resolution_due_at=due)
+        ev = l.events["corr"]
+        self.assertEqual(ev.payload["original"], "consume")
+        self.assertEqual(ev.payload["reason"], "wrong project")
+        self.assertEqual(ev.payload["approvedBy"], "director")
+        self.assertEqual(ev.payload["responsibleBy"], "accountant-1")
+        self.assertEqual(ev.payload["resolutionDueDate"], "2027-01-19")
+        pending = l.snapshot()
+        self.assertEqual(pending["materialSuspenseValueKopecks"], 630000)
+        self.assertFalse(pending["financialCloseReady"])
+        self.assertIn("UNRESOLVED_MATERIAL_SUSPENSE", pending["financialCloseBlockers"])
+        with self.assertRaises(o.ValidationError):
+            l.close_material_suspense_to_stock("sheet", "8", "bad-close", T, "", "director")
+        self.assertEqual(l.snapshot(), pending)
+        l.close_material_suspense_to_stock("sheet", "8", "close-1", T, "physical return to stock", "director")
+        part = l.snapshot()
+        self.assertEqual(part["materialSuspenseValueKopecks"], 350000)
+        self.assertEqual(part["materialSuspense"]["sheet"]["qtyMicro"], o.qty_micro("10"))
+        self.assertFalse(part["financialCloseReady"])
+        self.assertEqual(part["inventoryValueKopecks"], 280000)
+        l.close_material_suspense_to_stock("sheet", "10", "close-2", T, "remaining physical return", "director")
+        closed = l.snapshot()
+        self.assertEqual(closed["materialSuspenseValueKopecks"], 0)
+        self.assertEqual(closed["inventoryValueKopecks"], 630000)
+        self.assertEqual(closed["workshopWipValueKopecks"], 420000)
+        self.assertTrue(closed["financialCloseReady"])
+        self.assertEqual(closed["financialCloseBlockers"], [])
+        with self.assertRaises(o.ValidationError):
+            l.close_material_suspense_to_stock("sheet", "1", "close-too-much", T, "extra", "director")
+        self.assertEqual(l.snapshot(), closed)
+
+    def test_ORT42_rounding_allocation_conserves_document_total_and_precision(self):
+        self.assertEqual(o.allocate_rounding(100, [1, 1, 1]), [33, 33, 34])
+        self.assertEqual(sum(o.allocate_rounding(100, [1, 1, 1])), 100)
+        self.assertEqual(o.allocate_rounding(10, [1, 2, 3]), [2, 3, 5])
+        self.assertEqual(o.allocate_rounding(2, [1, 1, 1]), [1, 1, 0])
+        self.assertEqual(o.allocate_rounding(10, [0, 1, 1]), [0, 5, 5])
+        for total, weights in [(101, [1, 1, 1]), (99999, [3, 7, 11, 13]), (1, [1]), (0, [1, 2])]:
+            parts = o.allocate_rounding(total, weights)
+            self.assertEqual(sum(parts), total)
+            self.assertTrue(all(isinstance(x, int) and x >= 0 for x in parts))
+        self.assertEqual(o.kopecks("999999999999.99"), 99999999999999)
+        with self.assertRaises(o.ValidationError):
+            o.allocate_rounding(-1, [1])
+        with self.assertRaises(o.ValidationError):
+            o.allocate_rounding(10, [0, 0])
+        with self.assertRaises(o.ValidationError):
+            o.allocate_rounding(10, [1.5, 1])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

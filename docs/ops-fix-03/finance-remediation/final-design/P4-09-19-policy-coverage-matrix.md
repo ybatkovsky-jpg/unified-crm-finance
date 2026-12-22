@@ -1,0 +1,32 @@
+# P4-09 — Coverage matrix all 19 approved policies (OWNER-01…07 + OD-01…12)
+
+Status: design coverage audit; all 19 owner-approved. “Test” means design evidence: pure oracle tests or future DB/API gate IDs from P4-04/10; no production DB tests claimed executed. Policy source [../OD-DECISIONS.md](../OD-DECISIONS.md), [../../OPS-FIX-03G-OWNER-DECISIONS.md](../../OPS-FIX-03G-OWNER-DECISIONS.md).
+
+| Policy | Approved rule | Design resolution | Evidence / acceptance linkage |
+|---|---|---|---|
+| **OWNER-01** | Revenue on signed acceptance act; advances not revenue | RevenueRecognition per signed act/allocation; customer advances liability until earned; opening AR not revenue | P4-03 rows1/2/21; ORT01/02/36/37/38/39; DB-02/03/16 |
+| **OWNER-02** | Cost on actual material consumption/performed work independent of payment | CostEvent actual consumption/delivery/install/direct labor; payout settlement only; no fallback | P4-03 rows4/7/10-14/20; ORT03/04/15/16/31/37-40; DB-04/05 |
+| **OWNER-03** | Weighted-average inventory valuation | InventoryValuation+Ledger moving weighted average integer kopecks; no BOM actual | P4-03 rows5/6/7; P4-02 Inventory; ORT05/06/21/22/34; DB-06/07 |
+| **OWNER-04** | Partial customer/supplier payments, no overpayment, exact kopecks | CashApplication partial allocations exact; overpayment reject for customer/supplier; worker excess classified prepayment asset, not generic overpayment; strict integer | P4-03 rows1/4/20; ORT09/25/40/42; DB-03/05/08/13 |
+| **OWNER-05** | Separate claim + linked new production; additional cost tracking | ReworkClaim/ClaimProduction, claimId costs, original immutable, approved credit reversal separate, no reserve | P4-03 rows16/15; P4-02; DB-11 |
+| **OWNER-06** | Controlled reopen/correction by authorized employee, reason, corrective operation, preserved history | FinancialAdjustment accountant request→director distinct approval; signed reversal+corrected new generation; period triggers/history; open FD-06 | P4-03 rows17/18/22; P4-02; SD-05; DB-10/12; ORT28/33/42 period aspects |
+| **OWNER-07** | Asia/Vladivostok UTC+10; date-only contract preserved | businessDate derived UTC instant→VST fixed offset; period filters; date-only untouched; no host TZ dependence | SD-03; P4-02; ORT10; DB-10 |
+| **OD-01** | Different tax regimes; recoverable VAT separate | Document taxMode/net/VAT/gross lines; VAT asset not cost; configurable rates supplied later | P4-03 tax section; ORT42 rounding; DB-14? VAT future DB policy fixture; rate inputs not invented |
+| **OD-02** | New rules from agreed date; no history recalc; opening balances reconcile | Only Option A prospective; OpeningBalanceBatch posted at approved cutover; opening AR no revenue; actual date/figures approval pending | P4-05; ORT39; DB-15/16/17 |
+| **OD-03** | Designer bonus earned after signed act + full client payment | Separate DesignerBonusEarned event once either order; cash receipt alone no generic cost; liability accrue; latest allocation | P4-03 row13; P4-02; ORT27/37/38; DB-04/05 |
+| **OD-04** | Accrual profit; cash flow separate; plan-fact by budget type | Snapshot cash/economics separate; PnL accrual, cashflow cash; plan-fact basis/budgetType explicit; labels | SD-08; P4-06 mapping; DB-14/16/18 |
+| **OD-05** | Actual claim costs; compensation only after approval; no warranty reserve | ReworkClaim actual costs, no automatic reserve; approved credit/compensation only | P4-03 row15/16; P4-02; DB-11 |
+| **OD-06** | Closed-period correction initiated accountant, approved director, history preserved | FinancialAdjustment roles distinct, pending no ledger, approval posts reversal+corrected once, audit append-only | P4-02 FinancialAdjustment; SD-05; P4-03 row22; DB-10/12 |
+| **OD-07** | Multiple acts for actually accepted work within contract | ContractObligation→AcceptanceAllocation→RevenueRecognition; multiple partial acts per obligation/contract cap; own WIP per allocation | P4-02 §1; P4-03 rows2/17; ORT15/16/36; DB-02/03 |
+| **OD-08** | Issue to workshop = WIP transfer; actual consumption/return separately | Inventory→WorkshopWipMovement issue; actual consumption CostEvent; return exact carrying; scrap separate; suspense separate | P4-03 rows6-10; P4-02; ORT20/31/34/41; DB-04/05/06/07 |
+| **OD-09** | Opening inventory by inventory count/reconcile purchase cost; unknown cost separately agreed | P4-05 opening inventory count + actual approved value; unknown cost quarantine; BOM not actual; no zero default | P4-05 §2/4; P4-03 row21; ORT21/22; DB-06/15/16 |
+| **OD-10** | Returns/compensations separate linked corrective documents with approval | ReturnWipToStock, Customer Credit/REVERSAL linked, supplier returns explicit ledger, compensation approved; no edits | P4-03 rows8/10/15/19; P4-02; ORT19/20/31/41; DB-05/11 |
+| **OD-11** | Base RUB, kopecks, rounding residual last line; foreign currency later | Integer kopecks, allocate_rounding residual last line, currency RUB reject others until later phase, DTO strings exact | P4-03 tax/precision; P4-06; ORT25/42; DB-13 |
+| **OD-12** | Direct labor to order; overhead separately; multiple profit levels | direct_labor CostEvent and liability; overhead separate policy; gross profit computed, operating/net null/unavailable until data/policy; never interchangeable | P4-03 intro/invariants; P4-06; F-A tests & ORT12/37 etc; DB-14/18 |
+
+## Coverage checks
+
+- All 19 mapped to posting rule + design entity + at least one evidence/gate. No policy marked implicitly assumed; remaining numeric parameters (tax rates, actual cutover date/opening figures, overhead allocation keys, backup RPO/RTO) are explicit preconditions, not policy gaps.
+- OWNER-04 worker excess: approved rule explicitly says customer/supplier partial payments no overpayment; worker prepayment asset is a separate approved-accounting classification in prototype, not treating an overpayment as customer/supplier allowed. If owner intends hard reject of worker prepayment, that is a new parameter to review; current design records it as explicit asset not expense. No silent cash→cost.
+- OD-05 "no warranty reserve" is the recommended approved choice; no reserve auto-posted. OD-12 operating/net missing represented null not zero. OD-01 tax rates not invented.
+- Cross-policy conflict SD-COR-02 resolved: cash doesn't change cost; distinct separate event plus condition can be triggered by final payment evidence, still its own posted CostEvent/Liability. P4-01 closure accepted basis for Vera review.

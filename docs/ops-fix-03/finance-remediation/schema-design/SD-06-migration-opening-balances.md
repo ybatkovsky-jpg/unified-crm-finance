@@ -1,6 +1,6 @@
 # SD-06 — Migration, opening balances and historical compatibility (design only)
 
-Status: detailed migration design for review; **no migration authored/executed; runtime/historical data untouched; schema freeze HOLD.** Approved policy OD-02: new rules from agreed effective date, historical data not recalculated, opening balances reconciled. Exact cutover timestamp still must be approved before run. See also [../migration-plan.md](../migration-plan.md), SD-09 backup/rollback.
+Status: detailed migration design for review; **no migration authored/executed; runtime/historical data untouched; schema freeze HOLD.** **PLAN.4 final opening spec [../final-design/P4-05-opening-balances-spec.md](../final-design/P4-05-opening-balances-spec.md) supersedes Option A/B text: only prospective Option A is in scope; opening AR is balance-sheet opening never revenue.** Approved policy OD-02: new rules from agreed effective date, historical data not recalculated, opening balances reconciled. Exact cutover timestamp still must be approved before run.
 
 ## 1. Principles
 

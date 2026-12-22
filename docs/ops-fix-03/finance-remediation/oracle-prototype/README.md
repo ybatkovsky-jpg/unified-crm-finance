@@ -1,12 +1,12 @@
-# FIN-R10 Pure Oracle Prototype — PLAN.3 hardened (v3, 35 tests)
+# FIN-R10 Pure Oracle Prototype — PLAN.4 final-design candidate (v4, 42 tests)
 
-Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants, ORACLE-FIX-01…08 and PLAN.3 residual ORC-RES-01…05. No runtime/schema/migrations changed.
+Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants, ORACLE-FIX-01…08, ORC-RES-01…05 and PLAN.4 SD-COR-01…10 test scenarios. No runtime/schema/migrations changed.
 
 ## Files / run
 
 - `oracle.py` — event-sourced `ProjectLedger` with full additive effects, WIP by performance obligation, exact signed reversal, state-aware cost correction, weighted-average inventory, shop-WIP transfer/consumption/return/scrap, AP/cash, designer-bonus earned condition, UTC+10 businessDate, derived projection.
-- `test_oracle.py` — **35** unittest cases: original 14 (10 required minimal + 4 OD extras) + `Plan2HardeningTests` ORT-15…ORT-28 + `Plan3ResidualTests` ORT-29…ORT-35 (incl. two seeded generative tests).
-- `test-results.txt` — actual run log: `Ran 35 tests ... OK`, exit_code=0; `py_compile` exit0.
+- `test_oracle.py` — **42** unittest cases: original 14 (10 required minimal + 4 OD extras) + `Plan2HardeningTests` ORT-15…ORT-28 + `Plan3ResidualTests` ORT-29…ORT-35 (incl. two seeded generative tests) + `Plan4FinalDesignTests` ORT-36…ORT-42.
+- `test-results.txt` — actual run log: `Ran 42 tests ... OK`, exit_code=0; `py_compile` exit0.
 - Run by path: `python -X utf8 test_oracle.py` (or the absolute path).
 
 ## ORACLE-FIX-01…08 resolution mapping
@@ -37,3 +37,17 @@ Tax rate/VAT computation (OD-01), overhead allocation/actual operating/net profi
 | ORC-RES-05 | Reversing one act when other acts have unpaid receivable restores its advance+cash consideration, then automatically re-applies available advance to other open earned acts in signing order. Updates other act's `act_advance_applied`, open receivable, aggregate receivable/advance without changing cash. | ORT33: advance350, a1 200 (a1 advance200), a2 300 (advance150 + AR150), customer payment100 → a2 AR50/cash-collected100. Reverse a1: revenue300, AR0, customer advance150, cash450, a2 advance_applied becomes200 (150+50 reallocated) + cash collected100 covers a2 revenue300. a1 removed; totals reconcile cash450 = revenue300 + advance150. |
 
 PLAN.3 tests ORT-29…35 all pass; previous 28 preserved. Generative tests use fixed seeds 20261223/20261224 and deterministically assert quantity/value conservation and replay/idempotency/atomic failure state unchanged + journal replay.
+
+## PLAN.4 final-design oracle extensions (SD-COR-01…10 relevant)
+
+| ORT | Scenario / new behavior |
+|---|---|
+| ORT36 | Multiple partial acceptance acts for **one** ContractObligation: acts carry separate `allocation_id` acceptance allocations; each releases only its allocation WIP. 200k/90k→gross110k55% and 300k/150k→gross150k50%, same obligation `ob1`, total500k/240k. Replaces old "one act per obligation" prototype restriction with recommended SD-COR-01 model. |
+| ORT37 | Act→full client payment→one DesignerBonusEarned: receipt alone does not post cost; explicit earned event posts25k once; same key replay okay; second distinct bonus event rejected DuplicateKeyConflict, state unchanged. Bonus cost accrues liability to executor. |
+| ORT38 | Full client prepayment→act→one DesignerBonusEarned: before act bonus rejected PolicyError; after act conditions met; explicit earned event25k once; duplicate distinct event rejected. Cash only changes cash/advance before the separate economic event. |
+| ORT39 | Opening earned AR imported as balance-sheet opening (`openingReceivable`/`openingBalanceEquity`) increases receivable/equity but **revenue remains 0**; later receipt settles opening AR, revenue still0; no new revenue at cutover; replay idempotent (OD-02 Option A only). |
+| ORT40 | Performed-work accrual: delivery cost10k also accrues executor liability10k; partial payment6k changes cash−6k/liability→4k, cost stays10k; final4k clears; extra payment1k is explicit `contractorPrepayment` asset, not expense. Applies to delivery/installation/bonus/direct labor/claim work/warranty performed costs. |
+| ORT41 | Material suspense has original event, reason, approvedBy, responsibleBy, resolutionDueDate; pending suspense blocks `financialCloseReady` (blocker UNRESOLVED_MATERIAL_SUSPENSE). Closure requires reason+approver and only moves suspense qty/value to inventory by explicit physical return; partial close allowed; after full close inventory630k+workshop420k=1,050,000, suspense0, close ready. Over-close rejected unchanged. |
+| ORT42 | `allocate_rounding(total_kopecks, weights)`: proportional half-up non-last lines, last line exact residual; e.g.100 over [1,1,1]→[33,33,34], total preserved; 10 [1,2,3]→[2,3,5]; weights with zero; invalid negative/float/zero-weight rejected. Large integer precision kopecks("999999999999.99")=99999999999999 exact. |
+
+Additional prototype model state: `accrued_liability`, `liability_by_event`, `contractor_prepayment`, `contractor_receivable`, `opening_receivable`, `opening_balance_equity`; snapshot exposes `accruedLiabilityKopecks`, `liabilityByEvent`, `contractorPrepaymentKopecks`, `contractorReceivableKopecks`, `openingReceivableKopecks`, `openingBalanceEquityKopecks`, `financialCloseReady`/`financialCloseBlockers`. Replay rebuilds `liability_order` metadata as well. Still pure stdlib, no runtime imports; unmodeled limits remain (VAT rates, overhead allocation/net profit, FX, multi-line database posting, RBAC/DB locks).
