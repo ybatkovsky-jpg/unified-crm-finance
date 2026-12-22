@@ -1,0 +1,185 @@
+{
+  "gate": "OPS-FIX-03G G2 B05.1-final",
+  "candidateSha": "c8aa944436d44d658b2221192075a6429d829221",
+  "runtimeBaselineSha": "a136bdfc82630187ba3d9889c99db4657cfd2233",
+  "runtimeChanged": false,
+  "result": "PASS",
+  "harnessExit": 0,
+  "strictApiPass": true,
+  "closedProjectPass": true,
+  "mainCases": [
+    {
+      "case": "ownership-transfer",
+      "replay": false,
+      "status": 404,
+      "post_pid": 20092,
+      "blocker_pid": 15892,
+      "unchanged": true
+    },
+    {
+      "case": "ownership-transfer",
+      "replay": true,
+      "status": 404,
+      "unchanged": true
+    },
+    {
+      "case": "role-demotion",
+      "replay": false,
+      "status": 401,
+      "patch_pid": 20092,
+      "post_pid": 22536,
+      "unchanged": true
+    },
+    {
+      "case": "role-demotion",
+      "replay": true,
+      "status": 401,
+      "unchanged": true
+    },
+    {
+      "case": "user-deactivation",
+      "replay": false,
+      "status": 401,
+      "patch_pid": 22536,
+      "post_pid": 20092,
+      "unchanged": true
+    },
+    {
+      "case": "user-deactivation",
+      "replay": true,
+      "status": 401,
+      "unchanged": true
+    },
+    {
+      "case": "logout-revocation",
+      "replay": false,
+      "status": 401,
+      "blocker_pid": 32532,
+      "post_pid": 20092,
+      "post_wait": [
+        "Lock",
+        "transactionid"
+      ],
+      "logout_status": 200,
+      "logout_committed_before_post": true,
+      "unchanged": true
+    },
+    {
+      "case": "logout-revocation",
+      "replay": true,
+      "status": 401,
+      "blocker_pid": 21320,
+      "post_pid": 20092,
+      "post_wait": [
+        "Lock",
+        "transactionid"
+      ],
+      "logout_status": 200,
+      "logout_committed_before_post": true,
+      "unchanged": true
+    }
+  ],
+  "reverseConcurrent": [
+    {
+      "case": "ownership-transfer",
+      "order": "create-first",
+      "createStatus": 201,
+      "mutationStatus": 200,
+      "createPid": 20092,
+      "barrierPid": 31856,
+      "mutationPid": 22536,
+      "createWait": [
+        "Lock",
+        "relation"
+      ],
+      "mutationWait": [
+        "Lock",
+        "transactionid"
+      ],
+      "denied": [
+        404,
+        404
+      ],
+      "unchanged": true
+    },
+    {
+      "case": "role-demotion",
+      "order": "create-first",
+      "createStatus": 201,
+      "mutationStatus": 200,
+      "createPid": 20092,
+      "barrierPid": 25860,
+      "mutationPid": 22536,
+      "createWait": [
+        "Lock",
+        "relation"
+      ],
+      "mutationWait": [
+        "Lock",
+        "advisory"
+      ],
+      "denied": [
+        401,
+        401
+      ],
+      "unchanged": true
+    },
+    {
+      "case": "user-deactivation",
+      "order": "create-first",
+      "createStatus": 201,
+      "mutationStatus": 200,
+      "createPid": 22536,
+      "barrierPid": 31240,
+      "mutationPid": 20092,
+      "createWait": [
+        "Lock",
+        "relation"
+      ],
+      "mutationWait": [
+        "Lock",
+        "advisory"
+      ],
+      "denied": [
+        401,
+        401
+      ],
+      "unchanged": true
+    },
+    {
+      "case": "logout-revocation",
+      "order": "create-first",
+      "createStatus": 201,
+      "mutationStatus": 200,
+      "createPid": 20092,
+      "barrierPid": 6968,
+      "mutationPid": 22536,
+      "createWait": [
+        "Lock",
+        "relation"
+      ],
+      "mutationWait": [
+        "Lock",
+        "transactionid"
+      ],
+      "denied": [
+        401,
+        401
+      ],
+      "unchanged": true
+    }
+  ],
+  "logoutOrders": {
+    "logoutWinsPendingMainCases": 2,
+    "createWinsReverseCases": 1
+  },
+  "unexpectedErrors": {
+    "http500": 0,
+    "p2028": 0,
+    "deadlock": 0,
+    "timeout": 0
+  },
+  "servicesStopped": true,
+  "databaseReset": true,
+  "evidence": "README.md, console.raw.txt, server.out.log, server.err.log, run-meta.txt, db-reset.txt, db-post-reset.txt, sha256sums.txt"
+}

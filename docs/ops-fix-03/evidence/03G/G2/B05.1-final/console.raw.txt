@@ -1,0 +1,22 @@
+B51_STRICT_API_PASS
+B51_CLOSED_PROJECT_PASS
+{"case": "ownership-transfer", "replay": false, "status": 404, "post_pid": 20092, "blocker_pid": 15892, "unchanged": true}
+{"case": "ownership-transfer", "replay": true, "status": 404, "unchanged": true}
+B51_CREATE_FIRST_OWNERSHIP_PRESERVED
+{"case": "role-demotion", "replay": false, "status": 401, "patch_pid": 20092, "post_pid": 22536, "unchanged": true}
+{"case": "role-demotion", "replay": true, "status": 401, "unchanged": true}
+B51_CREATE_FIRST_ROLE_PRESERVED
+{"case": "user-deactivation", "replay": false, "status": 401, "patch_pid": 22536, "post_pid": 20092, "unchanged": true}
+{"case": "user-deactivation", "replay": true, "status": 401, "unchanged": true}
+B51_CREATE_FIRST_DEACTIVATION_PRESERVED
+{"case": "logout-revocation", "replay": false, "status": 401, "blocker_pid": 32532, "post_pid": 20092, "post_wait": ["Lock", "transactionid"], "logout_status": 200, "logout_committed_before_post": true, "unchanged": true}
+{"case": "logout-revocation", "replay": true, "status": 401, "blocker_pid": 21320, "post_pid": 20092, "post_wait": ["Lock", "transactionid"], "logout_status": 200, "logout_committed_before_post": true, "unchanged": true}
+B51_CREATE_FIRST_LOGOUT_PRESERVED
+{"case": "ownership-transfer", "order": "create-first", "createStatus": 201, "mutationStatus": 200, "createPid": 20092, "barrierPid": 31856, "mutationPid": 22536, "createWait": ["Lock", "relation"], "mutationWait": ["Lock", "transactionid"], "denied": [404, 404], "unchanged": true}
+{"case": "role-demotion", "order": "create-first", "createStatus": 201, "mutationStatus": 200, "createPid": 20092, "barrierPid": 25860, "mutationPid": 22536, "createWait": ["Lock", "relation"], "mutationWait": ["Lock", "advisory"], "denied": [401, 401], "unchanged": true}
+{"case": "user-deactivation", "order": "create-first", "createStatus": 201, "mutationStatus": 200, "createPid": 22536, "barrierPid": 31240, "mutationPid": 20092, "createWait": ["Lock", "relation"], "mutationWait": ["Lock", "advisory"], "denied": [401, 401], "unchanged": true}
+{"case": "logout-revocation", "order": "create-first", "createStatus": 201, "mutationStatus": 200, "createPid": 20092, "barrierPid": 6968, "mutationPid": 22536, "createWait": ["Lock", "relation"], "mutationWait": ["Lock", "transactionid"], "denied": [401, 401], "unchanged": true}
+B51_REVERSE_CONCURRENT_PASS 4
+B51_LOGOUT_RACE_PASS
+{"sha": "c8aa944436d44d658b2221192075a6429d829221", "mainCases": 8, "reverseCreateFirstSequential": 4, "reverseConcurrent": 4, "logoutOrders": {"logoutWins": 2, "createWins": 1}, "result": "PASS"}
+B51_AUTH_PASS
