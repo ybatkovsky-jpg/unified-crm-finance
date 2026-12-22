@@ -1,0 +1,7 @@
+prefix=final-core
+head=d854c424c89b7a7c92b256ec25874c5b0c4db10d
+started=2026-12-23T00:28:49.7032544+10:00
+serverpid=26708 health=200
+harness_exit=0
+server=stopped
+db=reset_to_clean_template

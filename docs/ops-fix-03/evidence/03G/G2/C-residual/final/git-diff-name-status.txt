@@ -1,0 +1,4 @@
+A	apps/web/scripts/opsfix03b51-auth-live.py
+A	apps/web/scripts/opsfix03g-c-lifecycle-ui.py
+A	apps/web/scripts/opsfix03g-c-mail-live.py
+A	apps/web/scripts/opsfix03g-c-regression.py

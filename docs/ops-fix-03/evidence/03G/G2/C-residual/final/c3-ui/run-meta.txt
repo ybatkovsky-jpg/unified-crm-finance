@@ -1,0 +1,7 @@
+prefix=final-c3ui
+head=d854c424c89b7a7c92b256ec25874c5b0c4db10d
+started=2026-12-23T00:30:44.2442712+10:00
+serverpid=24348 health=200
+harness_exit=0
+server=stopped
+db=reset_to_clean_template

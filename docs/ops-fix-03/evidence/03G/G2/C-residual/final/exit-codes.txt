@@ -1,0 +1,7 @@
+candidate=d854c424c89b7a7c92b256ec25874c5b0c4db10d
+core=0
+mail=0
+c3_ui=0
+lifecycle_ui_final=0
+lifecycle_ui_attempt1=1 (diagnostic transient wait timeout)
+services=stopped

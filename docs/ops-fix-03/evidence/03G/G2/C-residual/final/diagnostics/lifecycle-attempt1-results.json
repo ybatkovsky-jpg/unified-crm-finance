@@ -1,0 +1,15 @@
+{
+  "sha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+  "production": "b18210bc-2286-4eb1-8c83-c7b540aed00e",
+  "project": "f438a7f0-8204-462c-8eff-bc87c36c2456",
+  "readiness": {
+    "beforeReserveFullyCovered": false,
+    "afterReserveFullyCovered": true,
+    "allocationApi": "PUT /allocation; POST /reserve; GET /readiness"
+  },
+  "captures": [],
+  "writes": [],
+  "errors": [],
+  "result": "FAIL",
+  "chrome": "159.0.8154.107"
+}

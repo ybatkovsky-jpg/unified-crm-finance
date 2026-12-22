@@ -1,0 +1,113 @@
+{
+  "gate": "OPS-FIX-03G G2 C residual final regression",
+  "candidateSha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+  "runtimeBaselineSha": "a136bdfc82630187ba3d9889c99db4657cfd2233",
+  "runtimeChanged": false,
+  "testOnlyDiff": [
+    "A apps/web/scripts/opsfix03b51-auth-live.py",
+    "A apps/web/scripts/opsfix03g-c-lifecycle-ui.py",
+    "A apps/web/scripts/opsfix03g-c-mail-live.py",
+    "A apps/web/scripts/opsfix03g-c-regression.py"
+  ],
+  "fixtures": "Each harness used its own fresh disposable database cloned from clean seeded unified_crm_03e_verify, with its own server start and teardown; mail used a fresh empty loopback SMTP/IMAP instance.",
+  "runs": {
+    "core": {
+      "harness": "apps/web/scripts/opsfix03g-c-regression.py",
+      "exitCode": 0,
+      "result": "PASS",
+      "cr": [
+        "CR01",
+        "CR02",
+        "CR03",
+        "CR04",
+        "CR05",
+        "CR06",
+        "CR07",
+        "CR09"
+      ],
+      "concurrentCompletion": [
+        200,
+        409
+      ],
+      "sha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+      "console": "core/console.raw.txt"
+    },
+    "mail": {
+      "harness": "apps/web/scripts/opsfix03g-c-mail-live.py",
+      "exitCode": 0,
+      "result": "PASS",
+      "mail": [
+        "MAIL-01",
+        "MAIL-02",
+        "MAIL-03",
+        "MAIL-04",
+        "MAIL-05",
+        "MAIL-06",
+        "MAIL-07"
+      ],
+      "sha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+      "snapshotDigest": "ec87097e659d974e",
+      "console": "mail/console.raw.txt"
+    },
+    "c3Ui": {
+      "harness": "apps/web/scripts/opsfix03c3-ui.py",
+      "exitCode": 0,
+      "result": "PASS",
+      "sha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+      "captures": 9,
+      "writes": [
+        200
+      ],
+      "errors": [],
+      "console": "c3-ui/console.raw.txt",
+      "results": "c3-ui/artifacts/results.json"
+    },
+    "lifecycleUi": {
+      "harness": "apps/web/scripts/opsfix03g-c-lifecycle-ui.py",
+      "exitCode": 0,
+      "result": "PASS",
+      "sha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+      "captures": 9,
+      "writes": [
+        [
+          "/api/stages/4fe468f1-1cf5-4918-a94a-afd1bd874f94",
+          200
+        ],
+        [
+          "/api/productions/0481c396-34d8-4d17-9aff-e8b4989aa851",
+          200
+        ]
+      ],
+      "errors": [],
+      "console": "lifecycle-ui/console.raw.txt",
+      "results": "lifecycle-ui/artifacts/results.json",
+      "visualReview": "pending Vera (viewport height 1600 for full-card capture; ordinary smartphone usability not claimed)"
+    }
+  },
+  "exitCodes": {
+    "core": 0,
+    "mail": 0,
+    "c3Ui": 0,
+    "lifecycleUiFinal": 0,
+    "lifecycleUiAttempt1": 1
+  },
+  "attempts": [
+    {
+      "prefix": "final-lifecycle",
+      "harness": "opsfix03g-c-lifecycle-ui.py",
+      "candidateSha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+      "exitCode": 1,
+      "classification": "transient UI wait timeout; not a functional assertion failure",
+      "observation": "Playwright default 5s expect wait for client-rendered production card expired after page load; fixture existed in DB. Same harness and SHA immediately reran on fresh DB as final-lifecycle2 and exited 0.",
+      "diagnostics": [
+        "diagnostics/lifecycle-attempt1-console.raw.txt",
+        "diagnostics/lifecycle-attempt1-results.json",
+        "diagnostics/lifecycle-attempt1-run-meta.txt"
+      ]
+    }
+  ],
+  "servicesStopped": true,
+  "listenPortsAfter": [],
+  "databaseAfter": "Each successful harness run reset its disposable DB to the clean seeded template; failed attempt1 DB was replaced by the successful fresh retry and reset.",
+  "evidenceFiles": "see sha256sums.txt"
+}

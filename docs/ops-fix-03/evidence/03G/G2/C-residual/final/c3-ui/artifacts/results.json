@@ -1,0 +1,93 @@
+{
+  "sha": "d854c424c89b7a7c92b256ec25874c5b0c4db10d",
+  "captures": [
+    {
+      "phase": "before",
+      "width": 360,
+      "file": "before-360.png",
+      "client": 302,
+      "scroll": 302,
+      "left": 28,
+      "right": 332
+    },
+    {
+      "phase": "dialog",
+      "width": 360,
+      "file": "dialog-360.png",
+      "client": 326,
+      "scroll": 326,
+      "left": 16,
+      "right": 344
+    },
+    {
+      "phase": "before",
+      "width": 768,
+      "file": "before-768.png",
+      "client": 686,
+      "scroll": 686,
+      "left": 40,
+      "right": 728
+    },
+    {
+      "phase": "dialog",
+      "width": 768,
+      "file": "dialog-768.png",
+      "client": 510,
+      "scroll": 510,
+      "left": 128,
+      "right": 640
+    },
+    {
+      "phase": "before",
+      "width": 1440,
+      "file": "before-1440.png",
+      "client": 723,
+      "scroll": 723,
+      "left": 288,
+      "right": 1013.328125
+    },
+    {
+      "phase": "dialog",
+      "width": 1440,
+      "file": "dialog-1440.png",
+      "client": 510,
+      "scroll": 510,
+      "left": 464,
+      "right": 976
+    },
+    {
+      "phase": "cancelled",
+      "width": 360,
+      "file": "cancelled-360.png",
+      "client": 302,
+      "scroll": 302,
+      "left": 28,
+      "right": 332
+    },
+    {
+      "phase": "cancelled",
+      "width": 768,
+      "file": "cancelled-768.png",
+      "client": 686,
+      "scroll": 686,
+      "left": 40,
+      "right": 728
+    },
+    {
+      "phase": "cancelled",
+      "width": 1440,
+      "file": "cancelled-1440.png",
+      "client": 723,
+      "scroll": 723,
+      "left": 288,
+      "right": 1013.328125
+    }
+  ],
+  "writes": [
+    200
+  ],
+  "errors": [],
+  "result": "PASS",
+  "production": "5871e0cb-7baf-4fb7-9bdb-517dcede500e",
+  "chrome": "159.0.8154.107"
+}

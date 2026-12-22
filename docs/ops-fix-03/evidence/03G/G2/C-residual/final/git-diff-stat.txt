@@ -1,0 +1,5 @@
+ apps/web/scripts/opsfix03b51-auth-live.py    | 309 ++++++++++++++
+ apps/web/scripts/opsfix03g-c-lifecycle-ui.py | 277 +++++++++++++
+ apps/web/scripts/opsfix03g-c-mail-live.py    | 576 +++++++++++++++++++++++++++
+ apps/web/scripts/opsfix03g-c-regression.py   | 137 +++++++
+ 4 files changed, 1299 insertions(+)

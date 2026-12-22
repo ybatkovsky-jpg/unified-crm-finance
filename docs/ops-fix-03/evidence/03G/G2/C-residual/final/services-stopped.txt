@@ -1,0 +1,2 @@
+﻿listen_ports_3173_2525_2993=none
+next_start_3173_or_mail_loopback_processes=none

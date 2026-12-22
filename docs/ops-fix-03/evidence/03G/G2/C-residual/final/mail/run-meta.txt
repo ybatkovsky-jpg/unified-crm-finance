@@ -1,0 +1,8 @@
+prefix=final-mail
+head=d854c424c89b7a7c92b256ec25874c5b0c4db10d
+started=2026-12-23T00:29:50.8075124+10:00
+serverpid=31636 mailpid=21216 health=200
+harness_exit=0
+server=stopped
+mail=stopped
+db=reset_to_clean_template

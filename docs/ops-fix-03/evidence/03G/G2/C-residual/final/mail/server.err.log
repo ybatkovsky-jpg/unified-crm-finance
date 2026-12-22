@@ -1,0 +1,18 @@
+Failed to update production mail: PrismaClientUnknownRequestError: 
+Invalid `prisma.productionMail.updateMany()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionHistory\" violates check constraint \"cr08_mail_probe_d9b9843d599340a79d0898e9da9608c4\"", severity: "ERROR", detail: Some("Failing row contains (63, 37db82b4-9b6e-4b77-9acc-62d08ebff2de, ProductionMail, cf44a0a1-0c77-4e93-8677-23d0ef16d50f, 2ad7ad7a-c513-4fca-90f5-7421456cb25a, mail-attach, UPDATE, 40137, {productionId}, {\"id\": \"cf44a0a1-0c77-4e93-8677-23d0ef16d50f\", \"status\": \"receiv..., {\"id\": \"cf44a0a1-0c77-4e93-8677-23d0ef16d50f\", \"status\": \"receiv..., 2026-12-23 00:30:25.655+10)."), column: None, hint: None }), transient: false })
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7649)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async Array.$allOperations (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0gvqsfm_lspiq._.js:59:18604)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\src_lib_db_production-mail_ts_04_o88_lvvx6h._.js:1:6119
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\[root-of-the-server]__0jedidwqgjs9s._.js:6:493916
+    at async r5.renderToResponse (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:17069)
+    at async r5.executeRequest (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:20226) {
+  clientVersion: '6.6.0'
+}

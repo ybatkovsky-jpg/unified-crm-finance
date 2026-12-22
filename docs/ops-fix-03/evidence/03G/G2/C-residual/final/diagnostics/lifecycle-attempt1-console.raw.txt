@@ -1,0 +1,148 @@
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-c-lifecycle-ui.py", line 256, in <module>
+    capture("before")
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-c-lifecycle-ui.py", line 197, in capture
+    expect(card).to_be_visible()
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\sync_api\_generated.py", line 15028, in to_be_visible
+    self._sync(
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_sync_base.py", line 125, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\assertions.py", line 869, in to_be_visible
+    await self._expect_impl(
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\assertions.py", line 122, in _expect_impl
+    _record_soft_or_raise(
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_assertions.py", line 50, in _record_soft_or_raise
+    raise error
+AssertionError: Locator expected to be visible
+Actual value: None
+Error: element(s) not found 
+Call log:
+  - Expect "to_be_visible" locator("[data-production-id=\"b18210bc-2286-4eb1-8c83-c7b540aed00e\"]") with timeout 5000ms
+  - waiting for locator("[data-production-id=\"b18210bc-2286-4eb1-8c83-c7b540aed00e\"]")
+
+Aria snapshot:
+- complementary:
+  - link "ПРО Мебель — главная":
+    - /url: /
+    - text: ПРО Мебель СИСТЕМА УПРАВЛЕНИЯ
+  - navigation "Основное меню":
+    - link "Клиенты и продажи":
+      - /url: /deals
+    - link "Задачи":
+      - /url: /tasks
+    - link "Календарь":
+      - /url: /calendar
+    - link "Орг-платформа":
+      - /url: /org/board
+    - link "Закупки":
+      - /url: /procurement
+    - link "Финансы":
+      - /url: /finance
+    - link "Учёт":
+      - /url: /accounting
+    - link "Аналитика":
+      - /url: /analytics
+    - link "Обучение":
+      - /url: /learning
+    - link "Настройки":
+      - /url: /settings
+  - button "Свернуть меню": Свернуть
+- banner:
+  - text: Клиенты и продажи
+  - navigation "Разделы текущего меню"
+  - textbox "Глобальный поиск":
+    - /placeholder: "Поиск: сделка, контакт, проект…"
+  - button "Справка по текущему разделу": "?"
+  - 'button "Тема: Системная. Следующая: Светлая"'
+  - button "Уведомления"
+  - button "Меню пользователя"
+- main:
+  - button "Назад"
+  - paragraph: ПРОЕКТ
+  - heading "E4 synthetic OPS03E_M" [level=1]
+  - text: В работе
+  - paragraph: E4-f438a7f0-8204-462c-8eff-bc87c36c2456
+  - navigation "Разделы заказа":
+    - link "Производство":
+      - /url: "#order-production"
+    - link "Монтаж":
+      - /url: "#order-installation"
+  - text: Детали проекта
+  - paragraph: Ответственный менеджер
+  - paragraph: E4 OPS03E_M
+  - paragraph: Сумма контракта
+  - paragraph: 0,00 ₽
+  - paragraph: Дата начала
+  - paragraph: —
+  - paragraph: Дата окончания
+  - paragraph: —
+  - paragraph: Маржа
+  - paragraph: 0.25%
+  - text: "Этапы проекта Замер #2 ТЗ / Спецификация Закупки Производство Монтаж Акт Закрытие 12:00 16:00 20:00 00:00 ср 23 декабря 04:00 08:00 12:00 вт 22 декабря Управление стадиями 1"
+  - paragraph: "Замер #2"
+  - paragraph: measurement_2
+  - text: Ожидает 2
+  - paragraph: ТЗ / Спецификация
+  - paragraph: specification
+  - text: Ожидает 3
+  - paragraph: Закупки
+  - paragraph: procurement
+  - text: Ожидает 4
+  - paragraph: Производство
+  - paragraph: production
+  - text: Ожидает 5
+  - paragraph: Монтаж
+  - paragraph: installation
+  - text: Ожидает 6
+  - paragraph: Акт
+  - paragraph: acceptance
+  - text: Ожидает 7
+  - paragraph: Закрытие
+  - paragraph: closure
+  - text: Ожидает Монтаж
+  - paragraph: Нет монтажей
+  - paragraph: Добавьте заход на монтаж для отслеживания прогресса
+  - text: Доп. работы Акт приёмки Спецификация Заблокирован 0/1 заказано
+  - region "Таблица — горизонтальная прокрутка":
+    - table:
+      - rowgroup:
+        - row "# Наименование Артикул Категория Материал Кол-во Ед. Цена Сумма Поставщик":
+          - columnheader "#"
+          - columnheader "Наименование"
+          - columnheader "Артикул"
+          - columnheader "Категория"
+          - columnheader "Материал"
+          - columnheader "Кол-во"
+          - columnheader "Ед."
+          - columnheader "Цена"
+          - columnheader "Сумма"
+          - columnheader "Поставщик"
+      - rowgroup:
+        - row "1 E4-f438a7f0-8204-462c-8eff-bc87c36c2456 E4-f438a7f0-8204-462c-8eff-bc87c36c2456 — — 50 шт 100 5 000,00 —":
+          - cell "1"
+          - cell "E4-f438a7f0-8204-462c-8eff-bc87c36c2456"
+          - cell "E4-f438a7f0-8204-462c-8eff-bc87c36c2456"
+          - cell "—"
+          - cell "—"
+          - cell "50"
+          - cell "шт"
+          - cell "100"
+          - cell "5 000,00"
+          - cell "—"
+  - text: "Всего позиций: 1|Итого: 5 000,00 Файлы проекта"
+  - paragraph: Файлы не прикреплены
+  - text: Связанные сущности
+  - paragraph: Клиент
+  - paragraph: —
+  - paragraph: Менеджер
+  - paragraph: E4 OPS03E_M
+  - paragraph: Сделка
+  - paragraph: —
+  - paragraph: Контракт
+  - link "E4 synthetic signed contract":
+    - /url: /contracts/15f5ff90-4909-45fe-b13b-b08aedee0257
+  - text: Команда
+  - paragraph: Нет членов команды
+  - text: Метаданные Создан 22.12.2026 Обновлён 22.12.2026 История статусов
+- alert

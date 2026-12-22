@@ -1,0 +1,16 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3173
+- Network:       http://127.0.0.1:3173
+✓ Ready in 637ms
+✓ Running next.config.ts took 82ms
+prisma:error 
+Invalid `prisma.productionMail.updateMany()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionHistory\" violates check constraint \"cr08_mail_probe_d9b9843d599340a79d0898e9da9608c4\"", severity: "ERROR", detail: Some("Failing row contains (63, 37db82b4-9b6e-4b77-9acc-62d08ebff2de, ProductionMail, cf44a0a1-0c77-4e93-8677-23d0ef16d50f, 2ad7ad7a-c513-4fca-90f5-7421456cb25a, mail-attach, UPDATE, 40137, {productionId}, {\"id\": \"cf44a0a1-0c77-4e93-8677-23d0ef16d50f\", \"status\": \"receiv..., {\"id\": \"cf44a0a1-0c77-4e93-8677-23d0ef16d50f\", \"status\": \"receiv..., 2026-12-23 00:30:25.655+10)."), column: None, hint: None }), transient: false })
+prisma:error 
+Invalid `prisma.productionMail.create()` invocation:
+
+
+Unique constraint failed on the fields: (`id`)
