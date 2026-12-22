@@ -11,7 +11,8 @@ describe('production validation',()=>{
 describe('F3 stage and mutation validation',()=>{
  const base={code:'CUSTOM',name:'Custom',order:9}
  it('rejects empty and mixed unknown commands',()=>{
-  expect(()=>objectBody({},['notes'])).toThrow()
+  expect(()=>objectBody({},['notes'],true)).toThrow()
+  expect(objectBody({},['notes'])).toEqual({})
   expect(()=>objectBody({notes:'ok',id:'spoof'},['notes'])).toThrow()
  })
  it.each([null,'',false,42])('rejects explicit invalid stage status %j',status=>{
