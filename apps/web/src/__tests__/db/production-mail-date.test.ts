@@ -3,13 +3,13 @@ import type {SessionUser} from '@/lib/auth/session'
 // This DB unit test does not authenticate requests. Supply a test-only secret
 // before transitive session imports are evaluated, even in a clean worker.
 vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-mail-date-secret-not-for-runtime'})
-const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),update:vi.fn(),transaction:vi.fn(),session:vi.fn(),userLock:vi.fn()}))
+const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),incoming:vi.fn(),createMail:vi.fn(),attach:vi.fn(),update:vi.fn(),transaction:vi.fn(),session:vi.fn(),userLock:vi.fn()}))
 vi.mock('@/lib/auth/session',()=>({getSession:mocks.session,getSessionForUpdate:mocks.session}))
 vi.mock('@/lib/auth/user-mutation',()=>({lockUserAdministration:mocks.userLock}))
 vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction}}))
-import {confirmProductionMailDate} from '@/lib/db/production-mail'
+import {confirmProductionMailDate,authorizeManualMailbox,findOutgoingMail,storeIncomingMail,attachIncomingMail} from '@/lib/db/production-mail'
 const actor={id:'owner',roleCodes:['supply']} as SessionUser
-const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.update},productionMail:{findFirst:mocks.reply}}
+const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.update},productionMail:{findFirst:mocks.reply,findUnique:mocks.incoming,create:mocks.createMail,updateMany:mocks.attach}}
 beforeEach(()=>{
  vi.resetAllMocks()
  mocks.session.mockResolvedValue(actor)
@@ -74,4 +74,39 @@ describe('production mail date transaction',()=>{
   expect(locks[2]).toBeLessThan(reads[1])
   expect(reads[1]).toBeLessThan(mocks.reply.mock.invocationCallOrder[0])
   expect(locks[0]).toBeLessThan(reads[0]);expect(mocks.reply.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);expect(mocks.update).toHaveBeenCalledWith({where:{id:'x',deletedAt:null},data:{plannedEndDate:new Date('2099-06-20'),partnerConfirmedAt:expect.any(Date),updatedAt:expect.any(Date)}})})
+})
+
+describe('E2 manual mail admission and replay',()=>{
+ const incoming={mailbox:'test',uid:1,addressFrom:'partner@example.test',addressTo:'crm@example.test',subject:'reply',body:'reply',references:[],attachments:[]}
+ for(const role of ['manager_designer','technologist','storekeeper','installer','accountant']){
+  it('denies manual sync and replay after demotion to '+role,async()=>{
+   mocks.session.mockResolvedValue({...actor,roleCodes:[role]})
+   await expect(authorizeManualMailbox(actor.id,'x')).rejects.toMatchObject({status:403})
+   await expect(findOutgoingMail('mail','x',actor.id)).rejects.toMatchObject({status:403})
+   await expect(storeIncomingMail(incoming,actor.id,'x')).rejects.toMatchObject({status:403})
+   expect(mocks.find).not.toHaveBeenCalled()
+   expect(mocks.reply).not.toHaveBeenCalled()
+   expect(mocks.incoming).not.toHaveBeenCalled()
+   expect(mocks.createMail).not.toHaveBeenCalled()
+  })
+ }
+ it('rejects revoked session before UID replay or attach',async()=>{
+  mocks.session.mockResolvedValue(null)
+  await expect(storeIncomingMail(incoming,actor.id,'x')).rejects.toMatchObject({status:401})
+  await expect(findOutgoingMail('mail','x',actor.id)).rejects.toMatchObject({status:401})
+  await expect(attachIncomingMail('mail','x',actor)).rejects.toMatchObject({status:401})
+  expect(mocks.query).not.toHaveBeenCalled()
+  expect(mocks.incoming).not.toHaveBeenCalled()
+  expect(mocks.attach).not.toHaveBeenCalled()
+ })
+ it('permits supply manual admission and scoped outgoing replay',async()=>{
+  await authorizeManualMailbox(actor.id,'x')
+  await expect(findOutgoingMail('mail','x',actor.id)).resolves.toEqual({id:'reply'})
+  expect(mocks.reply).toHaveBeenCalledWith(expect.objectContaining({where:{id:'mail',productionId:'x',direction:'outgoing'}}))
+ })
+ it('permits admitted UID replay without duplicate creation',async()=>{
+  mocks.incoming.mockResolvedValue({id:'existing',productionId:'x'})
+  await expect(storeIncomingMail(incoming,actor.id,'x')).resolves.toEqual({id:'existing',productionId:'x'})
+  expect(mocks.createMail).not.toHaveBeenCalled()
+ })
 })
