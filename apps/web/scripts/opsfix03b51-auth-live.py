@@ -131,7 +131,14 @@ def wait_blocked(blocker_pid=None, blocked_by=None, timeout=8):
         time.sleep(.025)
 
 
+def lock_wait(pid):
+    found = rows("select wait_event_type,wait_event from pg_stat_activity where pid=%s", (pid,))
+    assert len(found) == 1 and found[0][0] == "Lock", (pid, found)
+    return [found[0][0], found[0][1]]
+
+
 events = []
+reverse_events = []
 
 # Original strict API and closed-project assertions in this same clean run.
 sample = command()
@@ -279,31 +286,160 @@ mgr = manager_login()
 assert req(mgr, "GET", "/api/productions/" + deactivate_seed, 200).json()["data"]["id"] == deactivate_seed
 print("B51_CREATE_FIRST_DEACTIVATION_PRESERVED", flush=True)
 
-# logout/revocation: logout commits first; two independent stale clients replay concurrently.
+# logout/revocation wins: logout revokes the RefreshToken while a fresh/replay POST
+# is observably waiting on the User row under the user-administration advisory lock.
 logout_sample, logout_seed = create_seed(mgr)
-req(mgr, "POST", "/api/auth/logout", 200)
-before = footprint()
-stale_new = requests.Session(); stale_new.trust_env = False; stale_new.cookies.update(mgr.cookies)
-stale_replay = requests.Session(); stale_replay.trust_env = False; stale_replay.cookies.update(mgr.cookies)
-new_cmd = command()
-with ThreadPoolExecutor(max_workers=2) as pool:
-    fn = pool.submit(req, stale_new, "POST", path, 401, json=new_cmd)
-    fr = pool.submit(req, stale_replay, "POST", path, 401, json=logout_sample)
-    rn, rr = fn.result(timeout=15), fr.result(timeout=15)
-denied(rn, logout_seed, new_cmd["title"], new_cmd["idempotencyKey"])
-denied(rr, logout_seed, logout_sample["title"], logout_sample["idempotencyKey"])
-assert footprint() == before
-record("logout-revocation", False, 401, unchanged=True)
-record("logout-revocation", True, 401, unchanged=True)
+for replay in (False, True):
+    mgr = manager_login()
+    before = footprint()
+    body = logout_sample if replay else command()
+    blocker = psycopg2.connect(dsn)
+    try:
+        with blocker.cursor() as bc:
+            bc.execute('SELECT id FROM "User" WHERE id=%s FOR UPDATE', (actor,))
+            assert bc.fetchone() == (actor,)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(req, mgr, "POST", path, None, json=body, timeout=20)
+            post_pid = wait_blocked(blocker_pid=blocker.get_backend_pid())
+            post_wait = lock_wait(post_pid)
+            logout_client = requests.Session()
+            logout_client.trust_env = False
+            logout_client.cookies.update(mgr.cookies)
+            logout_reply = req(logout_client, "POST", "/api/auth/logout", 200)
+            assert logout_reply.status_code == 200
+            blocker.commit()
+            reply = future.result(timeout=15)
+            assert reply.status_code == 401, (replay, reply.status_code, reply.text[:240])
+            denied(reply, logout_seed, body["title"], body["idempotencyKey"])
+            assert footprint() == before
+            record(
+                "logout-revocation", replay, 401,
+                blocker_pid=blocker.get_backend_pid(), post_pid=post_pid, post_wait=post_wait,
+                logout_status=200, logout_committed_before_post=True, unchanged=True,
+            )
+    finally:
+        try:
+            blocker.rollback()
+        except Exception:
+            pass
+        blocker.close()
 mgr = manager_login()
 assert req(mgr, "GET", "/api/productions/" + logout_seed, 200).json()["data"]["id"] == logout_seed
 print("B51_CREATE_FIRST_LOGOUT_PRESERVED", flush=True)
 
-# Final integrity: all eight main cases plus four reverse proofs, no errors/timeouts.
+
+def reverse_create_wins(case, restore):
+    """Create holds advisory/User/RefreshToken/Project; table lock pauses before idempotency insert.
+
+    The competing access mutation is submitted only after the create is observed
+    blocked by the harness's real PostgreSQL table lock. It must then wait on the
+    create's already-held advisory, Project or RefreshToken lock. Releasing the
+    table lock lets create commit 201 first, followed by the mutation 200.
+    """
+    global mgr
+    mgr = manager_login()
+    body = command()
+    barrier = psycopg2.connect(dsn)
+    created_pid = None
+    try:
+        barrier.autocommit = False
+        with barrier.cursor() as bc:
+            bc.execute('LOCK TABLE "ProductionOperationIdempotency" IN SHARE MODE')
+            barrier_pid = barrier.get_backend_pid()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            create_future = pool.submit(req, mgr, "POST", path, None, json=body, timeout=30)
+            create_pid = wait_blocked(blocker_pid=barrier_pid, timeout=12)
+            create_wait = lock_wait(create_pid)
+            if case == "ownership-transfer":
+                mutation_future = pool.submit(req, admin, "PATCH", "/api/projects/" + project, None, json={"managerId": admin_user["id"]}, timeout=30)
+            elif case == "role-demotion":
+                mutation_future = pool.submit(req, admin, "PATCH", "/api/users/" + actor, None, json={"roleCodes": ["technologist"]}, timeout=30)
+            elif case == "user-deactivation":
+                mutation_future = pool.submit(req, admin, "PATCH", "/api/users/" + actor, None, json={"isActive": False}, timeout=30)
+            elif case == "logout-revocation":
+                logout_client = requests.Session()
+                logout_client.trust_env = False
+                logout_client.cookies.update(mgr.cookies)
+                mutation_future = pool.submit(req, logout_client, "POST", "/api/auth/logout", None, timeout=30)
+            else:
+                raise AssertionError(case)
+            mutation_pid = wait_blocked(blocked_by=create_pid, timeout=12)
+            mutation_wait = lock_wait(mutation_pid)
+            assert not create_future.done() and not mutation_future.done()
+            barrier.commit()
+            create_reply = create_future.result(timeout=20)
+            mutation_reply = mutation_future.result(timeout=20)
+        assert create_reply.status_code == 201, (case, create_reply.status_code, create_reply.text[:240])
+        assert mutation_reply.status_code == 200, (case, mutation_reply.status_code, mutation_reply.text[:240])
+        created_pid = create_reply.json()["data"]["id"]
+        verify(body, created_pid)
+        if case == "ownership-transfer":
+            assert rows('select "managerId" from "Project" where id=%s', (project,)) == [(admin_user["id"],)]
+        elif case == "role-demotion":
+            assert rows('select r.code from "Role" r join "UserRole" ur on ur."roleId"=r.id where ur."userId"=%s', (actor,)) == [("technologist",)]
+        elif case == "user-deactivation":
+            assert scalar('select "isActive" from "User" where id=%s', (actor,)) is False
+        else:
+            pass
+        after_create = footprint()
+        denied_code = 404 if case == "ownership-transfer" else 401
+        new_command = command()
+        rnew = req(mgr, "POST", path, None, json=new_command)
+        rreplay = req(mgr, "POST", path, None, json=body)
+        assert rnew.status_code == denied_code, (case, rnew.status_code, rnew.text[:240])
+        assert rreplay.status_code == denied_code, (case, rreplay.status_code, rreplay.text[:240])
+        denied(rnew, created_pid, new_command["title"], new_command["idempotencyKey"])
+        denied(rreplay, created_pid, body["title"], body["idempotencyKey"])
+        assert footprint() == after_create
+        verify(body, created_pid)
+        event = dict(
+            case=case, order="create-first", createStatus=201, mutationStatus=200,
+            createPid=create_pid, barrierPid=barrier_pid, mutationPid=mutation_pid,
+            createWait=create_wait, mutationWait=mutation_wait,
+            denied=[denied_code, denied_code], unchanged=True,
+        )
+        reverse_events.append(event)
+        print(json.dumps(event, ensure_ascii=False), flush=True)
+    finally:
+        try:
+            barrier.rollback()
+        except Exception:
+            pass
+        barrier.close()
+        restore()
+        if created_pid is not None:
+            mgr = manager_login()
+            assert req(mgr, "GET", "/api/productions/" + created_pid, 200).json()["data"]["id"] == created_pid
+
+
+reverse_create_wins(
+    "ownership-transfer",
+    lambda: req(admin, "PATCH", "/api/projects/" + project, 200, json={"managerId": actor}),
+)
+reverse_create_wins(
+    "role-demotion",
+    lambda: req(admin, "PATCH", "/api/users/" + actor, 200, json={"roleCodes": ["manager_designer"]}),
+)
+reverse_create_wins(
+    "user-deactivation",
+    lambda: req(admin, "PATCH", "/api/users/" + actor, 200, json={"isActive": True}),
+)
+reverse_create_wins("logout-revocation", lambda: None)
+print("B51_REVERSE_CONCURRENT_PASS", len(reverse_events), flush=True)
+print("B51_LOGOUT_RACE_PASS", flush=True)
+
+# Final integrity: all eight main cases plus four concurrent reverse cases, no errors/timeouts.
 assert len(events) == 8, events
+assert len(reverse_events) == 4, reverse_events
+assert [x["order"] for x in reverse_events] == ["create-first"] * 4
+assert all(x["createStatus"] == 201 and x["mutationStatus"] == 200 for x in reverse_events)
 assert sum(x["status"] == 404 for x in events) == 2
 assert sum(x["status"] == 401 for x in events) == 6
 assert rows("select count(*) from pg_stat_activity where datname=current_database() and wait_event_type='Lock'") == [(0,)]
-print(json.dumps({"sha": sha, "mainCases": len(events), "reverseCreateFirst": 4, "result": "PASS"}), flush=True)
+print(json.dumps({
+    "sha": sha, "mainCases": len(events), "reverseCreateFirstSequential": 4,
+    "reverseConcurrent": len(reverse_events), "logoutOrders": {"logoutWins": 2, "createWins": 1},
+    "result": "PASS",
+}), flush=True)
 print("B51_AUTH_PASS", flush=True)
 db.close()
