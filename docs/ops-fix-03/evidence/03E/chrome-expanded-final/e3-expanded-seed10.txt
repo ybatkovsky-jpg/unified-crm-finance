@@ -1,0 +1,1 @@
+E4_BASE_FIXTURE_SEED_PASS (9 accounts, 3 projects, 3 BOMs, 3 empty stock cards, partner); keep credentials file local, never commit it.
