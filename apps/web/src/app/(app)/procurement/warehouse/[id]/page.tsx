@@ -42,6 +42,14 @@ export default function WarehouseDetailPage() {
   const { me, loading: meLoading } = useMe()
   const canOperateWarehouse = !!me?.roleCodes?.some(role => ["admin", "director", "supply", "storekeeper", "technologist"].includes(role))
 
+  const canAddress = !meLoading && !!me?.roleCodes?.some(role => ["admin","director","supply","storekeeper"].includes(role))
+  const [addressMode,setAddressMode] = useState<"reserve"|"out">("reserve")
+  const [productionId,setProductionId] = useState("")
+  const [bomItemId,setBomItemId] = useState("")
+  const [addressQty,setAddressQty] = useState("1")
+  const [reason,setReason] = useState("")
+  const addressKey = useRef<string|null>(null)
+  const [addressSuccess,setAddressSuccess] = useState(false)
   const [item, setItem] = useState<WarehouseItemDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -91,6 +99,29 @@ export default function WarehouseDetailPage() {
       setBusy(false)
     }
   }
+
+  async function applyAddressed(){
+    if(!canAddress || busy || !productionId.trim() || !bomItemId.trim() || !reason.trim() || !Number.isFinite(Number(addressQty)) || Number(addressQty)<=0)return
+    setBusy(true);setError(null);setAddressSuccess(false)
+    const idempotencyKey=addressKey.current??crypto.randomUUID()
+    addressKey.current=idempotencyKey
+    try{
+      if(addressMode==="reserve"){
+        const response=await fetch("/api/productions/"+encodeURIComponent(productionId.trim())+"/reserve",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({warehouseItemId:id,bomItemId:bomItemId.trim(),quantity:Number(addressQty),reason:reason.trim(),idempotencyKey})
+        })
+        if(!response.ok){const body=await response.json();throw new Error(body.message||body.error||"Резерв отклонён.")}
+      }else{
+        await warehouseApi.applyTransaction(id,{type:"out",quantity:Number(addressQty),productionId:productionId.trim(),bomItemId:bomItemId.trim(),notes:reason.trim(),idempotencyKey})
+      }
+      addressKey.current=null
+      setAddressSuccess(true)
+      await fetchItem()
+    }catch(err){setError(err instanceof Error?err.message:"Адресная операция отклонена.")}
+    finally{setBusy(false)}
+  }
+  function changeAddress(){addressKey.current=null;setAddressSuccess(false)}
 
   if (loading) {
     return (
@@ -178,6 +209,26 @@ export default function WarehouseDetailPage() {
           <Button onClick={handleApply} disabled={busy}>
             Применить
           </Button>
+        </CardContent>
+      </Card>}
+
+      {canAddress && <Card>
+        <CardHeader><CardTitle className="text-base">Материалы на производственный наряд</CardTitle></CardHeader>
+        <CardContent>
+          <form className="space-y-3" onSubmit={e=>{e.preventDefault();void applyAddressed()}}>
+            <p className="text-sm text-muted-foreground">Введите идентификаторы наряда и строки спецификации из задания на выдачу. Сервер проверит соответствие материала, состояние наряда и доступный резерв.</p>
+            <label className="block text-sm">Адресная операция
+              <select className="block w-full rounded border bg-background p-2" value={addressMode} disabled={busy} onChange={e=>{changeAddress();setAddressMode(e.target.value as "reserve"|"out")}}>
+                <option value="reserve">Резерв на наряд</option><option value="out">Выдача на наряд</option>
+              </select>
+            </label>
+            <label className="block text-sm">Идентификатор наряда<Input required value={productionId} disabled={busy} onChange={e=>{changeAddress();setProductionId(e.target.value)}}/></label>
+            <label className="block text-sm">Идентификатор строки спецификации<Input required value={bomItemId} disabled={busy} onChange={e=>{changeAddress();setBomItemId(e.target.value)}}/></label>
+            <label className="block text-sm">Адресное количество<Input required type="number" min="0.000001" step="0.000001" value={addressQty} disabled={busy} onChange={e=>{changeAddress();setAddressQty(e.target.value)}}/></label>
+            <label className="block text-sm">Основание операции<Input required value={reason} disabled={busy} onChange={e=>{changeAddress();setReason(e.target.value)}}/></label>
+            <Button type="submit" disabled={busy||addressSuccess||!productionId.trim()||!bomItemId.trim()||!reason.trim()||!Number.isFinite(Number(addressQty))||Number(addressQty)<=0}>Выполнить адресную операцию</Button>
+            {addressSuccess&&<p role="status">Адресная операция выполнена.</p>}
+          </form>
         </CardContent>
       </Card>}
 
