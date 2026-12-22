@@ -2,7 +2,8 @@ import type {Prisma} from '@prisma/client'
 import {createHash,randomUUID} from 'node:crypto'
 import {prisma} from './prisma'
 import {lockFinancialWriter} from './financial-lock-order'
-import {lockUserAdministration} from '@/lib/auth/user-mutation'
+import {freshProductionActor} from './production-lifecycle'
+import {productionActionScope} from '@/lib/auth/production-actions'
 import {lockBom} from './bom-guard'
 import {warehouse,warehouseQuantityMicros,sumWarehouseQuantitiesMicros,safeAddMicros} from './warehouse'
 import {ConflictError,NotFoundError,ValidationError} from './errors'
@@ -25,9 +26,8 @@ export async function reserveProduction(productionId:string,actorId:string,comma
  const requestHash=createHash('sha256').update(JSON.stringify({productionId,warehouseItemId,bomItemId,quantity,reason})).digest('hex')
  return prisma.$transaction(async extended=>{
   const tx=extended as unknown as Prisma.TransactionClient
-  await lockUserAdministration(tx)
-  const actor=await tx.user.findFirst({where:{id:actorId,isActive:true,deletedAt:null,UserRole:{some:{Role:{code:{in:productionReserveRoles}}}}},select:{id:true}})
-  if(!actor)throw new ProductionCancellationError(403,'Недостаточно полномочий для резервирования.')
+  const actor=await freshProductionActor(tx,actorId)
+  if(productionActionScope(actor.roleCodes,'reserve')==='none')throw new ProductionCancellationError(403,'Недостаточно полномочий для резервирования.')
   await lockFinancialWriter(tx)
   const key=JSON.stringify([operation,actorId,idempotencyKey])
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}::text,0::bigint))`
