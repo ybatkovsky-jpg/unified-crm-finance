@@ -688,7 +688,7 @@ for(const stage of details.stages) await call(prefix+'/stages/'+stage.id,{status
 const stageProbe=(details.stages ?? details.ProjectStage)[0]
 const stagePath=prefix+'/stages/'+stageProbe.id
 const stageWrite=(body,headers=auth)=>fetch(new URL(stagePath,base),{method:'PATCH',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)})
-await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH'
+await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH');
 await call(stagePath,{startDate:'2099-07-01'},400,'PATCH',managerAuth)
 await call(stagePath,{endDate:'2099-05-31'},400,'PATCH',managerAuth)
 await call(stagePath,{startDate:'2099-02-29'},400,'PATCH',managerAuth)
@@ -698,7 +698,7 @@ await call(stagePath,{status:'blocked'},404,'PATCH',otherManagerAuth)
 await call(stagePath,{status:'blocked'},401,'PATCH',{})
 const resetStage=await call(stagePath,{status:'blocked'},200,'PATCH',managerAuth)
 assert.equal(resetStage.completedAt,null)
-const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH'
+const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH');
 assert.ok(restoredStage.completedAt)
 const dates=await Promise.all([stageWrite({startDate:'2099-06-25'}),stageWrite({endDate:'2099-06-20'})])
 assert.deepEqual(dates.map(x=>x.status).sort(),[200,400])
@@ -817,7 +817,7 @@ if(closeRace[0].status===200){
  closed=closeRaceBodies[0].data
 }else{
  assert.equal((await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id).status,'blocked')
- await call(stagePath,{status:'completed'},200,'PATCH'
+ await call(stagePath,{status:'completed'},200,'PATCH');
  closed=await call(prefix+'/complete',{})
 }
 const closedMailRecord=(await supplyCall(prefix+'/productions')).find(row=>row.id===top.id)
