@@ -1,0 +1,18 @@
+{"sha": "a1a564b3e1402c5e83c4e24d3ceb567e72741b22", "project": "f438a7f0-8204-462c-8eff-bc87c36c2456", "db": "/unified_crm_03c1_verify"}
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/projects/f438a7f0-8204-462c-8eff-bc87c36c2456/productions 201
+PATCH /api/productions/52e22602-b292-4eed-a082-afd387c7eb5b 409
+UNCHANGED 2247f167d003a96961d33a9459558181cb9f35b7abdc362c0853df88945db069
+PATCH /api/productions/52e22602-b292-4eed-a082-afd387c7eb5b 409
+UNCHANGED 2247f167d003a96961d33a9459558181cb9f35b7abdc362c0853df88945db069
+PATCH /api/productions/52e22602-b292-4eed-a082-afd387c7eb5b 400
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c1-live.py", line 59, in <module>
+    denied("PATCH",url,dict(status=status))
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c1-live.py", line 55, in denied
+    request(a,method,path,body,code)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c1-live.py", line 30, in request
+    assert r.status_code==expected,(path,expected,r.status_code)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('/api/productions/52e22602-b292-4eed-a082-afd387c7eb5b', 409, 400)
