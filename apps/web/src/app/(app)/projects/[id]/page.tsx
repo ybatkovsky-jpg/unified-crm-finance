@@ -410,7 +410,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   if (!project) return null
   const orderOpen=project.status!=="completed"
-  const productionActor = !meLoading && me?.id ? {id:me.id,roleCodes:me.roleCodes??[]} : null
+  const productionActor = !meLoading && me?.id ? {id:me.id,roleCodes:(me.roleCodes??[]).filter(isRoleCode)} : null
   const canViewProduction = !!productionActor && permitsProductionAction(productionActor,"view",project)
   const canEditProduction = orderOpen && !!productionActor && permitsProductionAction(productionActor,"create",project)
   const roleCodes = me?.roleCodes?.filter(isRoleCode) ?? []
