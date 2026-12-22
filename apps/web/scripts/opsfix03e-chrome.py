@@ -239,7 +239,8 @@ with sync_playwright() as pw:
             project,pid,_=fixtures[0]
             stock,bom=env["OPS03E_STOCK_ID"],env["OPS03E_BOM_ITEM_ID"]
             call(admin,"POST","/api/warehouse/"+stock+"/transactions",{"type":"in","quantity":20,"idempotencyKey":str(uuid.uuid4())})
-            call(admin,"PUT","/api/productions/"+pid+"/allocation",{"bomItemId":bom,"quantity":6})
+            # Full allocated coverage is required before activation.
+            call(admin,"PUT","/api/productions/"+pid+"/allocation",{"bomItemId":bom,"quantity":3})
             ctx=browser.new_context(viewport={"width":360,"height":900},locale="ru-RU")
             try:
                 login(ctx,"OPS03E_W","storekeeper")
