@@ -29,7 +29,9 @@ path="/api/productions/"+pid+"/mail"
 # MAIL-01: real SMTP local delivery -> actual HTTP sync twice -> one stored UID/message.
 subject="CR08 uid "+uuid.uuid4().hex
 msg=EmailMessage(); msg["From"]=e["PRODUCTION_MAIL_ADDRESS"]; msg["To"]=e["PRODUCTION_MAIL_ADDRESS"]; msg["Subject"]=subject; msg["Message-ID"]="<"+uuid.uuid4().hex+"@example.test>"; msg.set_content("CR08 loopback synthetic incoming body")
-with smtplib.SMTP("127.0.0.1",2525,timeout=10) as smtp: smtp.send_message(msg)
+with smtplib.SMTP("127.0.0.1",2525,timeout=10) as smtp:
+ smtp.login(e["PRODUCTION_MAIL_USER"],e["PRODUCTION_MAIL_PASSWORD"])
+ smtp.send_message(msg)
 first=req("POST",path,{"action":"sync"},200)
 after1=rows('select id,direction,status,mailbox,uid,"messageId" from "ProductionMail" where subject=%s order by id',(subject,))
 assert len(after1)==1 and after1[0][1]=="incoming" and after1[0][3] and after1[0][4],after1
