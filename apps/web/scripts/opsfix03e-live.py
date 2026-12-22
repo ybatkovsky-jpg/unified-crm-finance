@@ -133,5 +133,41 @@ try:
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))==independent
     print("E4_INDEPENDENT_MANUAL_RESERVE_PASS")
     print("E4_INDEPENDENT_PURCHASE_RESERVE_PASS")
+    # Preserve the actual stale cookie, not an anonymous session.
+    stale=requests.Session()
+    stale.trust_env=False
+    stale.cookies.update(w.cookies)
+    req(w,"POST","/api/auth/logout")
+    before=snapshot()
+    req(stale,"POST",wp,issue,401)
+    req(stale,"POST",path+"/reserve",cmd,401)
+    assert snapshot()==before
+    print("E4_REVOKED_SESSION_REPLAY_PASS")
+    # Role mutation revokes every existing session for this synthetic user.
+    req(a,"PATCH","/api/users/"+e["OPS03E_W_ID"],dict(roleCodes=["accountant"]))
+    before=snapshot()
+    req(w2,"POST",wp,issue,401)
+    demoted=login("OPS03E_W","accountant")
+    req(demoted,"POST",wp,issue,403)
+    req(demoted,"POST",path+"/reserve",cmd,403)
+    assert snapshot()==before
+    print("E4_DEMOTED_ROLE_REPLAY_PASS")
+    req(a,"PATCH","/api/users/"+e["OPS03E_W_ID"],dict(roleCodes=["storekeeper"]))
+    w=login("OPS03E_W","storekeeper")
+    p3,path3=create()
+    cmd3=reserve()
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,w,"POST",path3+"/reserve",cmd3,None)
+        y=pool.submit(req,a,"PATCH","/api/users/"+e["OPS03E_W_ID"],dict(roleCodes=["accountant"]),None)
+        assert x.result().status_code in (201,401,403)
+        assert y.result().status_code==200
+    before=snapshot()
+    req(w,"POST",path3+"/reserve",cmd3,401)
+    demoted=login("OPS03E_W","accountant")
+    req(demoted,"POST",path3+"/reserve",cmd3,403)
+    assert snapshot()==before
+    req(a,"POST",path3+"/cancel",dict(reason="E4 role race cleanup",idempotencyKey=key()))
+    assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p3,))==[(0,)]
+    print("E4_ROLE_CHANGE_RACE_PASS")
 finally:
     db.close()
