@@ -4,7 +4,7 @@ import {prisma} from './prisma'
 import {lockFinancialWriter} from './financial-lock-order'
 import {freshProductionActor} from './production-lifecycle'
 import {productionActionScope} from '@/lib/auth/production-actions'
-import {lockBom} from './bom-guard'
+import {lockBomRows} from './bom-guard'
 import {warehouse,warehouseQuantityMicros,sumWarehouseQuantitiesMicros,safeAddMicros} from './warehouse'
 import {ConflictError,NotFoundError,ValidationError} from './errors'
 import {ProductionCancellationError} from './production-cancellation-policy'
@@ -36,7 +36,7 @@ export async function reserveProduction(productionId:string,actorId:string,comma
   if(!p)throw new NotFoundError('Наряд не найден.')
   const part=await tx.bOMItem.findUnique({where:{id:bomItemId},include:{BOM:true}})
   if(!part||part.BOM.projectId!==p.projectId)throw new NotFoundError('Строка спецификации не найдена.')
-  await lockBom(tx,part.bomId)
+  await lockBomRows(tx,part.bomId)
   await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${p.projectId} FOR UPDATE`
   const project=await tx.project.findFirst({where:{id:p.projectId,deletedAt:null}})
   if(!project)throw new NotFoundError('Проект не найден.')
