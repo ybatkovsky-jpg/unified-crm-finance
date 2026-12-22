@@ -1,0 +1,18 @@
+Failed to set production allocation: PrismaClientUnknownRequestError: 
+Invalid `prisma.productionMaterialAllocation.upsert()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionMaterialAllocationHistory\" violates check constraint \"d_audit_probe_355fe35b59a74831b63eec9bfaf8f94f\"", severity: "ERROR", detail: Some("Failing row contains (3, 69d7699a-a641-4de3-bb0c-890941d68d24, 571b0290-955e-48cd-b0fa-3ceda496faf5, 2000000, 4000000, 834cc4e6-b55e-48a0-9e81-2a6a9e302c91, 2026-12-22 16:33:32.894, UPDATE)."), column: None, hint: None }), transient: false })
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7649)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async Array.$allOperations (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0gvqsfm_lspiq._.js:59:18604)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async e.f.$transaction.isolationLevel (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0_ps7j--_ln5x._.js:1:8759)
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0_ps7j--_ln5x._.js:1:6775
+    at async r5.renderToResponse (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:17069)
+    at async r5.executeRequest (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:20226) {
+  clientVersion: '6.6.0'
+}

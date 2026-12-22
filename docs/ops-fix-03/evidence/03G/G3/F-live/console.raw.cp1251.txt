@@ -1,0 +1,198 @@
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Дата окончания не может быть раньше даты начала.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 201
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 201
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Дата окончания не может быть раньше даты начала.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+F_DATE_CREATE_PATCH_REPLAY_PASS
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Некорректный партнёр.
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Партнёр недоступен.
+F_CREATE_PARTNER_REFERENCE_PASS
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Укажите параметры операции.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Неизвестное поле запроса.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Некорректные атрибуты.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Некорректные атрибуты.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Некорректная операция.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Некорректный партнёр.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Партнёр недоступен.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Прогресс должен быть числом от 0 до 100.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Прогресс должен быть числом от 0 до 100.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 400
+F_DENIAL 400 Прогресс должен быть числом от 0 до 100.
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+F_FIELDS_PRODUCTION_ATOMIC_PASS
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 201
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 200
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 200
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите корректную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Укажите согласованную дату в формате ГГГГ-ММ-ДД.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 400
+F_DENIAL 400 Дата окончания не может быть раньше даты начала.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/mail 200
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 200
+F_DATE_MAIL_PARITY_PASS
+GET /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/stages 200
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Укажите параметры операции.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Некорректный статус этапа.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Некорректный статус этапа.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Некорректный статус этапа.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Укажите дату завершения этапа.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Дата завершения не может быть раньше начала этапа.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Дата завершения допустима только для завершённого этапа.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 400
+F_DENIAL 400 Неизвестное поле запроса.
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 200
+PATCH /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 200
+GET /api/stages/2380b66f-dee1-41f8-9db8-b0c9d37ac320 200
+F_FIELDS_STAGE_ATOMIC_PASS
+PATCH /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615 403
+F_DENIAL 403 Наряд вам недоступен.
+F_E_AUTH_ATOMIC_PASS
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 Некорректное количество: quantity.
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 Некорректное количество: quantity.
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity (не более 6 знаков после запятой).
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity (не более 6 знаков после запятой).
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 Некорректное количество: quantity (не более 6 знаков после запятой).
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity (не более 6 знаков после запятой).
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity (не более 6 знаков после запятой).
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 Некорректное количество: quantity (не более 6 знаков после запятой).
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 type and quantity are required
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 type and quantity are required
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 type and quantity are required
+PUT /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/allocation 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/productions/fe0788fe-063f-4742-97a5-f0c2d130a615/reserve 400
+F_DENIAL 400 Некорректное количество: quantity.
+POST /api/warehouse/dfe8a67f-0650-4fc1-acce-b3002570bc30/transactions 400
+F_DENIAL 400 type and quantity are required
+F_QUANTITY_BOUNDARIES_PASS
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 201
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 201
+DELETE /api/counterparties/bd6fbed9-d3ad-4f5d-a057-fc970862978e 200
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 201
+POST /api/projects/eb34be31-0a69-4ada-816a-5ac2a61f5ac8/productions 400
+F_DENIAL 400 Партнёр недоступен.
+F_DELETED_PARTNER_REPLAY_PASS
+F_LIVE_PASS

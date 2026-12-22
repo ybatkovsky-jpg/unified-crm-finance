@@ -1,0 +1,16 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3173
+- Network:       http://127.0.0.1:3173
+✓ Ready in 546ms
+✓ Running next.config.ts took 82ms
+prisma:error 
+Invalid `prisma.productionMaterialAllocation.upsert()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionMaterialAllocationHistory\" violates check constraint \"d_audit_probe_355fe35b59a74831b63eec9bfaf8f94f\"", severity: "ERROR", detail: Some("Failing row contains (3, 69d7699a-a641-4de3-bb0c-890941d68d24, 571b0290-955e-48cd-b0fa-3ceda496faf5, 2000000, 4000000, 834cc4e6-b55e-48a0-9e81-2a6a9e302c91, 2026-12-22 16:33:32.894, UPDATE)."), column: None, hint: None }), transient: false })
+prisma:error 
+Invalid `prisma.productionMail.create()` invocation:
+
+
+Unique constraint failed on the fields: (`id`)
