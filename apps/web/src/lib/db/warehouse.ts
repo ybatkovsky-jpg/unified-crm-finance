@@ -16,7 +16,7 @@ import { prisma } from './prisma';
 import type { WarehouseItem, WarehouseTransaction, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
-import { lockBom } from './bom-guard';
+import { lockBom, lockBomRows } from './bom-guard';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -314,7 +314,8 @@ export class WarehouseRepository {
         issuePart=await tx.bOMItem.findUnique({where:{id:input.bomItemId},select:{id:true,bomId:true}});
         if(!issuePart)throw new NotFoundError('Строка спецификации не найдена.');
         if(input.productionId)await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${input.productionId} FOR UPDATE`;
-        await lockBom(tx,issuePart.bomId);
+        if(context?.authorizeObject) await lockBomRows(tx,issuePart.bomId);
+        else await lockBom(tx,issuePart.bomId);
       }
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id = ${itemId} FOR UPDATE`;
       const item = await tx.warehouseItem.findUnique({ where: { id: itemId } });
