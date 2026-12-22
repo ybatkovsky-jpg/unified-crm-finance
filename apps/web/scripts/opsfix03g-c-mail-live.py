@@ -63,7 +63,13 @@ SNAP_TABLES = (
 
 
 def full_snapshot():
-    return {table: rows('SELECT to_jsonb(t)::text FROM "' + table + '" t ORDER BY id') for table in SNAP_TABLES}
+    return {
+        table: rows(
+            'SELECT to_jsonb(t)::text FROM "' + table + '" t ORDER BY '
+            + ('"productionId"' if table == "ProductionCancellation" else "id")
+        )
+        for table in SNAP_TABLES
+    }
 
 
 def production_snapshot(pid):
