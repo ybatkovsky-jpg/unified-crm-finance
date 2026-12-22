@@ -41,7 +41,8 @@ def login(ctx, prefix, role):
 def call(ctx, method, url, data=None):
     response = ctx.request.fetch(origin+url, method=method, data=data, headers={"Origin":origin})
     assert response.ok, f"{method} {url}: HTTP {response.status}"
-    return response.json()["data"]
+    body = response.json()
+    return body.get("data", body) if isinstance(body, dict) else body
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
@@ -160,8 +161,8 @@ with sync_playwright() as pw:
                     before=call(admin,"GET",endpoint)
                     card.get_by_label("Плановое начало").fill("2092-01-01")
                     card.get_by_label("Плановое окончание").fill("2092-01-03")
-                    call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["accountant"]})
                     try:
+                        call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["accountant"]})
                         with page.expect_response(lambda r:r.url==origin+endpoint and r.request.method=="PATCH") as pending:
                             card.get_by_role("button",name="Сохранить плановые даты").click()
                         assert pending.value.status==401
@@ -177,8 +178,8 @@ with sync_playwright() as pw:
                     ctx.close()
             print("E3_CHROME_REVOKED_MANAGER_PASS",3)
             # Combined M+T: global read/assigned execution must not broaden own dates/create.
-            call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["manager_designer","technologist"]})
             try:
+                call(admin,"PATCH","/api/users/"+env["OPS03E_M_ID"],{"roleCodes":["manager_designer","technologist"]})
                 for width in (360,768,1440):
                     ctx=browser.new_context(viewport={"width":width,"height":900},locale="ru-RU")
                     try:
