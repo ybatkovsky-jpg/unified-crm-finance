@@ -55,11 +55,13 @@ export async function createProductionIdempotent(input: {
   projectId: string
   idempotencyKey: string
   command: ProductionCreationCommand
+  authorizeSession?: (tx: Prisma.TransactionClient) => Promise<void>
   authorize: (tx: Prisma.TransactionClient, projectId: string) => Promise<void>
 }): Promise<{ production: Awaited<ReturnType<typeof prisma.production.create>> & { deletedAt?: Date | null }; replayed: boolean; outboxId: string | null }> {
   const key = validateProductionIdempotencyKey(input.idempotencyKey)
   const hash = productionCreationHash(input.projectId, input.command)
   const run = async (tx: Prisma.TransactionClient) => {
+    await input.authorizeSession?.(tx)
     await lockFinancialWriter(tx)
     await lockProjectRow(tx, input.projectId)
     // Re-check CURRENT object rights inside the transaction, after locking the
@@ -99,6 +101,7 @@ export async function createProductionIdempotent(input: {
       const record = await prisma.productionOperationIdempotency.findUnique({ where: { actorId_operation_idempotencyKey: { actorId: input.actorId, operation: PRODUCTION_CREATE_OPERATION, idempotencyKey: key } } })
       if (record) return prisma.$transaction(async tx => {
         const client = tx as unknown as Prisma.TransactionClient
+        await input.authorizeSession?.(client)
         await lockFinancialWriter(client)
         await lockProjectRow(client, input.projectId)
         await input.authorize(client, input.projectId)
