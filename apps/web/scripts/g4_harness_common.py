@@ -52,12 +52,18 @@ class Harness:
             "data": {},
         }
         self.sessions: dict[str, requests.Session] = {}
+        self.users: dict[str, dict] = {}
         self.save()
 
     def close(self) -> None:
         try:
             self.db.close()
         finally:
+            for session in self.sessions.values():
+                try:
+                    session.close()
+                except Exception:
+                    pass
             self.report["finishedAt"] = datetime.now(timezone.utc).isoformat()
             self.save()
 
@@ -102,6 +108,7 @@ class Harness:
         user = response.json()["user"]
         assert user["roleCodes"] == [expected_role], (prefix, user["roleCodes"])
         self.sessions[prefix] = session
+        self.users[prefix] = user
         return session
 
     def request(self, session: requests.Session, method: str, path: str, body=None, expected=None, timeout=45):

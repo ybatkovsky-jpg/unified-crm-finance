@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 
 def now_iso() -> str:
@@ -310,11 +311,11 @@ class G4StandardFixture:
         self.warehouse_by_article = {row["article"]: row for row in rows}
         for item in self.bom_items:
             stock = self.warehouse_by_article[item["article"]]
-            assert float(stock["quantity"]) == float(item["quantity"]), (item["article"], stock)
+            assert Decimal(str(stock["quantity"])) == Decimal(str(item["quantity"])), (item["article"], stock)
         return rows
 
-    # A07/A08 — production allocation, reserve, readiness, activate
-    def create_production_and_activate(self):
+    # A07/A08 — production creation, allocation, reserve, readiness, activate
+    def create_production(self):
         project_id = self.data["projectId"]
         production_key = new_key("G4PROD")
         response = self._p(
@@ -332,7 +333,10 @@ class G4StandardFixture:
         production = response.json()["data"]
         production_id = production["id"]
         self.data.update(productionId=production_id, productionKey=production_key)
+        return production
 
+    def allocate_all(self):
+        production_id = self.data["productionId"]
         for item in self.bom_items:
             self._p(
                 "PUT",
@@ -341,30 +345,45 @@ class G4StandardFixture:
                 {"bomItemId": item["id"], "quantity": item["quantity"]},
                 expected=200,
             )
-            stock = self.warehouse_by_article[item["article"]]
-            self._p(
-                "POST",
-                self.admin,
-                f"/api/productions/{production_id}/reserve",
-                {
-                    "warehouseItemId": stock["id"],
-                    "bomItemId": item["id"],
-                    "quantity": item["quantity"],
-                    "reason": "G4-01A standard order quantitative reserve",
-                    "idempotencyKey": new_key("G4RES"),
-                },
-                expected=201,
-            )
-        readiness = self._p("GET", self.admin, f"/api/productions/{production_id}/readiness", expected=200).json()["data"]
-        assert readiness.get("productionFullyCovered") is True, readiness
-        self._p(
+        return len(self.bom_items)
+
+    def reserve_one(self, index: int):
+        production_id = self.data["productionId"]
+        item = self.bom_items[index]
+        stock = self.warehouse_by_article[item["article"]]
+        response = self._p(
+            "POST",
+            self.admin,
+            f"/api/productions/{production_id}/reserve",
+            {
+                "warehouseItemId": stock["id"],
+                "bomItemId": item["id"],
+                "quantity": item["quantity"],
+                "reason": "G4-01A standard order quantitative reserve",
+                "idempotencyKey": new_key("G4RES"),
+            },
+            expected=201,
+        )
+        self.data.setdefault("reserveIds", {})[item["id"]] = response.json()["data"].get("id")
+        return response.json()["data"]
+
+    def reserve_all(self):
+        return [self.reserve_one(i) for i in range(len(self.bom_items))]
+
+    def production_readiness(self):
+        production_id = self.data["productionId"]
+        return self._p("GET", self.admin, f"/api/productions/{production_id}/readiness", expected=200).json()["data"]
+
+    def activate_production(self):
+        production_id = self.data["productionId"]
+        response = self._p(
             "PATCH",
             self.admin,
             f"/api/productions/{production_id}",
             {"status": "active", "materialsReceived": True},
             expected=200,
         )
-        return production, readiness
+        return response.json()["data"]
 
     # A09 — actual material write-off with addressed reservations
     def issue_materials(self):
@@ -390,15 +409,25 @@ class G4StandardFixture:
         )
 
     # A10/A11 — six mandatory factory stages, then production completion
-    def complete_production(self):
+    def complete_mandatory_stages(self):
         production_id = self.data["productionId"]
         production = self._p("GET", self.admin, f"/api/productions/{production_id}", expected=200).json()["data"]
         stages = {row["code"]: row for row in production["ProductionStage"]}
         required = ["ZAKAZ_MATERIALOV", "POSTUPLENIE", "RASKROY", "POLIROVKA", "KONTROL_KACHESTVA", "UPAKOVKA"]
         for code in required:
             stage_id = stages[code]["id"]
-            self._p("PATCH", self.admin, f"/api/stages/{stage_id}", {"status": "active"}, expected=200)
+            self._p(
+                "PATCH",
+                self.admin,
+                f"/api/stages/{stage_id}",
+                {"status": "active", "startDate": now_iso()},
+                expected=200,
+            )
             self._p("PATCH", self.admin, f"/api/stages/{stage_id}", {"status": "completed"}, expected=200)
+        return len(required)
+
+    def complete_production(self):
+        production_id = self.data["productionId"]
         response = self._p("PATCH", self.admin, f"/api/productions/{production_id}", {"status": "completed"}, expected=200)
         done = response.json()["data"]
         assert done["status"] == "completed" and done["progress"] == 100 and done.get("actualEndDate"), done
@@ -426,7 +455,7 @@ class G4StandardFixture:
         self.data.update(clientDeliveryId=delivery_id, deliveryCost="10000.00")
         return delivery_id
 
-    # A13 — factual installation; director exception allows start before final client payment
+    # A13 — factual installation AFTER full client payment; no director exception
     def complete_installation(self):
         project_id = self.data["projectId"]
         response = self._p(
@@ -439,17 +468,14 @@ class G4StandardFixture:
         installation_id = response.json()["data"]["id"]
         self._p(
             "PATCH",
-            self.director,
+            self.admin,
             f"/api/installations/{installation_id}/status",
-            {
-                "status": "started",
-                "paymentExceptionReason": "G4-01A: final client payment follows signed acceptance act per approved test sequence",
-            },
+            {"status": "started"},
             expected=200,
         )
         self._p(
             "PATCH",
-            self.director,
+            self.admin,
             f"/api/installations/{installation_id}/status",
             {"status": "completed"},
             expected=200,
@@ -500,7 +526,7 @@ class G4StandardFixture:
             "final", amount=None, description="G4-01A final client payment 30%", key_prefix="G4FINAL"
         )
 
-    def approve_and_pay_supplier(self, supplier_payment_key):
+    def approve_invoice_payment(self):
         project_id = self.data["projectId"]
         invoice_id = self.data["invoiceId"]
         # Invoice-payment approval controlled by director.
@@ -527,26 +553,26 @@ class G4StandardFixture:
             'SELECT id,name FROM "Category" WHERE type=%s ORDER BY "order", id LIMIT 1', ("expense",)
         )
         assert category, "expense category missing"
-        # Invoice payment (full 180000) uses unique key. Replay after settled may be 409; checked separately.
-        self._p(
-            "POST",
-            self.accountant,
-            f"/api/invoices/{invoice_id}/pay",
-            {
-                "amount": 180000,
-                "date": now_iso(),
-                "categoryId": category["id"],
-                "description": "G4-01A supplier invoice payment 180000.00",
-                "idempotencyKey": supplier_payment_key,
-            },
-            expected=200,
-        )
-        self.data.update(supplierPaymentKey=supplier_payment_key, approvalId=approval["id"], expenseCategoryId=category["id"])
+        self.data.update(approvalId=approval["id"], expenseCategoryId=category["id"])
         return self.data["approvalId"]
 
-    def pay_designer_bonus_and_costs(self):
+    def pay_invoice(self, *, amount, key, description, date=None):
+        """Return the exact request body plus response; caller can replay it unchanged."""
+        invoice_id = self.data["invoiceId"]
+        body = {
+            "amount": amount,
+            "date": date or now_iso(),
+            "categoryId": self.data["expenseCategoryId"],
+            "description": description,
+            "idempotencyKey": key,
+        }
+        response = self._p(
+            "POST", self.accountant, f"/api/invoices/{invoice_id}/pay", body, expected=200
+        )
+        return body, response
+
+    def pay_designer_bonus(self):
         project_id = self.data["projectId"]
-        category = {"id": self.data["expenseCategoryId"]}
         # Bonus upsert to fixture 25,000.00 (5% of 500,000), then mark paid (requires full client payment).
         self._p(
             "PUT",
@@ -565,22 +591,25 @@ class G4StandardFixture:
             expected=200,
         )
         self.data.update(designerBonusId=bonus["id"], designerBonusAmount="25000.00")
+        return bonus
 
+    def record_manual_cost_transactions(self):
         # Record actual cash expenses for delivery and installation and the designer payout.
         # Generic finance route only accepts source=manual; these are real confirmed cash-out rows.
+        project_id = self.data["projectId"]
         tx_specs = [
-            ("delivery", 10000, "G4-01A delivery payout 10000.00", "deliveryCostTxn"),
-            ("installation", 25000, "G4-01A installation payout 25000.00", "installationCostTxn"),
-            ("bonus", 25000, "G4-01A designer bonus payout 25000.00", "bonusCostTxn"),
+            ("delivery", 10000, "G4-01A delivery payout 10000.00; source delivery " + self.data["clientDeliveryId"], "deliveryCostTxn", self.data["clientDeliveryId"]),
+            ("installation", 25000, "G4-01A installation payout 25000.00; source installation " + self.data["installationId"], "installationCostTxn", self.data["installationId"]),
+            ("bonus", 25000, "G4-01A designer bonus payout 25000.00; source designer_bonus " + self.data["designerBonusId"], "bonusCostTxn", self.data["designerBonusId"]),
         ]
         self.data["costTransactions"] = []
-        for label, amount, description, data_key in tx_specs:
+        for label, amount, description, data_key, operation_ref in tx_specs:
             response = self._p(
                 "POST",
                 self.accountant,
                 "/api/transactions",
                 {
-                    "categoryId": category["id"],
+                    "categoryId": self.data["expenseCategoryId"],
                     "date": now_iso(),
                     "amount": amount,
                     "type": "expense",
@@ -593,5 +622,8 @@ class G4StandardFixture:
             )
             tx = response.json()["data"]
             self.data[data_key] = tx["id"]
-            self.data["costTransactions"].append({"label": label, "id": tx["id"], "amount": str(tx["amount"])})
+            self.data["costTransactions"].append({
+                "label": label, "id": tx["id"], "amount": str(tx["amount"]),
+                "source": tx.get("source"), "operationRef": operation_ref,
+            })
         return self.data["costTransactions"]
