@@ -30,10 +30,14 @@ stock=e["OPS03C4_STOCK_ID"]; bom=e["OPS03C4_BOM_ITEM_ID"]; project=e["OPS03C_PRO
 def key(): return str(uuid.uuid4())
 def create():
     return req(a,"POST","/api/projects/"+project+"/productions",dict(title="C4-"+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials"),201).json()["data"]["id"]
+def allocate(pid,quantity):
+    return req(a,"PUT","/api/productions/"+pid+"/allocation",dict(bomItemId=bom,quantity=quantity)).json()["data"]
+def occupied(pid):
+    return rows('SELECT "occupiedMicros" FROM crm_d_allocation_capacity WHERE "productionId"=%s AND "bomItemId"=%s',(pid,bom))[0][0]
 def reserve(pid,quantity=2):
     return dict(warehouseItemId=stock,bomItemId=bom,quantity=quantity,reason="C4 synthetic allocation",idempotencyKey=key())
 def snapshot():
-    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox")]
+    return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","Production","ProductionCancellation","ProductionHistory","ProductionWorkflowOutbox","ProductionMaterialAllocation")]
 def balance():
     return rows('SELECT quantity,"reservedQty","availableQty" FROM "WarehouseItem" WHERE id=%s',(stock,))[0]
 def remaining(r):
@@ -45,6 +49,11 @@ try:
     assert {"manual","purchase_request"} <= {x[0] for x in sources}, "Prepare nonempty manual and purchase reservations first"
     p=create(); other=create()
     cmd=reserve(p,3); path="/api/productions/"+p
+    req(a,"POST",path+"/reserve",cmd,409)
+    req(a,"PATCH",path,dict(status="active",materialsReceived=True),409)
+    allocate(p,3); allocate(other,2)
+    assert allocate(p,3)["replayed"] is True
+    req(a,"PATCH",path,dict(status="active",materialsReceived=True),409)
     own=req(a,"POST",path+"/reserve",cmd,201).json()["reservationId"]
     assert req(a,"POST",path+"/reserve",cmd).json()==dict(reservationId=own,replayed=True)
     req(a,"POST",path+"/reserve",{**cmd,"quantity":4},409)
@@ -75,6 +84,7 @@ try:
         y=pool.submit(req,b,"POST",path+"/cancel",cancel)
         assert sorted([x.result().json()["replayed"],y.result().json()["replayed"]])==[False,True]
     assert remaining(own)==0 and foreign_snapshot(p)==untouched
+    assert occupied(p)==1000000
     assert balance()==(before[0],before[1]-2,before[2]+2)
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseTransaction" t WHERE "warehouseItemId"=%s AND type=\'out\' ORDER BY id',(stock,))==out
     assert rows('SELECT quantity FROM "WarehouseTransaction" WHERE "reservationId"=%s AND type=\'release\' ORDER BY quantity',(own,))==[(1.0,),(2.0,)]
@@ -82,6 +92,7 @@ try:
     # Reserve versus cancel: either allocation commits first and is released,
     # or cancellation wins and the allocation is rejected.
     p2=create(); path2="/api/productions/"+p2
+    allocate(p2,1)
     c2=dict(reason="C4 reserve race",idempotencyKey=key())
     with ThreadPoolExecutor(2) as pool:
         x=pool.submit(req,a,"POST",path2+"/reserve",reserve(p2,1),None)
@@ -91,6 +102,7 @@ try:
     assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p2,))==[(0,)]
     # Issue versus cancel: cancellation must never leave an owned balance.
     p3=create(); path3="/api/productions/"+p3
+    allocate(p3,2)
     r3=req(a,"POST",path3+"/reserve",reserve(p3,2),201).json()["reservationId"]
     req(a,"PATCH",path3,dict(status="active",materialsReceived=True))
     c3=dict(reason="C4 issue race",idempotencyKey=key())
@@ -103,6 +115,7 @@ try:
     assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
     print("C4_RACES_PASS")
     p4=create(); path4="/api/productions/"+p4
+    allocate(p4,2)
     r4=req(a,"POST",path4+"/reserve",reserve(p4,2),201).json()["reservationId"]
     req(a,"DELETE",path4,None,409)
     req(a,"PATCH",path4,dict(materialMode="partner_materials"),409)
@@ -115,6 +128,11 @@ try:
     before4=balance(); others4=foreign_snapshot(p4)
     req(a,"PATCH",path4,dict(status="completed"))
     assert remaining(r4)==0 and foreign_snapshot(p4)==others4
+    assert occupied(p4)==0
+    draft=create(); allocate(draft,1)
+    req(a,"DELETE","/api/productions/"+draft)
+    assert occupied(draft)==0
+    print("D_ALLOCATION_LIFECYCLE_PASS")
     assert balance()==(before4[0],before4[1]-2,before4[2]+2)
     req(a,"POST",path4+"/reserve",reserve(p4,1),409)
     print("C4_COMPLETION_PASS")
