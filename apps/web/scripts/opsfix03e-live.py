@@ -33,6 +33,18 @@ def login(prefix,role):
 def key(): return str(uuid.uuid4())
 def snapshot():
     return [rows('SELECT to_jsonb(t)::text FROM "'+t+'" t ORDER BY 1') for t in ("WarehouseItem","WarehouseTransaction","WarehouseReservation","WarehouseOperationIdempotency","Production","ProductionStage","ProductionHistory","ProductionCancellation","ProductionWorkflowOutbox","ProductionMaterialAllocation","ProductionMaterialAllocationHistory","ProductionMail","ProductionMailAttachment","PurchaseRequest","PurchaseRequestItem")]
+# Real protocol roundtrip against the isolated local fixture only.
+for name,value in {
+    "PRODUCTION_MAIL_LOCAL_TEST":"1",
+    "PRODUCTION_MAIL_SMTP_HOST":"127.0.0.1",
+    "PRODUCTION_MAIL_IMAP_HOST":"127.0.0.1",
+    "PRODUCTION_MAIL_SMTP_PORT":"2525",
+    "PRODUCTION_MAIL_IMAP_PORT":"2993",
+    "PRODUCTION_MAIL_ADDRESS":"factory@example.test",
+    "PRODUCTION_MAIL_USER":"e4",
+    "PRODUCTION_MAIL_PASSWORD":"e4-local-only",
+}.items():
+    assert e.get(name)==value, "Unsafe or missing loopback configuration: "+name
 try:
     a=login("ADMIN","admin")
     w=login("OPS03E_W","storekeeper")
@@ -143,18 +155,6 @@ try:
     req(roles["supply"],"POST",path+"/mail",dict(action="attach",mailId=e["OPS03E_MAIL_ID"]),409)
     assert snapshot()==before
     print("E4_MAIL_ATTACHMENT_SCOPE_PASS")
-    # Real protocol roundtrip against the isolated local fixture only.
-    for name,value in {
-        "PRODUCTION_MAIL_LOCAL_TEST":"1",
-        "PRODUCTION_MAIL_SMTP_HOST":"127.0.0.1",
-        "PRODUCTION_MAIL_IMAP_HOST":"127.0.0.1",
-        "PRODUCTION_MAIL_SMTP_PORT":"2525",
-        "PRODUCTION_MAIL_IMAP_PORT":"2993",
-        "PRODUCTION_MAIL_ADDRESS":"factory@example.test",
-        "PRODUCTION_MAIL_USER":"e4",
-        "PRODUCTION_MAIL_PASSWORD":"e4-local-only",
-    }.items():
-        assert e.get(name)==value, "Unsafe or missing loopback configuration: "+name
     supply=roles["supply"]
     mpid=req(a,"POST","/api/projects/"+project+"/productions",dict(title="E4 mail "+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials",partnerId=e["OPS03E_PARTNER_ID"]),201).json()["data"]["id"]
     mailpath="/api/productions/"+mpid+"/mail"
@@ -382,6 +382,44 @@ try:
         blocker.close()
     req(a,"POST",fpath+"/cancel",dict(reason="E4 financial lock probe cleanup",idempotencyKey=key()))
     print("E4_FINANCIAL_BEFORE_PRODUCTION_LOCK_PASS")
+    # Observe the production -> BOM -> project -> stock chain using a
+    # separate blocker for each target and NOWAIT on the next row.
+    op,opath=create()
+    bom_id=rows('SELECT "bomId" FROM "BOMItem" WHERE id=%s',(bom,))[0][0]
+    chain=[("Production",op),("BOM",bom_id),("Project",project),("WarehouseItem",stock)]
+    for index,(table,ident) in enumerate(chain):
+        blocker=psycopg2.connect(dsn)
+        probe=psycopg2.connect(dsn)
+        try:
+            with blocker.cursor() as c:
+                c.execute("SELECT pg_backend_pid()")
+                blocker_pid=c.fetchone()[0]
+                c.execute(sql.SQL("SELECT id FROM {} WHERE id=%s FOR UPDATE").format(sql.Identifier(table)),(ident,))
+            with ThreadPoolExecutor(1) as pool:
+                future=pool.submit(req,w,"POST",opath+"/reserve",reserve(),None)
+                try:
+                    deadline=time.monotonic()+8
+                    evidence=[]
+                    while time.monotonic()<deadline:
+                        evidence=rows("SELECT pid,wait_event_type,wait_event,pg_blocking_pids(pid) FROM pg_stat_activity WHERE datname=current_database() AND %s=ANY(pg_blocking_pids(pid))",(blocker_pid,))
+                        if evidence: break
+                        time.sleep(.1)
+                    assert evidence and not future.done()
+                    if index+1<len(chain):
+                        nt,ni=chain[index+1]
+                        with probe.cursor() as c:
+                            c.execute(sql.SQL("SELECT id FROM {} WHERE id=%s FOR UPDATE NOWAIT").format(sql.Identifier(nt)),(ni,))
+                            assert c.fetchone()==(ni,)
+                    print("E4_OBJECT_LOCK_EDGE",table,evidence,flush=True)
+                finally:
+                    probe.rollback()
+                    blocker.rollback()
+                assert future.result().status_code==(201 if index==0 else 409)
+        finally:
+            probe.close()
+            blocker.close()
+    req(a,"POST",opath+"/cancel",dict(reason="E4 object lock probe cleanup",idempotencyKey=key()))
+    print("E4_OBJECT_LOCK_ORDER_PASS")
     # Two distinct planning orders compete for the same BOM capacity.
     pa,ap=create()
     pb,bp=create()
