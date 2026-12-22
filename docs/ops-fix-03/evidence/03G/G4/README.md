@@ -1,6 +1,6 @@
 # OPS-FIX-03G G4.0 — Integrated UAT design / catalog (DRAFT FOR VERA APPROVAL)
 
-Status: **G4.0 APPROVED; G4-B0/B0.1 ACCEPTED FOR G4-01A; Vera authorized G4.1A harness implementation; G4.1B and G4.2 execution remain HOLD pending review of the new test-only candidate.** Candidate harness commit `97e3cfbd50fdcb8db92626f06d19acf412173304` on `wip/ops-fix-03g` (from candidate `c8aa944436d44d658b2221192075a6429d829221`, runtime baseline `a136bdfc82630187ba3d9889c99db4657cfd2233`). No runtime/schema/dependency change and no G4 execution PASS claimed yet. Vera's required corrections are incorporated; B0 is under `B0/`, B0.1 under `B0.1/`, and the new test-only harness review package is under `G4.1A/`.
+Status: **G4.0 APPROVED; G4-B0/B0.1 ACCEPTED FOR G4-01A; G4.1A initial RETURN FOR CORRECTIONS; G4.1A.1 corrected test-only candidate awaiting review; G4.1B and G4.2 execution HOLD.** Current candidate harness commit `3b698f563a141b7715a1fcc68cb00db2cee1f037` on `wip/ops-fix-03g` (previous `97e3cfbd`; base `c8aa944436d44d658b2221192075a6429d829221`, runtime baseline `a136bdfc82630187ba3d9889c99db4657cfd2233`). No runtime/schema/dependency change and no G4 execution PASS claimed. Vera's COR-01…07 corrections are in the candidate; B0 is under `B0/`, B0.1 under `B0.1/`, original harness review under `G4.1A/`, and correction matrix under `G4.1A.1/`.
 
 Documents in this package:
 
