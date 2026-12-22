@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — independent financial oracle specification
 
-Status: design formulas to be independently implemented later; no runtime formula changed. All arithmetic uses exact integer kopecks / Decimal quantity; no binary float; no target-profit tuning. OWNER-01…07 approved; unresolved items marked OD refer to [risk-register.md](risk-register.md).
+Status: **v1 design history — superseded on ambiguous sign/reversal, precision, profit levels and AR buckets by [oracle-spec-v2.md](oracle-spec-v2.md) after ARCH-COR-01…08.** Do not implement v1 where it differs. No runtime formula changed. OWNER-01…07 and OD-01…12 are owner-approved; v2 and architecture-corrections are authoritative.
 
 ## 1. Inputs and separation invariants
 

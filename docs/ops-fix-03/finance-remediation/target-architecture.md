@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — target financial architecture
 
-Status: proposed architecture consistent with approved OWNER-01…07; design only. Names are recommended contracts, not yet implemented schema. Any additive schema/migration/API change requires separate implementation GO.
+Status: proposed architecture consistent with approved OWNER-01…07 and OD-01…12; design only. Names are recommended contracts, not yet implemented schema. Any additive schema/migration/API change requires separate implementation GO. **ARCH-COR-01…08 clarifications in [architecture-corrections.md](architecture-corrections.md) are authoritative where wording here is ambiguous** (snapshot is projection; AR buckets; sign model; precision; locking; profit levels).
 
 ## 1. Design principle: one fact, one ledger, one meaning
 

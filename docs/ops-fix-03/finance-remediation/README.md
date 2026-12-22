@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — финансовое исправление CRM (design only)
 
-Status: **DOCUMENTATION / DESIGN DELIVERABLE — implementation and any schema/migration/runtime change HOLD pending Vera review and separate GO.** Prepared at Vera's G4-FIN-REMEDIATION-PLAN GO after owner approval of OWNER-01…07 ([owner decisions](../OPS-FIX-03G-OWNER-DECISIONS.md)). Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed. Design docs only under `docs/ops-fix-03/finance-remediation/`.
+Status: **G4-FIN-REMEDIATION-PLAN design ACCEPTED WITH CONDITIONS; G4-FIN-REMEDIATION-PLAN.1 corrections delivered (ARCH-COR-01…08, OD dependency matrix, Oracle Specification v2, pure-oracle prototype) for Vera review; schema freeze/runtime/migrations/G4-02…10/G5 HOLD.** OWNER-01…07 and OD-01…12 are owner-approved ([OWNER decisions](../OPS-FIX-03G-OWNER-DECISIONS.md), [OD decisions](OD-DECISIONS.md)). Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed. Design/prototype only under `docs/ops-fix-03/finance-remediation/`.
 
 ## Objective
 
@@ -21,6 +21,11 @@ Design a coherent remediation for the confirmed P0s and the financial accounting
 | [data-model.md](data-model.md) | Proposed additive tables/fields: RevenueRecognition, CostEvent/CostRecognition, InventoryValuation/CostLedger, CashApplication, ReworkClaim, FinancialAdjustment/businessDate. |
 | [migration-plan.md](migration-plan.md) | Historical data mapping, opening balances, additive dual-write, batched idempotent backfill, dry-run reconciliation, backup/rollback, phased cutover. |
 | [oracle-spec.md](oracle-spec.md) | Independent Decimal formulas for revenue, cost, WIP release, weighted average, debt/cash; F-A expected values and required tests. |
+| [oracle-spec-v2.md](oracle-spec-v2.md) | **Authoritative v2** Oracle Specification after ARCH-COR-01…08: signed reversal model, micro-unit precision/rounding, separate AR buckets, shop-WIP, profit levels, approved OD-01…12 rules. |
+| [architecture-corrections.md](architecture-corrections.md) | Resolution of Vera ARCH-COR-01…08 (snapshot projection, AR buckets, issue/consumption/return/scrap, sign convention, precision, locking/idempotency, profit hierarchy, migration matching). |
+| [od-dependency-matrix.md](od-dependency-matrix.md) | OD-01…12 → schema fields/constraints/tests dependencies. |
+| [OD-DECISIONS.md](OD-DECISIONS.md) | Owner approval record for OD-01…12 (2026-12-23). |
+| [oracle-prototype/](oracle-prototype/README.md) | Pure independent oracle prototype with stdlib tests; no Prisma/server/DB/runtime imports. |
 | [regression-plan.md](regression-plan.md) | Regression matrix: P0s, weighted average, WIP/acts, partial receipts/payments, claims, periods/timezone, reporting consistency, migration replay/rollback. |
 | [acceptance-gates.md](acceptance-gates.md) | Gates G0 design → G1 open decisions → G2 implementation readiness → G3 migration/cutover → G4 functional/financial remediation → G5 release (HOLD). |
 | [risk-register.md](risk-register.md) | Risks/mitigations and remaining owner decisions OD-01…12 not implicitly approved by OWNER-01…07. |
@@ -36,9 +41,9 @@ Design a coherent remediation for the confirmed P0s and the financial accounting
 7. **Periods/corrections/time:** businessDate/pKey in Asia/Vladivostok UTC+10 for instant-based events; existing date-only production contract preserved. Corrections via immutable reversal + corrected entry with reason/authorized actor; existing period triggers retained. Detailed role/cutover rules open OD-02/06.
 8. **All reports one truth.** New `ProjectFinancialSnapshot` economics and cash views must be shared by project finances, PnL, analytics margin, summary/dashboards, plan-fact/debt views; current mixed `projectResult` fields become deprecated compatibility only after consumers migrate. Cashflow stays cash only. G4-UI-01 parity remains separate/NOT CLOSED.
 
-## Required decisions still open (do not silently assume)
+## Owner decisions now approved; residual schema details
 
-Listed in [risk-register.md](risk-register.md): OD-01 VAT/tax basis; OD-02 cutover/opening; OD-03 designer bonus earned event; OD-04 default plan-fact/report basis; OD-05 warranty/claims credit policy; OD-06 reopen/correction authority; OD-07 act amount/allocation/multiple acts; OD-08 precise material consumption vs issue event; OD-09 opening inventory valuation/historical legacy cost; OD-10 returns/refunds; OD-11 multi-currency/allocation/rounding detail; OD-12 overhead/labor completeness. G4-STOCK-01 and G4-PROC-01 P1 OPEN; G4-OBS-01 business contract review; G4-UI-01 NOT CLOSED. No historical recalc or migration in design.
+OD-01…12 were explicitly approved by owner on 2026-12-23; see [OD-DECISIONS.md](OD-DECISIONS.md) and [od-dependency-matrix.md](od-dependency-matrix.md). Field-level details still to freeze explicitly include tax rates/regimes supplied, exact cutover timestamp, overhead allocation keys, approval role matrix and FX (deferred). Risk-register entries remain useful risk analyses; their “not approved” wording predates the OD approval and is superseded by OD-DECISIONS/OD-dependency matrix. G4-STOCK-01 and G4-PROC-01 P1 OPEN; G4-OBS-01 business contract review; G4-UI-01 NOT CLOSED. No historical recalc or migration in design.
 
 ## Recommended implementation sequence (after separate GO)
 

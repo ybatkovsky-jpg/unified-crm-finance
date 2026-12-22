@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — historical data migration, dry-run and rollback plan
 
-Status: **design only; no migration authored or executed.** All production/historical writes require separate GO, owner-approved effective date (OD-02) and backup/reconciliation gates. Data model is in [data-model.md](data-model.md); risk decisions in [risk-register.md](risk-register.md).
+Status: **design only; no migration authored or executed.** All production/historical writes require separate GO, owner-approved effective date (OD-02; approved prospective/no full history recompute, exact date still TBD) and backup/reconciliation gates. Data model is in [data-model.md](data-model.md); OD approvals [OD-DECISIONS.md](OD-DECISIONS.md); risk decisions in [risk-register.md](risk-register.md). **ARCH-COR-08:** historical manual payouts are never auto-matched to cost by amount/date; only explicit foreign-ID/source links auto-confirm, all ambiguous rows go manual review/quarantine.
 
 ## 1. What must migrate / not migrate
 

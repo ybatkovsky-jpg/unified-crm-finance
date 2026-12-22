@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — proposed data-model changes
 
-Design-only; table/field names are proposals. All schema changes additive at first; no migration executed. Existing `Transaction`, `Invoice`, `WarehouseTransaction`, `Delivery`, `Installation`, `DesignerBonus`, `PeriodClose` remain until phased migration proves replacement. Money columns should follow existing exact Decimal/kopeck convention (store `Decimal(15,2)` or integer micros where quantity/value pools need precision); amounts must never be floating point.
+Design-only; table/field names are proposals. All schema changes additive at first; no migration executed. Existing `Transaction`, `Invoice`, `WarehouseTransaction`, `Delivery`, `Installation`, `DesignerBonus`, `PeriodClose` remain until phased migration proves replacement. Money columns follow exact integer kopeck/micro-unit convention per [architecture-corrections.md](architecture-corrections.md) and [oracle-spec-v2.md](oracle-spec-v2.md); amounts must never be floating point. Signed reversal rows follow one convention only (original stays posted; reversal negative; no status-based double subtraction). Snapshot fields are projections not persisted truth.
 
 ## 1. Cash layer (existing, re-used as cash only)
 

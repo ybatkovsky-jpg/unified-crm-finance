@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — risk register and remaining business decisions
 
-Status: design-only. OWNER-01…07 are approved; items below are **not** approved implicitly and must be resolved by owner/Vera before the affected implementation/migration step. Do not treat proposals labelled “recommended” as decided. Design can proceed with these open where they are made explicit extension points.
+Status: design-only. OWNER-01…07 were approved first; the proposed OD-01…12 variants were subsequently **explicitly approved by the owner on 2026-12-23** — authoritative record [OD-DECISIONS.md](OD-DECISIONS.md), schema mapping [od-dependency-matrix.md](od-dependency-matrix.md). This file preserves the original risk analysis; its “open/AWAITING” wording is dated history, not current status. Field-level rates/effective timestamp/overhead keys remain to be frozen before implementation; schema freeze/runtime HOLD.
 
 ## Open decisions (OD) required for migration/schema freeze
 
