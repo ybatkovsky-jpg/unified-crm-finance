@@ -43,14 +43,16 @@ export function listProductionMail(productionId: string | null, actor:SessionUse
 }
 
 export async function authorizeManualMailbox(actorId:string,productionId:string) {
- return prisma.$transaction(async tx=>{
+ return prisma.$transaction(async extended=>{
+  const tx=extended as unknown as Prisma.TransactionClient
   const actor=await freshProductionActor(tx,actorId)
   if(productionActionScope(actor.roleCodes,'mail')==='none')throw new AccessError(403)
   await getMailProduction(productionId,actor,true,tx)
  })
 }
 export function findOutgoingMail(id: string, productionId: string, actorId:string) {
- return prisma.$transaction(async tx=>{
+ return prisma.$transaction(async extended=>{
+  const tx=extended as unknown as Prisma.TransactionClient
   const actor=await freshProductionActor(tx,actorId)
   if(productionActionScope(actor.roleCodes,'mail')==='none')throw new AccessError(403)
   await lockFinancialWriter(tx)
