@@ -1,6 +1,6 @@
 # OPS-FIX-03E — authorization acceptance runbook
 
-Status: READY FOR LOCAL VERIFICATION — NOT ACCEPTED. This document does not authorize deployment or acceptance.
+Status: E3 READY FOR INITIAL LOCAL CHROME MATRIX VERIFICATION — NOT ACCEPTED; remaining UI and manual coverage are open. This document does not authorize deployment or acceptance.
 Baseline: accepted D8 1e8a969cc42d93f3d11f192a6fda78ef7ff14924.
 Policy: docs/ops-fix-03/OPS-FIX-03E2-action-policy.md.
 Branch: wip/ops-fix-03e. Runtime baseline 45c2d2b93a61d70eeb16fb6a7993f2ecb2ae62f4; targeted test baseline d65d26080eb0d1a7da882f0c3a69b123d2c84605: owner reports tsc 0, 1595 passed / 10 skipped, 130 passed / 7 skipped files. Executable candidate fb657c854d775fa8dedd23b1efef08758c77442d; this documentation-only successor is the verification checkout.
@@ -39,6 +39,17 @@ Create separate synthetic A/D/M/T/S/W/I/B accounts, two managers, two projects, 
 - Record lock order and bounded concurrency results; no deadlocks or unhandled 500.
 
 ## Browser
+Executable Python candidate: ca57f52a17bfffaa8014da17ab92450f350aa741; obsolete Node harness removed at 3e56eed1d0f1ce5f1ae553d4ef2874175b05bf7f. Verify the exact documentation successor SHA from handoff. Owner reports Python compile PASS; browser execution not yet observed. Use installed Python Playwright and Google Chrome (channel=chrome), not npm playwright.
+
+Use a separate pristine D8 clone/seed cycle with the required database name, not the mutated E4 evidence database. Preserve E4 evidence before restoring. Start the freshly built exact candidate on loopback 3173 using the preflight and environment sequence below. Run from apps/web after sourcing the generated fixture environment and confirming health:
+
+```powershell
+python -m py_compile scripts/opsfix03e-chrome.py
+# Optional: $env:OPS03E_CHROME_OUTPUT='D:\\private-evidence'
+python scripts/opsfix03e-chrome.py
+```
+Default output is repository-root/.crm-monitor/opsfix03e-chrome-<sha8>-<uuid>; OPS03E_CHROME_OUTPUT overrides the parent directory. Expect E3_CHROME_ROLE_VIEWPORT_MATRIX_PASS 27 only after all nine accounts at three widths pass. Keep screenshots and report.json private; capture exit code and sanitized traceback on failure. The harness creates three synthetic productions and assigns stages through real APIs before read-only checks. Stop on failure; do not retry on a mutated fixture. Selector and route compatibility still require actual Chrome verification. This matrix does not yet cover positive UI mutations, stale-session denial, foreign-object navigation, combined roles, warehouse controls or keyboard checks; these remain acceptance gates.
+
 After E3 UI alignment, use actual Chrome at 360/768/1440 widths for each role; inspect hidden/disabled actions, keyboard navigation, denial feedback, no forbidden requests or data exposure. Capture screenshots and console/network logs. E2 server acceptance alone does not establish UI acceptance.
 
 ## Executable local sequence (authorized for isolated verification only)
@@ -99,3 +110,6 @@ Lock order reviewed for reservation: user administration/session -> financial wr
 
 ## Static closure and live acceptance boundary
 Collection GET, detail, readiness, stages and mail list use scoped reads; stage detail and attachment use scoped object predicates. Creation authorization has nine additional passing targeted tests. Reservation order is user administration/session -> financial -> idempotency -> production -> BOM -> project -> stock; allocation uses specialized BOM row locking. Live harness includes object lock edges, financial and user-administration probes, D8 immutable audit and loopback mail. These are prepared checks, not observed evidence. The first local run must validate fixture compatibility and every assertion. Any failure blocks acceptance; restore pristine clone before retry. E3 browser, combined-role and remaining manual matrix cases, full D8 regression and container CI are separate acceptance evidence, not waived. No main/fix/production changes.
+
+## Observed evidence update (historical statements above retained)
+Owner reports E2/E4 local PASS on c645b6859465eaa50f6c4f35462965e16137ab78 (24/24 markers, 1595 passed/10 skipped, build and tsc exit 0). Server candidate 8bd7a78ccd5b5c257174d6f7acac100e0e0df60c CI 50955827988 success; evidence branch acceptance/opsfix-03e-evidence at 62d5b17cb1746bd96c349d5c1730d5a1b0f9293f. Owner reports UI candidate 82f9325f0c2fe68ddb03c5fc9ac1a7f00293181f tsc exit 0 and full tests 1595 passed/10 skipped. E3 initial Chrome matrix READY to execute, not full E3 acceptance. No main merge or deployment authorized.
