@@ -6,9 +6,9 @@ import {lockFinancialWriter} from './financial-lock-order'
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import type { Prisma } from '@prisma/client'
-import { dateRange, lockProductionRow, parseDate } from './production-lifecycle'
+import { dateRange, lockProductionRow, parseDate, freshProductionActor } from './production-lifecycle'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
-import { canManageProduction, canViewAllProjects, hasSection } from '@/lib/auth/roles'
+import { permitsProductionAction, productionActionScope } from '@/lib/auth/production-actions'
 import type { SessionUser } from '@/lib/auth/session'
 
 export async function getMailProduction(id: string, actor: SessionUser, manage = false, db: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient) {
@@ -19,10 +19,8 @@ export async function getMailProduction(id: string, actor: SessionUser, manage =
       Counterparty: { select: { email: true, name: true, deletedAt: true } },
     },
   })
-  if (!production || !hasSection(actor.roleCodes, 'projects')) throw new NotFoundError('Наряд не найден.')
-  const ownsProject = production.Project.managerId === actor.id
-  const allowed = manage ? canManageProduction(actor.roleCodes, ownsProject)
-    : ownsProject || canViewAllProjects(actor.roleCodes)
+  if (!production) throw new NotFoundError('Наряд не найден.')
+  const allowed = permitsProductionAction(actor,manage?'mail':'view',production.Project)
   if (!allowed) throw new NotFoundError('Наряд не найден.')
   return production
 }
@@ -69,6 +67,7 @@ export async function createOutgoingMail(data: {
 }, actor:SessionUser, expectedUpdatedAt:Date) {
   return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
+    actor=await freshProductionActor(tx,actor.id)
     await lockFinancialWriter(tx)
     const p=await managedTarget(tx,data.productionId,actor)
     if(p.updatedAt.getTime()!==expectedUpdatedAt.getTime() || p.Counterparty?.deletedAt ||
@@ -141,9 +140,10 @@ export async function storeIncomingMail(data: {
 }
 
 export async function attachIncomingMail(id:string, productionId:string, actor:SessionUser) {
-  if(!canManageProduction(actor.roleCodes,false))throw new NotFoundError('Письмо недоступно.')
+  if(productionActionScope(actor.roleCodes,'mail')==='none')throw new NotFoundError('Письмо недоступно.')
   return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
+    actor=await freshProductionActor(tx,actor.id)
     await lockFinancialWriter(tx)
     await managedTarget(tx,productionId,actor)
     await productionContext(tx,actor.id,'mail-attach')
@@ -164,6 +164,7 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
   if (!date) throw new ValidationError('Укажите согласованную дату.')
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as Prisma.TransactionClient
+    actor=await freshProductionActor(tx,actor.id)
     await lockFinancialWriter(tx)
     await lockProductionRow(tx, id)
     // Stabilize project ownership while the mail policy is checked again.
