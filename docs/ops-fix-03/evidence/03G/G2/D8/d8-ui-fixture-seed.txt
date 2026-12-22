@@ -1,0 +1,4 @@
+stock 9b240307-1ce1-4b01-aac1-60bca561d97b
+manual reserve ok
+fixture PR fa8b7794-9e7a-4204-8d08-66f0b035f54e C4FIX-F08ABE19
+{"projectId": "7f3b23e2-d1bb-404f-845a-e29a0db1027c", "stockId": "9b240307-1ce1-4b01-aac1-60bca561d97b", "bomItemId": "4a9359ea-b53f-403b-895b-f894c208077c", "fixturePrProjectId": "0571a98e-f3c5-4fd0-b13a-d344cca2f534", "fixturePrBomItemId": "9214bdc1-cb88-465c-84ec-eb3c786a905b", "prId": "fa8b7794-9e7a-4204-8d08-66f0b035f54e", "prNumber": "C4FIX-F08ABE19"}

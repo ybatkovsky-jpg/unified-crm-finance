@@ -1,0 +1,17 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3172
+- Network:       http://127.0.0.1:3172
+✓ Ready in 749ms
+✓ Running next.config.ts took 79ms
+prisma:error 
+Invalid `prisma.productionMaterialAllocation.upsert()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionMaterialAllocationHistory\" violates check constraint \"d_audit_probe_5649394b993c4bfc923d99b084832d27\"", severity: "ERROR", detail: Some("Failing row contains (4, 07d3d86b-1524-4857-9eb6-7e1cf7d8e85d, 4a9359ea-b53f-403b-895b-f894c208077c, 3000000, 4000000, cc84efd7-58b8-46f9-819b-31095b36f695, 2026-12-22 17:21:01.664, UPDATE)."), column: None, hint: None }), transient: false })
+prisma:error 
+Invalid `prisma.productionWorkflowOutbox.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionWorkflowOutbox\" violates check constraint \"c4_probe_996ab3b64c4e488b8852f454f3c4e0bc\"", severity: "ERROR", detail: Some("Failing row contains (f6040a26-d17e-4bf0-bd21-044503e57678, production-cancelled:07d3d86b-1524-4857-9eb6-7e1cf7d8e85d, production:cancelled, 07d3d86b-1524-4857-9eb6-7e1cf7d8e85d, 7f3b23e2-d1bb-404f-845a-e29a0db1027c, cc84efd7-58b8-46f9-819b-31095b36f695, pending, 0, null, 2026-12-22 07:21:02.18, null, 2026-12-22 07:21:02.18, null)."), column: None, hint: None }), transient: false })

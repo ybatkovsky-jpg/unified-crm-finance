@@ -1,0 +1,4 @@
+stock dc737f15-fb41-45bb-9053-3d80f4bb05f1
+manual reserve ok
+fixture PR 65ffb380-1cf2-4bb0-9e5b-5c0ec57e7ba3 C4FIX-E4FEDAC4
+{"projectId": "7f3b23e2-d1bb-404f-845a-e29a0db1027c", "stockId": "dc737f15-fb41-45bb-9053-3d80f4bb05f1", "bomItemId": "4a9359ea-b53f-403b-895b-f894c208077c", "fixturePrProjectId": "d386da8f-6d59-472a-91c9-d37eceec32a9", "fixturePrBomItemId": "57979f32-ddbf-4358-81bc-281fe0309fab", "prId": "65ffb380-1cf2-4bb0-9e5b-5c0ec57e7ba3", "prNumber": "C4FIX-E4FEDAC4"}
