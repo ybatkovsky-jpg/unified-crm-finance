@@ -82,9 +82,9 @@ For every scenario record: exact candidate SHA, fresh DB id/template/migrations,
 
 **Goal:** partner confirmation and operational notifications work across a full order while remaining local/synthetic.
 
-**Steps:** add active partner, refusal for deleted/foreign partner; create partner-material production; send through loopback SMTP/IMAP only; sync twice/concurrently; check UID dedup, attachment scope, attach/detach/delete races and terminal restrictions; confirm date from received reply; inspect in-app notifications and outbox dedup; ensure foreign role cannot read/write or infer message contents.
+**Steps:** add active partner, refusal for deleted/foreign partner; create partner-material production; send through loopback SMTP/IMAP only; sync twice/concurrently; check UID dedup, attachment scope, attach/detach/delete races and terminal restrictions; confirm date from received reply; **create at least one actual positive in-app notification through a supported business event or authorized notification route, then repeat the same business event/dedupeKey and verify exactly one row with the correct recipient/read state**; inspect outbox dedup; ensure foreign role cannot read/write or infer message contents.
 
-**Assertions:** exactly one incoming row per mailbox+UID, one link/history per attachment, one notification per event/dedupe key; attachments accessible only to authorized scopes; loopback contains all synthetic bytes and no external recipient; failed mail/notification mutation rolls back; UI shows unread state/action without leaking hidden data. Real external delivery is explicitly not tested or claimed.
+**Assertions:** exactly one incoming row per mailbox+UID, one link/history per attachment, one positive notification for the repeated event/dedupe key (not merely zero notifications in an unrelated flow); attachments accessible only to authorized scopes; loopback contains all synthetic bytes and no external recipient; failed mail/notification mutation rolls back; UI shows unread state/action without leaking hidden data. Real external delivery is explicitly not tested or claimed.
 
 ## G4-09 — Audit, migrations, backup and recovery (CORE)
 
@@ -98,7 +98,7 @@ For every scenario record: exact candidate SHA, fresh DB id/template/migrations,
 
 **Goal:** browser-level integrated verification of the same workflows at mobile/tablet/desktop, including real loading/empty/error states and keyboard/accessibility behavior.
 
-**Steps:** drive applicable G4-01/02/05/08 flows through Chrome; capture at least 360/768/1440 for each core screen/state with no horizontal overflow; verify stale-session redirect/login, empty project/warehouse/list, loading, rejection alert text, retry/disabled controls, keyboard focus order and dialog dismissal; run the accepted accessibility probe and manually review representative PNGs. Do not claim WCAG conformance from automated zero-violation/incomplete output alone.
+**Steps:** drive applicable G4-01/02/05/08 flows through Chrome; use real device viewports **360×800, 768×1024, 1440×900** for each core screen/state, with no horizontal overflow; a height-1600 view may be used only as an additional overview screenshot; verify elements reachable while scrolling, sticky header does not cover title/status/buttons, modal dialogs, keyboard focus order, dialog dismissal, stale-session redirect/login, empty project/warehouse/list, loading and rejection alert text; run the accepted accessibility probe and manually review representative PNGs. Do not claim WCAG conformance from automated zero-violation/incomplete output alone.
 
 **Assertions:** UI displayed numbers/statuses match API/DB after reload; forbidden controls absent *and* server rejects; labels/roles are Russian and non-leaking; touch targets/focus ring/dialog role checked against approved backlog; PNG/ARIA/console/page-error evidence retained. Carries forward **G2-OBS-UI-01** (first lifecycle 5s wait timeout) and the still-pending CR10B independent visual review; G5 is the final gate for both.
 

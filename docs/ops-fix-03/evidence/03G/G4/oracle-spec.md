@@ -12,6 +12,22 @@ Status: **DESIGN ONLY; some formulas require owner policy approval before G4-06/
 
 Inputs (independent): contract amount and payment schedule; signed/accepted acts or change orders (if supported); confirmed client receipt rows; approved supplier invoices/receipts; confirmed supplier payment/expense rows; warehouse issue valuation rows; returns/credits only if supported. For each confirmed row require projectId, documentId/paymentId, direction, status, amount in kopecks.
 
+### Cost-source classification and mutual exclusion (required correction)
+
+Purchase, supplier payment, and material write-off are distinct business events and must never be summed as three copies of the same material cost. Keep a separate event ledger:
+
+| Source | What it represents | Include in | Must NOT also include as |
+|---|---|---|---|
+| Purchase order/receipt/invoice line | inventory acquired at approved cost basis, and supplier liability when approved | inventory cost pool / `payable` (for approved invoice outstanding) | recognized project cost solely because purchased; another cash outflow |
+| Confirmed supplier payment / expense row | actual cash paid, with invoice/document reference | `cashOut`; reduces `payable` | material cost again if the corresponding issued material is already in recognized cost |
+| Material issue (`WarehouseTransaction` out with production/project/BOM linkage) | inventory consumed; valued at approved policy `unitCost`/cost method | `recognizedCost` / cost of issued material when allowed by policy | purchase invoice total again for the same covered quantity; `cashOut` |
+| Delivery / installation cost / designer bonus | service/commission cost under approved recognition event | `recognizedCost` only when its policy event occurs | cash again when already represented by a confirmed Transaction of the same source id |
+| Client receipt | cash in against contract | `cashIn`, receivable/overpayment balance | revenue automatically if FIN-POLICY recognizes revenue on a later event |
+
+Mutual-exclusion keys: a material quantity covered by an invoice linked to the same project/BOM must be excluded from the additional warehouse-issue material amount (the current `projectResultKopecks` code does this by reducing `invoicedQuantity` before valuing leftover issues; that implementation is the object under test, so the oracle independently derives the same quantity/amount allocation from raw invoice items and issue rows). A confirmed expense whose `source:externalId` matches a delivery/installation/bonus ledger source must be counted once. Negative amounts in debt sources are invalid, not silently zeroed. A purchase invoice that is approved but unpaid increases payable/cost obligation (when policy says so) without increasing cash outflow; paying it later changes cash and payable, not the cost a second time.
+
+Worked example (illustrative only, not FIN-POLICY): contract 500,000.00, client prepayment 350,000.00, purchased materials 180,000.00 paid to supplier, all materials consumed. Cash balance after purchase = 350,000.00 − 180,000.00 = 170,000.00. If the approved recognition event has occurred for the full contract and the 180,000.00 is the recognized material cost, revenue = 500,000.00, material COGS = 180,000.00, result before other costs = 320,000.00. 170,000.00 is cash flow, not the same measure as 320,000.00; neither is allowed to replace the other. The actual G4 pass formula waits for OWNER-01…03.
+
 Mandatory cash-flow identities (no policy ambiguity):
 
 - `cashIn = Σ confirmed client receipt amounts` for the project/period.
