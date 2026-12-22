@@ -1,3 +1,4 @@
+import type {SessionUser} from '@/lib/auth/session'
 import {describe,it,expect} from 'vitest'
 import {productionActionScope,permitsProductionAction,productionPatchRequiredActions,stagePatchRequiredActions,type ProductionAction} from '@/lib/auth/production-actions'
 
@@ -17,13 +18,13 @@ describe('E2 production action policy',()=>{
   for(const action of actions)it(role+' / '+action,()=>expect(productionActionScope([role],action)).toBe(expected[action]??'none'))
  }
  it('does not widen manager ownership with accountant role',()=>{
-  const actor={id:'me',roleCodes:['manager_designer','accountant']}
+  const actor:Pick<SessionUser,'id'|'roleCodes'>={id:'me',roleCodes:['manager_designer','accountant']}
   expect(permitsProductionAction(actor,'dates',{managerId:'other'})).toBe(false)
   expect(permitsProductionAction(actor,'dates',{managerId:'me'})).toBe(true)
   expect(permitsProductionAction(actor,'mail',{managerId:'me'})).toBe(false)
  })
  it('restricts technologist to assigned stage',()=>{
-  const actor={id:'me',roleCodes:['technologist']}
+  const actor:Pick<SessionUser,'id'|'roleCodes'>={id:'me',roleCodes:['technologist']}
   expect(permitsProductionAction(actor,'stageExecute',{assigneeId:'me'})).toBe(true)
   expect(permitsProductionAction(actor,'stageExecute',{assigneeId:'other'})).toBe(false)
   expect(permitsProductionAction(actor,'stageExecute',{assigneeId:null})).toBe(false)
