@@ -23,7 +23,7 @@ export async function GET(_request: Request, { params }: Params) {
     await getMailProduction(id, actor)
     const canTriage = (productionActionScope(actor.roleCodes,'mail')==='all')
     const [messages, unmatched] = await Promise.all([
-      listProductionMail(id), canTriage ? listProductionMail(null) : [],
+      listProductionMail(id,actor), canTriage ? listProductionMail(null,actor) : [],
     ])
     return NextResponse.json({ data: { messages, unmatched } })
   } catch (error) {
