@@ -209,6 +209,23 @@ try:
     for pid in (xpid,ypid): req(a,"DELETE","/api/productions/"+pid)
     assert sorted([len(history(xpid)),len(history(ypid))])==[0,1]
     print("D_ALLOCATION_RACE_PASS")
+    editpid=create(); allocate(editpid,1)
+    editpath="/api/productions/"+editpid+"/allocation"
+    gate=threading.Barrier(2)
+    def edit(client,q):
+        gate.wait(timeout=10)
+        return req(client,"PUT",editpath,dict(bomItemId=bom,quantity=q)).json()["data"]
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(edit,a,2); y=pool.submit(edit,b,3)
+        assert not x.result()["replayed"] and not y.result()["replayed"]
+    chain=history(editpid)
+    assert len(chain)==3 and chain[0][:3]==("CREATE",None,1000000)
+    assert all(chain[i][0]=="UPDATE" and chain[i][1]==chain[i-1][2] for i in (1,2))
+    assert {chain[1][2],chain[2][2]}=={2000000,3000000}
+    assert occupied(editpid)==chain[-1][2]
+    req(a,"DELETE","/api/productions/"+editpid)
+    assert history(editpid)==chain and occupied(editpid)==0
+    print("D_AUDIT_CONCURRENT_UPDATE_PASS")
     print(json.dumps(dict(result="C4_NONEMPTY_PASS",sha=e["OPS03C_SHA"],before=before,after=balance())))
 finally:
     for s in (a,b): req(s,"POST","/api/auth/logout")
