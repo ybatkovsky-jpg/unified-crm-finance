@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { useMe } from "@/components/layout/use-me"
+import { productionActionScope } from "@/lib/auth/production-actions"
 import { Plus } from "lucide-react"
 import {
   Dialog,
@@ -83,10 +85,17 @@ const readCreationAttempt = (actorId: string, projectId: string): CreationAttemp
   return { ...value, state: "uncertain" }
 }
 export function CreateProductionModal(props: CreateProductionModalProps) {
+  const {me,loading}=useMe()
+  if(loading||!me?.id||me.id!==props.actorId||productionActionScope(me.roleCodes??[],"create")==="none")return null
   return <ScopedProductionModal key={attemptStorageKey(props.actorId, props.projectId)} {...props} />
 }
 
 function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductionModalProps) {
+  const {me,loading:meLoading}=useMe()
+  const roles=meLoading||me?.id!==actorId?[]:me?.roleCodes??[]
+  const canCreate=productionActionScope(roles,"create")!=="none"
+  const canMaterials=productionActionScope(roles,"materials")==="all"
+  const canDates=productionActionScope(roles,"dates")!=="none"
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -139,10 +148,10 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
   }
 
   useEffect(() => {
-    if (open) {
+    if (open && canMaterials) {
       fetchPartners()
     }
-  }, [open])
+  }, [open, canMaterials])
 
   // A lost response survives closing/reopening the dialog (and client-side navigation)
   // within this browser tab. Never mint a new key for an unresolved attempt.
@@ -211,6 +220,8 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (submitting.current) return
+    if(!canCreate){setError("Нет права создавать наряд.");return}
+    if((!canMaterials&&(partnerId||materialMode!=="our_materials"))||(!canDates&&(plannedStartDate||plannedEndDate))){setError("Сохранённая попытка содержит недоступные текущей роли поля. Отправка запрещена.");return}
     if (storageBlocked) {
       setError("Сохранённая попытка недоступна или повреждена. Создание заблокировано до явного отказа.")
       return
@@ -274,7 +285,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
   const isFormValid = title.trim().length > 0 && type !== null
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open && canCreate} onOpenChange={handleOpenChange}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>
         <Plus className="size-4" />
         <span className="ml-1.5">Добавить наряд</span>
@@ -329,6 +340,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
               </Select>
             </div>
 
+            {canMaterials&&<>
             {/* Partner Selection */}
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="partner">Производство-партнёр</Label>
@@ -374,6 +386,8 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
               </Select>
             </div>
 
+            </>}
+            {canDates&&<>
             {/* Planned Dates */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
@@ -399,6 +413,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
               </div>
             </div>
 
+            </>}
             {/* Notes */}
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
               <Label htmlFor="notes">Заметки</Label>
@@ -451,7 +466,7 @@ function ScopedProductionModal({ projectId, actorId, onCreate }: CreateProductio
             >
               Отмена
             </Button>
-            <Button type="submit" disabled={loading || storageBlocked || !isFormValid}>
+            <Button type="submit" disabled={loading || !canCreate || storageBlocked || !isFormValid}>
               {loading ? "Создание..." : "Создать"}
             </Button>
           </DialogFooter>
