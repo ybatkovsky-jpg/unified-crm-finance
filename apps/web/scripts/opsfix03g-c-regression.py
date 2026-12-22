@@ -64,7 +64,7 @@ write=psycopg2.connect(dsn)
 def rejected(query,code):
  before=snap(hpprod["id"])
  try:
-  with write.cursor() as c: c.execute(query,(hp["id"],))
+  with write.cursor() as c: c.execute(query,(hpprod["id"],))
  except psycopg2.Error as exc:
   assert exc.pgcode=="23514" and code in str(exc),(exc.pgcode,str(exc)[:200])
  else: raise AssertionError(code+" missing")
