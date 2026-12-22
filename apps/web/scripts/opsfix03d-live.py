@@ -159,6 +159,21 @@ try:
     if y.result().status_code==409: req(a,"PATCH",racepath,dict(status="active",materialsReceived=True))
     assert req(a,"GET",racepath+"/readiness").json()["data"]["productionFullyCovered"] is True
     print("D_ACTIVATION_RACE_PASS")
+    # Competing allocations for the entire remaining capacity: exactly one wins.
+    free=rows('SELECT round(i.quantity::numeric*1000000)-coalesce((SELECT sum("occupiedMicros") FROM crm_d_allocation_capacity WHERE "bomItemId"=i.id),0) FROM "BOMItem" i WHERE i.id=%s',(bom,))[0][0]
+    assert free>0
+    q=float(free/1000000)
+    xpid=create(); ypid=create()
+    import threading
+    gate=threading.Barrier(2)
+    def competing(client,pid):
+        gate.wait(timeout=10)
+        return req(client,"PUT","/api/productions/"+pid+"/allocation",dict(bomItemId=bom,quantity=q),None).status_code
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(competing,a,xpid); y=pool.submit(competing,b,ypid)
+        assert sorted([x.result(),y.result()])==[200,409]
+    for pid in (xpid,ypid): req(a,"DELETE","/api/productions/"+pid)
+    print("D_ALLOCATION_RACE_PASS")
     print(json.dumps(dict(result="C4_NONEMPTY_PASS",sha=e["OPS03C_SHA"],before=before,after=balance())))
 finally:
     for s in (a,b): req(s,"POST","/api/auth/logout")
