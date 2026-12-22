@@ -68,6 +68,7 @@ async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:Sess
 export function objectBody(value:unknown,keys:string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw new ValidationError('Укажите параметры операции.')
  const body=value as Record<string,unknown>
+ if(!Object.keys(body).length)throw new ValidationError('Укажите параметры операции.')
  if(Object.keys(body).some(k=>!keys.includes(k)))throw new ValidationError('Неизвестное поле запроса.')
  return body
 }
@@ -159,6 +160,10 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  if(b.partnerId!==undefined&&b.partnerId!==p.partnerId&&(p.status!=='planning'||changing||p.materialsReceivedAt||p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt))
    throw new ConflictError('Нельзя изменить партнёра после подтверждения.')
  for(const key of ['partnerId','notes'] as const){if(b[key]!==undefined){if(b[key]!==null&&typeof b[key]!=='string')throw new ValidationError('Некорректное поле '+key);data[key]=b[key] as string|null}}
+ if(typeof b.partnerId==='string'&&b.partnerId!==p.partnerId){
+   if(!b.partnerId.trim()||b.partnerId!==b.partnerId.trim())throw new ValidationError('Некорректный партнёр.')
+   if(!await tx.counterparty.findFirst({where:{id:b.partnerId,deletedAt:null},select:{id:true}}))throw new ValidationError('Партнёр недоступен.')
+ }
  if(b.type!==undefined){if(b.type!==null&&!['PLATE','COUNTERTOP'].includes(b.type as string))throw new ValidationError('Выберите вид производства.');data.type=b.type as string|null}
  if(b.attributes!==undefined){if(!b.attributes||typeof b.attributes!=='object'||Array.isArray(b.attributes))throw new ValidationError('Некорректные атрибуты.');data.attributes=b.attributes as Prisma.InputJsonValue}
  if(b.status==='completed')await releaseProductionReservations(tx,id,p.projectId,actor.id,'Завершение производственного наряда')
@@ -189,19 +194,23 @@ export async function deleteProduction(id:string,actor:SessionUser){
  })
 }
 const stageStatuses=['pending','active','completed','blocked']
-function stageFields(value:unknown,old?:ProductionStage){
+export function stageFields(value:unknown,old?:ProductionStage){
  const b=objectBody(value,['code','name','order','status','startDate','endDate','completedAt','notes','assigneeId','delayReason','customReason','expectedCompletionDate'])
  const data:Record<string,unknown>={}
  for(const k of ['code','name'] as const){if(!old||b[k]!==undefined){if(typeof b[k]!=='string'||!(b[k] as string).trim())throw new ValidationError('Укажите '+k);data[k]=(b[k] as string).trim()}}
  if(!old||b.order!==undefined){if(typeof b.order!=='number'||!Number.isInteger(b.order)||b.order<0||b.order>2147483647)throw new ValidationError('Некорректный порядок этапа.');data.order=b.order}
- const status=b.status??old?.status??'pending'
+ const status=b.status===undefined?(old?.status??'pending'):b.status
  if(typeof status!=='string'||!stageStatuses.includes(status))throw new ValidationError('Некорректный статус этапа.')
  if(old?.status==='completed')throw new ConflictError('Завершённый этап нельзя изменить.')
  data.status=status
  for(const k of ['startDate','endDate','expectedCompletionDate'] as const)if(b[k]!==undefined)data[k]=parseDate(b[k])
  dateRange(b.startDate===undefined?old?.startDate??null:data.startDate as Date|null,b.endDate===undefined?old?.endDate??null:data.endDate as Date|null)
  if(b.completedAt!==undefined&&b.completedAt!==null&&status!=='completed')throw new ValidationError('Дата завершения допустима только для завершённого этапа.')
- data.completedAt=status==='completed'?(b.completedAt===undefined||b.completedAt===null?new Date():parseDate(b.completedAt)):null
+ const completedAt=status==='completed'?(b.completedAt===undefined||b.completedAt===null?new Date():parseDate(b.completedAt)):null
+ if(status==='completed'&&!completedAt)throw new ValidationError('Укажите дату завершения этапа.')
+ const start=b.startDate===undefined?old?.startDate??null:data.startDate as Date|null
+ if(completedAt&&start&&completedAt<start)throw new ValidationError('Дата завершения не может быть раньше начала этапа.')
+ data.completedAt=completedAt
  for(const k of ['notes','assigneeId','delayReason','customReason'] as const)if(b[k]!==undefined){if(b[k]!==null&&typeof b[k]!=='string')throw new ValidationError('Некорректное поле '+k);data[k]=b[k]}
  return data
 }
@@ -243,12 +252,12 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  if(stage.productionId!==p.id)throw new ConflictError('Изменился наряд этапа.')
  if(stage.status==='completed')throw new ConflictError('Завершённый наряд или этап нельзя изменить или удалить.')
  if(remove&&templateCode(stage.code))throw new ConflictError('Этап шаблона нельзя удалить.')
- await productionContext(tx,actor.id,remove?'stage-delete':'stage-update')
- if(remove)return tx.productionStage.delete({where:{id}})
+ if(remove){await productionContext(tx,actor.id,'stage-delete');return tx.productionStage.delete({where:{id}})}
  const data=stageFields(value,stage)
  if(typeof data.code==='string'&&data.code!==stage.code&&(templateCode(stage.code)||templateCode(data.code)))
    throw new ConflictError('Нельзя изменить код этапа шаблона.')
  if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true,deletedAt:null},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
+ await productionContext(tx,actor.id,'stage-update')
  return tx.productionStage.update({where:{id},data:{...data,updatedAt:new Date()}})
  })
 }
