@@ -51,25 +51,25 @@ assert rows('select "deletedAt" is not null from "Production" where id=%s',(dp["
 print("CR04_DRAFT_DELETE_PASS",flush=True)
 
 # CR-06 production history exactly nine creates, same actor/txid; replay has no extra audit.
-hp,hpbody,_=create()
-audit=rows('select entity,"actorId","transactionId",action from "ProductionHistory" where "productionId"=%s',(hp["id"],))
+hp,hpprod,hpbody=create()
+audit=rows('select entity,"actorId","transactionId",action from "ProductionHistory" where "productionId"=%s',(hpprod["id"],))
 assert len(audit)==9 and sum(x[0]=="ProductionStage" for x in audit)==8,(len(audit),audit)
 assert {x[1] for x in audit}=={actor} and len({x[2] for x in audit})==1 and all(x[3]=="CREATE" for x in audit),audit
-rep=req(a,"POST",base,hpbody,201); assert rep.json()["data"]["id"]==hp["id"]
-assert rows('select count(*) from "ProductionHistory" where "productionId"=%s',(hp["id"],))==[(9,)]
+rep=req(a,"POST",base,hpbody,201); assert rep.json()["data"]["id"]==hpprod["id"]
+assert rows('select count(*) from "ProductionHistory" where "productionId"=%s',(hpprod["id"],))==[(9,)]
 print("CR06_PRODUCTION_HISTORY_PASS",9,audit[0][2],flush=True)
 
 # CR-07 contextless DML forbidden and audit failure rolls back entire progress mutation.
 write=psycopg2.connect(dsn)
 def rejected(query,code):
- before=snap(hp["id"])
+ before=snap(hpprod["id"])
  try:
   with write.cursor() as c: c.execute(query,(hp["id"],))
  except psycopg2.Error as exc:
   assert exc.pgcode=="23514" and code in str(exc),(exc.pgcode,str(exc)[:200])
  else: raise AssertionError(code+" missing")
  finally: write.rollback()
- assert before==snap(hp["id"])
+ assert before==snap(hpprod["id"])
  print("CR07_DENIED",code,flush=True)
 rejected('UPDATE "Production" SET progress=80 WHERE id=%s',"PRODUCTION_CONTEXT_REQUIRED")
 rejected('UPDATE "ProductionStage" SET status=\'active\' WHERE "productionId"=%s',"PRODUCTION_CONTEXT_REQUIRED")
@@ -78,19 +78,19 @@ rejected('UPDATE "ProductionHistory" SET action=action WHERE "productionId"=%s',
 check=sql.Identifier("g2cr07_"+uuid.uuid4().hex)
 with write,write.cursor() as c:
  c.execute("SET LOCAL lock_timeout='3s'")
- c.execute(sql.SQL('ALTER TABLE "ProductionHistory" ADD CONSTRAINT {} CHECK ("productionId" IS DISTINCT FROM %s) NOT VALID').format(check),(hp["id"],))
+ c.execute(sql.SQL('ALTER TABLE "ProductionHistory" ADD CONSTRAINT {} CHECK ("productionId" IS DISTINCT FROM %s) NOT VALID').format(check),(hpprod["id"],))
 try:
- unchanged("PATCH",hp,{"progress":23},500,hp["id"])
+ unchanged("PATCH",hp,{"progress":23},500,hpprod["id"])
  print("CR07_PRODUCTION_AUDIT_ROLLBACK_PASS",flush=True)
 finally:
  with write,write.cursor() as c: c.execute(sql.SQL("ALTER TABLE \"ProductionHistory\" DROP CONSTRAINT {}").format(check))
 write.close()
 
 # CR-09 legal cancellation, durable replay identical, immutable metadata/terminal.
-cp,_,_=create(); cbody={"reason":"G2 CR synthetic cancellation","idempotencyKey":str(uuid.uuid4())}
-c1=req(a,"POST",cp+"/cancel",cbody,200); row1=rows('select status,"cancelledAt","cancelledBy","cancelReason" from "Production" where id=%s',(cp["id"],)); assert row1[0][0]=="cancelled" and row1[0][1] and row1[0][2]==actor and row1[0][3]==cbody["reason"],row1
-c2=req(a,"POST",cp+"/cancel",cbody,200); row2=rows('select status,"cancelledAt","cancelledBy","cancelReason" from "Production" where id=%s',(cp["id"],)); assert row2==row1
-before=snap(cp["id"]); req(a,"PATCH",cp,{"notes":"must not change"},409); req(a,"PATCH",cp,{"status":"active"},409); req(a,"DELETE",cp,None,409); assert snap(cp["id"])==before
+cp,cprod,_=create(); cbody={"reason":"G2 CR synthetic cancellation","idempotencyKey":str(uuid.uuid4())}
+c1=req(a,"POST",cp+"/cancel",cbody,200); row1=rows('select status,"cancelledAt","cancelledBy","cancelReason" from "Production" where id=%s',(cprod["id"],)); assert row1[0][0]=="cancelled" and row1[0][1] and row1[0][2]==actor and row1[0][3]==cbody["reason"],row1
+c2=req(a,"POST",cp+"/cancel",cbody,200); row2=rows('select status,"cancelledAt","cancelledBy","cancelReason" from "Production" where id=%s',(cprod["id"],)); assert row2==row1
+before=snap(cprod["id"]); req(a,"PATCH",cp,{"notes":"must not change"},409); req(a,"PATCH",cp,{"status":"active"},409); req(a,"DELETE",cp,None,409); assert snap(cprod["id"])==before
 print("CR09_CANCELLATION_PASS",c1.status_code,c2.status_code,flush=True)
 print(json.dumps(dict(result="PARTIAL_PASS",cr=["CR01","CR03","CR04","CR06","CR07","CR09"],sha=e["OPS03G_C_SHA"])),flush=True)
 db.close()
