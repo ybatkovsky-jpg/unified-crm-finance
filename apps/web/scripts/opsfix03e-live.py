@@ -97,8 +97,36 @@ try:
         req(roles[role],"PATCH",path,dict(status="active"),403)
     assert snapshot()==before
     print("E4_ROLE_MUTATION_DENIAL_PASS")
+    # Assigned technologist may execute, but cannot assign or edit structure.
+    stages=req(a,"GET",path+"/stages").json()["data"]
+    sp="/api/stages/"+stages[0]["id"]
+    tech=roles["technologist"]
+    before=snapshot()
+    req(tech,"PATCH",sp,dict(status="active"),403)
+    assert snapshot()==before
+    req(a,"PATCH",sp,dict(assigneeId=e["OPS03E_T_ID"]))
+    before=snapshot()
+    req(tech,"PATCH",sp,dict(status="active",assigneeId=e["ADMIN_ID"]),403)
+    assert snapshot()==before
+    req(tech,"PATCH",sp,dict(status="active"))
+    req(tech,"PATCH",sp,dict(status="completed"))
+    print("E4_ASSIGNED_TECHNOLOGIST_PASS")
+    before=snapshot()
+    req(w,"POST",path+"/reserve",{**reserve(),"bomItemId":e["OPS03E_BOM_ITEM_ID_FOREIGN"]},404)
+    req(w,"POST",path+"/reserve",{**reserve(),"warehouseItemId":e["OPS03E_STOCK_ID_FOREIGN"]},409)
+    req(a,"PUT",path+"/allocation",dict(bomItemId=e["OPS03E_BOM_ITEM_ID_FOREIGN"],quantity=1),404)
+    assert snapshot()==before
+    print("E4_FOREIGN_MATERIAL_DENIAL_PASS")
     cmd=reserve()
-    rid=req(w,"POST",path+"/reserve",cmd,201).json()["reservationId"]
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,w,"POST",path+"/reserve",cmd,None)
+        y=pool.submit(req,w2,"POST",path+"/reserve",cmd,None)
+        results=[x.result(),y.result()]
+    assert sorted(r.status_code for r in results)==[200,201]
+    assert len({r.json()["reservationId"] for r in results})==1
+    rid=results[0].json()["reservationId"]
+    assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s',(p,))==[(1,)]
+    print("E4_CONCURRENT_RESERVE_KEY_PASS")
     before=snapshot()
     assert req(w,"POST",path+"/reserve",cmd).json()==dict(reservationId=rid,replayed=True)
     req(w,"POST",path+"/reserve",{**cmd,"quantity":2},409)
