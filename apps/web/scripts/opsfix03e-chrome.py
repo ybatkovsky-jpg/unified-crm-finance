@@ -273,7 +273,9 @@ with sync_playwright() as pw:
                 with page.expect_response(lambda r:r.url==origin+"/api/warehouse/"+stock+"/transactions" and r.request.method=="POST") as pending:
                     page.get_by_role("button",name="Выполнить адресную операцию").click()
                 assert pending.value.status==409
-                page.get_by_role("alert").wait_for()
+                denial=page.locator('p[role="alert"]').filter(has_text=re.compile(r"\S"))
+                denial.wait_for(state="visible")
+                assert denial.inner_text().strip(), "Warehouse denial must have visible nonempty feedback"
                 unchanged=call(admin,"GET","/api/warehouse/"+stock)
                 assert unchanged==issued
                 page.screenshot(path=str(out/"warehouse-addressed-denial.png"),animations="disabled")
