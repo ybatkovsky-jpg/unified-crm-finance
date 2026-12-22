@@ -1,0 +1,15 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3173
+- Network:       http://127.0.0.1:3173
+✓ Ready in 1932ms
+✓ Running next.config.ts took 230ms
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 12039 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 11927 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
