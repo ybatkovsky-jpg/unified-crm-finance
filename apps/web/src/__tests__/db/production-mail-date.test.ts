@@ -3,21 +3,25 @@ import type {SessionUser} from '@/lib/auth/session'
 // This DB unit test does not authenticate requests. Supply a test-only secret
 // before transitive session imports are evaluated, even in a clean worker.
 vi.hoisted(()=>{process.env.AUTH_SECRET ||= 'unit-test-only-production-mail-date-secret-not-for-runtime'})
-const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),update:vi.fn(),transaction:vi.fn()}))
+const mocks=vi.hoisted(()=>({query:vi.fn(),find:vi.fn(),reply:vi.fn(),update:vi.fn(),transaction:vi.fn(),session:vi.fn(),userLock:vi.fn()}))
+vi.mock('@/lib/auth/session',()=>({getSession:mocks.session,getSessionForUpdate:mocks.session}))
+vi.mock('@/lib/auth/user-mutation',()=>({lockUserAdministration:mocks.userLock}))
 vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:mocks.transaction}}))
 import {confirmProductionMailDate} from '@/lib/db/production-mail'
-const actor={id:'owner',roleCodes:['manager_designer']} as SessionUser
+const actor={id:'owner',roleCodes:['supply']} as SessionUser
 const tx={$queryRaw:mocks.query,production:{findFirst:mocks.find,update:mocks.update},productionMail:{findFirst:mocks.reply}}
 beforeEach(()=>{
  vi.resetAllMocks()
+ mocks.session.mockResolvedValue(actor)
  mocks.transaction.mockImplementation(async fn=>fn(tx))
  mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'active'},plannedStartDate:new Date('2099-06-01')})
  mocks.reply.mockResolvedValue({id:'reply'})
 })
 describe('production mail date transaction',()=>{
+ it('rejects revoked session before financial lock',async()=>{mocks.session.mockResolvedValue(null);await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({status:401});expect(mocks.query).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
  it('rejects invalid date before writes',async()=>{await expect(confirmProductionMailDate('x','2099-02-29',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.transaction).not.toHaveBeenCalled()})
  it('checks current dates and refuses invalid range',async()=>{await expect(confirmProductionMailDate('x','2099-05-31',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
- it('rechecks ownership under lock',async()=>{mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'other',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
+ it('rejects manager mail mutation under lock',async()=>{mocks.session.mockResolvedValue({...actor,roleCodes:['manager_designer']});mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'other',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
  it('rejects confirmation on a closed project before checking mail or writing',async()=>{mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409,message:'Заказ уже закрыт.'});expect(mocks.query).toHaveBeenCalledTimes(3);expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
  it('requires incoming mail',async()=>{
   mocks.reply.mockResolvedValue(null)
