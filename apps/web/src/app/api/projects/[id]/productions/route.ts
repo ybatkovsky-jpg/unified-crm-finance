@@ -13,6 +13,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { productions } from '@/lib/db/production'
 import { createProductionIdempotent, processProductionOutbox } from '@/lib/db/production-integrity'
 import { prisma } from '@/lib/db/prisma'
+import { productionActionScope, permitsProductionAction } from '@/lib/auth/production-actions'
+import type { SessionUser } from '@/lib/auth/session'
 import { getSession } from '@/lib/auth/session'
 import { getSessionForUpdate } from '@/lib/auth/session'
 import { lockUserAdministration } from '@/lib/auth/user-mutation'
@@ -136,14 +138,22 @@ export async function POST(
       plannedStartDate,
       plannedEndDate,
     }
+    let currentActor: SessionUser = session
     const result = await createProductionIdempotent({
       actorId: session.id, projectId, idempotencyKey, command,
-      authorize: async (tx, targetProjectId) => {
+      authorizeSession: async tx => {
         await lockUserAdministration(tx)
-        const currentActor = productionActor(await getSessionForUpdate(tx))
+        currentActor = productionActor(await getSessionForUpdate(tx))
         if (currentActor.id !== session.id) productionActor(null)
-        const current = await tx.project.findFirst({ where: { id: targetProjectId, ...productionProjectScope(currentActor, true) }, select: { id: true } })
-        if (!current) throw new NotFoundError('Заказ не найден.')
+      },
+      authorize: async (tx, targetProjectId) => {
+        const scope = productionActionScope(currentActor.roleCodes,'create')
+        const { AccessError } = await import('@/lib/db/production-lifecycle')
+        if(scope==='none')throw new AccessError(403)
+        const current = await tx.project.findFirst({where:{id:targetProjectId,deletedAt:null,...(scope==='own'?{managerId:currentActor.id}:{})},select:{managerId:true}})
+        if(!current)throw new NotFoundError('Заказ не найден.')
+        if((body.plannedStartDate!==undefined||body.plannedEndDate!==undefined)&&!permitsProductionAction(currentActor,'dates',current))throw new AccessError(403)
+        if((body.partnerId!=null||materialMode!=='our_materials')&&!permitsProductionAction(currentActor,'materials',current))throw new AccessError(403)
       },
     })
     if (result.outboxId) {
