@@ -1,37 +1,27 @@
-# FIN-R10 Pure Oracle Prototype (G4-FIN-REMEDIATION-PLAN.1)
+# FIN-R10 Pure Oracle Prototype — PLAN.2 hardened (v2)
 
-Status: **design-stage pure prototype; NOT runtime code; no Prisma/server/DB/runtime imports.** Location `docs/ops-fix-03/finance-remediation/oracle-prototype/`; Python stdlib only (`dataclasses`, `datetime`, `decimal`, `fractions`, `unittest`). It implements only already-approved OWNER/OD invariants to test formula direction; it does not claim production or financial acceptance.
+Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants and the ORACLE-FIX-01…08 hardening requested by Vera. No runtime/schema/migrations changed.
 
-## Files
+## Files / run
 
-- `oracle.py` — `ProjectLedger` simulation of cash/revenue/advance/receivable, signed postings, WIP/cost, weighted-average inventory, workshop WIP issue/consumption/return/scrap, AP supplier payment, performed-work cash payout, designer-bonus earned condition (signed act + full client payment), exact reversal, idempotent event replay, UTC+10 business date, snapshot with only gross profit determined.
-- `test_oracle.py` — 14 stdlib unittest cases (10 required minimal + 4 approved-OD extra).
-- `test-results.txt` — actual run output: `Ran 14 tests ... OK`; exit0.
+- `oracle.py` — event-sourced `ProjectLedger` with full additive effects, WIP by performance obligation, exact signed reversal, state-aware cost correction, weighted-average inventory, shop-WIP transfer/consumption/return/scrap, AP/cash, designer-bonus earned condition, UTC+10 businessDate, derived projection.
+- `test_oracle.py` — **28** unittest cases: original 14 (10 required minimal + 4 OD extras) preserved/updated + `Plan2HardeningTests` ORT-15…ORT-28.
+- `test-results.txt` — actual run log: `Ran 28 tests ... OK`, exit_code=0; `py_compile` exit0.
+- Run by path: `python -X utf8 test_oracle.py` (or the absolute path).
 
-## Required minimal test mapping
+## ORACLE-FIX-01…08 resolution mapping
 
-| Required check | Test | Expected/observed |
+| Vera ID | Fix in oracle.py | Proof tests |
 |---|---|---|
-| Advance 350,000 before act | test_01 | revenue 0; advance350000; cash received350000 |
-| Signed act 500,000 | test_02 | revenue500000; advance0; earned AR150000 |
-| Supplier payment | test_03 | accrued cost/WIP unchanged; cash spent and payable change only |
-| Payout for performed work | test_04 | cost recognized once10k; payout adds cash spent only; idempotent replay no duplicate |
-| Weighted average | test_05 | receipts10@100 + 5@160 → value1800; issue10 cost1200; closing value600; value conserved |
-| Full depletion | test_06 | final issue600; qty0/value0 residual |
-| Repeat event | test_07 | same key/payload no duplicate cash/act/inventory; different payload raises DuplicateKeyConflict |
-| Reversal | test_08 | act reverse restores revenue0/advance350k/AR0 exactly; repeat reversal rejected; no double subtraction |
-| Overpayment | test_09 | customer above contract and supplier above AP rejected, state unchanged |
-| UTC+10 date boundary | test_10 | 13:59:59Z→2026-12-23; 14:00Z→2026-12-24; posting log uses local businessDate |
-| Extra: designer bonus OD-03 | extra test | rejected before signed act or while client not fully paid; earned once after both; payout cash only |
-| Extra: issue→workshop WIP→consumption→return→scrap OD-08 | extra test | issue/transfer asset not P&L; actual consumption6,300 WIP; return restores stock3500; scrap distinct reason/cost class |
-| Extra: multiple acts OD-07 | extra test | 200k+300k revenue=500k, advance used0/AR150k; over-contract rejected; cost reversal exact |
-| Extra: F-A profit hierarchy | extra test | revenue500k, direct cost240k, gross profit260k, margin52%; cash result260k; operatingProfit/netProfit are None not zero/not net mislabeled |
+| ORACLE-FIX-01 P0 | WIP keyed by `(obligation, costClass)`. Signed act releases only WIP for its own performance obligation. Cost after first act for another unfulfilled obligation remains WIP; `_cost_effect` recognizes only if that obligation already has a signed act. Designer bonus after full acts+payment attributes to latest signed act. | ORT15: two acts 200k/300k with own cost90k/150k → act gross profits110k/150k, margins55%/50%, total revenue500k/cost240k.WIP released only per act. ORT16: cost150k incurred after act1 for act2 stays WIP until act2. |
+| ORACLE-FIX-02 P0 | `_existing(key,kind,payload)` idempotency check occurs before any `_workshop_cost`/`_post` mutation in scrap (and all other mutating methods). Same key identical returns original `result`; changed payload raises DuplicateKeyConflict with no state change. | ORT17: repeat scrap same key returns original cost20000, workshop qty unchanged8, changed payload with qty3 rejected and snapshot unchanged. ORT18 repeat customer/cost key with changed amounts rejected unchanged. |
+| ORACLE-FIX-03 P0 | Every Event stores complete nested effect (`recognized_by_key`, `wip_by_key`, act maps, qty/value maps). Reversal stores full negative nested detail. WIP-released cost reversal is state-aware: reverses WIP if still there, otherwise recognized cost + correct `act_cost`; never both. `reverse_event(material_consumption)` is full reversal incl workshop qty/value restoration. `correct_material_cost_only` is separate financial-only correction leaving workshop qty/value unchanged (no fabricated return); explicit `return_workshop_to_stock` handles physical return. | ORT19: act with delivery10k/installation25k/direct_labor5k; reversal event carries negative recognized_by_key each and positive wip_by_key each; recognized0/WIP40k correct; original stays journal, second reversal rejected. ORT20: consume18 cost6300 then financial-only correction leaves workshop qty12/value4200; separate return12 restores inventory4200. Full reversal consumption restores workshop qty30/value10500, then explicit return18 moves6300 to warehouse. ORT26 uses both. |
+| ORACLE-FIX-04 P0 | Primary document total in integer kopecks required: `WeightedAverageInventory.receive` rejects qty×unit-cost yielding fractional kopeck total; `receive_document` and ledger `receive_inventory_value` accept whole-kopeck document totals with fractional quantities. Ledger inventory value pool is integer micro-kopecks sourced from whole-kopeck docs. Full depletion assigns exact remaining value/kopeck with zero residual; no 0.5-kopeck separate receipt can exist. Unit cost retained as exact pool/qty for calculation; displayed rounding never reused. | ORT21: 1.5 qty for whole 10000 kopecks document → issue0.5 cost3333, remaining6667; full depletion gets6667, total10000, residual0. Fractional 0.5-kopeck receipt rejected with state unchanged. ORT22: receipts2.5@1000kope +1.25@777kope =1777; sequential issues1,0.75,1,1 cost sum1777, qty/value0, workshop value1777; no conservation loss. |
+| ORACLE-FIX-05 P0 | All validation (money types, quantities, timezone-aware date, reason/approver, idempotency key/payload) happens before `_post`. `_apply_effect` validates every scalar and every nested map into copies before assigning any state; failure atomic. Idempotent check before stock/pool computation. | ORT23: nine mutating methods with naive datetime (and scrap empty reason) raise ValidationError; after each snapshot identical and event count unchanged. ORT17/18/25 cover invalid payload/type without state change. |
+| ORACLE-FIX-06 P0 | Every event stores a complete effect and operation result (`Event.result`). Replays return original result even after other later movements; no recomputation from current pool. | ORT24: issue-old cost20000; later second receipt raises average and issue-new; replay old key returns20000 and snapshot unchanged. ORT17 repeat scrap returns original20000. |
+| ORACLE-FIX-07 P0 | Public money arguments require strict Python `int` kopecks: reject bool, float (incl NaN/Inf), fractional Decimal, strings; no truncation/coercion. Quantity `qty_micro` rejects bool/float/NaN/Inf/fraction>6dp. `kopecks()` only converts str/int/Decimal with ≤2 decimals (never float). Scalar method validates nonnegative/positive bounds. | ORT25: None/NaN/±Inf/1.5/True/False/"100"/Decimal rejected for customer cash; 0/-1/1.5/True/string/NaN rejected for unit cost; `kopecks("1.001")`/`kopecks(float("nan"))` rejected; snapshot unchanged. ORT21 invalid fractional kopeck receipt raises. |
+| ORACLE-FIX-08 P0 | `ProjectLedger` state mutated ONLY via additive effect maps/scalars. `snapshot()` derives solely from state/journal effects, never from metadata. `replay_from_journal(journal, project_id, contract_amount)` applies complete effects to a blank ledger and must equal live projection. | ORT26: scenario with advance, inventory receipt, supplier invoice/payment, issue, consume, scrap, return, performed delivery, signed act, cash payout, material cost-only correction, and reversal. Rebuilt snapshot equals live exactly; reversal includes nested recognized/wip+act maps. |
 
-## Deliberate prototype limits / not fabricated
+## Deliberate prototype limits (not claimed passed)
 
-- Tax rates/VAT computation (OD-01), overhead allocation/tax and actual net profit (OD-12), foreign currency (OD-11 later), supplier/customer multi-line rounding residual last-line, complex partial/multi-act WIP release mapping, approvals/reopen state machine, RBAC/DB locking are not implemented in this minimal pure prototype. Tests for those remain schema/runtime implementation gates, not represented as passed. `operatingProfitKopecks`/`netProfitKopecks` are `None` with profitStatus explanation; only gross profit is computed. Tax/currency fields `taxes=None`, `currency="RUB"` explicit.
-- `ProjectLedger` is a single-project in-memory invariant model, not the production data model. It uses exact Fraction/Decimal arithmetic and `round_half_up`; no floats. Its weighted-average formula stores quantity micros and value micro-kopecks to validate the direction; full production precision/fields must follow oracle-spec-v2/ARCH-COR-05.
-- Synchronous idempotency by event ID+payload demonstrates source replay semantics; real DB unique constraints/advisory locks/transaction atomicity are architecture requirements (ARCH-COR-06) for later implementation, not tested here.
-- No runtime files changed; schema freeze and runtime implementation remain HOLD.
-
-Run: `python -X utf8 test_oracle.py` (from this folder or by path) — exit0, 14/14. Do not import these prototype files from runtime.
+Tax rate/VAT computation (OD-01), overhead allocation/actual operating/net profit (OD-12), FX (OD-11 later), multi-line residual allocation, approval/reopen state machine, RBAC/DB transaction locks are design/schema gates, not modeled in this pure invariant prototype. `taxes=None`, `operatingProfitKopecks=None`, `netProfitKopecks=None` with `profitStatus`; only management gross profit is computed. No target-profit tuning. No runtime imports or changes.

@@ -29,6 +29,8 @@ The oracle computes management accounting projections from primary ledgers; it i
   - Conservation: after issue/return, `V` nonnegative; total issue costs + closing V = opening V + received V ± approved adjustments; 1-kopeck perturb always fails oracle.
 - Purchase receipt value uses actual purchase price/allocation; BOM price never authoritative. Returns of unused workshop material at exact carrying cost (quantity/value from workshop WIP), supplier/customer returns use approved document amount; adjustments explicit and don't create negative pool.
 
+**PLAN.2 precision amendment (ARCH-COR-05 / ORACLE-FIX-04):** a posted primary receipt/invoice-line document total must be an integer number of kopecks. Do not create a receipt whose computed total is fractional kopecks (e.g. 0.5 kopeck) and do not round separate fractional pools on exhaustion. For fractional quantities, the document supplies a whole-kopeck line total; the exact unit cost is derived from integer pool value / integer quantity micros and retained at high precision. Internal pool at posted boundaries is whole-kopeck value (stored as integer micro-kopecks multiple of 1,000,000). Full depletion returns exactly the remaining whole-kopeck value and zero residual. Audit/validation must reject fractional document totals and silently truncated money types (float/bool/NaN/Inf/strings/Decimal coercion); see prototype strict integer checks.
+
 ## 4. Revenue, advances, AR aging (OWNER-01, OD-04/07, ARCH-COR-02)
 
 Inputs: project contract amount and schedule, signed acceptance acts (actId, signedAt, actAmount, dueDate), cash receipts with applications. `businessDate=Asia/Vladivostok(occurredAt/act.signedAt)`; act effective on signed date.

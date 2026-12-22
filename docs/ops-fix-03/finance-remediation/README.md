@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — финансовое исправление CRM (design only)
 
-Status: **G4-FIN-REMEDIATION-PLAN design ACCEPTED WITH CONDITIONS; G4-FIN-REMEDIATION-PLAN.1 corrections delivered (ARCH-COR-01…08, OD dependency matrix, Oracle Specification v2, pure-oracle prototype) for Vera review; schema freeze/runtime/migrations/G4-02…10/G5 HOLD.** OWNER-01…07 and OD-01…12 are owner-approved ([OWNER decisions](../OPS-FIX-03G-OWNER-DECISIONS.md), [OD decisions](OD-DECISIONS.md)). Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed. Design/prototype only under `docs/ops-fix-03/finance-remediation/`.
+Status: **G4-FIN-REMEDIATION-PLAN.1 architecture corrections mostly ACCEPTED; ARCH-COR-05 returned for precision correction; pure-oracle PLAN.2 hardening delivered for Vera review (28 tests).** All 19 policies (OWNER-01…07 and OD-01…12) remain owner-approved. Schema freeze/runtime/migrations/G4-02…10/G5 HOLD. Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed. Design/prototype only under `docs/ops-fix-03/finance-remediation/`.
 
 ## Objective
 

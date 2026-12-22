@@ -1,14 +1,10 @@
-"""FIN-R10 pure-oracle prototype (G4-FIN-REMEDIATION-PLAN.1).
+"""FIN-R10 v2 pure-oracle prototype after G4-FIN-REMEDIATION-PLAN.2 review.
 
 Standard library only. NOT runtime code; no Prisma/server/DB/runtime imports.
-Implements a small subsets of approved OWNER-01..07 and OD-01..12 invariants:
-cash vs accrual, act revenue, advances/AR, WIP release, weighted-average stock,
-shop-WIP transfer/consumption/return, idempotent posting, signed exact reversal,
-overpayment rejection, and Asia/Vladivostok business date.
-
-Some schema/rate details are intentionally NOT modeled here (VAT rates, overhead
-allocation, multi-currency, tax/net profit). Those report fields are None /
-NOT_DETERMINED, never fabricated as zero profit.
+Every successful mutation is recorded as a full additive effect in the journal;
+snapshot() is derived only from those effects. replay_from_journal() must rebuild
+an equal projection. Money inputs are integer kopecks (strict type checks; no
+float/bool/NaN/Infinity/coercion). Quantities are integer micro-units.
 """
 from __future__ import annotations
 
@@ -47,8 +43,8 @@ class ReversalError(OracleError):
 
 
 def kopecks(value) -> int:
-    """Convert a RUB amount (str/int/Decimal, max 2 decimals, no float) to kopecks."""
-    if isinstance(value, float) or isinstance(value, bool):
+    """Convert a RUB amount (str/int/Decimal, max 2 decimals, no float/bool/NaN/inf) to kopecks."""
+    if isinstance(value, (float, bool)):
         raise ValidationError("no binary float / bool money")
     try:
         d = Decimal(str(value))
@@ -62,6 +58,14 @@ def kopecks(value) -> int:
     return int(c)
 
 
+def _strict_kopecks(value, name="amount", *, allow_zero=False) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValidationError(name + " must be integer kopecks (no float/bool/Decimal truncation)")
+    if value < 0 or (value == 0 and not allow_zero):
+        raise ValidationError(name + " must be positive integer kopecks")
+    return value
+
+
 def amount_str(k: int) -> str:
     sign = "-" if k < 0 else ""
     k = abs(int(k))
@@ -69,7 +73,7 @@ def amount_str(k: int) -> str:
 
 
 def qty_micro(value) -> int:
-    if isinstance(value, float) or isinstance(value, bool):
+    if isinstance(value, (float, bool)):
         raise ValidationError("no binary float quantity")
     try:
         d = Decimal(str(value))
@@ -86,8 +90,7 @@ def qty_micro(value) -> int:
 def _round_half_up_fraction(f: Fraction) -> int:
     if f >= 0:
         return (2 * f.numerator + f.denominator) // (2 * f.denominator)
-    # symmetric for exact negative reversal values only; reversal normally copies integer
-    return -_round_half_up_fraction(-f)
+    return -_round_half_up_fraction(-f)  # symmetric only for negative display; reversals copy exact int
 
 
 def round_kopecks(value) -> int:
@@ -107,37 +110,71 @@ def business_date(occurred_at: datetime) -> str:
 def percentage(profit_kopecks: int, revenue_kopecks: int):
     if revenue_kopecks == 0:
         return None
-    x = Fraction(profit_kopecks * 100, revenue_kopecks)
-    return _round_half_up_fraction(x)
+    return _round_half_up_fraction(Fraction(profit_kopecks * 100, revenue_kopecks))
+
+
+def _negate(effect: dict) -> dict:
+    out = {}
+    for k, v in effect.items():
+        if isinstance(v, dict):
+            out[k] = {kk: -vv for kk, vv in v.items()}
+        else:
+            out[k] = -v
+    return out
+
+
+def _merge(*effects: dict) -> dict:
+    out: dict = {}
+    for effect in effects:
+        for k, v in effect.items():
+            if isinstance(v, dict):
+                dest = out.setdefault(k, {})
+                for kk, vv in v.items():
+                    dest[kk] = dest.get(kk, 0) + vv
+            else:
+                out[k] = out.get(k, 0) + v
+    return out
 
 
 class WeightedAverageInventory:
-    """Per-item moving weighted average, quantity micros + value micro-kopecks."""
+    """Pure moving weighted-average inventory (stdlib unit model).
+
+    Primary document receipts must have integer total kopecks; per-unit cost is
+    retained at high precision via value_micro/quantity. The ledger mirrors this
+    logic using journal effects. Full depletion takes the exact remaining value.
+    """
 
     def __init__(self, item_id: str):
         self.item_id = item_id
         self.qty_micro = 0
-        self.value_micro = 0
+        self.value_micro = 0  # micro-kopecks; always multiple of 1_000_000 at posted boundaries
 
     @property
     def value_kopecks(self) -> int:
         return round_kopecks(Fraction(self.value_micro, MICRO))
 
     def receive(self, qty_m: int, unit_cost_kopecks: int) -> int:
-        if qty_m <= 0 or unit_cost_kopecks < 0:
-            raise ValidationError("invalid receipt")
-        self.value_micro += qty_m * unit_cost_kopecks
+        if isinstance(qty_m, bool) or not isinstance(qty_m, int) or qty_m <= 0:
+            raise ValidationError("invalid receipt quantity")
+        if isinstance(unit_cost_kopecks, bool) or not isinstance(unit_cost_kopecks, int) or unit_cost_kopecks < 0:
+            raise ValidationError("invalid unit cost kopecks")
+        total_micro = qty_m * unit_cost_kopecks
+        if total_micro % MICRO != 0:
+            raise ValidationError("primary document total must be whole kopecks; use receive_document")
+        self.value_micro += total_micro
         self.qty_micro += qty_m
         return self.value_kopecks
 
-    def receive_value(self, qty_m: int, value_micro: int) -> None:
-        if qty_m <= 0 or value_micro < 0:
-            raise ValidationError("invalid value receipt")
+    def receive_document(self, qty_m: int, total_kopecks: int) -> int:
+        if isinstance(qty_m, bool) or not isinstance(qty_m, int) or qty_m <= 0:
+            raise ValidationError("invalid receipt quantity")
+        _strict_kopecks(total_kopecks, "document total", allow_zero=True)
         self.qty_micro += qty_m
-        self.value_micro += value_micro
+        self.value_micro += total_kopecks * MICRO
+        return self.value_kopecks
 
     def issue(self, qty_m: int) -> int:
-        if qty_m <= 0 or qty_m > self.qty_micro:
+        if isinstance(qty_m, bool) or not isinstance(qty_m, int) or qty_m <= 0 or qty_m > self.qty_micro:
             raise ValidationError("insufficient stock/value movement")
         if self.qty_micro == 0:
             raise ValidationError("empty stock")
@@ -146,10 +183,9 @@ class WeightedAverageInventory:
             self.qty_micro = 0
             self.value_micro = 0
             return cost
-        exact = Fraction(self.value_micro * qty_m, self.qty_micro * MICRO)
-        cost = round_kopecks(exact)
+        cost = round_kopecks(Fraction(self.value_micro * qty_m, self.qty_micro * MICRO))
         max_cost = self.value_micro // MICRO
-        if cost > max_cost:  # guard nonnegative pool for tiny fractional pools
+        if cost > max_cost:
             cost = max_cost
         self.qty_micro -= qty_m
         self.value_micro -= cost * MICRO
@@ -164,299 +200,509 @@ class Event:
     kind: str
     payload: dict
     effect: dict
+    result: object = None
 
 
 class ProjectLedger:
-    """Single-project pure diagnostic ledger (not production code)."""
+    """Single-project pure diagnostic ledger; all state changes are journal effects."""
+
+    SCALARS = ("cash_received", "cash_spent", "advance_balance", "receivable",
+               "revenue_recognized", "wip_cost", "recognized_cost")
+    MAPS = ("recognized_by_key", "wip_by_key", "inventory_qty", "inventory_value",
+            "workshop_qty", "workshop_value", "ap", "act_revenue", "act_cost",
+            "act_open_receivable", "act_cash_collected", "act_advance_applied")
 
     def __init__(self, project_id: str, contract_amount_kopecks: int):
-        if contract_amount_kopecks <= 0:
-            raise ValidationError("contract amount must be positive")
+        _strict_kopecks(contract_amount_kopecks, "contract_amount")
         self.project_id = project_id
         self.contract_amount = contract_amount_kopecks
-        self.cash_received = 0
-        self.cash_spent = 0
-        self.advance_balance = 0          # unearned customer receipts (contract liability)
-        self.receivable = 0               # earned unpaid (signed acts)
-        self.revenue_recognized = 0
-        self.wip_cost = 0                 # incurred eligible project cost not yet P&L
-        self.recognized_cost = 0
-        self.recognized_by_class: dict[str, int] = {}
-        self.wip_by_class: dict[str, int] = {}
-        self.inventory: dict[str, WeightedAverageInventory] = {}
-        self.workshop: dict[str, dict] = {}  # item -> qty_micro,value_micro (asset WIP transfer)
-        self.ap: dict[str, int] = {}       # invoiceId -> open payable kopecks
-        self.signed_acts: dict[str, dict] = {}
-        self.reversed_originals: set[str] = set()
+        for name in self.SCALARS:
+            setattr(self, name, 0)
+        for name in self.MAPS:
+            setattr(self, name, {})
         self.events: dict[str, Event] = {}
         self.posting_log: list[dict] = []
+        self.reversed_originals: set[str] = set()
+        self.adjusted_originals: set[str] = set()
+        self.obligation_to_act: dict[str, str] = {}
+        self.act_order: list[str] = []
+        self.signed_acts: dict[str, dict] = {}
 
-    # ---------- primitives ----------
-    def _event(self, event_id: str, kind: str, payload: dict):
-        if not isinstance(event_id, str) or not event_id:
-            raise ValidationError("event_id required")
+    # ---------------- journal primitives ----------------
+    def _existing(self, event_id, kind, payload):
         old = self.events.get(event_id)
         if old is not None:
-            if old.kind == kind and old.payload == payload:
-                return old, True
-            raise DuplicateKeyConflict(f"event key {event_id} reused with different payload")
-        return None, False
+            if old.kind != kind or old.payload != payload:
+                raise DuplicateKeyConflict(f"event key {event_id} reused with different payload")
+            return old
+        return None
 
-    def _apply_effect(self, effect: dict, sign: int = 1):
-        scalar_fields = ["cash_received", "cash_spent", "advance_balance", "receivable",
-                         "revenue_recognized", "wip_cost", "recognized_cost"]
-        proposed = {k: getattr(self, k) + sign * effect.get(k, 0) for k in scalar_fields}
-        nonnegative = ("cash_received", "cash_spent", "advance_balance", "receivable", "revenue_recognized", "wip_cost", "recognized_cost")
-        for k in nonnegative:
-            if proposed[k] < 0:
-                raise ReversalError("effect would make balance negative: " + k)
-        for field in ("recognized_by_class", "wip_by_class"):
-            old = getattr(self, field)
-            for k, v in effect.get(field, {}).items():
-                if old.get(k, 0) + sign * v < 0:
-                    raise ReversalError("effect would make " + field + "." + k + " negative")
-        for k in scalar_fields:
-            setattr(self, k, proposed[k])
-        for field in ("recognized_by_class", "wip_by_class"):
-            old = getattr(self, field)
-            for k, v in effect.get(field, {}).items():
-                old[k] = old.get(k, 0) + sign * v
-                if old[k] == 0:
-                    old.pop(k, None)
+    def _apply_effect(self, effect: dict, sign: int = 1) -> None:
+        """Atomically validate every scalar/map delta before assigning any state."""
+        proposed_scalars = {}
+        for name in self.SCALARS:
+            val = getattr(self, name) + sign * effect.get(name, 0)
+            if val < 0:
+                raise ReversalError("effect would make " + name + " negative")
+            proposed_scalars[name] = val
+        proposed_maps = {}
+        for name in self.MAPS:
+            old = getattr(self, name)
+            new = dict(old)
+            for key, delta in effect.get(name, {}).items():
+                val = new.get(key, 0) + sign * delta
+                if val < 0:
+                    raise ReversalError("effect would make " + name + "." + str(key) + " negative")
+                if val == 0:
+                    new.pop(key, None)
+                else:
+                    new[key] = val
+            proposed_maps[name] = new
+        for name, val in proposed_scalars.items():
+            setattr(self, name, val)
+        for name, val in proposed_maps.items():
+            setattr(self, name, val)
 
-    def _post(self, event_id: str, kind: str, payload: dict, effect: dict, apply: bool = True):
-        old, replayed = self._event(event_id, kind, payload)
-        if replayed:
+    def _post(self, event_id: str, kind: str, payload: dict, effect: dict, result=None):
+        old = self._existing(event_id, kind, payload)
+        if old is not None:
             return old, True
-        if apply:
-            self._apply_effect(effect, 1)
-        ev = Event(event_id, kind, payload, effect)
+        self._apply_effect(effect, 1)
+        ev = Event(event_id, kind, payload, effect, result)
         self.events[event_id] = ev
-        self.posting_log.append({"eventId": event_id, "kind": kind, "effect": effect})
+        self.posting_log.append({"eventId": event_id, "kind": kind,
+                                 "businessDate": payload.get("businessDate"),
+                                 "effect": effect})
         return ev, False
 
-    # ---------- inventory / workshop WIP ----------
+    def journal(self):
+        return list(self.events.values())
+
+    @classmethod
+    def replay_from_journal(cls, journal, project_id: str, contract_amount_kopecks: int):
+        """Rebuild projection/state from full event effects only (no callbacks/metadata)."""
+        obj = cls(project_id, contract_amount_kopecks)
+        for ev in journal:
+            obj._apply_effect(ev.effect, 1)
+        return obj
+
+    # ---------------- weighted-average inventory / workshop WIP ----------------
+    def _inventory_cost(self, item_id: str, qm: int) -> tuple[int, int, int]:
+        qty = self.inventory_qty.get(item_id, 0)
+        value = self.inventory_value.get(item_id, 0)
+        if qm <= 0 or qm > qty:
+            raise ValidationError("insufficient stock/value movement")
+        if qm == qty:
+            return round_kopecks(Fraction(value, MICRO)), 0, 0
+        cost = round_kopecks(Fraction(value * qm, qty * MICRO))
+        max_cost = value // MICRO
+        if cost > max_cost:
+            cost = max_cost
+        new_value = value - cost * MICRO
+        if new_value < 0:
+            raise ValidationError("negative inventory value")
+        return cost, qty - qm, new_value
+
     def receive_inventory(self, item_id: str, qty, unit_cost_kopecks: int, event_id: str, at: datetime):
         qm = qty_micro(qty)
-        payload = {"item": item_id, "qtyMicro": qm, "unitCostKopecks": int(unit_cost_kopecks), "at": at.isoformat()}
-        old, replay = self._event(event_id, "inventory_receipt", payload)
-        if replay:
-            return self.inventory[item_id].value_kopecks
-        if item_id not in self.inventory:
-            self.inventory[item_id] = WeightedAverageInventory(item_id)
-        val = self.inventory[item_id].receive(qm, int(unit_cost_kopecks))
-        self.events[event_id] = Event(event_id, "inventory_receipt", payload, {})
-        self.posting_log.append({"eventId": event_id, "kind": "inventory_receipt", "businessDate": business_date(at)})
-        return val
+        _strict_kopecks(unit_cost_kopecks, "unit cost")
+        bd = business_date(at)
+        payload = {"item": item_id, "qtyMicro": qm, "unitCostKopecks": unit_cost_kopecks,
+                   "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "inventory_receipt", payload)
+        if old is not None:
+            return old.result
+        total_micro = qm * unit_cost_kopecks
+        if total_micro % MICRO != 0:
+            raise ValidationError("primary receipt total must be whole kopecks; use receive_inventory_value")
+        effect = {"inventory_qty": {item_id: qm}, "inventory_value": {item_id: total_micro}}
+        new_value = round_kopecks(Fraction(self.inventory_value.get(item_id, 0) + total_micro, MICRO))
+        ev, _ = self._post(event_id, "inventory_receipt", payload, effect, new_value)
+        return new_value
+
+    def receive_inventory_value(self, item_id: str, qty, total_cost_kopecks: int, event_id: str, at: datetime):
+        qm = qty_micro(qty)
+        _strict_kopecks(total_cost_kopecks, "document total", allow_zero=True)
+        bd = business_date(at)
+        payload = {"item": item_id, "qtyMicro": qm, "totalCostKopecks": total_cost_kopecks,
+                   "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "inventory_receipt_document", payload)
+        if old is not None:
+            return old.result
+        effect = {"inventory_qty": {item_id: qm}, "inventory_value": {item_id: total_cost_kopecks * MICRO}}
+        new_value = round_kopecks(Fraction(self.inventory_value.get(item_id, 0) + total_cost_kopecks * MICRO, MICRO))
+        ev, _ = self._post(event_id, "inventory_receipt_document", payload, effect, new_value)
+        return new_value
 
     def issue_to_workshop(self, item_id: str, qty, event_id: str, at: datetime):
         qm = qty_micro(qty)
-        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat()}
-        old, replay = self._event(event_id, "issue_to_workshop", payload)
-        if replay:
-            return self.workshop.get(item_id, {}).get("lastIssueCostKopecks", 0)
-        inv = self.inventory.get(item_id)
-        if inv is None:
-            raise ValidationError("unknown inventory item")
-        cost = inv.issue(qm)
-        w = self.workshop.setdefault(item_id, {"qty_micro": 0, "value_micro": 0})
-        w["qty_micro"] += qm
-        w["value_micro"] += cost * MICRO
-        w["lastIssueCostKopecks"] = cost
-        self.events[event_id] = Event(event_id, "issue_to_workshop", payload, {})
-        self.posting_log.append({"eventId": event_id, "kind": "issue_to_workshop", "businessDate": business_date(at), "costKopecks": cost})
+        bd = business_date(at)
+        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "issue_to_workshop", payload)
+        if old is not None:
+            return old.result
+        cost, new_q, new_v = self._inventory_cost(item_id, qm)
+        effect = _merge(
+            {"inventory_qty": {item_id: -qm}, "inventory_value": {item_id: -cost * MICRO}},
+            {"workshop_qty": {item_id: qm}, "workshop_value": {item_id: cost * MICRO}},
+        )
+        ev, _ = self._post(event_id, "issue_to_workshop", payload, effect, cost)
         return cost
 
-    def _workshop_remove(self, item_id: str, qm: int) -> int:
-        w = self.workshop.get(item_id)
-        if not w or qm <= 0 or qm > w["qty_micro"]:
+    def _workshop_cost(self, item_id: str, qm: int) -> tuple[int, int, int]:
+        qty = self.workshop_qty.get(item_id, 0)
+        value = self.workshop_value.get(item_id, 0)
+        if qm <= 0 or qm > qty:
             raise ValidationError("insufficient workshop WIP quantity")
-        if qm == w["qty_micro"]:
-            cost = round_kopecks(Fraction(w["value_micro"], MICRO))
-            w["qty_micro"] = 0
-            w["value_micro"] = 0
-            self.workshop.pop(item_id, None)
-            return cost
-        cost = round_kopecks(Fraction(w["value_micro"] * qm, w["qty_micro"] * MICRO))
-        w["qty_micro"] -= qm
-        w["value_micro"] -= cost * MICRO
-        if w["value_micro"] < 0:
+        if qm == qty:
+            return round_kopecks(Fraction(value, MICRO)), 0, 0
+        cost = round_kopecks(Fraction(value * qm, qty * MICRO))
+        if cost > value // MICRO:
+            cost = value // MICRO
+        new_value = value - cost * MICRO
+        if new_value < 0:
             raise ValidationError("negative workshop WIP value")
-        return cost
+        return cost, qty - qm, new_value
 
-    def consume_workshop_material(self, item_id: str, qty, event_id: str, at: datetime, cost_class="materials"):
+    def _cost_effect(self, amount_kopecks: int, cost_class: str, obligation_id: str) -> dict:
+        key = obligation_id + "|" + cost_class
+        if obligation_id in self.obligation_to_act:
+            act_id = self.obligation_to_act[obligation_id]
+            return {"recognized_cost": amount_kopecks, "recognized_by_key": {key: amount_kopecks},
+                    "act_cost": {act_id: amount_kopecks}}
+        return {"wip_cost": amount_kopecks, "wip_by_key": {key: amount_kopecks}}
+
+    def _require_obligation(self, obligation_id):
+        if obligation_id is None:
+            return "default"
+        if not isinstance(obligation_id, str) or not obligation_id:
+            raise ValidationError("obligation_id must be non-empty string")
+        return obligation_id
+
+    def consume_workshop_material(self, item_id: str, qty, event_id: str, at: datetime,
+                                  cost_class="materials", obligation_id: str = "default"):
         qm = qty_micro(qty)
-        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "class": cost_class}
-        if self.events.get(event_id) is not None:
-            old, replay = self._event(event_id, "material_consumption", payload)
-            if replay:
-                return old.effect.get("wip_by_class", {}).get(cost_class, 0) + old.effect.get("recognized_by_class", {}).get(cost_class, 0)
-        cost = self._workshop_remove(item_id, qm)
-        effect = self._cost_effect(cost, cost_class)
-        ev, _ = self._post(event_id, "material_consumption", payload, effect)
-        self.posting_log.append({"eventId": event_id, "kind": "material_consumption", "businessDate": business_date(at), "costKopecks": cost})
+        bd = business_date(at)
+        obligation_id = self._require_obligation(obligation_id)
+        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "businessDate": bd,
+                   "class": cost_class, "obligationId": obligation_id}
+        old = self._existing(event_id, "material_consumption", payload)
+        if old is not None:
+            return old.result
+        cost, new_q, new_v = self._workshop_cost(item_id, qm)
+        effect = _merge(
+            {"workshop_qty": {item_id: -qm}, "workshop_value": {item_id: -cost * MICRO}},
+            self._cost_effect(cost, cost_class, obligation_id),
+        )
+        ev, _ = self._post(event_id, "material_consumption", payload, effect, cost)
         return cost
 
     def return_workshop_to_stock(self, item_id: str, qty, event_id: str, at: datetime):
         qm = qty_micro(qty)
-        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat()}
-        old, replay = self._event(event_id, "wip_return_to_stock", payload)
-        if replay:
-            return self.inventory[item_id].value_kopecks
-        cost = self._workshop_remove(item_id, qm)
-        if item_id not in self.inventory:
-            self.inventory[item_id] = WeightedAverageInventory(item_id)
-        self.inventory[item_id].receive_value(qm, cost * MICRO)
-        self.events[event_id] = Event(event_id, "wip_return_to_stock", payload, {})
-        self.posting_log.append({"eventId": event_id, "kind": "wip_return_to_stock", "businessDate": business_date(at), "costKopecks": cost})
-        return self.inventory[item_id].value_kopecks
+        bd = business_date(at)
+        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "wip_return_to_stock", payload)
+        if old is not None:
+            return old.result
+        cost, new_q, new_v = self._workshop_cost(item_id, qm)
+        effect = _merge(
+            {"workshop_qty": {item_id: -qm}, "workshop_value": {item_id: -cost * MICRO}},
+            {"inventory_qty": {item_id: qm}, "inventory_value": {item_id: cost * MICRO}},
+        )
+        new_value = round_kopecks(Fraction(self.inventory_value.get(item_id, 0) + cost * MICRO, MICRO))
+        ev, _ = self._post(event_id, "wip_return_to_stock", payload, effect, new_value)
+        return new_value
 
-    def scrap_workshop_material(self, item_id: str, qty, event_id: str, at: datetime, reason: str, approved_by: str):
-        if not reason.strip() or not approved_by:
+    def scrap_workshop_material(self, item_id: str, qty, event_id: str, at: datetime,
+                                reason: str, approved_by: str, obligation_id: str = "default"):
+        if not isinstance(reason, str) or not reason.strip() or not approved_by:
             raise ValidationError("scrap requires reason and approver")
         qm = qty_micro(qty)
-        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "reason": reason, "approvedBy": approved_by}
-        cost = self._workshop_remove(item_id, qm)
-        effect = self._cost_effect(cost, "scrap")
-        self._post(event_id, "scrap", payload, effect)
-        self.posting_log.append({"eventId": event_id, "kind": "scrap", "businessDate": business_date(at), "costKopecks": cost, "reason": reason})
+        bd = business_date(at)
+        obligation_id = self._require_obligation(obligation_id)
+        payload = {"item": item_id, "qtyMicro": qm, "at": at.isoformat(), "businessDate": bd,
+                   "reason": reason, "approvedBy": approved_by, "obligationId": obligation_id}
+        old = self._existing(event_id, "scrap", payload)
+        if old is not None:
+            return old.result
+        cost, new_q, new_v = self._workshop_cost(item_id, qm)
+        effect = _merge(
+            {"workshop_qty": {item_id: -qm}, "workshop_value": {item_id: -cost * MICRO}},
+            self._cost_effect(cost, "scrap", obligation_id),
+        )
+        ev, _ = self._post(event_id, "scrap", payload, effect, cost)
         return cost
 
-    def _cost_effect(self, amount_kopecks: int, cost_class: str) -> dict:
-        if amount_kopecks < 0:
-            raise ValidationError("negative cost")
-        if self.revenue_recognized > 0:  # management prototype: after first signed act post period cost
-            return {"recognized_cost": amount_kopecks, "recognized_by_class": {cost_class: amount_kopecks}}
-        return {"wip_cost": amount_kopecks, "wip_by_class": {cost_class: amount_kopecks}}
-
-    # ---------- revenue / cash ----------
+    # ---------------- customer cash / revenue acts ----------------
     def receive_customer_cash(self, amount_kopecks: int, event_id: str, at: datetime):
-        if amount_kopecks <= 0:
-            raise ValidationError("cash must be positive")
-        payload = {"amount": amount_kopecks, "at": at.isoformat(), "businessDate": business_date(at)}
-        old, replay = self._event(event_id, "customer_receipt", payload)
-        if replay:
-            return
+        amount_kopecks = _strict_kopecks(amount_kopecks, "customer cash")
+        bd = business_date(at)
+        payload = {"amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "customer_receipt", payload)
+        if old is not None:
+            return old.result
         if self.cash_received + amount_kopecks > self.contract_amount:
             raise OverpaymentError("customer overpayment exceeds contract; credit policy document required")
-        applied = min(amount_kopecks, self.receivable)
-        excess = amount_kopecks - applied
-        effect = {"cash_received": amount_kopecks, "receivable": -applied, "advance_balance": excess}
+        remaining = amount_kopecks
+        scalar_recv_delta = 0
+        maps: dict = {}
+        for act in self.act_order:
+            open_amt = self.act_open_receivable.get(act, 0)
+            take = min(open_amt, remaining)
+            if take > 0:
+                maps.setdefault("act_open_receivable", {})[act] = -take
+                maps.setdefault("act_cash_collected", {})[act] = maps.get("act_cash_collected", {}).get(act, 0) + take
+                scalar_recv_delta -= take
+                remaining -= take
+            if remaining == 0:
+                break
+        effect = _merge(
+            {"cash_received": amount_kopecks, "receivable": scalar_recv_delta,
+             "advance_balance": remaining}, maps,
+        )
         self._post(event_id, "customer_receipt", payload, effect)
-        self.posting_log.append({"eventId": event_id, "kind": "customer_receipt", "businessDate": business_date(at), "amount": amount_kopecks})
+        return None
 
-    def recognize_acceptance_act(self, act_id: str, amount_kopecks: int, signed_at: datetime, event_id: str | None = None):
-        if amount_kopecks <= 0:
-            raise ValidationError("act amount must be positive")
+    def recognize_acceptance_act(self, act_id: str, amount_kopecks: int, signed_at: datetime,
+                                 event_id: str | None = None, obligation_id: str | None = None):
+        amount_kopecks = _strict_kopecks(amount_kopecks, "act amount")
+        bd = business_date(signed_at)
         event_id = event_id or ("acceptance_act:" + act_id)
-        payload = {"actId": act_id, "amount": amount_kopecks, "signedAt": signed_at.isoformat()}
-        old, replay = self._event(event_id, "acceptance_act", payload)
-        if replay:
-            return
+        old = self.events.get(event_id)
+        if old is not None:
+            if old.kind == "acceptance_act" and old.payload["actId"] == act_id and old.payload["amount"] == amount_kopecks and old.payload["signedAt"] == signed_at.isoformat():
+                return old.result
+            raise DuplicateKeyConflict("event key reused with different payload")
         if act_id in self.signed_acts:
             raise DuplicateKeyConflict("acceptance act already recognized")
+        if obligation_id is None:
+            obligation_id = "default" if "default" not in self.obligation_to_act else act_id
+        obligation_id = self._require_obligation(obligation_id)
+        if obligation_id in self.obligation_to_act:
+            raise PolicyError("obligation already has a recognized act")
         if self.revenue_recognized + amount_kopecks > self.contract_amount:
             raise PolicyError("multiple acts may not exceed contract amount")
+        payload = {"actId": act_id, "amount": amount_kopecks, "signedAt": signed_at.isoformat(),
+                   "obligationId": obligation_id, "businessDate": bd}
         applied_adv = min(self.advance_balance, amount_kopecks)
         new_receivable = amount_kopecks - applied_adv
-        # release all eligible WIP on signed act (single-act minimal; multiple acts sum capped)
-        wip_release = self.wip_cost
-        release_by_class = dict(self.wip_by_class)
-        effect = {
-            "revenue_recognized": amount_kopecks, "advance_balance": -applied_adv,
-            "receivable": new_receivable,
-        }
-        if wip_release:
-            effect["wip_cost"] = -wip_release
-            effect["recognized_cost"] = wip_release
-            effect["wip_by_class"] = {k: -v for k, v in release_by_class.items()}
-            effect["recognized_by_class"] = dict(release_by_class)
-        ev, _ = self._post(event_id, "acceptance_act", payload, effect)
-        self.signed_acts[act_id] = {"amount": amount_kopecks, "signedAt": signed_at.isoformat(), "businessDate": business_date(signed_at), "eventId": event_id}
-        self.posting_log.append({"eventId": event_id, "kind": "acceptance_act", "businessDate": business_date(signed_at), "amount": amount_kopecks, "wipReleased": wip_release})
-        return ev
+        prefix = obligation_id + "|"
+        release_by_key = {k: v for k, v in self.wip_by_key.items() if k.startswith(prefix) and v > 0}
+        release = sum(release_by_key.values())
+        effect = _merge(
+            {"revenue_recognized": amount_kopecks, "advance_balance": -applied_adv,
+             "receivable": new_receivable, "wip_cost": -release, "recognized_cost": release,
+             "act_revenue": {act_id: amount_kopecks}, "act_open_receivable": {act_id: new_receivable},
+             "act_advance_applied": {act_id: applied_adv}, "act_cost": {act_id: release}},
+            {"wip_by_key": {k: -v for k, v in release_by_key.items()},
+             "recognized_by_key": dict(release_by_key)} if release else {},
+        )
+        ev, _ = self._post(event_id, "acceptance_act", payload, effect, act_id)
+        self.obligation_to_act[obligation_id] = act_id
+        self.act_order.append(act_id)
+        self.signed_acts[act_id] = {"amount": amount_kopecks, "signedAt": signed_at.isoformat(),
+                                    "businessDate": bd, "obligationId": obligation_id, "eventId": event_id}
+        return ev.result
 
-    def incur_performed_work_cost(self, kind: str, amount_kopecks: int, event_id: str, at: datetime, claim_id: str | None = None):
+    def incur_performed_work_cost(self, kind: str, amount_kopecks: int, event_id: str, at: datetime,
+                                  claim_id: str | None = None, obligation_id: str = "default"):
         allowed = {"delivery", "installation", "direct_labor", "claim_work", "designer_bonus", "warranty_work"}
         if kind not in allowed:
             raise ValidationError("unknown cost kind")
-        if amount_kopecks <= 0:
-            raise ValidationError("cost amount must be positive")
-        payload = {"kind": kind, "amount": amount_kopecks, "at": at.isoformat(), "claimId": claim_id}
-        old, replay = self._event(event_id, "performed_work_cost", payload)
-        if replay:
-            return
+        amount_kopecks = _strict_kopecks(amount_kopecks, "cost amount")
+        bd = business_date(at)
+        obligation_id = self._require_obligation(obligation_id)
+        payload = {"kind": kind, "amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd,
+                   "claimId": claim_id, "obligationId": obligation_id}
+        old = self._existing(event_id, "performed_work_cost", payload)
+        if old is not None:
+            return old.result
         if kind == "designer_bonus":
             if not self.signed_acts:
                 raise PolicyError("designer bonus is not earned before signed acceptance act")
             if self.receivable != 0 or self.advance_balance != 0 or self.cash_received < self.contract_amount:
                 raise PolicyError("designer bonus is earned only after signed act and full client payment")
-        cost_class = kind
-        effect = self._cost_effect(amount_kopecks, cost_class)
-        if claim_id:
-            payload["claimId"] = claim_id
-        self._post(event_id, "performed_work_cost", payload, effect)
-        self.posting_log.append({"eventId": event_id, "kind": "performed_work_cost", "costClass": cost_class, "businessDate": business_date(at), "amount": amount_kopecks, "claimId": claim_id})
+            # Earned bonus is a period cost after all revenue/payment conditions; if no
+            # explicit obligation was supplied, attribute it to the latest recognized act.
+            if obligation_id == "default" and "default" not in self.obligation_to_act and self.act_order:
+                obligation_id = self.signed_acts[self.act_order[-1]]["obligationId"]
+        effect = self._cost_effect(amount_kopecks, kind, obligation_id)
+        ev, _ = self._post(event_id, "performed_work_cost", payload, effect, amount_kopecks)
+        return ev.result
 
-    # ---------- supplier AP / cash ----------
+    # ---------------- supplier AP / cash ----------------
     def register_supplier_invoice(self, invoice_id: str, total_kopecks: int):
-        if total_kopecks <= 0 or invoice_id in self.ap:
-            raise ValidationError("invalid/duplicate supplier invoice")
-        self.ap[invoice_id] = total_kopecks
+        total_kopecks = _strict_kopecks(total_kopecks, "invoice total")
+        event_id = "supplier_invoice:" + invoice_id
+        payload = {"invoiceId": invoice_id, "total": total_kopecks}
+        old = self._existing(event_id, "supplier_invoice", payload)
+        if old is not None:
+            return
+        self._post(event_id, "supplier_invoice", payload, {"ap": {invoice_id: total_kopecks}})
 
     def pay_supplier(self, invoice_id: str, amount_kopecks: int, event_id: str, at: datetime):
-        if amount_kopecks <= 0:
-            raise ValidationError("payment must be positive")
-        payload = {"invoiceId": invoice_id, "amount": amount_kopecks, "at": at.isoformat()}
-        old, replay = self._event(event_id, "supplier_payment", payload)
-        if replay:
-            return
+        amount_kopecks = _strict_kopecks(amount_kopecks, "supplier payment")
+        bd = business_date(at)
+        payload = {"invoiceId": invoice_id, "amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "supplier_payment", payload)
+        if old is not None:
+            return old.result
         if invoice_id not in self.ap:
             raise ValidationError("unknown invoice")
         if amount_kopecks > self.ap[invoice_id]:
             raise OverpaymentError("supplier overpayment rejected")
-        effect = {"cash_spent": amount_kopecks}
-        self._post(event_id, "supplier_payment", payload, effect)
-        self.ap[invoice_id] -= amount_kopecks
-        self.posting_log.append({"eventId": event_id, "kind": "supplier_payment", "businessDate": business_date(at), "amount": amount_kopecks})
+        self._post(event_id, "supplier_payment", payload,
+                   {"cash_spent": amount_kopecks, "ap": {invoice_id: -amount_kopecks}})
 
     def pay_performed_work_cash(self, amount_kopecks: int, event_id: str, at: datetime):
-        """Manual/worker payment registration: cash only; never a second cost."""
-        if amount_kopecks <= 0:
-            raise ValidationError("payment must be positive")
-        payload = {"amount": amount_kopecks, "at": at.isoformat()}
-        old, replay = self._event(event_id, "performed_work_cash_payout", payload)
-        if replay:
-            return
+        amount_kopecks = _strict_kopecks(amount_kopecks, "cash payout")
+        bd = business_date(at)
+        payload = {"amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "performed_work_cash_payout", payload)
+        if old is not None:
+            return old.result
         self._post(event_id, "performed_work_cash_payout", payload, {"cash_spent": amount_kopecks})
-        self.posting_log.append({"eventId": event_id, "kind": "performed_work_cash_payout", "businessDate": business_date(at), "amount": amount_kopecks})
 
-    # ---------- reversal (signed exact inverse once) ----------
-    def reverse_event(self, original_event_id: str, reversal_event_id: str, at: datetime, reason: str, approved_by: str):
-        if not reason.strip() or not approved_by:
+    # ---------------- reversal / financial correction ----------------
+    def _cost_inverse_current(self, original: Event) -> dict:
+        """Reverse a cost event's FINANCIAL effect in its current WIP/recognized location."""
+        if original.effect.get("wip_by_key") and original.effect.get("wip_cost", 0) > 0:
+            key, orig_amount = next(iter(original.effect["wip_by_key"].items()))
+            amount = abs(orig_amount)
+            if self.wip_by_key.get(key, 0) >= amount and self.wip_cost >= amount:
+                financial = {k: v for k, v in original.effect.items() if k not in {"workshop_qty", "workshop_value"}}
+                return _negate(financial)
+            if self.recognized_by_key.get(key, 0) >= amount and self.recognized_cost >= amount:
+                obligation = key.split("|", 1)[0]
+                act = self.obligation_to_act.get(obligation)
+                effect = {"recognized_cost": -amount, "recognized_by_key": {key: -amount}}
+                if act:
+                    effect["act_cost"] = {act: -amount}
+                return effect
+            raise ReversalError("cost event already released/corrected in an unsupported state")
+        if original.effect.get("recognized_by_key") and original.effect.get("recognized_cost", 0) > 0:
+            key, orig_amount = next(iter(original.effect["recognized_by_key"].items()))
+            amount = abs(orig_amount)
+            if self.recognized_by_key.get(key, 0) >= amount and self.recognized_cost >= amount:
+                effect = {"recognized_cost": -amount, "recognized_by_key": {key: -amount}}
+                obligation = key.split("|", 1)[0]
+                act = self.obligation_to_act.get(obligation)
+                if act:
+                    effect["act_cost"] = {act: -amount}
+                return effect
+            raise ReversalError("recognized cost is not reversible in current state")
+        raise ReversalError("original cost effect is missing WIP/recognized detail")
+
+    def reverse_event(self, original_event_id: str, reversal_event_id: str, at: datetime,
+                      reason: str, approved_by: str):
+        if not isinstance(reason, str) or not reason.strip() or not approved_by:
             raise ReversalError("reversal requires reason and approval")
+        bd = business_date(at)
+        payload = {"original": original_event_id, "at": at.isoformat(), "reason": reason,
+                   "approvedBy": approved_by, "businessDate": bd}
+        old = self.events.get(reversal_event_id)
+        if old is not None:
+            if old.kind == "reversal" and old.payload == payload:
+                return old.result
+            raise DuplicateKeyConflict("reversal event key already used")
         if original_event_id not in self.events:
             raise ReversalError("original event not found")
-        if original_event_id in self.reversed_originals:
-            raise ReversalError("original already reversed")
-        if reversal_event_id in self.events:
-            raise DuplicateKeyConflict("reversal event already exists")
+        if original_event_id in self.reversed_originals or original_event_id in self.adjusted_originals:
+            raise ReversalError("original already reversed/adjusted")
         original = self.events[original_event_id]
         if original.kind not in {"acceptance_act", "performed_work_cost", "material_consumption", "scrap"}:
             raise ReversalError("reversal of this event kind is not modeled in prototype")
-        payload = {"original": original_event_id, "at": at.isoformat(), "reason": reason, "approvedBy": approved_by}
-        self._apply_effect(original.effect, -1)  # exact negative; original remains posted
-        self.events[reversal_event_id] = Event(reversal_event_id, "reversal", payload, {k: -v for k, v in original.effect.items() if isinstance(v, int)})
+        if original.kind == "acceptance_act":
+            act_id = original.payload["actId"]
+            obligation = original.payload["obligationId"]
+            rev = self.act_revenue.get(act_id, 0)
+            open_amt = self.act_open_receivable.get(act_id, 0)
+            adv_applied = self.act_advance_applied.get(act_id, 0)
+            cash_coll = self.act_cash_collected.get(act_id, 0)
+            prefix = obligation + "|"
+            rec_keys = {k: v for k, v in self.recognized_by_key.items() if k.startswith(prefix) and v > 0}
+            rec_total = sum(rec_keys.values())
+            effect = _merge(
+                {"revenue_recognized": -rev, "receivable": -open_amt,
+                 "advance_balance": adv_applied + cash_coll,
+                 "recognized_cost": -rec_total, "wip_cost": rec_total,
+                 "act_revenue": {act_id: -rev}, "act_open_receivable": {act_id: -open_amt},
+                 "act_cash_collected": {act_id: -cash_coll}, "act_advance_applied": {act_id: -adv_applied},
+                 "act_cost": {act_id: -rec_total}},
+                {"recognized_by_key": {k: -v for k, v in rec_keys.items()},
+                 "wip_by_key": dict(rec_keys)} if rec_total else {},
+            )
+        else:
+            effect = self._cost_inverse_current(original)
+            for physical in ("workshop_qty", "workshop_value"):
+                if physical in original.effect:
+                    effect[physical] = _negate({physical: original.effect[physical]})[physical]
+        ev, _ = self._post(reversal_event_id, "reversal", payload, effect, reversal_event_id)
         self.reversed_originals.add(original_event_id)
         if original.kind == "acceptance_act":
-            # Remove the act from active map; reversal itself already restored revenue/advance/AR/WIP
-            self.signed_acts.pop(next((k for k, v in self.signed_acts.items() if v.get("eventId") == original_event_id), None), None)
-        self.posting_log.append({"eventId": reversal_event_id, "kind": "reversal", "originalEventId": original_event_id, "businessDate": business_date(at), "reason": reason, "approvedBy": approved_by})
-        return reversal_event_id
+            act_id = original.payload["actId"]
+            obligation = original.payload["obligationId"]
+            self.obligation_to_act.pop(obligation, None)
+            if act_id in self.act_order:
+                self.act_order.remove(act_id)
+            self.signed_acts.pop(act_id, None)
+        return ev.result
 
-    # ---------- projection (read-only) ----------
+    def correct_material_cost_only(self, original_event_id: str, correction_event_id: str, at: datetime,
+                                   reason: str, approved_by: str):
+        """Financial-only correction: never restores workshop qty/value; physical return is separate."""
+        if not isinstance(reason, str) or not reason.strip() or not approved_by:
+            raise ReversalError("correction requires reason and approval")
+        bd = business_date(at)
+        payload = {"original": original_event_id, "at": at.isoformat(), "reason": reason,
+                   "approvedBy": approved_by, "businessDate": bd}
+        old = self.events.get(correction_event_id)
+        if old is not None:
+            if old.kind == "material_cost_correction" and old.payload == payload:
+                return old.result
+            raise DuplicateKeyConflict("correction event key already used")
+        if original_event_id not in self.events:
+            raise ReversalError("original event not found")
+        if original_event_id in self.adjusted_originals or original_event_id in self.reversed_originals:
+            raise ReversalError("original already adjusted")
+        original = self.events[original_event_id]
+        if original.kind not in {"material_consumption", "scrap"}:
+            raise ReversalError("financial-only correction applies to material consumption/scrap only")
+        # A material cost may have been WIP when posted and later released to recognized
+        # cost by an act. Correct it in its CURRENT financial location, never in both.
+        effect = self._cost_inverse_current(original)
+        ev, _ = self._post(correction_event_id, "material_cost_correction", payload, effect, correction_event_id)
+        self.adjusted_originals.add(original_event_id)
+        return ev.result
+
+    # ---------------- projection ----------------
+    @staticmethod
+    def _aggregate_by_class(by_key: dict) -> dict:
+        out: dict[str, int] = {}
+        for k, v in by_key.items():
+            cls = k.split("|", 1)[1] if "|" in k else k
+            out[cls] = out.get(cls, 0) + v
+        return out
+
+    @staticmethod
+    def _aggregate_by_obligation(by_key: dict) -> dict:
+        out: dict[str, int] = {}
+        for k, v in by_key.items():
+            obligation = k.split("|", 1)[0]
+            out[obligation] = out.get(obligation, 0) + v
+        return out
+
     def snapshot(self) -> dict:
         gross = self.revenue_recognized - self.recognized_cost
+        inv_items = set(self.inventory_qty) | set(self.inventory_value)
+        workshop_items = set(self.workshop_qty) | set(self.workshop_value)
+        act_results = {}
+        for act in self.act_revenue:
+            rev = self.act_revenue.get(act, 0)
+            cost = self.act_cost.get(act, 0)
+            act_results[act] = {"revenueKopecks": rev, "recognizedCostKopecks": cost,
+                                "grossProfitKopecks": rev - cost,
+                                "grossMarginPercent": percentage(rev - cost, rev)}
         return {
             "revenueRecognizedKopecks": self.revenue_recognized,
             "recognizedDirectCostKopecks": self.recognized_cost,
@@ -465,18 +711,26 @@ class ProjectLedger:
             "operatingProfitKopecks": None,
             "netProfitKopecks": None,
             "profitStatus": "gross_profit_only; operating/net not determined without overhead/tax data",
-            "recognizedCostByClass": dict(self.recognized_by_class),
+            "recognizedCostByClass": dict(sorted(self._aggregate_by_class(self.recognized_by_key).items())),
             "wipCostKopecks": self.wip_cost,
-            "wipByClass": dict(self.wip_by_class),
+            "wipByClass": dict(sorted(self._aggregate_by_class(self.wip_by_key).items())),
+            "wipByObligation": dict(sorted(self._aggregate_by_obligation(self.wip_by_key).items())),
+            "recognizedCostByObligation": dict(sorted(self._aggregate_by_obligation(self.recognized_by_key).items())),
+            "actResults": act_results,
             "cash": {"receivedKopecks": self.cash_received, "spentKopecks": self.cash_spent,
                      "cashResultKopecks": self.cash_received - self.cash_spent},
             "earnedReceivableKopecks": self.receivable,
             "customerAdvancesKopecks": self.advance_balance,
             "contractAmountKopecks": self.contract_amount,
             "supplierPayables": {k: v for k, v in self.ap.items() if v > 0},
-            "inventoryValueKopecks": sum(v.value_kopecks for v in self.inventory.values()),
-            "workshopWipValueKopecks": sum(round_kopecks(Fraction(w["value_micro"], MICRO)) for w in self.workshop.values()),
-            "inventory": {k: {"qtyMicro": v.qty_micro, "valueKopecks": v.value_kopecks} for k, v in self.inventory.items()},
+            "inventoryValueKopecks": sum(round_kopecks(Fraction(self.inventory_value.get(i, 0), MICRO)) for i in inv_items),
+            "workshopWipValueKopecks": sum(round_kopecks(Fraction(self.workshop_value.get(i, 0), MICRO)) for i in workshop_items),
+            "inventory": {i: {"qtyMicro": self.inventory_qty.get(i, 0),
+                               "valueKopecks": round_kopecks(Fraction(self.inventory_value.get(i, 0), MICRO))}
+                          for i in sorted(inv_items)},
+            "workshop": {i: {"qtyMicro": self.workshop_qty.get(i, 0),
+                              "valueKopecks": round_kopecks(Fraction(self.workshop_value.get(i, 0), MICRO))}
+                         for i in sorted(workshop_items)},
             "taxes": None,
             "currency": "RUB",
             "snapshotIsProjection": True,
