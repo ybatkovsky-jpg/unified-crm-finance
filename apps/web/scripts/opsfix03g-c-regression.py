@@ -28,7 +28,7 @@ def cmd():
 def create():
  body=cmd(); p=req(a,"POST",base,body,201).json()["data"]; assert p["status"]=="planning" and len(p["ProductionStage"])==8; return "/api/productions/"+p["id"],p,body
 def snap(pid):
- return [rows('select to_jsonb(t)::text from "'+t+'" t where '+col+'=%s order by id',(pid,)) for t,col in [("Production","id"),("ProductionStage","productionId"),("ProductionHistory","productionId"),("ProductionWorkflowOutbox","productionId")]]
+ return [rows('select to_jsonb(t)::text from "'+t+'" t where '+col+'=%s order by id',(pid,)) for t,col in [("Production",'"id"'),("ProductionStage",'"productionId"'),("ProductionHistory",'"productionId"'),("ProductionWorkflowOutbox",'"productionId"')]]
 def unchanged(method,url,body,code,pid):
  before=snap(pid); req(a,method,url,body,code); after=snap(pid); assert before==after,(url,code); print("CR_UNCHANGED",hashlib.sha256(json.dumps(before).encode()).hexdigest()[:16],flush=True)
 
