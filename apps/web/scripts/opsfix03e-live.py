@@ -52,6 +52,23 @@ try:
     def reserve():
         return dict(warehouseItemId=stock,bomItemId=bom,quantity=3,reason="E4 synthetic reserve",idempotencyKey=key())
     p,path=create()
+    foreign=login("OPS03E_M2","manager_designer")
+    manager=roles["manager_designer"]
+    req(manager,"GET",path)
+    req(foreign,"GET",path,code=404)
+    req(foreign,"GET",path+"/stages",code=404)
+    req(foreign,"GET",path+"/readiness",code=404)
+    req(foreign,"GET",path+"/mail",code=404)
+    req(manager,"GET",path+"/stages")
+    req(manager,"GET",path+"/readiness")
+    req(manager,"GET",path+"/mail")
+    before=snapshot()
+    req(manager,"PATCH",path,dict(plannedEndDate="2027-02-01",materialsReceived=True),403)
+    req(manager,"PATCH",path,dict(actorId=e["ADMIN_ID"]),400)
+    req(foreign,"PATCH",path,dict(plannedEndDate="2027-02-01"),404)
+    assert snapshot()==before
+    req(manager,"PATCH",path,dict(plannedEndDate="2027-02-01"))
+    print("E4_OWNER_SCOPE_AND_ATOMIC_FIELDS_PASS")
     before=snapshot()
     req(w,"GET",path,code=403)
     req(w,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=2),403)
