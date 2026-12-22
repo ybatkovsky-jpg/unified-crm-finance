@@ -88,7 +88,7 @@ try:
         y=pool.submit(req,roles["director"],"POST",path2+"/cancel",dict(reason="E4 reserve race",idempotencyKey=key()),None)
         assert x.result().status_code in (201,409)
         assert y.result().status_code==200
-    assert rows(\'SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0\',(p2,))==[(0,)]
+    assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p2,))==[(0,)]
     print("E4_W_RESERVE_CANCEL_RACE_PASS")
 finally:
     db.close()
