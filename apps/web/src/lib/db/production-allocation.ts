@@ -1,7 +1,8 @@
 import type {Prisma} from '@prisma/client'
 import type {SessionUser} from '@/lib/auth/session'
 import {prisma} from './prisma'
-import {lockUserAdministration} from '@/lib/auth/user-mutation'
+import {freshProductionActor} from './production-lifecycle'
+import {productionActionScope} from '@/lib/auth/production-actions'
 import {lockFinancialWriter} from './financial-lock-order'
 import {lockBom} from './bom-guard'
 import {productionAccess,lockProductionRow,projectAccess,objectBody} from './production-lifecycle'
@@ -19,8 +20,8 @@ export async function setProductionAllocation(id:string,actor:SessionUser,value:
  const command=parseAllocation(value)
  return prisma.$transaction(async extended=>{
   const tx=extended as unknown as Prisma.TransactionClient
-  await lockUserAdministration(tx)
-  if(!actor.roleCodes.some(r=>allocationRoles.includes(r))||!await tx.user.findFirst({where:{id:actor.id,isActive:true,deletedAt:null,UserRole:{some:{Role:{code:{in:allocationRoles}}}}},select:{id:true}}))throw new ProductionCancellationError(403,'Недостаточно полномочий для распределения.')
+  actor=await freshProductionActor(tx,actor.id)
+  if(productionActionScope(actor.roleCodes,'allocation')==='none')throw new ProductionCancellationError(403,'Недостаточно полномочий для распределения.')
   await lockFinancialWriter(tx)
   await lockProductionRow(tx,id)
   const p=await productionAccess(id,actor,true,tx)
