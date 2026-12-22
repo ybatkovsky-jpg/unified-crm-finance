@@ -31,10 +31,10 @@ const mailSelect = {
   Attachment: { select: { id: true, name: true, size: true } },
 } as const
 
-export function listProductionMail(productionId: string | null, actor:SessionUser) {
+export function listProductionMail(productionId: string | null, actor:SessionUser, db:Prisma.TransactionClient=prisma as unknown as Prisma.TransactionClient) {
   const scope=productionActionScope(actor.roleCodes,'view')
   if(scope==='none'||(productionId===null&&productionActionScope(actor.roleCodes,'mail')!=='all'))throw new AccessError(403)
-  return prisma.productionMail.findMany({
+  return db.productionMail.findMany({
     where: { productionId, ...(productionId == null ? { direction: 'incoming' } : {Production:{deletedAt:null,Project:{deletedAt:null,...(scope==='own'?{managerId:actor.id}:{})}}}) },
     select: mailSelect,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -218,7 +218,7 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
 export async function getProductionMailAttachment(id: string,actor:SessionUser) {
   const scope=productionActionScope(actor.roleCodes,'view')
   if(scope==='none')throw new NotFoundError('Вложение не найдено.')
-  return prisma.productionMailAttachment.findFirst({
+  return db.productionMailAttachment.findFirst({
     where: { id,Mail:{Production:{deletedAt:null,Project:{deletedAt:null,...(scope==='own'?{managerId:actor.id}:{})}}} },
     select: { name: true, content: true, Mail: { select: { productionId: true } } },
   })
