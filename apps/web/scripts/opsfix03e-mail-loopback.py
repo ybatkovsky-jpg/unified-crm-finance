@@ -60,8 +60,11 @@ class IMAP(socketserver.StreamRequestHandler):
             tag,cmd=parts[:2]; cmd=cmd.upper(); arg=parts[2] if len(parts)>2 else b""
             if cmd==b"CAPABILITY": self.send(b"* CAPABILITY IMAP4rev1 AUTH=PLAIN")
             elif cmd==b"AUTHENTICATE":
-                self.send(b"+ ")
-                authenticated=base64.b64decode(self.rfile.readline().strip()).split(b"\x00")[-2:]==[USER,PASSWORD]
+                authparts=arg.split()
+                if len(authparts)>1: token=authparts[1]
+                else:
+                    self.send(b"+ "); token=self.rfile.readline().strip()
+                authenticated=base64.b64decode(token).split(b"\x00")[-2:]==[USER,PASSWORD]
                 if not authenticated: self.send(tag+b" NO denied"); continue
             elif cmd==b"LOGIN":
                 authenticated=arg.replace(b'"',b"").split()==[USER,PASSWORD]
@@ -78,14 +81,18 @@ class IMAP(socketserver.StreamRequestHandler):
                 self.send(b"* OK [UIDNEXT "+str(n+1).encode()+b"] next")
             elif cmd==b"UID" and arg.upper().startswith(b"SEARCH"):
                 with guard: n=len(messages)
-                self.send(b"* SEARCH "+b" ".join(str(i).encode() for i in range(1,n+1)))
+                match=re.search(rb"(?:UID )?(\d+):\*",arg.upper())
+                first=int(match.group(1)) if match else 1
+                self.send(b"* SEARCH "+b" ".join(str(i).encode() for i in range(first,n+1)))
             elif cmd==b"UID" and arg.upper().startswith(b"FETCH"):
                 uid=int(arg.split()[1])
                 with guard: raw=messages[uid-1]
                 prefix=b"* "+str(uid).encode()+b" FETCH (UID "+str(uid).encode()+b" RFC822.SIZE "+str(len(raw)).encode()
                 if b"BODY" in arg.upper():
                     self.wfile.write(prefix+b" BODY[] {"+str(len(raw)).encode()+b"}\r\n"+raw+b")\r\n")
-                else: self.send(prefix+b")")
+                else:
+                    envelope=b' ENVELOPE (NIL "E4 reply" (("Partner" NIL "partner" "example.test")) NIL NIL (("Factory" NIL "factory" "example.test")) NIL NIL NIL NIL)' if b"ENVELOPE" in arg.upper() else b""
+                    self.send(prefix+envelope+b")")
             elif cmd not in (b"NOOP",b"CLOSE",b"UNSELECT",b"ID"): self.send(tag+b" BAD unsupported"); continue
             self.send(tag+b" OK completed")
 
