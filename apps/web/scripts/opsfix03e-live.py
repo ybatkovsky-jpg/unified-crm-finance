@@ -1,5 +1,5 @@
 """E4 partial live harness. Disposable local D8 clone only; no external mail."""
-import os, re, uuid, subprocess
+import os, re, uuid, subprocess, time
 from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 import requests, psycopg2
@@ -317,6 +317,34 @@ try:
     assert rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))==independent
     assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
     print("E4_W_COMPLETION_RACE_PASS")
+    # Observe a real blocked API writer while an independent DB session holds
+    # the same user-administration advisory lock used by role changes.
+    lp,lpath=create()
+    blocker=psycopg2.connect(dsn)
+    try:
+        with blocker.cursor() as c:
+            c.execute("SELECT pg_backend_pid()")
+            blocker_pid=c.fetchone()[0]
+            c.execute("SELECT pg_advisory_xact_lock(hashtext('crm-user-administration'))")
+        with ThreadPoolExecutor(1) as pool:
+            future=pool.submit(req,w,"POST",lpath+"/reserve",reserve(),None)
+            try:
+                deadline=time.monotonic()+8
+                evidence=[]
+                while time.monotonic()<deadline:
+                    evidence=rows("SELECT pid,wait_event_type,wait_event,pg_blocking_pids(pid) FROM pg_stat_activity WHERE datname=current_database() AND %s=ANY(pg_blocking_pids(pid))",(blocker_pid,))
+                    if evidence: break
+                    time.sleep(.1)
+                assert evidence and any(x[1]=="Lock" for x in evidence), "No observed blocking edge"
+                assert not future.done()
+                print("E4_LOCK_EDGE",evidence,flush=True)
+            finally:
+                blocker.rollback()
+            assert future.result().status_code==201
+    finally:
+        blocker.close()
+    req(a,"POST",lpath+"/cancel",dict(reason="E4 lock probe cleanup",idempotencyKey=key()))
+    print("E4_USER_ADMIN_LOCK_OBSERVED_PASS")
     # Two distinct planning orders compete for the same BOM capacity.
     pa,ap=create()
     pb,bp=create()
