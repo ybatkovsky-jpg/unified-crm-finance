@@ -20,15 +20,39 @@ async function main(){
   const password=randomBytes(24).toString('hex')
   return {prefix,role,password,email:prefix.toLowerCase()+'-'+run+'@example.test',passwordHash:await bcrypt.hash(password,12),id:randomUUID()}
  }))
- await prisma.$transaction(async tx=>{
+ const fixture=await prisma.$transaction(async tx=>{
   for(const a of accounts){
    const role=await tx.role.findUniqueOrThrow({where:{code:a.role}})
    await tx.user.create({data:{id:a.id,email:a.email,name:'E4 '+a.prefix,passwordHash:a.passwordHash,isActive:true,updatedAt:new Date()}})
    await tx.userRole.create({data:{userId:a.id,roleId:role.id}})
   }
+  const projects=[]
+  for(const prefix of ['OPS03E_M','OPS03E_M2']){
+   const owner=accounts.find(a=>a.prefix===prefix)!
+   const id=randomUUID(), contactId=randomUUID(), contractId=randomUUID(), bomId=randomUUID(), partId=randomUUID()
+   const article='E4-'+id
+   const updatedAt=new Date()
+   await tx.contact.create({data:{id:contactId,type:'person',firstName:'E4 synthetic',ownerId:owner.id,updatedAt}})
+   await tx.contract.create({data:{id:contractId,number:'E4-'+id,contactId,title:'E4 synthetic signed contract',status:'signed',signedAt:updatedAt,amount:0,updatedAt}})
+   await tx.project.create({data:{id,externalNumber:'E4-'+id,name:'E4 synthetic '+prefix,managerId:owner.id,contactId,contractId,status:'active',contractAmount:0,updatedAt}})
+   await tx.bOM.create({data:{id:bomId,projectId:id,status:'draft',updatedAt}})
+   await tx.bOMItem.create({data:{id:partId,bomId,rowNumber:1,name:article,article,quantity:50,unit:'шт',price:100,isFromWarehouse:true,updatedAt}})
+   await tx.bOM.update({where:{id:bomId},data:{status:'locked',updatedAt}})
+   const stockId=randomUUID()
+   await tx.warehouseItem.create({data:{id:stockId,name:article,article,unit:'шт',quantity:0,reservedQty:0,availableQty:0,updatedAt}})
+   projects.push({id,partId,stockId})
+  }
+  const partnerId=randomUUID()
+  await tx.counterparty.create({data:{id:partnerId,name:'E4 synthetic partner '+run,type:'supplier',types:['plate'],email:'partner@example.test',updatedAt:new Date()}})
+  return {projects,partnerId}
  })
  const lines=accounts.flatMap(a=>[`$env:${a.prefix}_EMAIL = '${a.email}'`,`$env:${a.prefix}_PASSWORD = '${a.password}'`,`$env:${a.prefix}_ID = '${a.id}'`])
+ for(const [i,p] of fixture.projects.entries()){
+  const suffix=i===0?'':'_FOREIGN'
+  lines.push(`$env:OPS03E_PROJECT_ID${suffix} = '${p.id}'`,`$env:OPS03E_BOM_ITEM_ID${suffix} = '${p.partId}'`,`$env:OPS03E_STOCK_ID${suffix} = '${p.stockId}'`)
+ }
+ lines.push(`$env:OPS03E_PARTNER_ID = '${fixture.partnerId}'`)
  writeFileSync(output,lines.join('\n')+'\n',{flag:'wx',mode:0o600})
- console.log('E4_ACCOUNT_SEED_PASS (9 accounts); keep credentials file local, never commit it.')
+ console.log('E4_BASE_FIXTURE_SEED_PASS (9 accounts, 2 projects, 2 BOMs, 2 empty stock cards, partner); keep credentials file local, never commit it.')
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>prisma.$disconnect())
