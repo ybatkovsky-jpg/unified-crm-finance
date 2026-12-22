@@ -228,6 +228,52 @@ with sync_playwright() as pw:
                 finally:
                     ctx.close()
             print("E3_CHROME_PARTNER_MAIL_CONTROLS_PASS",5)
+            # Real addressed warehouse UI writes using the synthetic stock and BOM.
+            project,pid,_=fixtures[0]
+            stock,bom=env["OPS03E_STOCK_ID"],env["OPS03E_BOM_ITEM_ID"]
+            call(admin,"POST","/api/warehouse/"+stock+"/transactions",{"type":"in","quantity":20,"idempotencyKey":str(uuid.uuid4())})
+            call(admin,"PUT","/api/productions/"+pid+"/allocation",{"bomItemId":bom,"quantity":6})
+            ctx=browser.new_context(viewport={"width":360,"height":900},locale="ru-RU")
+            try:
+                login(ctx,"OPS03E_W","storekeeper")
+                page=ctx.new_page()
+                page.goto(origin+"/procurement/warehouse/"+stock,wait_until="networkidle")
+                page.get_by_label("Идентификатор наряда").fill(pid)
+                page.get_by_label("Идентификатор строки спецификации").fill(bom)
+                page.get_by_label("Адресное количество").fill("3")
+                page.get_by_label("Основание операции").fill("E3 synthetic reserve")
+                before=call(admin,"GET","/api/warehouse/"+stock)
+                with page.expect_response(lambda r:r.url==origin+"/api/productions/"+pid+"/reserve" and r.request.method=="POST") as pending:
+                    page.get_by_role("button",name="Выполнить адресную операцию").click()
+                assert pending.value.status==201
+                page.get_by_text("Адресная операция выполнена.",exact=True).wait_for()
+                after=call(admin,"GET","/api/warehouse/"+stock)
+                assert after["reservedQty"]==before["reservedQty"]+3
+                assert after["quantity"]==before["quantity"]
+                call(admin,"PATCH","/api/productions/"+pid,{"status":"active","materialsReceived":True})
+                page.get_by_label("Адресная операция").select_option("out")
+                page.get_by_label("Адресное количество").fill("1")
+                page.get_by_label("Основание операции").fill("E3 synthetic issue")
+                with page.expect_response(lambda r:r.url==origin+"/api/warehouse/"+stock+"/transactions" and r.request.method=="POST") as pending:
+                    page.get_by_role("button",name="Выполнить адресную операцию").click()
+                assert pending.value.status==201
+                page.get_by_text("Адресная операция выполнена.",exact=True).wait_for()
+                issued=call(admin,"GET","/api/warehouse/"+stock)
+                assert issued["quantity"]==after["quantity"]-1
+                assert issued["reservedQty"]==after["reservedQty"]-1
+                page.get_by_label("Адресное количество").fill("10")
+                with page.expect_response(lambda r:r.url==origin+"/api/warehouse/"+stock+"/transactions" and r.request.method=="POST") as pending:
+                    page.get_by_role("button",name="Выполнить адресную операцию").click()
+                assert pending.value.status==409
+                page.get_by_role("alert").wait_for()
+                unchanged=call(admin,"GET","/api/warehouse/"+stock)
+                assert unchanged==issued
+                page.screenshot(path=str(out/"warehouse-addressed-denial.png"),animations="disabled")
+                report.append({"case":"warehouse-addressed-reserve-issue-denial","width":360,"status":"PASS"})
+            finally:
+                ctx.close()
+            print("E3_CHROME_WAREHOUSE_ADDRESSED_PASS",1)
+
 
         finally:
             admin.close()
