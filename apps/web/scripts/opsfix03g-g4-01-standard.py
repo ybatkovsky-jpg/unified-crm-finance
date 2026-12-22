@@ -107,7 +107,7 @@ def main() -> None:
 
         def stock_observe(point, expected_counts):
             """Per-BOM-item quantities and exact movement counts, using Decimal only."""
-            pid = fixture.data["productionId"]
+            pid = fixture.data.get("productionId")
             results = {}
             for item in fixture.bom_items:
                 qty = dec(item["quantity"])
