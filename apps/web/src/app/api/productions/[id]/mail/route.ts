@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/db/prisma'
 import { randomUUID } from 'node:crypto'
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextResponse } from 'next/server'
@@ -20,12 +22,16 @@ export async function GET(_request: Request, { params }: Params) {
     const actor = await getSession()
     if (!actor) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 })
     const { id } = await params
-    await getMailProduction(id, actor)
+    const data=await prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient
+    await getMailProduction(id, actor,false,tx)
     const canTriage = (productionActionScope(actor.roleCodes,'mail')==='all')
     const [messages, unmatched] = await Promise.all([
-      listProductionMail(id,actor), canTriage ? listProductionMail(null,actor) : [],
+      listProductionMail(id,actor,tx), canTriage ? listProductionMail(null,actor,tx) : [],
     ])
-    return NextResponse.json({ data: { messages, unmatched } })
+    return {messages,unmatched}
+    },{isolationLevel:'RepeatableRead'})
+    return NextResponse.json({ data })
   } catch (error) {
     return productionError(error, 'load production mail')
   }
