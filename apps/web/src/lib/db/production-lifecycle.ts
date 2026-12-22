@@ -12,11 +12,14 @@ import {ConflictError,NotFoundError,ValidationError} from './errors'
 import {requireOrderKickoff} from './order-kickoff'
 import type {SessionUser} from '@/lib/auth/session'
 import {canManageProduction,canViewAllProjects} from '@/lib/auth/roles'
-import {isAdmin,requireSectionWrite} from '@/lib/auth/permissions'
+import {getSessionForUpdate} from '@/lib/auth/session'
+import {lockUserAdministration} from '@/lib/auth/user-mutation'
+import {productionActionScope,permitsProductionAction,productionPatchRequiredActions,stagePatchRequiredActions,type ProductionAction} from '@/lib/auth/production-actions'
+import {requireSectionWrite} from '@/lib/auth/permissions'
 import {NextResponse} from 'next/server'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
 
-class AccessError extends Error {constructor(public status:number){super(status===401?'Войдите в систему.':'Наряд вам недоступен.')}}
+export class AccessError extends Error {constructor(public status:number){super(status===401?'Войдите в систему.':'Наряд вам недоступен.')}}
 export function productionActor(actor:SessionUser|null):SessionUser{
  const denied=requireSectionWrite(actor,'projects')
  if(denied||!actor)throw new AccessError(denied?.status??401)
@@ -46,11 +49,20 @@ export async function productionAccess(id:string,actor:SessionUser,write=false,t
 export async function lockProductionRow(tx:Prisma.TransactionClient,id:string){
  await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${id} FOR UPDATE`
 }
-async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:SessionUser){
+export async function freshProductionActor(tx:Prisma.TransactionClient,expectedId:string){
+ await lockUserAdministration(tx)
+ const actor=await getSessionForUpdate(tx)
+ if(!actor||actor.id!==expectedId)throw new AccessError(401)
+ return actor
+}
+async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:SessionUser,actions:ProductionAction[],assigneeId?:string|null){
+ if(!actions.length||actions.some(a=>productionActionScope(actor.roleCodes,a)==='none'))throw new AccessError(403)
  await lockProductionRow(tx,id)
- const p=await productionAccess(id,actor,true,tx)
+ const p=await productionAccess(id,actor,false,tx)
  await lockOpenOrder(tx,p.projectId)
- await projectAccess(tx,p.projectId,actor,true)
+ const project=await tx.project.findFirst({where:{id:p.projectId,deletedAt:null},select:{managerId:true}})
+ if(!project)throw new NotFoundError('Заказ не найден.')
+ if(actions.some(a=>!permitsProductionAction(actor,a,{...project,assigneeId})))throw new AccessError(403)
  return p
 }
 export function objectBody(value:unknown,keys:string[]):Record<string,unknown>{
@@ -85,8 +97,11 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
  const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','partnerMaterialsConfirmed','notes','type','attributes'])
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+ actor=await freshProductionActor(tx,actor.id)
     await lockFinancialWriter(tx)
- const p=await lockedProduction(tx,id,actor)
+ const actions=productionPatchRequiredActions(b)
+ if(!actions)throw new ValidationError('Некорректная операция.')
+ const p=await lockedProduction(tx,id,actor,actions)
  const data:Prisma.ProductionUncheckedUpdateInput={}
  requireEditable(p.status)
  if(b.status!==undefined&&!knownStatus(b.status))throw new ValidationError('Некорректный статус наряда.')
@@ -155,8 +170,9 @@ export async function updateProduction(id:string,actor:SessionUser,value:unknown
 export async function deleteProduction(id:string,actor:SessionUser){
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+ actor=await freshProductionActor(tx,actor.id)
     await lockFinancialWriter(tx)
- const p=await lockedProduction(tx,id,actor)
+ const p=await lockedProduction(tx,id,actor,['delete'])
  if(p.status!=='planning'||p.progress!==0||p.actualStartDate||p.actualEndDate||p.materialsReceivedAt||p.partnerConfirmedAt||p.partnerMaterialsConfirmedAt)
    throw new ConflictError('Удаление доступно только до начала работ.')
  const stages=await lockedStages(tx,id)
@@ -192,12 +208,13 @@ function stageFields(value:unknown,old?:ProductionStage){
 export async function createProductionStage(id:string,actor:SessionUser,value:unknown){
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+ actor=await freshProductionActor(tx,actor.id)
     await lockFinancialWriter(tx)
- const p=await lockedProduction(tx,id,actor)
+ const p=await lockedProduction(tx,id,actor,['stageStructure'])
  requireEditable(p.status)
  const data=stageFields(value) as unknown as Prisma.ProductionStageUncheckedCreateInput
  if(templateCode(data.code))throw new ConflictError('Код зарезервирован шаблоном.')
- if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
+ if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true,deletedAt:null},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
  await productionContext(tx,actor.id,'stage-add')
  return tx.productionStage.create({data:{...data,id:randomUUID(),productionId:id,updatedAt:new Date()}})
  })
@@ -208,17 +225,21 @@ export async function readProductionStage(id:string,actor:SessionUser){
  return stage
 }
 export async function mutateProductionStage(id:string,actor:SessionUser,value:unknown,remove=false){
- if(!isAdmin(actor))throw new AccessError(403)
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
+ actor=await freshProductionActor(tx,actor.id)
+ const actions=remove?['stageStructure'] as ProductionAction[]:stagePatchRequiredActions(objectBody(value,['code','name','order','status','startDate','endDate','completedAt','notes','assigneeId','delayReason','customReason','expectedCompletionDate']))
+ if(!actions)throw new ValidationError('Некорректная операция.')
+ if(!actions.length||actions.some(a=>productionActionScope(actor.roleCodes,a)==='none'))throw new AccessError(403)
     await lockFinancialWriter(tx)
  const first=await tx.productionStage.findUnique({where:{id}})
  if(!first)throw new NotFoundError('Этап не найден.')
- const p=await lockedProduction(tx,first.productionId,actor)
+ const p=await lockedProduction(tx,first.productionId,actor,actions,first.assigneeId)
  await tx.$queryRaw`SELECT id FROM "ProductionStage" WHERE id=${id} FOR UPDATE`
  const stage=await tx.productionStage.findUnique({where:{id}})
  if(!stage)throw new NotFoundError('Этап не найден.')
  requireEditable(p.status)
+ if(actions.includes('stageExecute')&&productionActionScope(actor.roleCodes,'stageExecute')==='assigned'&&stage.assigneeId!==actor.id)throw new AccessError(403)
  if(stage.productionId!==p.id)throw new ConflictError('Изменился наряд этапа.')
  if(stage.status==='completed')throw new ConflictError('Завершённый наряд или этап нельзя изменить или удалить.')
  if(remove&&templateCode(stage.code))throw new ConflictError('Этап шаблона нельзя удалить.')
@@ -227,7 +248,7 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  const data=stageFields(value,stage)
  if(typeof data.code==='string'&&data.code!==stage.code&&(templateCode(stage.code)||templateCode(data.code)))
    throw new ConflictError('Нельзя изменить код этапа шаблона.')
- if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
+ if(typeof data.assigneeId==='string'&&!await tx.user.findFirst({where:{id:data.assigneeId,isActive:true,deletedAt:null},select:{id:true}}))throw new NotFoundError('Исполнитель не найден.')
  return tx.productionStage.update({where:{id},data:{...data,updatedAt:new Date()}})
  })
 }
