@@ -1,0 +1,2330 @@
+{
+  "gate": "G4-01B.1 financial diagnostics",
+  "scenario": "material",
+  "dbName": "unified_crm_g4_01b_material_verify",
+  "candidateSha": "3ec43bace3d8e878439bd779ca10304856e5c004",
+  "runId": "r20261223-g4b2-02",
+  "startedAt": "2026-12-22T16:04:55.122318+00:00",
+  "status": "DIAGNOSTICS_COMPLETE",
+  "states": {
+    "FIN-01-unpaid-materials": {
+      "label": "FIN-01-unpaid-materials",
+      "capturedAt": "2026-12-22T16:04:59.734269+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:04:57.850000",
+            "invoiceId": null,
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:04:57.892000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "paidAt": null,
+            "InvoiceItem": [
+              {
+                "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+                "quantity": 30.0
+              },
+              {
+                "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+                "quantity": 10.0
+              },
+              {
+                "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+                "quantity": 200.0
+              },
+              {
+                "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+                "quantity": 20.0
+              }
+            ]
+          }
+        ],
+        "warehouse_issues": [
+          {
+            "id": "5a81145e-a1ca-49a8-b19f-1892056e320a",
+            "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 30.0,
+            "unitCost": "3500.00",
+            "createdAt": "2026-12-22 16:04:59.472000",
+            "warehouseItemId": "97ecb757-4bf3-473c-b9aa-8a0081478bec",
+            "name": "ЛДСП G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "3500.00"
+          },
+          {
+            "id": "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+            "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 10.0,
+            "unitCost": "4500.00",
+            "createdAt": "2026-12-22 16:04:59.532000",
+            "warehouseItemId": "203ed002-ec95-44d9-b78e-de1d8d143bf4",
+            "name": "МДФ G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "4500.00"
+          },
+          {
+            "id": "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+            "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 20.0,
+            "unitCost": "1200.00",
+            "createdAt": "2026-12-22 16:04:59.589000",
+            "warehouseItemId": "3579d5ec-a91e-4c70-94aa-709daae110ae",
+            "name": "Фурнитура G4-01A r20261223-g4b2-02",
+            "unit": "шт",
+            "bomPrice": "1200.00"
+          },
+          {
+            "id": "52d543da-c3d2-4c20-9fdb-fe9001dc4e87",
+            "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 200.0,
+            "unitCost": "30.00",
+            "createdAt": "2026-12-22 16:04:59.647000",
+            "warehouseItemId": "f7308306-2777-48c1-87c7-b77f9ccd906e",
+            "name": "Кромка G4-01A r20261223-g4b2-02",
+            "unit": "м",
+            "bomPrice": "30.00"
+          }
+        ],
+        "deliveries": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "cost": null,
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:04:58.661000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7"
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 350000,
+        "spent": 0,
+        "receivable": 150000,
+        "overpayment": 0,
+        "payable": 180000,
+        "cashResult": 350000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 350000,
+          "expense": 0,
+          "profit": 350000,
+          "margin": 100,
+          "transactionCount": 1,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:04:57.850Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff"
+          }
+        ],
+        "bills": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "number": "INV-2026-0BC8359E",
+            "partner": "ООО «G4-01A Синтетический поставщик» r20261223-g4b2-02",
+            "dueDate": "2026-12-31T00:00:00.000Z",
+            "outstanding": 180000
+          }
+        ]
+      },
+      "oracleRecompute": {
+        "income": "350000.00",
+        "expense": "0.00",
+        "profit": "350000.00",
+        "margin": 100,
+        "transactionCount": 1,
+        "expenseBreakdown": {
+          "ledger": "0.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 35000000,
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 0,
+          "profit": 35000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 1,
+        "incomeSum": "350000.00",
+        "expenseCount": 0,
+        "expenseSum": "0.00",
+        "expenseBySource": {},
+        "incomeIds": [
+          "65fbb923-5e13-4094-894c-c325ea72cfad"
+        ],
+        "expenseIds": []
+      },
+      "supplierLiabilities": [
+        {
+          "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+          "status": "approved",
+          "totalAmount": "180000.00",
+          "confirmedPaid": "0.00",
+          "outstanding": "180000.00",
+          "paidAt": null
+        }
+      ],
+      "warehouseOutCount": 4,
+      "warehouseOutIds": [
+        "5a81145e-a1ca-49a8-b19f-1892056e320a",
+        "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+        "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+        "52d543da-c3d2-4c20-9fdb-fe9001dc4e87"
+      ],
+      "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+      "recordedSources": [],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "350000.00",
+          "spent": "0.00",
+          "cashResult": "350000.00",
+          "payable": "180000.00",
+          "receivable": "150000.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-02-partial-materials": {
+      "label": "FIN-02-partial-materials",
+      "capturedAt": "2026-12-22T16:04:59.893907+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "100000.00",
+            "date": "2026-12-22 16:04:59.814000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "createdAt": "2026-12-22 16:04:59.853000",
+            "deletedAt": null
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:04:57.850000",
+            "invoiceId": null,
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:04:57.892000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "paidAt": null,
+            "InvoiceItem": [
+              {
+                "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+                "quantity": 30.0
+              },
+              {
+                "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+                "quantity": 10.0
+              },
+              {
+                "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+                "quantity": 200.0
+              },
+              {
+                "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+                "quantity": 20.0
+              }
+            ]
+          }
+        ],
+        "warehouse_issues": [
+          {
+            "id": "5a81145e-a1ca-49a8-b19f-1892056e320a",
+            "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 30.0,
+            "unitCost": "3500.00",
+            "createdAt": "2026-12-22 16:04:59.472000",
+            "warehouseItemId": "97ecb757-4bf3-473c-b9aa-8a0081478bec",
+            "name": "ЛДСП G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "3500.00"
+          },
+          {
+            "id": "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+            "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 10.0,
+            "unitCost": "4500.00",
+            "createdAt": "2026-12-22 16:04:59.532000",
+            "warehouseItemId": "203ed002-ec95-44d9-b78e-de1d8d143bf4",
+            "name": "МДФ G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "4500.00"
+          },
+          {
+            "id": "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+            "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 20.0,
+            "unitCost": "1200.00",
+            "createdAt": "2026-12-22 16:04:59.589000",
+            "warehouseItemId": "3579d5ec-a91e-4c70-94aa-709daae110ae",
+            "name": "Фурнитура G4-01A r20261223-g4b2-02",
+            "unit": "шт",
+            "bomPrice": "1200.00"
+          },
+          {
+            "id": "52d543da-c3d2-4c20-9fdb-fe9001dc4e87",
+            "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 200.0,
+            "unitCost": "30.00",
+            "createdAt": "2026-12-22 16:04:59.647000",
+            "warehouseItemId": "f7308306-2777-48c1-87c7-b77f9ccd906e",
+            "name": "Кромка G4-01A r20261223-g4b2-02",
+            "unit": "м",
+            "bomPrice": "30.00"
+          }
+        ],
+        "deliveries": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "cost": null,
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:04:58.661000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7"
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 350000,
+        "spent": 100000,
+        "receivable": 150000,
+        "overpayment": 0,
+        "payable": 80000,
+        "cashResult": 250000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 350000,
+          "expense": 100000,
+          "profit": 250000,
+          "margin": 71,
+          "transactionCount": 2,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 100000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "amount": 100000,
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "date": "2026-12-22T16:04:59.814Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:04:57.850Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff"
+          }
+        ],
+        "bills": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "number": "INV-2026-0BC8359E",
+            "partner": "ООО «G4-01A Синтетический поставщик» r20261223-g4b2-02",
+            "dueDate": "2026-12-31T00:00:00.000Z",
+            "outstanding": 80000
+          }
+        ]
+      },
+      "oracleRecompute": {
+        "income": "350000.00",
+        "expense": "100000.00",
+        "profit": "250000.00",
+        "margin": 71,
+        "transactionCount": 2,
+        "expenseBreakdown": {
+          "ledger": "100000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 35000000,
+          "ledger": 10000000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 10000000,
+          "profit": 25000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 1,
+        "incomeSum": "350000.00",
+        "expenseCount": 1,
+        "expenseSum": "100000.00",
+        "expenseBySource": {
+          "invoice_payment": "100000.00"
+        },
+        "incomeIds": [
+          "65fbb923-5e13-4094-894c-c325ea72cfad"
+        ],
+        "expenseIds": [
+          "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+        ]
+      },
+      "supplierLiabilities": [
+        {
+          "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+          "status": "approved",
+          "totalAmount": "180000.00",
+          "confirmedPaid": "100000.00",
+          "outstanding": "80000.00",
+          "paidAt": null
+        }
+      ],
+      "warehouseOutCount": 4,
+      "warehouseOutIds": [
+        "5a81145e-a1ca-49a8-b19f-1892056e320a",
+        "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+        "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+        "52d543da-c3d2-4c20-9fdb-fe9001dc4e87"
+      ],
+      "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+      "recordedSources": [
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "350000.00",
+          "spent": "100000.00",
+          "cashResult": "250000.00",
+          "payable": "80000.00",
+          "receivable": "150000.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-03-paid-materials": {
+      "label": "FIN-03-paid-materials",
+      "capturedAt": "2026-12-22T16:04:59.998523+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "80000.00",
+            "date": "2026-12-22 16:04:59.899000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373",
+            "description": "G4-01B FIN-03 final supplier payment 80000.00",
+            "createdAt": "2026-12-22 16:04:59.928000",
+            "deletedAt": null
+          },
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "100000.00",
+            "date": "2026-12-22 16:04:59.814000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "createdAt": "2026-12-22 16:04:59.853000",
+            "deletedAt": null
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:04:57.850000",
+            "invoiceId": null,
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:04:57.892000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "paidAt": "2026-12-22 16:04:59.899000",
+            "InvoiceItem": [
+              {
+                "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+                "quantity": 30.0
+              },
+              {
+                "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+                "quantity": 10.0
+              },
+              {
+                "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+                "quantity": 200.0
+              },
+              {
+                "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+                "quantity": 20.0
+              }
+            ]
+          }
+        ],
+        "warehouse_issues": [
+          {
+            "id": "5a81145e-a1ca-49a8-b19f-1892056e320a",
+            "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 30.0,
+            "unitCost": "3500.00",
+            "createdAt": "2026-12-22 16:04:59.472000",
+            "warehouseItemId": "97ecb757-4bf3-473c-b9aa-8a0081478bec",
+            "name": "ЛДСП G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "3500.00"
+          },
+          {
+            "id": "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+            "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 10.0,
+            "unitCost": "4500.00",
+            "createdAt": "2026-12-22 16:04:59.532000",
+            "warehouseItemId": "203ed002-ec95-44d9-b78e-de1d8d143bf4",
+            "name": "МДФ G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "4500.00"
+          },
+          {
+            "id": "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+            "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 20.0,
+            "unitCost": "1200.00",
+            "createdAt": "2026-12-22 16:04:59.589000",
+            "warehouseItemId": "3579d5ec-a91e-4c70-94aa-709daae110ae",
+            "name": "Фурнитура G4-01A r20261223-g4b2-02",
+            "unit": "шт",
+            "bomPrice": "1200.00"
+          },
+          {
+            "id": "52d543da-c3d2-4c20-9fdb-fe9001dc4e87",
+            "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 200.0,
+            "unitCost": "30.00",
+            "createdAt": "2026-12-22 16:04:59.647000",
+            "warehouseItemId": "f7308306-2777-48c1-87c7-b77f9ccd906e",
+            "name": "Кромка G4-01A r20261223-g4b2-02",
+            "unit": "м",
+            "bomPrice": "30.00"
+          }
+        ],
+        "deliveries": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "cost": null,
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:04:58.661000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7"
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 350000,
+        "spent": 180000,
+        "receivable": 150000,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 170000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 350000,
+          "expense": 180000,
+          "profit": 170000,
+          "margin": 49,
+          "transactionCount": 3,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 180000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "type": "expense",
+            "amount": 80000,
+            "description": "G4-01B FIN-03 final supplier payment 80000.00",
+            "date": "2026-12-22T16:04:59.899Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+          },
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "amount": 100000,
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "date": "2026-12-22T16:04:59.814Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:04:57.850Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "350000.00",
+        "expense": "180000.00",
+        "profit": "170000.00",
+        "margin": 49,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "180000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 35000000,
+          "ledger": 18000000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 18000000,
+          "profit": 17000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 1,
+        "incomeSum": "350000.00",
+        "expenseCount": 2,
+        "expenseSum": "180000.00",
+        "expenseBySource": {
+          "invoice_payment": "180000.00"
+        },
+        "incomeIds": [
+          "65fbb923-5e13-4094-894c-c325ea72cfad"
+        ],
+        "expenseIds": [
+          "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+          "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+        ]
+      },
+      "supplierLiabilities": [
+        {
+          "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+          "status": "approved",
+          "totalAmount": "180000.00",
+          "confirmedPaid": "180000.00",
+          "outstanding": "0.00",
+          "paidAt": "2026-12-22 16:04:59.899000"
+        }
+      ],
+      "warehouseOutCount": 4,
+      "warehouseOutIds": [
+        "5a81145e-a1ca-49a8-b19f-1892056e320a",
+        "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+        "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+        "52d543da-c3d2-4c20-9fdb-fe9001dc4e87"
+      ],
+      "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+      "recordedSources": [
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "350000.00",
+          "spent": "180000.00",
+          "cashResult": "170000.00",
+          "payable": "0.00",
+          "receivable": "150000.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-08-read-1": {
+      "label": "FIN-08-read-1",
+      "capturedAt": "2026-12-22T16:05:00.940207+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "80000.00",
+            "date": "2026-12-22 16:04:59.899000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373",
+            "description": "G4-01B FIN-03 final supplier payment 80000.00",
+            "createdAt": "2026-12-22 16:04:59.928000",
+            "deletedAt": null
+          },
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "100000.00",
+            "date": "2026-12-22 16:04:59.814000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "createdAt": "2026-12-22 16:04:59.853000",
+            "deletedAt": null
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:04:57.850000",
+            "invoiceId": null,
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:04:57.892000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "paidAt": "2026-12-22 16:04:59.899000",
+            "InvoiceItem": [
+              {
+                "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+                "quantity": 30.0
+              },
+              {
+                "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+                "quantity": 10.0
+              },
+              {
+                "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+                "quantity": 200.0
+              },
+              {
+                "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+                "quantity": 20.0
+              }
+            ]
+          }
+        ],
+        "warehouse_issues": [
+          {
+            "id": "5a81145e-a1ca-49a8-b19f-1892056e320a",
+            "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 30.0,
+            "unitCost": "3500.00",
+            "createdAt": "2026-12-22 16:04:59.472000",
+            "warehouseItemId": "97ecb757-4bf3-473c-b9aa-8a0081478bec",
+            "name": "ЛДСП G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "3500.00"
+          },
+          {
+            "id": "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+            "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 10.0,
+            "unitCost": "4500.00",
+            "createdAt": "2026-12-22 16:04:59.532000",
+            "warehouseItemId": "203ed002-ec95-44d9-b78e-de1d8d143bf4",
+            "name": "МДФ G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "4500.00"
+          },
+          {
+            "id": "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+            "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 20.0,
+            "unitCost": "1200.00",
+            "createdAt": "2026-12-22 16:04:59.589000",
+            "warehouseItemId": "3579d5ec-a91e-4c70-94aa-709daae110ae",
+            "name": "Фурнитура G4-01A r20261223-g4b2-02",
+            "unit": "шт",
+            "bomPrice": "1200.00"
+          },
+          {
+            "id": "52d543da-c3d2-4c20-9fdb-fe9001dc4e87",
+            "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 200.0,
+            "unitCost": "30.00",
+            "createdAt": "2026-12-22 16:04:59.647000",
+            "warehouseItemId": "f7308306-2777-48c1-87c7-b77f9ccd906e",
+            "name": "Кромка G4-01A r20261223-g4b2-02",
+            "unit": "м",
+            "bomPrice": "30.00"
+          }
+        ],
+        "deliveries": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "cost": null,
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:04:58.661000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7"
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 350000,
+        "spent": 180000,
+        "receivable": 150000,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 170000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 350000,
+          "expense": 180000,
+          "profit": 170000,
+          "margin": 49,
+          "transactionCount": 3,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 180000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "type": "expense",
+            "amount": 80000,
+            "description": "G4-01B FIN-03 final supplier payment 80000.00",
+            "date": "2026-12-22T16:04:59.899Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+          },
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "amount": 100000,
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "date": "2026-12-22T16:04:59.814Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:04:57.850Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "350000.00",
+        "expense": "180000.00",
+        "profit": "170000.00",
+        "margin": 49,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "180000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 35000000,
+          "ledger": 18000000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 18000000,
+          "profit": 17000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 1,
+        "incomeSum": "350000.00",
+        "expenseCount": 2,
+        "expenseSum": "180000.00",
+        "expenseBySource": {
+          "invoice_payment": "180000.00"
+        },
+        "incomeIds": [
+          "65fbb923-5e13-4094-894c-c325ea72cfad"
+        ],
+        "expenseIds": [
+          "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+          "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+        ]
+      },
+      "supplierLiabilities": [
+        {
+          "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+          "status": "approved",
+          "totalAmount": "180000.00",
+          "confirmedPaid": "180000.00",
+          "outstanding": "0.00",
+          "paidAt": "2026-12-22 16:04:59.899000"
+        }
+      ],
+      "warehouseOutCount": 4,
+      "warehouseOutIds": [
+        "5a81145e-a1ca-49a8-b19f-1892056e320a",
+        "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+        "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+        "52d543da-c3d2-4c20-9fdb-fe9001dc4e87"
+      ],
+      "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+      "recordedSources": [
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "350000.00",
+          "spent": "180000.00",
+          "cashResult": "170000.00",
+          "payable": "0.00",
+          "receivable": "150000.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-08-read-2": {
+      "label": "FIN-08-read-2",
+      "capturedAt": "2026-12-22T16:05:01.003040+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "80000.00",
+            "date": "2026-12-22 16:04:59.899000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373",
+            "description": "G4-01B FIN-03 final supplier payment 80000.00",
+            "createdAt": "2026-12-22 16:04:59.928000",
+            "deletedAt": null
+          },
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "100000.00",
+            "date": "2026-12-22 16:04:59.814000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "createdAt": "2026-12-22 16:04:59.853000",
+            "deletedAt": null
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:04:57.850000",
+            "invoiceId": null,
+            "projectId": "948931a7-ee11-4de6-945a-ebfdbe6e4093",
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:04:57.892000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [
+          {
+            "id": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "paidAt": "2026-12-22 16:04:59.899000",
+            "InvoiceItem": [
+              {
+                "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+                "quantity": 30.0
+              },
+              {
+                "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+                "quantity": 10.0
+              },
+              {
+                "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+                "quantity": 200.0
+              },
+              {
+                "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+                "quantity": 20.0
+              }
+            ]
+          }
+        ],
+        "warehouse_issues": [
+          {
+            "id": "5a81145e-a1ca-49a8-b19f-1892056e320a",
+            "bomItemId": "6aa0088b-8374-4417-92cf-09be4759dd37",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 30.0,
+            "unitCost": "3500.00",
+            "createdAt": "2026-12-22 16:04:59.472000",
+            "warehouseItemId": "97ecb757-4bf3-473c-b9aa-8a0081478bec",
+            "name": "ЛДСП G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "3500.00"
+          },
+          {
+            "id": "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+            "bomItemId": "4552fb63-94d9-4d27-94d2-dd4f91686617",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 10.0,
+            "unitCost": "4500.00",
+            "createdAt": "2026-12-22 16:04:59.532000",
+            "warehouseItemId": "203ed002-ec95-44d9-b78e-de1d8d143bf4",
+            "name": "МДФ G4-01A r20261223-g4b2-02",
+            "unit": "лист",
+            "bomPrice": "4500.00"
+          },
+          {
+            "id": "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+            "bomItemId": "ce1334e6-34f1-4fc7-af19-22f3856c3271",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 20.0,
+            "unitCost": "1200.00",
+            "createdAt": "2026-12-22 16:04:59.589000",
+            "warehouseItemId": "3579d5ec-a91e-4c70-94aa-709daae110ae",
+            "name": "Фурнитура G4-01A r20261223-g4b2-02",
+            "unit": "шт",
+            "bomPrice": "1200.00"
+          },
+          {
+            "id": "52d543da-c3d2-4c20-9fdb-fe9001dc4e87",
+            "bomItemId": "fe265770-32c1-4c81-b011-cc0c87fcd0d8",
+            "productionId": "ef68407c-f93d-4958-b356-1bbb6058ac7f",
+            "reservationId": null,
+            "quantity": 200.0,
+            "unitCost": "30.00",
+            "createdAt": "2026-12-22 16:04:59.647000",
+            "warehouseItemId": "f7308306-2777-48c1-87c7-b77f9ccd906e",
+            "name": "Кромка G4-01A r20261223-g4b2-02",
+            "unit": "м",
+            "bomPrice": "30.00"
+          }
+        ],
+        "deliveries": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "cost": null,
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:04:58.661000",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7"
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 350000,
+        "spent": 180000,
+        "receivable": 150000,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 170000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 350000,
+          "expense": 180000,
+          "profit": 170000,
+          "margin": 49,
+          "transactionCount": 3,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 180000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "type": "expense",
+            "amount": 80000,
+            "description": "G4-01B FIN-03 final supplier payment 80000.00",
+            "date": "2026-12-22T16:04:59.899Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+          },
+          {
+            "id": "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+            "type": "expense",
+            "amount": 100000,
+            "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+            "date": "2026-12-22T16:04:59.814Z",
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "source": "invoice_payment",
+            "externalId": "invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+          },
+          {
+            "id": "65fbb923-5e13-4094-894c-c325ea72cfad",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:04:57.850Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:4ca12f74-97c0-4251-95fb-fa101d81652b:G4PAY-daa491be0aaf42258006c845a4356aff"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "350000.00",
+        "expense": "180000.00",
+        "profit": "170000.00",
+        "margin": 49,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "180000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 35000000,
+          "ledger": 18000000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 18000000,
+          "profit": 17000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 1,
+        "incomeSum": "350000.00",
+        "expenseCount": 2,
+        "expenseSum": "180000.00",
+        "expenseBySource": {
+          "invoice_payment": "180000.00"
+        },
+        "incomeIds": [
+          "65fbb923-5e13-4094-894c-c325ea72cfad"
+        ],
+        "expenseIds": [
+          "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+          "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+        ]
+      },
+      "supplierLiabilities": [
+        {
+          "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+          "status": "approved",
+          "totalAmount": "180000.00",
+          "confirmedPaid": "180000.00",
+          "outstanding": "0.00",
+          "paidAt": "2026-12-22 16:04:59.899000"
+        }
+      ],
+      "warehouseOutCount": 4,
+      "warehouseOutIds": [
+        "5a81145e-a1ca-49a8-b19f-1892056e320a",
+        "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+        "7da2f826-d740-4a68-aafe-4c3a4d38b65e",
+        "52d543da-c3d2-4c20-9fdb-fe9001dc4e87"
+      ],
+      "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+      "recordedSources": [
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+        "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "350000.00",
+          "spent": "180000.00",
+          "cashResult": "170000.00",
+          "payable": "0.00",
+          "receivable": "150000.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "046055ca-bf8d-4dae-b9f5-d4d8f3c65a97",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "f25b561b-e8b9-4492-8e53-abe7cedaae74",
+          "recordedSpecialized": false
+        }
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "FIN-01",
+      "name": "measured current projectResult and independent raw facts",
+      "ok": true,
+      "detail": {
+        "label": "FIN-01-unpaid-materials",
+        "api": {
+          "income": 350000,
+          "expense": 0,
+          "profit": 350000,
+          "margin": 100,
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 1,
+          "incomeSum": "350000.00",
+          "expenseCount": 0,
+          "expenseSum": "0.00",
+          "expenseBySource": {},
+          "incomeIds": [
+            "65fbb923-5e13-4094-894c-c325ea72cfad"
+          ],
+          "expenseIds": []
+        },
+        "supplierLiabilities": [
+          {
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "confirmedPaid": "0.00",
+            "outstanding": "180000.00",
+            "paidAt": null
+          }
+        ],
+        "recordedSources": [],
+        "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+        "warehouseOutCount": 4
+      },
+      "evidence": {}
+    },
+    {
+      "id": "FIN-02",
+      "name": "measured current projectResult and independent raw facts",
+      "ok": true,
+      "detail": {
+        "label": "FIN-02-partial-materials",
+        "api": {
+          "income": 350000,
+          "expense": 100000,
+          "profit": 250000,
+          "margin": 71,
+          "expenseBreakdown": {
+            "ledger": 100000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 1,
+          "incomeSum": "350000.00",
+          "expenseCount": 1,
+          "expenseSum": "100000.00",
+          "expenseBySource": {
+            "invoice_payment": "100000.00"
+          },
+          "incomeIds": [
+            "65fbb923-5e13-4094-894c-c325ea72cfad"
+          ],
+          "expenseIds": [
+            "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+          ]
+        },
+        "supplierLiabilities": [
+          {
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "confirmedPaid": "100000.00",
+            "outstanding": "80000.00",
+            "paidAt": null
+          }
+        ],
+        "recordedSources": [
+          "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+        ],
+        "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+        "warehouseOutCount": 4
+      },
+      "evidence": {}
+    },
+    {
+      "id": "FIN-03",
+      "name": "measured current projectResult and independent raw facts",
+      "ok": true,
+      "detail": {
+        "label": "FIN-03-paid-materials",
+        "api": {
+          "income": 350000,
+          "expense": 180000,
+          "profit": 170000,
+          "margin": 49,
+          "expenseBreakdown": {
+            "ledger": 180000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 1,
+          "incomeSum": "350000.00",
+          "expenseCount": 2,
+          "expenseSum": "180000.00",
+          "expenseBySource": {
+            "invoice_payment": "180000.00"
+          },
+          "incomeIds": [
+            "65fbb923-5e13-4094-894c-c325ea72cfad"
+          ],
+          "expenseIds": [
+            "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+          ]
+        },
+        "supplierLiabilities": [
+          {
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "confirmedPaid": "180000.00",
+            "outstanding": "0.00",
+            "paidAt": "2026-12-22 16:04:59.899000"
+          }
+        ],
+        "recordedSources": [
+          "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+          "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+        ],
+        "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+        "warehouseOutCount": 4
+      },
+      "evidence": {}
+    }
+  ],
+  "data": {
+    "measurements": {
+      "FIN-01-unpaid-materials": {
+        "label": "FIN-01-unpaid-materials",
+        "api": {
+          "income": 350000,
+          "expense": 0,
+          "profit": 350000,
+          "margin": 100,
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 1,
+          "incomeSum": "350000.00",
+          "expenseCount": 0,
+          "expenseSum": "0.00",
+          "expenseBySource": {},
+          "incomeIds": [
+            "65fbb923-5e13-4094-894c-c325ea72cfad"
+          ],
+          "expenseIds": []
+        },
+        "supplierLiabilities": [
+          {
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "confirmedPaid": "0.00",
+            "outstanding": "180000.00",
+            "paidAt": null
+          }
+        ],
+        "recordedSources": [],
+        "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+        "warehouseOutCount": 4
+      },
+      "FIN-02-partial-materials": {
+        "label": "FIN-02-partial-materials",
+        "api": {
+          "income": 350000,
+          "expense": 100000,
+          "profit": 250000,
+          "margin": 71,
+          "expenseBreakdown": {
+            "ledger": 100000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 1,
+          "incomeSum": "350000.00",
+          "expenseCount": 1,
+          "expenseSum": "100000.00",
+          "expenseBySource": {
+            "invoice_payment": "100000.00"
+          },
+          "incomeIds": [
+            "65fbb923-5e13-4094-894c-c325ea72cfad"
+          ],
+          "expenseIds": [
+            "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+          ]
+        },
+        "supplierLiabilities": [
+          {
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "confirmedPaid": "100000.00",
+            "outstanding": "80000.00",
+            "paidAt": null
+          }
+        ],
+        "recordedSources": [
+          "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200"
+        ],
+        "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+        "warehouseOutCount": 4
+      },
+      "FIN-03-paid-materials": {
+        "label": "FIN-03-paid-materials",
+        "api": {
+          "income": 350000,
+          "expense": 180000,
+          "profit": 170000,
+          "margin": 49,
+          "expenseBreakdown": {
+            "ledger": 180000,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 1,
+          "incomeSum": "350000.00",
+          "expenseCount": 2,
+          "expenseSum": "180000.00",
+          "expenseBySource": {
+            "invoice_payment": "180000.00"
+          },
+          "incomeIds": [
+            "65fbb923-5e13-4094-894c-c325ea72cfad"
+          ],
+          "expenseIds": [
+            "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536",
+            "6a1ccc43-81ed-42ba-9877-ad7f04094cdd"
+          ]
+        },
+        "supplierLiabilities": [
+          {
+            "invoiceId": "c459a9e4-61d3-4736-9f3b-ce3e989b71a7",
+            "status": "approved",
+            "totalAmount": "180000.00",
+            "confirmedPaid": "180000.00",
+            "outstanding": "0.00",
+            "paidAt": "2026-12-22 16:04:59.899000"
+          }
+        ],
+        "recordedSources": [
+          "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B100K-0078a658c52c47b791f8218e25e53200",
+          "invoice_payment:invoice-payment:c459a9e4-61d3-4736-9f3b-ce3e989b71a7:G4B80K-6932bc44942e4cccacf4aa13cd682373"
+        ],
+        "warehouseOutFingerprint": "152c9e64797949587ee6bb5fa88d54becb51f085a6d329fec8bb78c7c1f7726d",
+        "warehouseOutCount": 4
+      }
+    },
+    "hypothesisOutcomes": {
+      "FIN-01": {
+        "predictedBreakdown": {
+          "ledger": "0.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "observedBreakdown": {
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "confirmed": true,
+        "classification": "HYPOTHESIS_CONFIRMED"
+      },
+      "FIN-02": {
+        "predictedBreakdown": {
+          "ledger": "100000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "observedBreakdown": {
+          "ledger": 100000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "confirmed": true,
+        "classification": "HYPOTHESIS_CONFIRMED"
+      },
+      "FIN-03": {
+        "predictedBreakdown": {
+          "ledger": "180000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "observedBreakdown": {
+          "ledger": 180000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "confirmed": true,
+        "classification": "HYPOTHESIS_CONFIRMED"
+      }
+    },
+    "hypothesisClassifications": {
+      "FIN-01": "HYPOTHESIS_CONFIRMED",
+      "FIN-02": "HYPOTHESIS_CONFIRMED",
+      "FIN-03": "HYPOTHESIS_CONFIRMED"
+    },
+    "materialEvidence": {
+      "writtenOffMaterialRawCost": "180000.00",
+      "outRowCount": 4,
+      "outRowIds": [
+        "4e1a4a98-96b9-428e-b4ca-bbc2fdd05615",
+        "52d543da-c3d2-4c20-9fdb-fe9001dc4e87",
+        "5a81145e-a1ca-49a8-b19f-1892056e320a",
+        "7da2f826-d740-4a68-aafe-4c3a4d38b65e"
+      ],
+      "warehouseOutStableAcrossFIN01to03": true,
+      "invoicePaymentTransactionIds": [
+        "6a1ccc43-81ed-42ba-9877-ad7f04094cdd",
+        "e233fe4e-86f3-41e3-ac7a-6e13ef7c4536"
+      ],
+      "invoicePaymentBodies": [
+        {
+          "amount": 100000,
+          "date": "2026-12-22T16:04:59.814Z",
+          "categoryId": "acd909c2-8091-47c1-8048-02bd1b3f95e0",
+          "description": "G4-01B FIN-02 partial supplier payment 100000.00",
+          "idempotencyKey": "G4B100K-0078a658c52c47b791f8218e25e53200"
+        },
+        {
+          "amount": 80000,
+          "date": "2026-12-22T16:04:59.899Z",
+          "categoryId": "acd909c2-8091-47c1-8048-02bd1b3f95e0",
+          "description": "G4-01B FIN-03 final supplier payment 80000.00",
+          "idempotencyKey": "G4B80K-6932bc44942e4cccacf4aa13cd682373"
+        }
+      ],
+      "invoiceOutstanding": {
+        "FIN-01": "180000.00",
+        "FIN-02": "80000.00",
+        "FIN-03": "0.00"
+      }
+    },
+    "fin08": {
+      "stableRepeatedRead": true,
+      "independentRecomputeExactMatch": true,
+      "comparedFields": [
+        "income",
+        "expense",
+        "profit",
+        "margin",
+        "transactionCount",
+        "expenseBreakdown.ledger",
+        "expenseBreakdown.invoiceFallback",
+        "expenseBreakdown.delivery",
+        "expenseBreakdown.installation",
+        "expenseBreakdown.designerBonus",
+        "expenseBreakdown.warehouseMaterials",
+        "warehouseIssues details"
+      ],
+      "api": {
+        "income": 350000,
+        "expense": 180000,
+        "profit": 170000,
+        "margin": 49,
+        "transactionCount": 3,
+        "warehouseIssues": [],
+        "expenseBreakdown": {
+          "ledger": 180000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        }
+      },
+      "oracleRecompute": {
+        "income": "350000.00",
+        "expense": "180000.00",
+        "profit": "170000.00",
+        "margin": 49,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "180000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 35000000,
+          "ledger": 18000000,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 18000000,
+          "profit": 17000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "rawStateUnchangedBetweenReads": true,
+      "databaseSnapshotBeforeRead": {
+        "digest": "26ec4f7e5e0f4aa2d90a10e5978b75b08eddb7d5305a1b5a90116b192b91a056",
+        "tableCount": 111,
+        "rowCount": 348,
+        "rowCounts": {
+          "AcceptanceAct": 0,
+          "ApprovalRequest": 1,
+          "AuditLog": 11,
+          "BOM": 4,
+          "BOMItem": 7,
+          "BankStatement": 0,
+          "BankTransaction": 0,
+          "Budget": 12,
+          "CashFlowPayment": 0,
+          "Category": 20,
+          "ChangeOrder": 0,
+          "Comment": 0,
+          "CommercialOffer": 0,
+          "CommercialOfferNumberSequence": 0,
+          "Contact": 4,
+          "Contract": 4,
+          "ContractSigner": 0,
+          "ContractTemplate": 0,
+          "ContractVersion": 0,
+          "Counterparty": 5,
+          "Deal": 1,
+          "DealAttachment": 0,
+          "DealContact": 0,
+          "DealHistory": 1,
+          "DealNumberSequence": 1,
+          "DealStage": 8,
+          "Delivery": 1,
+          "Department": 5,
+          "DesignerBonus": 1,
+          "EmailLog": 1,
+          "FailedTask": 0,
+          "FileEntity": 0,
+          "FunctionAssignment": 0,
+          "FunctionCover": 0,
+          "FunctionProfile": 0,
+          "GoogleCalendarConnection": 0,
+          "Installation": 0,
+          "InstallationDeadline": 0,
+          "InstallationWorker": 0,
+          "Interaction": 0,
+          "Invoice": 1,
+          "InvoiceItem": 4,
+          "LeadSource": 14,
+          "LearningAssignment": 0,
+          "LearningAttempt": 0,
+          "LearningProgram": 0,
+          "Notification": 11,
+          "OrderNumberSequence": 1,
+          "OrgFunction": 19,
+          "OrgKpiTarget": 0,
+          "OrgProcessGraphDraft": 0,
+          "OrgProcessGraphRun": 0,
+          "OrgProcessGraphTrigger": 0,
+          "OrgProcessGraphVersion": 0,
+          "OrgProcessGraphWork": 0,
+          "OrgProcessRun": 0,
+          "OrgProcessStep": 0,
+          "OrgProcessTemplate": 0,
+          "OrgProcessVersion": 0,
+          "OrgProject": 0,
+          "OrgProjectDependency": 0,
+          "OrgProjectDocument": 0,
+          "OrgProjectMember": 0,
+          "OrgProjectMessage": 0,
+          "OrgProjectStage": 0,
+          "OrgProjectSubtask": 0,
+          "OrgProjectTemplate": 0,
+          "OrgWeekItem": 0,
+          "OrgWeekPlan": 0,
+          "OrgWeekReview": 0,
+          "PeriodClose": 0,
+          "Pipeline": 1,
+          "Production": 1,
+          "ProductionCancellation": 0,
+          "ProductionHistory": 11,
+          "ProductionMail": 1,
+          "ProductionMailAttachment": 1,
+          "ProductionMaterialAllocation": 4,
+          "ProductionMaterialAllocationHistory": 4,
+          "ProductionOperationIdempotency": 1,
+          "ProductionStage": 8,
+          "ProductionWorkflowOutbox": 1,
+          "Project": 4,
+          "ProjectMember": 0,
+          "ProjectPayment": 2,
+          "ProjectStage": 7,
+          "ProjectStatusHistory": 0,
+          "PurchaseRequest": 1,
+          "PurchaseRequestIdempotency": 1,
+          "PurchaseRequestItem": 4,
+          "RefreshToken": 5,
+          "Role": 8,
+          "Setting": 0,
+          "Task": 7,
+          "TaskCalendarEvent": 0,
+          "TaskControl": 0,
+          "TaskControlEvent": 0,
+          "TaskObserver": 0,
+          "TaskTemplate": 0,
+          "Transaction": 3,
+          "TransactionMatchingAudit": 0,
+          "UnresolvedTransaction": 0,
+          "User": 10,
+          "UserRole": 10,
+          "WarehouseItem": 7,
+          "WarehouseOperationIdempotency": 8,
+          "WarehouseReservation": 4,
+          "WarehouseTransaction": 16,
+          "_CommentToFileEntity": 0,
+          "_FileEntityToInteraction": 0,
+          "_prisma_migrations": 81
+        },
+        "containsAuditLog": true,
+        "containsTransaction": true,
+        "settledAfterStableIntervals": 3
+      },
+      "databaseSnapshotAfterRead1": {
+        "digest": "26ec4f7e5e0f4aa2d90a10e5978b75b08eddb7d5305a1b5a90116b192b91a056",
+        "tableCount": 111,
+        "rowCount": 348,
+        "rowCounts": {
+          "AcceptanceAct": 0,
+          "ApprovalRequest": 1,
+          "AuditLog": 11,
+          "BOM": 4,
+          "BOMItem": 7,
+          "BankStatement": 0,
+          "BankTransaction": 0,
+          "Budget": 12,
+          "CashFlowPayment": 0,
+          "Category": 20,
+          "ChangeOrder": 0,
+          "Comment": 0,
+          "CommercialOffer": 0,
+          "CommercialOfferNumberSequence": 0,
+          "Contact": 4,
+          "Contract": 4,
+          "ContractSigner": 0,
+          "ContractTemplate": 0,
+          "ContractVersion": 0,
+          "Counterparty": 5,
+          "Deal": 1,
+          "DealAttachment": 0,
+          "DealContact": 0,
+          "DealHistory": 1,
+          "DealNumberSequence": 1,
+          "DealStage": 8,
+          "Delivery": 1,
+          "Department": 5,
+          "DesignerBonus": 1,
+          "EmailLog": 1,
+          "FailedTask": 0,
+          "FileEntity": 0,
+          "FunctionAssignment": 0,
+          "FunctionCover": 0,
+          "FunctionProfile": 0,
+          "GoogleCalendarConnection": 0,
+          "Installation": 0,
+          "InstallationDeadline": 0,
+          "InstallationWorker": 0,
+          "Interaction": 0,
+          "Invoice": 1,
+          "InvoiceItem": 4,
+          "LeadSource": 14,
+          "LearningAssignment": 0,
+          "LearningAttempt": 0,
+          "LearningProgram": 0,
+          "Notification": 11,
+          "OrderNumberSequence": 1,
+          "OrgFunction": 19,
+          "OrgKpiTarget": 0,
+          "OrgProcessGraphDraft": 0,
+          "OrgProcessGraphRun": 0,
+          "OrgProcessGraphTrigger": 0,
+          "OrgProcessGraphVersion": 0,
+          "OrgProcessGraphWork": 0,
+          "OrgProcessRun": 0,
+          "OrgProcessStep": 0,
+          "OrgProcessTemplate": 0,
+          "OrgProcessVersion": 0,
+          "OrgProject": 0,
+          "OrgProjectDependency": 0,
+          "OrgProjectDocument": 0,
+          "OrgProjectMember": 0,
+          "OrgProjectMessage": 0,
+          "OrgProjectStage": 0,
+          "OrgProjectSubtask": 0,
+          "OrgProjectTemplate": 0,
+          "OrgWeekItem": 0,
+          "OrgWeekPlan": 0,
+          "OrgWeekReview": 0,
+          "PeriodClose": 0,
+          "Pipeline": 1,
+          "Production": 1,
+          "ProductionCancellation": 0,
+          "ProductionHistory": 11,
+          "ProductionMail": 1,
+          "ProductionMailAttachment": 1,
+          "ProductionMaterialAllocation": 4,
+          "ProductionMaterialAllocationHistory": 4,
+          "ProductionOperationIdempotency": 1,
+          "ProductionStage": 8,
+          "ProductionWorkflowOutbox": 1,
+          "Project": 4,
+          "ProjectMember": 0,
+          "ProjectPayment": 2,
+          "ProjectStage": 7,
+          "ProjectStatusHistory": 0,
+          "PurchaseRequest": 1,
+          "PurchaseRequestIdempotency": 1,
+          "PurchaseRequestItem": 4,
+          "RefreshToken": 5,
+          "Role": 8,
+          "Setting": 0,
+          "Task": 7,
+          "TaskCalendarEvent": 0,
+          "TaskControl": 0,
+          "TaskControlEvent": 0,
+          "TaskObserver": 0,
+          "TaskTemplate": 0,
+          "Transaction": 3,
+          "TransactionMatchingAudit": 0,
+          "UnresolvedTransaction": 0,
+          "User": 10,
+          "UserRole": 10,
+          "WarehouseItem": 7,
+          "WarehouseOperationIdempotency": 8,
+          "WarehouseReservation": 4,
+          "WarehouseTransaction": 16,
+          "_CommentToFileEntity": 0,
+          "_FileEntityToInteraction": 0,
+          "_prisma_migrations": 81
+        },
+        "containsAuditLog": true,
+        "containsTransaction": true
+      },
+      "databaseSnapshotAfterRead2": {
+        "digest": "26ec4f7e5e0f4aa2d90a10e5978b75b08eddb7d5305a1b5a90116b192b91a056",
+        "tableCount": 111,
+        "rowCount": 348,
+        "rowCounts": {
+          "AcceptanceAct": 0,
+          "ApprovalRequest": 1,
+          "AuditLog": 11,
+          "BOM": 4,
+          "BOMItem": 7,
+          "BankStatement": 0,
+          "BankTransaction": 0,
+          "Budget": 12,
+          "CashFlowPayment": 0,
+          "Category": 20,
+          "ChangeOrder": 0,
+          "Comment": 0,
+          "CommercialOffer": 0,
+          "CommercialOfferNumberSequence": 0,
+          "Contact": 4,
+          "Contract": 4,
+          "ContractSigner": 0,
+          "ContractTemplate": 0,
+          "ContractVersion": 0,
+          "Counterparty": 5,
+          "Deal": 1,
+          "DealAttachment": 0,
+          "DealContact": 0,
+          "DealHistory": 1,
+          "DealNumberSequence": 1,
+          "DealStage": 8,
+          "Delivery": 1,
+          "Department": 5,
+          "DesignerBonus": 1,
+          "EmailLog": 1,
+          "FailedTask": 0,
+          "FileEntity": 0,
+          "FunctionAssignment": 0,
+          "FunctionCover": 0,
+          "FunctionProfile": 0,
+          "GoogleCalendarConnection": 0,
+          "Installation": 0,
+          "InstallationDeadline": 0,
+          "InstallationWorker": 0,
+          "Interaction": 0,
+          "Invoice": 1,
+          "InvoiceItem": 4,
+          "LeadSource": 14,
+          "LearningAssignment": 0,
+          "LearningAttempt": 0,
+          "LearningProgram": 0,
+          "Notification": 11,
+          "OrderNumberSequence": 1,
+          "OrgFunction": 19,
+          "OrgKpiTarget": 0,
+          "OrgProcessGraphDraft": 0,
+          "OrgProcessGraphRun": 0,
+          "OrgProcessGraphTrigger": 0,
+          "OrgProcessGraphVersion": 0,
+          "OrgProcessGraphWork": 0,
+          "OrgProcessRun": 0,
+          "OrgProcessStep": 0,
+          "OrgProcessTemplate": 0,
+          "OrgProcessVersion": 0,
+          "OrgProject": 0,
+          "OrgProjectDependency": 0,
+          "OrgProjectDocument": 0,
+          "OrgProjectMember": 0,
+          "OrgProjectMessage": 0,
+          "OrgProjectStage": 0,
+          "OrgProjectSubtask": 0,
+          "OrgProjectTemplate": 0,
+          "OrgWeekItem": 0,
+          "OrgWeekPlan": 0,
+          "OrgWeekReview": 0,
+          "PeriodClose": 0,
+          "Pipeline": 1,
+          "Production": 1,
+          "ProductionCancellation": 0,
+          "ProductionHistory": 11,
+          "ProductionMail": 1,
+          "ProductionMailAttachment": 1,
+          "ProductionMaterialAllocation": 4,
+          "ProductionMaterialAllocationHistory": 4,
+          "ProductionOperationIdempotency": 1,
+          "ProductionStage": 8,
+          "ProductionWorkflowOutbox": 1,
+          "Project": 4,
+          "ProjectMember": 0,
+          "ProjectPayment": 2,
+          "ProjectStage": 7,
+          "ProjectStatusHistory": 0,
+          "PurchaseRequest": 1,
+          "PurchaseRequestIdempotency": 1,
+          "PurchaseRequestItem": 4,
+          "RefreshToken": 5,
+          "Role": 8,
+          "Setting": 0,
+          "Task": 7,
+          "TaskCalendarEvent": 0,
+          "TaskControl": 0,
+          "TaskControlEvent": 0,
+          "TaskObserver": 0,
+          "TaskTemplate": 0,
+          "Transaction": 3,
+          "TransactionMatchingAudit": 0,
+          "UnresolvedTransaction": 0,
+          "User": 10,
+          "UserRole": 10,
+          "WarehouseItem": 7,
+          "WarehouseOperationIdempotency": 8,
+          "WarehouseReservation": 4,
+          "WarehouseTransaction": 16,
+          "_CommentToFileEntity": 0,
+          "_FileEntityToInteraction": 0,
+          "_prisma_migrations": 81
+        },
+        "containsAuditLog": true,
+        "containsTransaction": true
+      },
+      "databaseSnapshotUnchanged": true,
+      "baselineWaitedForPriorAsyncEffects": true,
+      "baselineStableIntervals": 3,
+      "snapshotContainsAuditLog": true,
+      "snapshotContainsTransaction": true,
+      "cashReconciliationForFinalState": {
+        "exactMatch": true,
+        "expected": {
+          "received": "350000.00",
+          "spent": "180000.00",
+          "cashResult": "170000.00",
+          "payable": "0.00",
+          "receivable": "150000.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      }
+    },
+    "hypothesisSummary": {
+      "confirmed": [
+        "FIN-01",
+        "FIN-02",
+        "FIN-03"
+      ],
+      "refuted": []
+    },
+    "finalStateLabel": "FIN-08-read-2"
+  },
+  "runtimeBaseline": "a136bdfc82630187ba3d9889c99db4657cfd2233",
+  "financialAcceptance": "HOLD — diagnostics only; financial acceptance not given",
+  "classification": "OBSERVED",
+  "result": "G4_01B_DIAGNOSTICS_COMPLETE",
+  "finishedAt": "2026-12-22T16:05:01.045737+00:00"
+}

@@ -1,0 +1,14 @@
+﻿scenario=bonus
+db=unified_crm_g4_01b_bonus_verify
+run_id=r20261223-g4b2-02
+head=3ec43bace3d8e878439bd779ca10304856e5c004
+runtime_baseline=a136bdfc82630187ba3d9889c99db4657cfd2233
+started=2026-12-23T02:06:28.9613834+10:00
+migrate_exit=0
+seed_exit=0
+serverpid=17136 health=200
+harness_exit=0
+server=stopped
+listener3173_after_stop=NONE
+db_cleanup_exit=0
+db=dropped

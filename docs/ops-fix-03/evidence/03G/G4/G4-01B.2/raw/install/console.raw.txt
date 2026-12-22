@@ -1,0 +1,5 @@
+PASS FIN-06 installation before and after payout measured :: {'before': {'label': 'FIN-06-installation-before-payout', 'api': {'income': 500000, 'expense': 25000, 'profit': 475000, 'margin': 95, 'expenseBreakdown': {'ledger': 0, 'invoiceFallback': 0, 'delivery': 0, 'installation': 25000, 'designerBonus': 0, 'warehouseMaterials': 0}}, 'oracleExactMatch': True, 'confirmedCash': {'incomeCount': 2, 'incomeSum': '500000.00', 'expenseCount': 0, 'expenseSum': '0.00', 'expenseBySource': {}, 'incomeIds': ['44c4c9a5-2898-4b5a-bf79-b241395deea5', 'a6043df3-8d9f-47e7
+G4_FIN_06_MEASURED
+G4_FIN_08_DETERMINISM_PASS
+G4_01B_DIAGNOSTICS_COMPLETE
+diagnostics_scenario=install sha=3ec43bace3d8e878439bd779ca10304856e5c004 out=D:\CLAUDE\Project\.crm-monitor\opsfix03g-evidence\G4\G4-01B.2\runs\install\3ec43bac-r20261223-g4b2-02

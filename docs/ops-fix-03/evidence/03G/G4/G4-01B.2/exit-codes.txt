@@ -1,0 +1,8 @@
+G4-01B.2 final diagnostic run exit summary (candidate 3ec43bace3d8e878439bd779ca10304856e5c004, run r20261223-g4b2-02)
+material: migrate_exit=0 seed_exit=0 health=200 harness_exit=0 listener_after_stop=NONE db_cleanup_exit=0 db=dropped
+delivery: migrate_exit=0 seed_exit=0 health=200 harness_exit=0 listener_after_stop=NONE db_cleanup_exit=0 db=dropped
+install: migrate_exit=0 seed_exit=0 health=200 harness_exit=0 listener_after_stop=NONE db_cleanup_exit=0 db=dropped
+bonus: migrate_exit=0 seed_exit=0 health=200 harness_exit=0 listener_after_stop=NONE db_cleanup_exit=0 db=dropped
+remaining unified_crm_g4_01b_* databases: []
+port3173 after cleanup connect_ex: 10035 (nonzero means no listener)
+all primary exit codes zero; cleanup complete
