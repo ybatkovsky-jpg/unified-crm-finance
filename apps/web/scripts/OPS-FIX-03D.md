@@ -1,0 +1,54 @@
+# OPS-FIX-03D — READY FOR LOCAL VERIFICATION (not accepted)
+
+Candidate is the exact HEAD containing this runbook and README link. No production/main/fix changes. No local execution claimed. Baseline 8397092d: owner reported 1400 passed/10 skipped, 126 passed/7 skipped files, tsc exit 0.
+
+## Isolated environment
+Restore a pre-mutating-live C4 snapshot at accepted runtime 693f3a225de86be8fa5d1a20aacc8d441ae5130e into localhost database unified_crm_03d_verify. Never point at production or accepted C4 database. Disable external mail, cron and integrations. Use synthetic credentials and fixtures. Verify current_database and migration ledger before writes. From C4 exactly these migrations are expected:
+- 20261223120000_partner_material_confirmation
+- 20261223121000_production_material_allocation
+- 20261223122000_production_allocation_lifecycle
+
+No historical backfill. Compare existing table contents before/after migrations; new allocation table must be empty. Prepare API-only active kickoff-ready project with exactly one locked BOM row, positive unit price, matching stock (suggest 35 units and BOM demand at least 20), nonempty manual and purchase_request reservations (1 each), valid partner. Ensure enough unallocated demand for both harnesses. Fresh clone for retries. Historical C1–C3 scripts are baseline-specific, not runnable unchanged on D; D live covers terminal/cancel/races on new contract.
+
+## Commands (PowerShell, repository root)
+```powershell
+git fetch origin
+git switch wip/ops-fix-03d
+git pull --ff-only origin wip/ops-fix-03d
+$env:OPS03C_SHA = (git rev-parse HEAD).Trim()
+git status --short
+# Set DATABASE_URL and OPS03C_DSN to the same localhost D clone using local secret storage.
+# Set OPS03C_ORIGIN=http://127.0.0.1:3172 and PORT=3172
+# Set OPS03C_PROJECT_ID, OPS03C4_STOCK_ID, OPS03C4_BOM_ITEM_ID, OPS03D_PARTNER_ID
+# Set ADMIN_EMAIL, ADMIN_PASSWORD, AUTH_SECRET, SESSION_COOKIE_SECURE=false
+cd apps/web
+npm ci
+npx prisma validate
+npx prisma migrate status
+npx prisma migrate deploy
+npx prisma generate
+npx tsc --noEmit --incremental false
+npm test
+npm run build
+python -m py_compile scripts/opsfix03d-live.py scripts/opsfix03d-ui.py
+node --check scripts/smoke-pilot.mjs
+# Separate terminal, same environment: npm run start -- --hostname 127.0.0.1 --port 3172
+# Python environment needs requests, psycopg2-binary, playwright; installed Google Chrome.
+python scripts/opsfix03d-live.py
+python scripts/opsfix03d-ui.py
+```
+Stop on unexpected status or any failure. Do not edit assertions to obtain green. Check health and actual DB target before harness. Save exact SHA, stdout, migration ledger, before/after historical checks, UI results.json and 15 PNGs (OPS03C_OUT optional). No credentials or dumps in evidence. Dispatch existing CRM container workflow manually on wip/ops-fix-03d at exact candidate; no deployment. Verify run head_sha and smoke job success. CI syntax checks do not substitute for local live/UI.
+
+## Acceptance matrix
+| Gate | Expected | Current |
+|---|---|---|
+| Prisma/tsc/full Vitest/build | all pass, skips explained | pending candidate |
+| Historical data | no mutation by migration | pending |
+| Live | C4_ROLLBACK_PASS, C4_RACES_PASS, D_ALLOCATION_LIFECYCLE_PASS, C4_COMPLETION_PASS, D_PARTNER_PASS, D_ACTIVATION_RACE_PASS, D_ALLOCATION_RACE_PASS, C4_NONEMPTY_PASS | pending |
+| Chrome | D_UI_PASS, 15 PNG, no overflow/errors | pending |
+| Container smoke/restore | exact SHA success | pending |
+| Role/ownership | forbidden roles and foreign BOM denied, no mutations | manual pending |
+| Allocation immutable audit | full before/after actor history | OPEN P1 |
+| Final engineering acceptance | all gates or explicit owner waiver | HOLD |
+
+Audit limitation: allocation upsert retains createdBy/updatedBy and timestamps only; no allocation-specific ProductionHistory or outbox event. Prior quantities overwritten by edits cannot be reconstructed from current row. Terminal logical release retains final allocation and actual issues; this is not immutable edit history. P1 before operational acceptance; either implement append-only transactional audit or obtain explicit owner risk acceptance. No runtime expansion in this documentation package. Local verification may proceed; no commercial acceptance, deployment or 03E+ authorization.
