@@ -236,14 +236,14 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
           {production.status==="cancelled"&&<p className="text-sm text-muted-foreground">Наряд отменён. История работ и складские движения сохранены.</p>}
           {/* Partner Info */}
           {production.Counterparty && (
-            <div className="text-sm text-muted-foreground">
+            <div className="min-w-0 break-words text-sm text-muted-foreground">
               Партнёр: <span className="font-medium text-foreground">{production.Counterparty.name}</span>
             </div>
           )}
 
           <ProductionReadiness id={production.id} revision={JSON.stringify(production)} canAllocate={canEdit && canConfirmPartner && production.status==="planning" && production.materialMode==="our_materials"} />
-          {partnerMode && <p className="text-sm">{production.partnerMaterialsConfirmedAt ? "Наличие материалов партнёра подтверждено: "+new Date(production.partnerMaterialsConfirmedAt).toLocaleString("ru-RU") : "Наличие материалов партнёра не подтверждено"}</p>}
-          {canEdit && mutable && partnerMode && !production.partnerMaterialsConfirmedAt && canConfirmPartner && production.partnerId && <Button size="sm" variant="outline" disabled={updatingId!==null} onClick={()=>updateProduction(production.id,{partnerMaterialsConfirmed:true})}>Подтвердить наличие материалов партнёра</Button>}
+          {partnerMode && <p className="min-w-0 break-words text-sm">{production.partnerMaterialsConfirmedAt ? "Наличие материалов партнёра подтверждено: "+new Date(production.partnerMaterialsConfirmedAt).toLocaleString("ru-RU") : "Наличие материалов партнёра не подтверждено"}</p>}
+          {canEdit && mutable && partnerMode && !production.partnerMaterialsConfirmedAt && canConfirmPartner && production.partnerId && <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 max-w-full whitespace-normal break-words py-2 text-center" disabled={updatingId!==null} onClick={()=>updateProduction(production.id,{partnerMaterialsConfirmed:true})}>Подтвердить наличие материалов партнёра</Button>}
           {canEdit && mutable && production.status==="planning" && !production.partnerConfirmedAt && !production.partnerMaterialsConfirmedAt && <label className="flex flex-wrap items-center gap-2 text-sm">Режим материалов
             <select className="max-w-full rounded border bg-background p-2" value={production.materialMode??"our_materials"} disabled={updatingId!==null} onChange={e=>updateProduction(production.id,{materialMode:e.target.value})}><option value="our_materials">Наши материалы</option><option value="partner_materials">Материалы партнёра</option></select></label>}
           {/* Progress Bar */}
