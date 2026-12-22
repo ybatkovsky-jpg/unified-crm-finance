@@ -315,7 +315,8 @@ with sync_playwright() as pw:
                 trigger=card.get_by_role("button",name=re.compile("Удалить наряд"))
                 trigger.focus()
                 page.keyboard.press("Enter")
-                dialog=page.get_by_role("alertdialog")
+                # Base UI AlertDialog currently exposes the dialog role.
+                dialog=page.locator('[data-slot="alert-dialog-content"][role="dialog"]')
                 dialog.wait_for()
                 for key in ["Tab"]*5+["Shift+Tab"]*5:
                     page.keyboard.press(key)
