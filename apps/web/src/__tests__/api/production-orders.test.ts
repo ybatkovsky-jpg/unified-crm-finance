@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
+  liveSession: vi.fn(),
   findProject: vi.fn(),
   create: vi.fn(),
   findProduction: vi.fn(),
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   processOutbox: vi.fn(),
 }))
 
-vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session }))
+vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session, getSessionForUpdate: mocks.liveSession }))
 vi.mock('@/lib/db/prisma', () => {
  const tx={counterparty:{findFirst:mocks.partner},project:{findFirst:mocks.findProject},production:{findFirst:mocks.findProduction,update:({where,data}:any)=>mocks.update(where.id,data)},$queryRaw:mocks.queryRaw}
  return {prisma:{...tx,$transaction:async(fn:any)=>fn(tx)}}
@@ -43,7 +44,8 @@ function request(method: 'POST' | 'PATCH', body: object) {
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.readiness.mockResolvedValue({productionFullyCovered:false})
-  mocks.session.mockResolvedValue({ id: 'supply-1', roleCodes: ['supply'] })
+  mocks.session.mockResolvedValue({ id: 'admin-1', roleCodes: ['admin'] })
+  mocks.liveSession.mockImplementation(() => mocks.session())
   mocks.findProject.mockResolvedValue({ id: 'project-1', managerId: 'manager-1' })
   mocks.findProduction.mockResolvedValue({
     id: 'production-1',
@@ -55,7 +57,7 @@ beforeEach(() => {
   })
 })
 
-it('позволяет снабженцу создать отдельные наряды с разными сроками и партнёрами', async () => {
+it('позволяет администратору создать отдельные наряды с разными сроками и партнёрами', async () => {
   mocks.createIdempotent.mockResolvedValueOnce({ production: { id: 'production-1' }, outboxId: null, replayed: false }).mockResolvedValueOnce({ production: { id: 'production-2' }, outboxId: null, replayed: false })
   const params = { params: Promise.resolve({ id: 'project-1' }) }
   const first = await POST(request('POST', { title: 'Корпус', partnerId: 'partner-1', plannedEndDate: '2026-12-18', idempotencyKey: 'production-order-test-key-0001' }), params)
@@ -65,7 +67,7 @@ it('позволяет снабженцу создать отдельные на
   expect(second.headers.get('Location')).toBe('/api/productions/production-2')
   expect(mocks.createIdempotent).toHaveBeenNthCalledWith(2, expect.objectContaining({
     projectId: 'project-1',
-    actorId: 'supply-1',
+    actorId: 'admin-1',
     idempotencyKey: 'production-order-test-key-0002',
     command: expect.objectContaining({ title: 'Столешница', partnerId: 'partner-2', plannedEndDate: new Date('2026-12-20') }),
   }))
@@ -138,4 +140,20 @@ it('allows confirmed partner activation without own allocation',async()=>{
 it('rejects combined partner confirmation and activation',async()=>{
  const r=await PATCH(request('PATCH',{status:'active',partnerMaterialsConfirmed:true}),{params:Promise.resolve({id:'production-1'})})
  expect(r.status).toBe(400);expect(mocks.update).not.toHaveBeenCalled()
+})
+
+it('denies revoked session before production mutation',async()=>{
+ mocks.liveSession.mockResolvedValue(null)
+ const r=await PATCH(request('PATCH',{status:'active'}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(401);expect(mocks.update).not.toHaveBeenCalled()
+})
+it('denies supply activation after live demotion',async()=>{
+ mocks.liveSession.mockResolvedValue({id:'admin-1',roleCodes:['supply']})
+ const r=await PATCH(request('PATCH',{status:'active'}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(403);expect(mocks.update).not.toHaveBeenCalled()
+})
+it('rejects mixed material and leadership fields for supply',async()=>{
+ mocks.session.mockResolvedValue({id:'supply-1',roleCodes:['supply']})
+ const r=await PATCH(request('PATCH',{materialsReceived:true,notes:'forbidden'}),{params:Promise.resolve({id:'production-1'})})
+ expect(r.status).toBe(403);expect(mocks.update).not.toHaveBeenCalled()
 })
