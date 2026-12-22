@@ -17,7 +17,7 @@ CREATE TABLE "ProductionMaterialAllocationHistory" (
  "beforeQuantityMicros"<>"afterQuantityMicros"))),
  FOREIGN KEY ("productionId","bomItemId") REFERENCES "ProductionMaterialAllocation"("productionId","bomItemId") ON DELETE RESTRICT ON UPDATE RESTRICT
 );
-CREATE INDEX "ProductionMaterialAllocationHistory_productionId_bomItemId_id_idx"
+CREATE INDEX "allocation_history_production_bom_id_idx"
  ON "ProductionMaterialAllocationHistory"("productionId","bomItemId","id");
 CREATE FUNCTION crm_d_allocation_history_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
