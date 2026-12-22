@@ -1,9 +1,9 @@
 # OPS-FIX-03E — authorization acceptance runbook
 
-Status: DRAFT / NOT READY. This document does not authorize deployment or acceptance.
+Status: PREPARATION COMPLETE FOR IMPLEMENTED LIVE SUBSET / NOT FULL E4 READY. This document does not authorize deployment or acceptance.
 Baseline: accepted D8 1e8a969cc42d93f3d11f192a6fda78ef7ff14924.
 Policy: docs/ops-fix-03/OPS-FIX-03E2-action-policy.md.
-Branch: wip/ops-fix-03e. Candidate SHA must be recorded after remaining gates close.
+Branch: wip/ops-fix-03e. Runtime baseline b24866f74fe632828c76f6962a609796f672bb78: owner reports tsc 0, 1586 passed / 10 skipped, 130 passed / 7 skipped files, Python compile 0.
 
 ## Preflight
 Use a disposable local PostgreSQL clone of the accepted D8 fixture. Never use production credentials, production DB, external SMTP/IMAP or production endpoints. Disable background integrations. Record exact SHA, database name, migration status, Node/PostgreSQL/Chrome versions and timezone. Preserve original D8 snapshot. No new E2 migration expected; verify rather than assume.
@@ -22,7 +22,7 @@ npx prisma generate
 npx tsc --noEmit --incremental false
 npx vitest run src/__tests__/production-actions.test.ts src/__tests__/api/warehouse-production-policy.test.ts src/__tests__/api/production-orders.test.ts src/__tests__/db/production-mail-date.test.ts
 npm test
-npm run build
+npx next build --webpack
 ```
 Record exit codes and complete logs. Do not treat expected counts as observed results.
 
@@ -46,3 +46,40 @@ After E3 UI alignment, use actual Chrome at 360/768/1440 widths for each role; i
 - Confirm all new code compiles and full regression passes on exact candidate.
 - Finalize executable live fixtures and evidence collection; this draft is a manual checklist, not an automated UAT harness.
 - Owner/local supervisor executes PostgreSQL/Chrome checks after candidate designation. No main merge, production deployment, E3/F/G or UAT08 closure from this document.
+
+
+## Executable local sequence (do not execute until full READY is authorized)
+Use the clean D8 history clone unified_crm_03e_verify, 81 applied migrations, 110 tables, empty allocation and allocation history. No migrate deploy is needed if status is current. Keep workers, scheduled jobs and external integrations stopped. Use a private local credentials directory outside the repository, restricted to the current Windows user. Set DATABASE_URL and OPS03E_DSN to the same loopback test DSN and a separate AUTH_SECRET. Set OPS03E_ENV_FILE to a new file in that private directory. Never include secrets in logs or evidence.
+
+```powershell
+# From apps/web after preflight, exact candidate checkout
+. ./scripts/opsfix03e-env.ps1
+python -m py_compile scripts/opsfix03e-live.py
+npx tsx scripts/opsfix03e-seed.ts
+# Stop on nonzero exit; restore pristine clone before retrying.
+. ./scripts/opsfix03e-env.ps1
+# Start in a separate terminal inheriting the same test environment:
+npx next start --hostname 127.0.0.1 --port 3173
+# In original terminal after confirming local health:
+python scripts/opsfix03e-live.py
+```
+
+Seed creates nine single-role users, two owned projects with locked BOMs, empty stock cards, synthetic supplier and unmatched mail with attachment. Harness creates stock intake, manual and purchase-request reservations through APIs. It uses read-only SQL for assertions. No real mail send or sync. Do not retry on a mutated clone. Stop on first unexpected HTTP status, assertion or timeout. Save stdout, exit codes, exact SHA, migration status and sanitized before/after counts. Never publish credentials, cookies or DB dumps.
+
+Required implemented live markers:
+- E4_OWNER_SCOPE_AND_ATOMIC_FIELDS_PASS
+- E4_MAIL_ATTACHMENT_SCOPE_PASS
+- E4_ROLE_MUTATION_DENIAL_PASS
+- E4_W_ADDRESSED_REPLAY_PASS
+- E4_W_CANCEL_RACE_PASS
+- E4_W_RESERVE_CANCEL_RACE_PASS
+- E4_INDEPENDENT_MANUAL_RESERVE_PASS
+- E4_INDEPENDENT_PURCHASE_RESERVE_PASS
+- E4_REVOKED_SESSION_REPLAY_PASS
+- E4_DEMOTED_ROLE_REPLAY_PASS
+- E4_ROLE_CHANGE_RACE_PASS
+- E4_W_COMPLETION_RACE_PASS
+
+Lock order reviewed for reservation: user administration/session -> financial writer -> idempotency -> production -> BOM -> project -> stock. Cancellation/completion release owned reservations under production/project then stock; release does not acquire BOM. BOM membership is rechecked before reserve replay. Actual contention evidence remains pending.
+
+Remaining coverage: assigned technologist and installer positive cases, foreign/mismatched stock/BOM, allocation contention, concurrent same-key replay, loopback SMTP/IMAP, full read-path audit and D8 live audit regression. Do not treat the twelve markers as complete E4 acceptance. E3 browser work remains separate. Exact candidate build and container CI pending. No main/fix/production changes.
