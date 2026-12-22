@@ -103,6 +103,47 @@ with sync_playwright() as pw:
                 finally:
                     ctx.close()
         print("E3_CHROME_ROLE_VIEWPORT_MATRIX_PASS",len(report))
+        # Positive manager date mutation and persisted readback, independently at each width.
+        for width in (360,768,1440):
+            ctx = browser.new_context(viewport={"width":width,"height":900},locale="ru-RU")
+            try:
+                login(ctx,"OPS03E_M","manager_designer")
+                project,pid,sid = fixtures[0]
+                page = ctx.new_page()
+                page.goto(origin+"/projects/"+project,wait_until="networkidle")
+                card = page.locator(f'[data-production-id="{pid}"]')
+                card.wait_for()
+                start,end = {360:("2091-01-01","2091-01-03"),768:("2091-02-01","2091-02-03"),1440:("2091-03-01","2091-03-03")}[width]
+                card.get_by_label("Плановое начало").fill(start)
+                card.get_by_label("Плановое окончание").fill(end)
+                with page.expect_response(lambda r:r.url==origin+"/api/productions/"+pid and r.request.method=="PATCH") as pending:
+                    card.get_by_role("button",name="Сохранить плановые даты").click()
+                assert pending.value.status==200
+                saved=call(ctx,"GET","/api/productions/"+pid)
+                assert saved["plannedStartDate"][:10]==start and saved["plannedEndDate"][:10]==end
+                page.reload(wait_until="networkidle")
+                card.wait_for()
+                assert card.get_by_label("Плановое начало").input_value()==start
+                assert card.get_by_label("Плановое окончание").input_value()==end
+                page.screenshot(path=str(out/f"manager-dates-{width}.png"),animations="disabled")
+                report.append({"case":"manager-dates-persisted","width":width,"status":"PASS"})
+                # Navigate to the other manager's order; no foreign production data may render.
+                foreign_project,foreign_pid,_=fixtures[1]
+                exposed=[]
+                def inspect(response):
+                    if response.url.startswith(origin+"/api/") and "production" in response.url and response.ok:
+                        exposed.append(response.url)
+                page.on("response",inspect)
+                page.goto(origin+"/projects/"+foreign_project,wait_until="networkidle")
+                assert page.locator(f'[data-production-id="{foreign_pid}"]').count()==0
+                assert not any(foreign_project in url or foreign_pid in url for url in exposed)
+                response=ctx.request.get(origin+"/api/productions/"+foreign_pid)
+                assert response.status==404
+                report.append({"case":"manager-foreign-navigation","width":width,"status":"PASS"})
+            finally:
+                ctx.close()
+        print("E3_CHROME_MANAGER_WRITE_FOREIGN_PASS",6)
+
     finally:
         browser.close()
         (out/"report.json").write_text(json.dumps({"sha":sha,"report":report},indent=2),encoding="utf-8")
