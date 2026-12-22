@@ -243,19 +243,21 @@ await supplyCall(topUrl+'/mail',{action:'confirm-date',date:agreedDate})
 const confirmed = (await supplyCall(prefix+'/productions')).find(item => item.id === top.id)
 assert.equal(confirmed.plannedEndDate.slice(0, 10), agreedDate)
 assert.ok(confirmed.partnerConfirmedAt)
-await supplyCall(plateUrl,{status:'active'},409,'PATCH')
+await supplyCall(plateUrl,{status:'active'},403,'PATCH')
+await call(plateUrl,{status:'active'},409,'PATCH')
 await supplyCall(plateUrl,{materialsReceived:true},200,'PATCH')
-await supplyCall(plateUrl,{status:'active'},409,'PATCH')
+await call(plateUrl,{status:'active'},409,'PATCH')
 const dStock=await supplyCall('/api/warehouse',{name:specificationItem.name,article:specificationItem.article,unit:specificationItem.unit,quantity:2},201)
 await supplyCall(plateUrl+'/allocation',{bomItemId:specificationItem.id,quantity:2},200,'PUT')
-await supplyCall(plateUrl,{status:'active'},409,'PATCH')
+await call(plateUrl,{status:'active'},409,'PATCH')
 await supplyCall(plateUrl+'/reserve',{warehouseItemId:dStock.id,bomItemId:specificationItem.id,quantity:2,reason:'D smoke own coverage',idempotencyKey:'smoke-d-reserve-'+stamp},201)
 assert.equal((await supplyCall(plateUrl+'/readiness')).productionFullyCovered,true)
-await supplyCall(topUrl,{status:'active'},409,'PATCH')
+await call(topUrl,{status:'active'},409,'PATCH')
 await supplyCall(topUrl,{partnerMaterialsConfirmed:true},200,'PATCH')
 for(const url of [plateUrl,topUrl]){
- await supplyCall(url,{status:'active'},200,'PATCH')
- await supplyCall(url,{status:'completed'},409,'PATCH')
+ for(const status of ['active','paused','completed']) await supplyCall(url,{status},403,'PATCH')
+ await call(url,{status:'active'},200,'PATCH')
+ await call(url,{status:'completed'},409,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
@@ -278,13 +280,14 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  const noReply=await snapshot(plate.id)
  await supplyCall(plateUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
  assert.deepEqual(await snapshot(plate.id),noReply)
- await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ await call(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
  const before=await snapshot(top.id)
  await confirm('2099-06-20',401,{})
- await confirm('2099-06-20',404,otherManagerAuth)
+ await confirm('2099-06-20',403,otherManagerAuth)
  for(const date of ['2099-02-29','2099-05-31','2099-06-20T00:00:00Z',null])await confirm(date,400)
  assert.deepEqual(await snapshot(top.id),before)
- await confirm('2099-06-20',200,managerAuth)
+ await confirm('2099-06-20',403,managerAuth)
+ await confirm('2099-06-20',200)
  const confirmed=await snapshot(top.id)
  assert.equal(confirmed.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
  assert.ok(confirmed.partnerConfirmedAt)
@@ -292,8 +295,8 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  // Both operations are valid against the initial row, but mutually incompatible.
  // Exercise both serial orders explicitly, then race two actual HTTP writers.
  for(const first of ['patch','mail','race']){
-   await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
-   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
+   await call(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
    const mail=()=>fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
    let responses
    if(first==='patch')responses=[await patch(),await mail()]
@@ -307,7 +310,7 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  }
  // Deterministically hold the same row lock while changing the start date.
  // The request may read the old row before waiting; it must re-read after lock.
- await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ await call(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
  let pending
  await mailDb.$transaction(async tx=>{
    await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${top.id} FOR UPDATE`
@@ -322,7 +325,7 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  assert.equal(after.plannedStartDate.toISOString().slice(0,10),'2099-06-25')
  assert.equal(after.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
  // Restore the original fixture dates through the same validated API.
- await supplyCall(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
+ await call(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
  await confirm(agreedDate)
  console.log('E04-06: real incoming mail, no-reply and RBAC denial, calendar/range validation, both serial orders and concurrent date changes verified.')
  }finally{await mailDb.$disconnect()}
@@ -337,22 +340,22 @@ async function finishFactoryStages(url) {
  const first='/api/stages/'+rows.find(r=>r.code===codes[0]).id
  await call(first,undefined,409,'DELETE')
  await call(first,{code:'REPLACED'},409,'PATCH')
- await supplyCall(url,{progress:100},409,'PATCH')
- await supplyCall(url,{status:'completed'},409,'PATCH')
- await supplyCall(url,undefined,409,'DELETE')
+ await call(url,{progress:100},409,'PATCH')
+ await call(url,{status:'completed'},409,'PATCH')
+ await call(url,undefined,409,'DELETE')
  assert.deepEqual(await supplyCall(url),before)
  for(const code of codes){
    const path='/api/stages/'+rows.find(r=>r.code===code).id
    await call(path,{status:'active'},200,'PATCH')
-   if(code==='UPAKOVKA') await supplyCall(url,{status:'completed'},409,'PATCH')
+   if(code==='UPAKOVKA') await call(url,{status:'completed'},409,'PATCH')
    const stage=await call(path,{status:'completed'},200,'PATCH')
    assert.ok(stage.completedAt)
  }
- await supplyCall(url,{status:'completed',materialMode:'our_materials'},409,'PATCH')
+ await call(url,{status:'completed',materialMode:'our_materials'},409,'PATCH')
 }
 for(const url of [plateUrl,topUrl]){
  await finishFactoryStages(url)
- const finished=await supplyCall(url,{status:'completed'},200,'PATCH')
+ const finished=await call(url,{status:'completed'},200,'PATCH')
  assert.equal(finished.progress,100)
  assert.ok(finished.actualEndDate)
  const snapshot=await supplyCall(url)
@@ -362,9 +365,9 @@ for(const url of [plateUrl,topUrl]){
  for(const body of [{status:'completed'},{status:'active'},{progress:100},{notes:'late'},
    {type:'COUNTERTOP',plannedEndDate:'2099-01-02'},{materialMode:'partner_materials'},
    {partnerId:null},{attributes:{test:true}},{materialsReceived:true}]){
-   await supplyCall(url,body,409,'PATCH')
+   await call(url,body,409,'PATCH')
  }
- await supplyCall(url,undefined,409,'DELETE')
+ await call(url,undefined,409,'DELETE')
  await supplyCall(url+'/mail',{action:'confirm-date',date:agreedDate},409)
  await call(url+'/stages',{code:'late',name:'Late',order:10},409,'POST')
  await call('/api/stages/'+external[0].id,{status:'completed'},409,'PATCH')
@@ -685,7 +688,7 @@ for(const stage of details.stages) await call(prefix+'/stages/'+stage.id,{status
 const stageProbe=(details.stages ?? details.ProjectStage)[0]
 const stagePath=prefix+'/stages/'+stageProbe.id
 const stageWrite=(body,headers=auth)=>fetch(new URL(stagePath,base),{method:'PATCH',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)})
-await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH',managerAuth)
+await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH'
 await call(stagePath,{startDate:'2099-07-01'},400,'PATCH',managerAuth)
 await call(stagePath,{endDate:'2099-05-31'},400,'PATCH',managerAuth)
 await call(stagePath,{startDate:'2099-02-29'},400,'PATCH',managerAuth)
@@ -695,7 +698,7 @@ await call(stagePath,{status:'blocked'},404,'PATCH',otherManagerAuth)
 await call(stagePath,{status:'blocked'},401,'PATCH',{})
 const resetStage=await call(stagePath,{status:'blocked'},200,'PATCH',managerAuth)
 assert.equal(resetStage.completedAt,null)
-const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
+const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH'
 assert.ok(restoredStage.completedAt)
 const dates=await Promise.all([stageWrite({startDate:'2099-06-25'}),stageWrite({endDate:'2099-06-20'})])
 assert.deepEqual(dates.map(x=>x.status).sort(),[200,400])
@@ -814,7 +817,7 @@ if(closeRace[0].status===200){
  closed=closeRaceBodies[0].data
 }else{
  assert.equal((await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id).status,'blocked')
- await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
+ await call(stagePath,{status:'completed'},200,'PATCH'
  closed=await call(prefix+'/complete',{})
 }
 const closedMailRecord=(await supplyCall(prefix+'/productions')).find(row=>row.id===top.id)
@@ -2413,7 +2416,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  ]){
    await call(url,body,401,method,{})
    const absentUrl=url.startsWith('/api/purchase-requests/group?bomId=')?'/api/purchase-requests/group?bomId='+crypto.randomUUID():url.replace(root,'/api/purchase-requests/'+crypto.randomUUID())
-    assert.deepEqual(await call(url,body,404,method,otherManagerAuth),await call(absentUrl,body,404,method,otherManagerAuth))
+    assert.deepEqual(await call(url,body,method==='POST'?403:404,method,otherManagerAuth),await call(absentUrl,body,404,method,otherManagerAuth))
  }
  assert.deepEqual(await stored(),initial);assert.equal((await logs()).length,0)
  assert.ok(!(await call('/api/purchase-requests',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===pr.id))
@@ -2478,8 +2481,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  }
  assert.equal((await call(stagesUrl,undefined,200,'GET',managerAuth)).length,8)
  await call(stageUrl,{status:'completed'},403,'PATCH',managerAuth)
- for(const body of [{name:'x'},{code:'x',name:'',order:9},{code:'x',name:'x',order:1.5},{code:'x',name:'x',order:9,productionId:order.id},{code:'x',name:'x',order:9,status:'fake'},{code:'x',name:'x',order:9,completedAt:'2026-12-01'}])await call(stagesUrl,body,400,'POST',managerAuth)
- const extra=await call(stagesUrl,{code:'extra',name:'Extra',order:9},201,'POST',managerAuth)
+ for(const body of [{name:'x'},{code:'x',name:'',order:9},{code:'x',name:'x',order:1.5},{code:'x',name:'x',order:9,productionId:order.id},{code:'x',name:'x',order:9,status:'fake'},{code:'x',name:'x',order:9,completedAt:'2026-12-01'}])await call(stagesUrl,body,400,'POST')
+ const extra=await call(stagesUrl,{code:'extra',name:'Extra',order:9},201,'POST')
  const extraUrl='/api/stages/'+extra.id
  await call(extraUrl,{startDate:'2026-02-30'},400,'PATCH')
  await call(extraUrl,{startDate:'2026-12-20',endDate:'2026-12-19'},400,'PATCH')
@@ -2487,16 +2490,16 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.ok(done.completedAt)
  await call(extraUrl,{status:'pending'},409,'PATCH')
  await call(extraUrl,undefined,409,'DELETE')
- for(const body of [{progress:-1},{progress:101},{progress:'NaN'},{progress:null},{plannedStartDate:'2026-02-30'},{plannedStartDate:'2026-12-20',plannedEndDate:'2026-12-19'},{status:'fake'}])await call(root,body,400,'PATCH',managerAuth)
- await call(root,{status:'active'},409,'PATCH',managerAuth)
- await call(root,{status:'active',materialsReceived:true},409,'PATCH',managerAuth)
+ for(const body of [{progress:-1},{progress:101},{progress:'NaN'},{progress:null},{plannedStartDate:'2026-02-30'},{plannedStartDate:'2026-12-20',plannedEndDate:'2026-12-19'},{status:'fake'}])await call(root,body,400,'PATCH')
+ await call(root,{status:'active'},409,'PATCH')
+ await call(root,{status:'active',materialsReceived:true},409,'PATCH')
  assert.equal((await debtDb.production.findUnique({where:{id:order.id}})).materialsReceivedAt,null)
- await call(root,{progress:25},200,'PATCH',managerAuth)
- await call(root,undefined,409,'DELETE',managerAuth)
+ await call(root,{progress:25},200,'PATCH')
+ await call(root,undefined,409,'DELETE')
  // Keep the terminal guard on the original order; use this isolated zero-value order for valid transitions.
  const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-closed-'+stamp}
  await supplyCall(prefix+'/productions',closedProductionPayload,409)
- await supplyCall(topUrl,{plannedEndDate:'2099-06-20'},409,'PATCH')
+ await call(topUrl,{plannedEndDate:'2099-06-20'},409,'PATCH')
  await supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
  await call('/api/contracts/'+c.id,{status:'signed'},200,'PATCH')
  const livePrefix='/api/projects/'+p.id
@@ -2525,27 +2528,27 @@ console.log('Last admin/director protection and concurrent deactivation verified
  console.log('OPS03C3_CANCEL',cancelOrder.id)
  const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials',partnerId:supplier.id,idempotencyKey:'smoke-prod-e04-race-'+stamp},201)
  const liveUrl='/api/productions/'+live.id
- await supplyCall(liveUrl,{status:'active'},409,'PATCH')
+ await call(liveUrl,{status:'active'},409,'PATCH')
  await supplyCall(liveUrl,{partnerMaterialsConfirmed:true},200,'PATCH')
- await supplyCall(liveUrl,{status:'active'},200,'PATCH')
+ await call(liveUrl,{status:'active'},200,'PATCH')
  await finishFactoryStages(liveUrl)
- await supplyCall(liveUrl,{status:'paused'},200,'PATCH')
- await supplyCall(liveUrl,{status:'completed'},409,'PATCH')
- await supplyCall(liveUrl,{status:'active'},200,'PATCH')
+ await call(liveUrl,{status:'paused'},200,'PATCH')
+ await call(liveUrl,{status:'completed'},409,'PATCH')
+ await call(liveUrl,{status:'active'},200,'PATCH')
  const racers=await Promise.all([{status:'paused'},{status:'completed'}].map(async body=>{
-   const res=await fetch(new URL(liveUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify(body)})
+   const res=await fetch(new URL(liveUrl,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify(body)})
    return {status:res.status,json:await res.json()}
  }))
  assert.deepEqual(racers.map(r=>r.status).sort(),[200,409],JSON.stringify(racers))
  let current=await debtDb.production.findUnique({where:{id:live.id}})
- if(current.status==='paused'){await supplyCall(liveUrl,{status:'active'},200,'PATCH');await supplyCall(liveUrl,{status:'completed'},200,'PATCH')}
+ if(current.status==='paused'){await call(liveUrl,{status:'active'},200,'PATCH');await call(liveUrl,{status:'completed'},200,'PATCH')}
  current=await debtDb.production.findUnique({where:{id:live.id}})
  assert.equal(current.status,'completed');assert.equal(current.progress,100);assert.ok(current.actualEndDate)
  console.log('E04_RESTORE '+p.id+' '+live.id)
- await supplyCall(liveUrl,{status:'active'},409,'PATCH')
- await supplyCall(liveUrl,{progress:99},409,'PATCH')
+ await call(liveUrl,{status:'active'},409,'PATCH')
+ await call(liveUrl,{progress:99},409,'PATCH')
  // Parent lock serializes stage completion against deletion.
- const race=await call(stagesUrl,{code:'race',name:'Race',order:10},201,'POST',managerAuth)
+ const race=await call(stagesUrl,{code:'race',name:'Race',order:10},201,'POST')
  const raceUrl='/api/stages/'+race.id
  const outcomes=await Promise.all([['PATCH',{status:'completed'}],['DELETE',undefined]].map(async([method,body])=>{
   const res=await fetch(new URL(raceUrl,base),{method,headers:{...auth,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})
@@ -2577,7 +2580,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal((await call(list,undefined,200,'GET',managerAuth)).length,1)
  assert.ok(!(await call('/api/deliveries',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===delivery.id))
  for(const body of [{status:'completed'},{cost:-1},{advancePercent:101},{advanceAmount:'5'},{plannedStartDate:'2099-02-29'},{cost:0.001}])await call(list,body,400,'POST',managerAuth)
- for(const body of [{cost:-1},{advancePercent:-1},{plannedStartDate:'invalid'},{actualEndDate:'2099-01-01'}])await call(root,body,400,'PATCH',managerAuth)
+ for(const body of [{cost:-1},{advancePercent:-1},{plannedStartDate:'invalid'},{actualEndDate:'2099-01-01'}])await call(root,body,400,'PATCH')
  const before=await debtDb.installation.findUnique({where:{id:inst.id}})
  await call(root+'/status',{status:'started'},409,'PATCH',managerAuth)
  await call(root+'/status',{status:'started',paymentExceptionReason:'not allowed'},403,'PATCH',managerAuth)
@@ -2627,8 +2630,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(created[1].json.data.id,id)
  assert.equal(await debtDb.acceptanceAct.count({where:{projectId:p.id}}),1)
  assert.equal((await call(url,undefined,200,'GET',techAuth)).id,id)
- await call(root,{notes:'draft'},200,'PATCH',managerAuth)
- for(const body of [{status:'signed'},{signedAt:'2099-01-01'},{signedById:'forged'},{signMethod:'invalid'}])await call(root,body,400,'PATCH',managerAuth)
+ await call(root,{notes:'draft'},200,'PATCH')
+ for(const body of [{status:'signed'},{signedAt:'2099-01-01'},{signedById:'forged'},{signMethod:'invalid'}])await call(root,body,400,'PATCH')
  await call(root+'/sign',{},404,'PATCH',installerAuth)
  await call(root+'/sign',{},404,'PATCH',otherManagerAuth)
  const results=await Promise.all([invoke(root+'/sign','PATCH',{signMethod:'paper',signedById:'forged'},managerAuth),invoke(root+'/sign','PATCH',{signMethod:'edo',signedById:'forged'},auth)])
@@ -2639,7 +2642,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.notEqual(stored.signedById,'forged')
  assert.equal(stored.signedAt.toISOString(),winner.signedAt)
  assert.equal(stored.signMethod,winner.signMethod)
- for(const body of [{notes:'changed'},{status:'draft'},{signMethod:'paper'},{actFileId:null},{signedAt:'2099-01-01'},{signedById:'forged'}])await call(root,body,409,'PATCH',managerAuth)
+ for(const body of [{notes:'changed'},{status:'draft'},{signMethod:'paper'},{actFileId:null},{signedAt:'2099-01-01'},{signedById:'forged'}])await call(root,body,409,'PATCH')
  await call(root,undefined,409,'DELETE',managerAuth)
  await call(root+'/sign',{},409,'PATCH',managerAuth)
  assert.deepEqual(await debtDb.acceptanceAct.findUnique({where:{id}}),stored)
