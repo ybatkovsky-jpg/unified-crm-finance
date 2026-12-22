@@ -65,10 +65,10 @@ async function lockedProduction(tx:Prisma.TransactionClient,id:string,actor:Sess
  if(actions.some(a=>!permitsProductionAction(actor,a,{...project,assigneeId})))throw new AccessError(403)
  return p
 }
-export function objectBody(value:unknown,keys:string[]):Record<string,unknown>{
+export function objectBody(value:unknown,keys:string[],rejectEmpty=false):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw new ValidationError('Укажите параметры операции.')
  const body=value as Record<string,unknown>
- if(!Object.keys(body).length)throw new ValidationError('Укажите параметры операции.')
+ if(rejectEmpty&&!Object.keys(body).length)throw new ValidationError('Укажите параметры операции.')
  if(Object.keys(body).some(k=>!keys.includes(k)))throw new ValidationError('Неизвестное поле запроса.')
  return body
 }
@@ -95,7 +95,7 @@ function requireEditable(status:string) {
 }
 const include={ProductionStage:{orderBy:{order:'asc' as const}},Counterparty:true}
 export async function updateProduction(id:string,actor:SessionUser,value:unknown){
- const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','partnerMaterialsConfirmed','notes','type','attributes'])
+ const b=objectBody(value,['status','progress','plannedStartDate','plannedEndDate','partnerId','materialMode','materialsReceived','partnerMaterialsConfirmed','notes','type','attributes'],true)
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
  actor=await freshProductionActor(tx,actor.id)
@@ -195,7 +195,7 @@ export async function deleteProduction(id:string,actor:SessionUser){
 }
 const stageStatuses=['pending','active','completed','blocked']
 export function stageFields(value:unknown,old?:ProductionStage){
- const b=objectBody(value,['code','name','order','status','startDate','endDate','completedAt','notes','assigneeId','delayReason','customReason','expectedCompletionDate'])
+ const b=objectBody(value,['code','name','order','status','startDate','endDate','completedAt','notes','assigneeId','delayReason','customReason','expectedCompletionDate'],true)
  const data:Record<string,unknown>={}
  for(const k of ['code','name'] as const){if(!old||b[k]!==undefined){if(typeof b[k]!=='string'||!(b[k] as string).trim())throw new ValidationError('Укажите '+k);data[k]=(b[k] as string).trim()}}
  if(!old||b.order!==undefined){if(typeof b.order!=='number'||!Number.isInteger(b.order)||b.order<0||b.order>2147483647)throw new ValidationError('Некорректный порядок этапа.');data.order=b.order}
