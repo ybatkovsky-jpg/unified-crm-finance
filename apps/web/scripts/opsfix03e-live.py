@@ -169,5 +169,28 @@ try:
     req(a,"POST",path3+"/cancel",dict(reason="E4 role race cleanup",idempotencyKey=key()))
     assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p3,))==[(0,)]
     print("E4_ROLE_CHANGE_RACE_PASS")
+    req(a,"PATCH","/api/users/"+e["OPS03E_W_ID"],dict(roleCodes=["storekeeper"]))
+    w=login("OPS03E_W","storekeeper")
+    p4,path4=create()
+    req(w,"POST",path4+"/reserve",reserve(),201)
+    req(a,"PATCH",path4,dict(status="active",materialsReceived=True))
+    for stage in req(a,"GET",path4).json()["data"]["ProductionStage"]:
+        if stage["code"] not in ("DOSTAVKA","MONTAZH"):
+            sp="/api/stages/"+stage["id"]
+            req(a,"PATCH",sp,dict(status="active"))
+            req(a,"PATCH",sp,dict(status="completed"))
+    issue4=dict(type="out",quantity=1,bomItemId=bom,productionId=p4,idempotencyKey=key())
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,w,"POST",wp,issue4,None)
+        y=pool.submit(req,roles["director"],"PATCH",path4,dict(status="completed"),None)
+        assert x.result().status_code in (201,409)
+        assert y.result().status_code==200
+    assert rows('SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0',(p4,))==[(0,)]
+    before=snapshot()
+    req(w,"POST",wp,{**issue4,"idempotencyKey":key()},409)
+    assert snapshot()==before
+    assert rows('SELECT to_jsonb(t)::text FROM "WarehouseReservation" t WHERE "warehouseItemId"=%s AND "productionId" IS NULL ORDER BY id',(stock,))==independent
+    assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
+    print("E4_W_COMPLETION_RACE_PASS")
 finally:
     db.close()
