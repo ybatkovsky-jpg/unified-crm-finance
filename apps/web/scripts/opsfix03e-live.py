@@ -36,6 +36,7 @@ try:
     a=login("ADMIN","admin")
     w=login("OPS03E_W","storekeeper")
     w2=login("OPS03E_W","storekeeper")
+    roles={role:login("OPS03E_"+short,role) for short,role in [("D","director"),("M","manager_designer"),("T","technologist"),("S","supply"),("I","installer"),("B","accountant")]}
     stock=e["OPS03E_STOCK_ID"]; bom=e["OPS03E_BOM_ITEM_ID"]; project=e["OPS03E_PROJECT_ID"]
     def create():
         pid=req(a,"POST","/api/projects/"+project+"/productions",dict(title="E4-"+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials"),201).json()["data"]["id"]
@@ -49,6 +50,13 @@ try:
     req(w,"GET",path,code=403)
     req(w,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=2),403)
     assert snapshot()==before
+    for role in ("manager_designer","technologist","installer","accountant"):
+        req(roles[role],"POST",path+"/reserve",reserve(),403)
+        req(roles[role],"PUT",path+"/allocation",dict(bomItemId=bom,quantity=2),403)
+    for role in ("manager_designer","technologist","supply","installer","accountant"):
+        req(roles[role],"PATCH",path,dict(status="active"),403)
+    assert snapshot()==before
+    print("E4_ROLE_MUTATION_DENIAL_PASS")
     cmd=reserve()
     rid=req(w,"POST",path+"/reserve",cmd,201).json()["reservationId"]
     before=snapshot()
@@ -74,5 +82,13 @@ try:
     assert rows('SELECT remaining FROM "WarehouseReservation" WHERE id=%s',(rid,))==[(0.0,)]
     assert rows('SELECT count(*) FROM "WarehouseItem" WHERE quantity<0 OR "reservedQty"<0 OR "availableQty"<0 OR abs(quantity-"reservedQty"-"availableQty")>=0.000001')==[(0,)]
     print("E4_W_CANCEL_RACE_PASS")
+    p2,path2=create()
+    with ThreadPoolExecutor(2) as pool:
+        x=pool.submit(req,w,"POST",path2+"/reserve",reserve(),None)
+        y=pool.submit(req,roles["director"],"POST",path2+"/cancel",dict(reason="E4 reserve race",idempotencyKey=key()),None)
+        assert x.result().status_code in (201,409)
+        assert y.result().status_code==200
+    assert rows(\'SELECT count(*) FROM "WarehouseReservation" WHERE "productionId"=%s AND remaining>0\',(p2,))==[(0,)]
+    print("E4_W_RESERVE_CANCEL_RACE_PASS")
 finally:
     db.close()
