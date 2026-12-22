@@ -218,7 +218,7 @@ export async function confirmProductionMailDate(id: string, value: unknown, acto
 export async function getProductionMailAttachment(id: string,actor:SessionUser) {
   const scope=productionActionScope(actor.roleCodes,'view')
   if(scope==='none')throw new NotFoundError('Вложение не найдено.')
-  return db.productionMailAttachment.findFirst({
+  return prisma.productionMailAttachment.findFirst({
     where: { id,Mail:{Production:{deletedAt:null,Project:{deletedAt:null,...(scope==='own'?{managerId:actor.id}:{})}}} },
     select: { name: true, content: true, Mail: { select: { productionId: true } } },
   })
