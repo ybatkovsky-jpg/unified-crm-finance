@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   liveSession: vi.fn(),
   findProject: vi.fn(),
+  findManyProductions: vi.fn(),
   create: vi.fn(),
   findProduction: vi.fn(),
   update: vi.fn(),
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/session', () => ({ getSession: mocks.session, getSessionForUpdate: mocks.liveSession }))
 vi.mock('@/lib/db/prisma', () => {
- const tx={counterparty:{findFirst:mocks.partner},project:{findFirst:mocks.findProject},production:{findFirst:mocks.findProduction,update:({where,data}:any)=>mocks.update(where.id,data)},$queryRaw:mocks.queryRaw}
+ const tx={counterparty:{findFirst:mocks.partner},project:{findFirst:mocks.findProject},production:{findMany:mocks.findManyProductions,findFirst:mocks.findProduction,update:({where,data}:any)=>mocks.update(where.id,data)},$queryRaw:mocks.queryRaw}
  return {prisma:{...tx,$transaction:async(fn:any)=>fn(tx)}}
 })
 vi.mock('@/lib/db/projects', () => ({ getProjectManagerId: async () => 'manager-1' }))
@@ -31,7 +32,7 @@ vi.mock('@/lib/db/production-integrity', () => ({
   processProductionOutbox: mocks.processOutbox,
 }))
 
-import { POST } from '@/app/api/projects/[id]/productions/route'
+import { GET, POST } from '@/app/api/projects/[id]/productions/route'
 import { PATCH } from '@/app/api/productions/[id]/route'
 
 function request(method: 'POST' | 'PATCH', body: object) {
@@ -156,4 +157,48 @@ it('rejects mixed material and leadership fields for supply',async()=>{
  mocks.session.mockResolvedValue({id:'supply-1',roleCodes:['supply']})
  const r=await PATCH(request('PATCH',{materialsReceived:true,notes:'forbidden'}),{params:Promise.resolve({id:'production-1'})})
  expect(r.status).toBe(403);expect(mocks.update).not.toHaveBeenCalled()
+})
+
+const collectionParams=()=>({params:Promise.resolve({id:'project-1'})})
+const collectionGet=()=>GET(new NextRequest('http://localhost/api/test'),collectionParams())
+const collectionPost=(body:object)=>POST(request('POST',{title:'E4',idempotencyKey:'production-order-test-key-0003',...body}),collectionParams())
+
+it('installer can list own production but cannot create',async()=>{
+ mocks.session.mockResolvedValue({id:'installer-1',roleCodes:['installer']})
+ mocks.findProject.mockResolvedValue({id:'project-1',managerId:'installer-1'})
+ mocks.findManyProductions.mockResolvedValue([{id:'production-1'}])
+ expect((await collectionGet()).status).toBe(200)
+ expect(mocks.findManyProductions).toHaveBeenCalledWith(expect.objectContaining({where:{projectId:'project-1',deletedAt:null,Project:{deletedAt:null,managerId:'installer-1'}}}))
+ expect((await collectionPost({})).status).toBe(403)
+ expect(mocks.createIdempotent).not.toHaveBeenCalled()
+})
+it('installer cannot list a foreign project',async()=>{
+ mocks.session.mockResolvedValue({id:'installer-1',roleCodes:['installer']})
+ mocks.findProject.mockResolvedValue(null)
+ expect((await collectionGet()).status).toBe(404)
+ expect(mocks.findManyProductions).not.toHaveBeenCalled()
+})
+it.each(['accountant','storekeeper'])('denies collection read and create to %s',async role=>{
+ mocks.session.mockResolvedValue({id:'user-1',roleCodes:[role]})
+ expect((await collectionGet()).status).toBe(403)
+ expect((await collectionPost({})).status).toBe(403)
+ expect(mocks.findManyProductions).not.toHaveBeenCalled()
+ expect(mocks.createIdempotent).not.toHaveBeenCalled()
+})
+it('rejects anonymous collection read and create',async()=>{
+ mocks.session.mockResolvedValue(null)
+ expect((await collectionGet()).status).toBe(401)
+ expect((await collectionPost({})).status).toBe(401)
+ expect(mocks.createIdempotent).not.toHaveBeenCalled()
+})
+it.each(['installer','accountant','technologist','storekeeper'])('denies create after live role changes to %s',async role=>{
+ mocks.liveSession.mockResolvedValue({id:'admin-1',roleCodes:[role]})
+ mocks.createIdempotent.mockImplementation(async options=>{
+  const tx={project:{findFirst:mocks.findProject},$queryRaw:mocks.queryRaw}
+  await options.authorizeSession(tx)
+  await options.authorize(tx,'project-1')
+  throw new Error('Forbidden creation reached persistence')
+ })
+ expect((await collectionPost({})).status).toBe(403)
+ expect(mocks.processOutbox).not.toHaveBeenCalled()
 })
