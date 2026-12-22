@@ -202,3 +202,31 @@ it.each(['installer','accountant','technologist','storekeeper'])('denies create 
  expect((await collectionPost({})).status).toBe(403)
  expect(mocks.processOutbox).not.toHaveBeenCalled()
 })
+
+describeCalendarParity()
+function describeCalendarParity(){
+ for(const value of ['2026-02-29','2026-04-31','2026-01-01T00:00:00Z','2026-01-01T00:00:00+10:00',42,true]){
+  it('rejects invalid planned date on create and PATCH: '+String(value),async()=>{
+   const create=await POST(request('POST',{title:'F2',plannedEndDate:value,idempotencyKey:'f2-calendar-test-key-0001'}),{params:Promise.resolve({id:'project-1'})})
+   const patch=await PATCH(request('PATCH',{plannedEndDate:value}),{params:Promise.resolve({id:'production-1'})})
+   expect([create.status,patch.status]).toEqual([400,400])
+   expect(mocks.createIdempotent).not.toHaveBeenCalled()
+   expect(mocks.update).not.toHaveBeenCalled()
+  })
+ }
+ it('rejects a partial PATCH before the persisted start date',async()=>{
+  mocks.findProduction.mockResolvedValue({id:'production-1',projectId:'project-1',status:'planning',materialMode:'our_materials',plannedStartDate:new Date('2028-03-01'),plannedEndDate:null})
+  const response=await PATCH(request('PATCH',{plannedEndDate:'2028-02-29'}),{params:Promise.resolve({id:'production-1'})})
+  expect(response.status).toBe(400)
+  expect(mocks.update).not.toHaveBeenCalled()
+ })
+ it('stores a valid leap date consistently on create and PATCH',async()=>{
+  mocks.createIdempotent.mockResolvedValue({production:{id:'production-1'},outboxId:null,replayed:false})
+  mocks.update.mockResolvedValue({id:'production-1',projectId:'project-1'})
+  const create=await POST(request('POST',{title:'F2',plannedEndDate:'2028-02-29',idempotencyKey:'f2-calendar-test-key-0002'}),{params:Promise.resolve({id:'project-1'})})
+  const patch=await PATCH(request('PATCH',{plannedEndDate:'2028-02-29'}),{params:Promise.resolve({id:'production-1'})})
+  expect([create.status,patch.status]).toEqual([201,200])
+  expect(mocks.createIdempotent).toHaveBeenCalledWith(expect.objectContaining({command:expect.objectContaining({plannedEndDate:new Date('2028-02-29T00:00:00Z')})}))
+  expect(mocks.update).toHaveBeenCalledWith('production-1',expect.objectContaining({plannedEndDate:new Date('2028-02-29T00:00:00Z')}))
+ })
+}
