@@ -1,0 +1,51 @@
+{
+  "gate": "G4-B0.1 contract follow-up",
+  "candidateSha": "c8aa944436d44d658b2221192075a6429d829221",
+  "runtimeBaselineSha": "a136bdfc82630187ba3d9889c99db4657cfd2233",
+  "readOnly": true,
+  "status": "ACCEPTED-WITH-FOLLOW-UP-PENDING-VERA",
+  "findings": {
+    "B01-FIN": {
+      "status": "HYPOTHESIS/PARTIAL",
+      "summary": "Unpaid invoice covering issued qty may be excluded from projectResult cost until payment; partial payment recognizes cash paid only; normal fully-paid path avoids double count; some legacy over-count edge cases listed."
+    },
+    "B02-STOCK": {
+      "status": "PARTIAL/POLICY REQUIRED",
+      "summary": "Out unitCost comes from BOM specification.price; direct receipt sets unitCost null; delivery receipt leaves it unset; no lot/FIFO/weighted-average or residual value model found."
+    },
+    "B03-RECEIPT": {
+      "status": "ABSENT for quantity-level partial receipt",
+      "summary": "Receive marks whole item received; invoice/delivery mapping requires all unreceived items with exact quantities; request-level partial status is not quantity-level split."
+    },
+    "B04-CLOSURE": {
+      "status": "SUPPORTED contract documented",
+      "summary": "Seven conditions verified; completion locked atomic completeWithCascade; final client payment, supplier payments and designer bonus paid must precede completion."
+    },
+    "B05-NOTIFY": {
+      "status": "SUPPORTED keyed paths / PARTIAL catalog",
+      "summary": "Event functions/call sites/recipients listed; notify dedupe only unread; task reminders dedupe read rows too; positive G4-08 fixture required; supplier mismatch call site absent."
+    },
+    "B06-PERIOD": {
+      "status": "SUPPORTED at trigger level / runtime probe pending",
+      "summary": "DB triggers guard Transaction, Invoice/Item, Delivery, Installation, DesignerBonus, CashFlowPayment, WarehouseTransaction, BOMItem, ProjectPayment, Project deletion; close/reopen exist; no storno/credit route found."
+    },
+    "B07-RBAC": {
+      "status": "SOURCE CLOSURE with residual UNVERIFIED",
+      "summary": "Contract POST admin-only; contract PATCH via CRM scope; transaction edit/delete restricted modifiers; approvals decide admin/director only; remaining unverified list explicit."
+    },
+    "B08-DATES": {
+      "status": "PARTIAL/POLICY REQUIRED",
+      "summary": "Production planned dates date-only UTC; stage parseDate accepts date or full ISO instant; server-clock overdue/reminders; reminder grace 24h; no explicit Asia/Vladivostok config found."
+    }
+  },
+  "ownerDecisionsStillOpen": [
+    "OWNER-01",
+    "OWNER-02",
+    "OWNER-03",
+    "OWNER-04",
+    "OWNER-05",
+    "OWNER-06",
+    "OWNER-07"
+  ],
+  "noRuntimeOrHarnessChanges": true
+}
