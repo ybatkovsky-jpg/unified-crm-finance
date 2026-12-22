@@ -1,0 +1,11 @@
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3167
+- Network:       http://127.0.0.1:3167
+✓ Ready in 700ms
+✓ Running next.config.ts took 90ms
+prisma:error 
+Invalid `prisma.warehouseTransaction.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })

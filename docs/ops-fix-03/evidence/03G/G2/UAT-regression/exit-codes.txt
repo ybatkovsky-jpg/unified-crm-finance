@@ -1,0 +1,6 @@
+candidate=c8aa944436d44d658b2221192075a6429d829221
+uat_runbook=0
+uat06=0 (10/10)
+uat07_api=0 (11/11)
+wh12_chrome=0 (14/14)
+total=35/35
