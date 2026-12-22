@@ -221,7 +221,13 @@ with sync_playwright() as pw:
                     assert card.get_by_role("button",name="Подтвердить наличие материалов партнёра").count()==int(allowed)
                     summary=card.get_by_text("Переписка по наряду",exact=True)
                     summary.focus()
-                    page.keyboard.press("Enter")
+                    with page.expect_response(lambda r:r.url==origin+"/api/productions/"+partner["id"]+"/mail" and r.request.method=="GET") as mail:
+                        page.keyboard.press("Enter")
+                    assert mail.value.status==200
+                    card.get_by_text("Переписки по наряду пока нет.",exact=True).wait_for(state="visible")
+                    if allowed:
+                        card.get_by_role("button",name="Отправить наряд").wait_for(state="visible")
+                        card.get_by_role("button",name="Проверить ответы").wait_for(state="visible")
                     assert card.get_by_role("button",name="Отправить наряд").count()==int(allowed)
                     assert card.get_by_role("button",name="Проверить ответы").count()==int(allowed)
                     page.screenshot(path=str(out/f"partner-mail-{prefix}.png"),animations="disabled")
