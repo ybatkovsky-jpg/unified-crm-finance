@@ -37,7 +37,7 @@ describe('cancelProduction orchestration',()=>{
  })
  it('rejects revoked session before replay lookup',async()=>{
   m.session.mockResolvedValue(null)
-  await expect(cancelProduction(input,deps)).rejects.toMatchObject({statusCode:401})
+  await expect(cancelProduction(input,deps)).rejects.toMatchObject({status:401})
   expect(tx.productionCancellation.findUnique).not.toHaveBeenCalled()
   expect(deps.lockFinancialWriter).not.toHaveBeenCalled()
  })
