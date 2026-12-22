@@ -13,6 +13,10 @@ project=e["OPS03C_PROJECT_ID"]; bom=e["OPS03C4_BOM_ITEM_ID"]; stock=e["OPS03C4_S
 db=psycopg2.connect(dsn); db.set_session(readonly=True,autocommit=True)
 with db.cursor() as c:
     c.execute("select current_database()"); assert c.fetchone()==("unified_crm_03d_verify",)
+    c.execute('SELECT i.name,i.unit FROM "BOMItem" i JOIN "BOM" b ON b.id=i."bomId" WHERE i.id=%s AND b."projectId"=%s',(bom,project))
+    target=c.fetchone(); assert target is not None, "Selected BOM item must belong to fixture project"
+    c.execute('SELECT count(*) FROM "BOMItem" i JOIN "BOM" b ON b.id=i."bomId" WHERE b."projectId"=%s AND i.name=%s AND i.unit=%s',(project,*target))
+    assert c.fetchone()==(1,), "Selected BOM name/unit must uniquely identify visible row"
 s=requests.Session(); s.trust_env=False
 def req(m,p,b=None,code=200):
     r=s.request(m,origin+p,json=b,headers={"Origin":origin},timeout=30,allow_redirects=False)
@@ -42,7 +46,8 @@ try:
         details=card.locator("details").filter(has_text="Обеспеченность материалами")
         details.locator("summary").click()
         line=details.locator("div.rounded.border").filter(has=page.get_by_text("Собственное обеспечение наряда",exact=True))
-        # Fixture deliberately contains exactly one BOM row.
+        line=line.filter(has=page.get_by_text(f"{target[0]} ({target[1]})",exact=True))
+        # Scope every allocation and readiness assertion to the selected BOM row.
         expect(line).to_have_count(1)
         def capture(target,phase):
             for width in (360,768,1440):
@@ -52,7 +57,7 @@ try:
                 assert dims["scroll"]<=dims["client"]+1 and dims["left"]>=-1 and dims["right"]<=width+1,(phase,width,dims)
                 fn=phase+"-"+str(width)+".png"; target.screenshot(path=str(out/fn),animations="disabled")
                 evidence["captures"].append(dict(phase=phase,width=width,file=fn,**dims)); save()
-        expect(details.get_by_text("Потребность наряда не распределена. Процент не рассчитывается.")).to_be_visible()
+        expect(line.get_by_text("Потребность наряда не распределена. Процент не рассчитывается.")).to_be_visible()
         capture(details,"unallocated")
         line.get_by_label("Выделенная потребность").fill("2")
         with page.expect_response(lambda r:r.url==origin+path+"/allocation" and r.request.method=="PUT") as ev:
@@ -60,11 +65,11 @@ try:
         assert ev.value.status==200; evidence["writes"].append(200)
         reserve(1)
         details.get_by_role("button",name="Обновить обеспеченность").click()
-        expect(details.get_by_text(re.compile("Покрытие: 50\\.0%"))).to_be_visible()
+        expect(line.get_by_text(re.compile("Выделено:.*Покрытие: 50\\.0%"))).to_be_visible()
         capture(details,"partial")
         reserve(1)
         details.get_by_role("button",name="Обновить обеспеченность").click()
-        expect(details.get_by_text(re.compile("Покрытие: 100\\.0%")).last).to_be_visible()
+        expect(line.get_by_text(re.compile("Выделено:.*Покрытие: 100\\.0%"))).to_be_visible()
         assert req("GET",path+"/readiness")["data"]["productionFullyCovered"] is True
         capture(details,"full")
         button=pc.get_by_role("button",name="Подтвердить наличие материалов партнёра")
