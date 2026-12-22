@@ -10,7 +10,6 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import { productions } from '@/lib/db/production'
 import { createProductionIdempotent, processProductionOutbox } from '@/lib/db/production-integrity'
 import { prisma } from '@/lib/db/prisma'
 import { productionActionScope, permitsProductionAction } from '@/lib/auth/production-actions'
@@ -42,14 +41,14 @@ export async function GET(
     if (denied || !session) return denied!
     const { id: projectId } = await params
 
-    // Verify project exists
-    const project = await prisma.project.findFirst({
+    const projectProductions = await prisma.$transaction(async tx => {
+    const project = await tx.project.findFirst({
       where: { id: projectId, ...productionProjectScope(session) },
     })
 
-    if (!project) return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
+    if (!project) throw new NotFoundError('Заказ не найден.')
 
-    const projectProductions = await productions.findMany({
+    return tx.production.findMany({
       where: { projectId, deletedAt:null, Project:productionProjectScope(session) },
       include: {
         ProductionStage: {
@@ -60,6 +59,7 @@ export async function GET(
       orderBy: { createdAt: 'desc' },
     })
 
+    }, {isolationLevel:'RepeatableRead'})
     return NextResponse.json({ data: projectProductions })
   } catch (error) {
     return productionError(error,'fetch productions')
