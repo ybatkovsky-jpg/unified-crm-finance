@@ -1,6 +1,6 @@
 # OPS-FIX-03G G4.0 — Integrated UAT design / catalog (DRAFT FOR VERA APPROVAL)
 
-Status: **G4.0/B0/B0.1 ACCEPTED; G4-01A Core Flow ACCEPTED/CLOSED (API/DB only) at `db13ea41...`; G4-01B.0 Financial Diagnostics design ACCEPTED WITH CONDITIONS; G4-01B.1 diagnostic harness implemented test-only at `a0505bafc5648e1f185bb47edceb7839a168542d`, awaiting Vera review; G4-01B.2 execution, financial acceptance, G4-02…10 and G5 HOLD.** Runtime baseline `a136bdfc82630187ba3d9889c99db4657cfd2233` unchanged. G4-01A evidence under `G4.2/G4-01A/`; acceptance record [OPS-FIX-03G-G4-01A-acceptance.md](../../../OPS-FIX-03G-G4-01A-acceptance.md); diagnostics design under `G4-01B.0/`; G4-01B.1 implementation review under `G4-01B.1/`. Main/fix/prod/merge/deploy/UAT-08 untouched.
+Status: **G4.0/B0/B0.1 ACCEPTED; G4-01A Core Flow ACCEPTED/CLOSED (API/DB only) at `db13ea41...`; G4-01B.0 design ACCEPTED WITH CONDITIONS; G4-01B.1 RETURNED FOR CORRECTIONS; G4-01B.1A corrected test-only harness at `c81914a074faa4c40e4eb1cfbac11911524ef549` awaiting Vera review; G4-01B.2 execution, financial acceptance, G4-02…10 and G5 HOLD.** Runtime baseline `a136bdfc82630187ba3d9889c99db4657cfd2233` unchanged. G4-01A evidence under `G4.2/G4-01A/`; acceptance record [OPS-FIX-03G-G4-01A-acceptance.md](../../../OPS-FIX-03G-G4-01A-acceptance.md); diagnostics design under `G4-01B.0/`; initial implementation under `G4-01B.1/`; correction matrix and expanded pure tests under `G4-01B.1A/`. Main/fix/prod/merge/deploy/UAT-08 untouched.
 
 Documents in this package:
 
