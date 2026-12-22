@@ -143,6 +143,46 @@ try:
     req(roles["supply"],"POST",path+"/mail",dict(action="attach",mailId=e["OPS03E_MAIL_ID"]),409)
     assert snapshot()==before
     print("E4_MAIL_ATTACHMENT_SCOPE_PASS")
+    # Real protocol roundtrip against the isolated local fixture only.
+    for name,value in {
+        "PRODUCTION_MAIL_LOCAL_TEST":"1",
+        "PRODUCTION_MAIL_SMTP_HOST":"127.0.0.1",
+        "PRODUCTION_MAIL_IMAP_HOST":"127.0.0.1",
+        "PRODUCTION_MAIL_SMTP_PORT":"2525",
+        "PRODUCTION_MAIL_IMAP_PORT":"2993",
+        "PRODUCTION_MAIL_ADDRESS":"factory@example.test",
+        "PRODUCTION_MAIL_USER":"e4",
+        "PRODUCTION_MAIL_PASSWORD":"e4-local-only",
+    }.items():
+        assert e.get(name)==value, "Unsafe or missing loopback configuration: "+name
+    supply=roles["supply"]
+    mpid=req(a,"POST","/api/projects/"+project+"/productions",dict(title="E4 mail "+key(),idempotencyKey=key(),type="PLATE",materialMode="our_materials",partnerId=e["OPS03E_PARTNER_ID"]),201).json()["data"]["id"]
+    mailpath="/api/productions/"+mpid+"/mail"
+    mid=key()
+    send=dict(action="send",requestId=mid,note="E4 loopback")
+    before=snapshot()
+    for role in ("manager_designer","technologist","installer","accountant"):
+        req(roles[role],"POST",mailpath,send,403)
+        req(roles[role],"POST",mailpath,dict(action="sync"),403)
+    req(w,"POST",mailpath,send,403)
+    assert snapshot()==before
+    req(supply,"POST",mailpath,send,201)
+    assert rows('SELECT status FROM "ProductionMail" WHERE id=%s',(mid,))==[("sent",)]
+    before=snapshot()
+    req(supply,"POST",mailpath,send)
+    assert snapshot()==before
+    req(supply,"POST",mailpath,dict(action="sync"))
+    incoming=rows('SELECT id FROM "ProductionMail" WHERE "productionId"=%s AND direction=%s',(mpid,"incoming"))
+    assert len(incoming)==1
+    aid=rows('SELECT id FROM "ProductionMailAttachment" WHERE "mailId"=%s',(incoming[0][0],))[0][0]
+    assert req(manager,"GET","/api/productions/mail/attachments/"+aid).content==b"E4 loopback attachment"
+    req(foreign,"GET","/api/productions/mail/attachments/"+aid,code=404)
+    before=snapshot()
+    req(supply,"POST",mailpath,dict(action="sync"))
+    assert snapshot()==before
+    req(supply,"POST",mailpath,dict(action="confirm-date",date="2027-02-02"))
+    assert rows('SELECT count(*) FROM "ProductionHistory" WHERE "entityId"=%s AND action=%s',(incoming[0][0],"mail-receive"))==[(1,)]
+    print("E4_MAIL_LOOPBACK_AUTH_REPLAY_PASS")
     before=snapshot()
     req(w,"GET",path,code=403)
     req(w,"PUT",path+"/allocation",dict(bomItemId=bom,quantity=2),403)
