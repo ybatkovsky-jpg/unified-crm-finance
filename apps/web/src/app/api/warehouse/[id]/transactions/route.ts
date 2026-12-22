@@ -27,7 +27,10 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const body = await request.json()
+    const body = await request.json().catch(()=>null)
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['type','quantity','bomItemId','productionId','notes','idempotencyKey'].includes(k)))return NextResponse.json({error:'Validation failed',message:'Неизвестное поле или некорректный запрос.'},{status:400})
+    const headerKey=request.headers.get('idempotency-key')
+    if(body.idempotencyKey!==undefined&&(typeof body.idempotencyKey!=='string'||(headerKey!==null&&headerKey!==body.idempotencyKey)))return NextResponse.json({error:'Validation failed',message:'Некорректный или противоречивый ключ идемпотентности.'},{status:400})
     if (typeof body.type !== 'string' || typeof body.quantity !== 'number' || !Number.isFinite(body.quantity)) {
       return NextResponse.json(
         { error: 'Validation failed', message: 'type and quantity are required' },
@@ -50,7 +53,6 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       const forbidden = await requireBomAccess({ itemId: body.bomItemId }, 'write')
       if (forbidden) return forbidden
     }
-    if(body.reservationId!==undefined)return NextResponse.json({error:'Validation failed',message:'Отменяйте адресный резерв через заявку.'},{status:400})
     const input: TransactionInput = {
       type: body.type,
       quantity: body.quantity,
