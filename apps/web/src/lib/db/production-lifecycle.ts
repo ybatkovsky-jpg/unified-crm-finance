@@ -237,7 +237,7 @@ export async function mutateProductionStage(id:string,actor:SessionUser,value:un
  return prisma.$transaction(async extended=>{
  const tx=extended as unknown as Prisma.TransactionClient
  actor=await freshProductionActor(tx,actor.id)
- const actions=remove?['stageStructure'] as ProductionAction[]:stagePatchRequiredActions(objectBody(value,['code','name','order','status','startDate','endDate','completedAt','notes','assigneeId','delayReason','customReason','expectedCompletionDate']))
+ const actions=remove?['stageStructure'] as ProductionAction[]:stagePatchRequiredActions(objectBody(value,['code','name','order','status','startDate','endDate','completedAt','notes','assigneeId','delayReason','customReason','expectedCompletionDate'],true))
  if(!actions)throw new ValidationError('Некорректная операция.')
  if(!actions.length||actions.some(a=>productionActionScope(actor.roleCodes,a)==='none'))throw new AccessError(403)
     await lockFinancialWriter(tx)
