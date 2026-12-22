@@ -1,4 +1,4 @@
-"""E3 read-only browser matrix after synthetic fixture setup. Disposable DB only."""
+"""E3 browser matrix and real UI mutations. Disposable DB and loopback mail only."""
 import os
 import json
 import re
@@ -15,6 +15,17 @@ assert env["DATABASE_URL"] == env["OPS03E_DSN"]
 dsn = urlsplit(env["DATABASE_URL"])
 assert dsn.hostname == "127.0.0.1" and dsn.path == "/unified_crm_03e_verify"
 assert not dsn.query and not dsn.fragment
+for name,value in {
+    "PRODUCTION_MAIL_LOCAL_TEST":"1",
+    "PRODUCTION_MAIL_SMTP_HOST":"127.0.0.1",
+    "PRODUCTION_MAIL_IMAP_HOST":"127.0.0.1",
+    "PRODUCTION_MAIL_SMTP_PORT":"2525",
+    "PRODUCTION_MAIL_IMAP_PORT":"2993",
+    "PRODUCTION_MAIL_ADDRESS":"factory@example.test",
+    "PRODUCTION_MAIL_USER":"e4",
+    "PRODUCTION_MAIL_PASSWORD":"e4-local-only",
+}.items():
+    assert env.get(name)==value, "Unsafe or missing loopback configuration: "+name
 root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 assert sha == env["OPS03E_SHA"]
@@ -335,6 +346,128 @@ with sync_playwright() as pw:
             finally:
                 ctx.close()
             print("E3_CHROME_KEYBOARD_FOCUS_PASS",1)
+            # Final UI mail mutations: existing loopback generates a referenced reply.
+            ctx=browser.new_context(viewport={"width":768,"height":900},locale="ru-RU")
+            try:
+                login(ctx,"OPS03E_S","supply")
+                page=ctx.new_page()
+                page.goto(origin+"/projects/"+projects[0],wait_until="networkidle")
+                card=page.locator(f'[data-production-id="{partner["id"]}"]')
+                card.wait_for()
+                mailpath="/api/productions/"+partner["id"]+"/mail"
+                def open_mail():
+                    with page.expect_response(lambda r:r.url==origin+mailpath and r.request.method=="GET") as pending:
+                        card.get_by_text("Переписка по наряду",exact=True).click()
+                    assert pending.value.status==200
+                def mail_action(label,action,code):
+                    with page.expect_response(lambda r:r.url==origin+mailpath and r.request.method=="POST" and r.request.post_data_json.get("action")==action) as pending:
+                        card.get_by_role("button",name=label,exact=True).click()
+                    assert pending.value.status==code
+                    return pending.value.json()["data"]
+                open_mail()
+                note="E3 final UI "+str(uuid.uuid4())
+                card.get_by_label("Уточнение к письму").fill(note)
+                sent=mail_action("Отправить наряд","send",201)
+                assert sent["status"]=="sent"
+                card.get_by_text(note,exact=False).wait_for(state="visible")
+                saved=call(admin,"GET",mailpath)["messages"]
+                assert sum(m["id"]==sent["id"] and m["status"]=="sent" and note in m["body"] for m in saved)==1
+                page.screenshot(path=str(out/"final-mail-send.png"),animations="disabled")
+                report.append({"case":"mail-ui-send-persisted","status":"PASS"})
+                mail_action("Проверить ответы","sync",200)
+                card.get_by_text("E4 synthetic confirmation",exact=True).wait_for(state="visible")
+                incoming=[m for m in call(admin,"GET",mailpath)["messages"] if m["direction"]=="incoming" and m["body"].strip()=="E4 synthetic confirmation"]
+                assert len(incoming)==1
+                assert len(incoming[0]["Attachment"])==1
+                page.screenshot(path=str(out/"final-mail-sync.png"),animations="disabled")
+                report.append({"case":"mail-ui-sync-persisted","status":"PASS"})
+                unmatched=call(admin,"GET",mailpath)["unmatched"]
+                seedmail=next(m for m in unmatched if m["id"]==env["OPS03E_MAIL_ID"])
+                card.get_by_text(re.compile("Письма без наряда")).click()
+                row=card.locator("li").filter(has=page.get_by_text(seedmail["subject"],exact=True))
+                with page.expect_response(lambda r:r.url==origin+mailpath and r.request.method=="POST" and r.request.post_data_json.get("action")=="attach") as pending:
+                    row.get_by_role("button",name="Привязать к этому наряду").click()
+                assert pending.value.status==200
+                card.locator("article").get_by_text(seedmail["subject"],exact=True).wait_for(state="visible")
+                page.reload(wait_until="networkidle")
+                card.wait_for()
+                open_mail()
+                card.locator("article").get_by_text(seedmail["subject"],exact=True).wait_for(state="visible")
+                saved=call(admin,"GET",mailpath)
+                assert sum(m["id"]==seedmail["id"] for m in saved["messages"])==1
+                assert not any(m["id"]==seedmail["id"] for m in saved["unmatched"])
+                page.screenshot(path=str(out/"final-mail-attach.png"),animations="disabled")
+                report.append({"case":"mail-ui-attach-reload","status":"PASS"})
+            finally:
+                ctx.close()
+            print("E3_CHROME_FINAL_MAIL_MUTATIONS_PASS",3)
+            # Forbidden fresh roles have no control; direct authenticated request must be 403.
+            # A real stale supply UI click after demotion must be 401 with visible feedback.
+            for prefix,role in (("OPS03E_M","manager_designer"),("OPS03E_T","technologist")):
+                target=call(admin,"POST","/api/projects/"+projects[0]+"/productions",{"title":"E3 denial "+str(uuid.uuid4()),"type":"PLATE","materialMode":"partner_materials","partnerId":env["OPS03E_PARTNER_ID"],"idempotencyKey":str(uuid.uuid4())})
+                endpoint="/api/productions/"+target["id"]
+                before=call(admin,"GET",endpoint)
+                ctx=browser.new_context(viewport={"width":768,"height":900},locale="ru-RU")
+                try:
+                    login(ctx,prefix,role)
+                    page=ctx.new_page()
+                    page.goto(origin+"/projects/"+projects[0],wait_until="networkidle")
+                    card=page.locator(f'[data-production-id="{target["id"]}"]')
+                    card.wait_for()
+                    assert card.get_by_role("button",name="Подтвердить наличие материалов партнёра").count()==0
+                    denied=ctx.request.patch(origin+endpoint,data={"partnerMaterialsConfirmed":True},headers={"Origin":origin})
+                    assert denied.status==403
+                    assert call(admin,"GET",endpoint)==before
+                finally:
+                    ctx.close()
+                ctx=browser.new_context(viewport={"width":768,"height":900},locale="ru-RU")
+                try:
+                    login(ctx,"OPS03E_S","supply")
+                    page=ctx.new_page()
+                    page.goto(origin+"/projects/"+projects[0],wait_until="networkidle")
+                    card=page.locator(f'[data-production-id="{target["id"]}"]')
+                    button=card.get_by_role("button",name="Подтвердить наличие материалов партнёра")
+                    button.wait_for(state="visible")
+                    try:
+                        call(admin,"PATCH","/api/users/"+env["OPS03E_S_ID"],{"roleCodes":[role]})
+                        with page.expect_response(lambda r:r.url==origin+endpoint and r.request.method=="PATCH") as pending:
+                            button.click()
+                        assert pending.value.status==401
+                        denial=card.locator('p[role="alert"]').filter(has_text=re.compile(r"\S"))
+                        denial.wait_for(state="visible")
+                        assert call(admin,"GET",endpoint)==before
+                        page.screenshot(path=str(out/f"final-partner-denial-{role}.png"),animations="disabled")
+                        report.append({"case":"partner-confirmation-denial","role":role,"status":"PASS"})
+                    finally:
+                        call(admin,"PATCH","/api/users/"+env["OPS03E_S_ID"],{"roleCodes":["supply"]})
+                finally:
+                    ctx.close()
+            print("E3_CHROME_FINAL_PARTNER_DENIAL_PASS",2)
+            # Actual assigned technologist execution on the activated warehouse fixture.
+            project,pid,sid=fixtures[0]
+            ctx=browser.new_context(viewport={"width":768,"height":900},locale="ru-RU")
+            try:
+                login(ctx,"OPS03E_T","technologist")
+                page=ctx.new_page()
+                page.goto(origin+"/projects/"+project,wait_until="networkidle")
+                card=page.locator(f'[data-production-id="{pid}"]')
+                card.get_by_text("Этапы наряда",exact=True).click()
+                stage=card.locator(f'[data-production-stage-id="{sid}"]')
+                for label,status in (("Начать этап","active"),("Завершить этап","completed")):
+                    with page.expect_response(lambda r:r.url==origin+"/api/stages/"+sid and r.request.method=="PATCH") as pending:
+                        stage.get_by_role("button",name=label,exact=True).click()
+                    assert pending.value.status==200
+                    saved=next(x for x in call(admin,"GET","/api/productions/"+pid)["ProductionStage"] if x["id"]==sid)
+                    assert saved["status"]==status and saved["assigneeId"]==env["OPS03E_T_ID"]
+                page.reload(wait_until="networkidle")
+                card.get_by_text("Этапы наряда",exact=True).click()
+                stage.get_by_text("Завершён",exact=True).wait_for(state="visible")
+                page.screenshot(path=str(out/"final-technologist-stage.png"),animations="disabled")
+                report.append({"case":"technologist-assigned-stage-execution","status":"PASS"})
+            finally:
+                ctx.close()
+            print("E3_CHROME_FINAL_TECH_STAGE_PASS",1)
+
 
 
 
