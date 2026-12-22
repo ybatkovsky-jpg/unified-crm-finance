@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow'
 import { NextResponse } from 'next/server'
-import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { productionError, AccessError, objectBody } from '@/lib/db/production-lifecycle'
 import { requireSectionWrite } from '@/lib/auth/permissions'
-import { canManageProduction } from '@/lib/auth/roles'
+import { productionActionScope } from '@/lib/auth/production-actions'
 import { getSession } from '@/lib/auth/session'
 import { ValidationError } from '@/lib/db/errors'
 import { requireOrderKickoff } from '@/lib/db/order-kickoff'
@@ -21,13 +21,13 @@ export async function GET(_request: Request, { params }: Params) {
     if (!actor) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 })
     const { id } = await params
     await getMailProduction(id, actor)
-    const canTriage = canManageProduction(actor.roleCodes, false)
+    const canTriage = (productionActionScope(actor.roleCodes,'mail')==='all')
     const [messages, unmatched] = await Promise.all([
       listProductionMail(id), canTriage ? listProductionMail(null) : [],
     ])
     return NextResponse.json({ data: { messages, unmatched } })
   } catch (error) {
-    return mapErrorToResponse(error, 'load production mail')
+    return productionError(error, 'load production mail')
   }
 }
 
@@ -38,8 +38,12 @@ export async function POST(request: Request, { params }: Params) {
     if (denied) return denied
     if (!actor) return NextResponse.json({ error: 'Unauthorized', message: 'Войдите в систему.' }, { status: 401 })
     const { id } = await params
+    if(productionActionScope(actor.roleCodes,'mail')==='none')throw new AccessError(403)
+    const raw = await request.json().catch(() => null)
+    const keys = raw?.action==='send'?['action','note','requestId']:raw?.action==='attach'?['action','mailId']:raw?.action==='confirm-date'?['action','date']:['action']
+    objectBody(raw,keys)
+    const input = raw
     const production = await getMailProduction(id, actor, true)
-    const input = await request.json().catch(() => null)
 
     switch (input?.action) {
       case 'send': {
@@ -49,6 +53,8 @@ export async function POST(request: Request, { params }: Params) {
           throw new ValidationError('Укажите действующий email партнёра в карточке контрагента.')
         }
         const addressFrom = productionMailAddress()
+        if(input.note!==undefined&&typeof input.note!=='string')throw new ValidationError('Некорректное сообщение.')
+        if(input.requestId!==undefined&&(typeof input.requestId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.requestId)))throw new ValidationError('Некорректный ключ запроса.')
         const note = typeof input.note === 'string' ? input.note.trim() : ''
         if (note.length > 5000) throw new ValidationError('Сообщение должно содержать не более 5000 символов.')
         const order = production.Project.externalNumber ?? production.Project.name
@@ -91,7 +97,7 @@ export async function POST(request: Request, { params }: Params) {
       case 'sync':
         return NextResponse.json({ data: await syncProductionMailbox(actor.id) })
       case 'attach':
-        if (!canManageProduction(actor.roleCodes, false)) {
+        if (!(productionActionScope(actor.roleCodes,'mail')==='all')) {
           return NextResponse.json({ error: 'Forbidden', message: 'Входящие без наряда распределяет снабженец или руководитель.' }, { status: 403 })
         }
         if (typeof input.mailId !== 'string') throw new ValidationError('Выберите письмо.')
@@ -105,6 +111,6 @@ export async function POST(request: Request, { params }: Params) {
         throw new ValidationError('Выберите действие с перепиской.')
     }
   } catch (error) {
-    return mapErrorToResponse(error, 'update production mail')
+    return productionError(error, 'update production mail')
   }
 }
