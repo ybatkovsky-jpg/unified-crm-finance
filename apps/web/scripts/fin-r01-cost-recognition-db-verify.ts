@@ -91,6 +91,23 @@ async function main() {
 
   await reject('COST-07 reversing cost already released via revenue is rejected', () => financeCost.reverseCostEvent(materialId, key('COST-REV-REL'), { reasonCode: 'bad' }, actor), 'участвует в списании WIP')
 
+  await check('COST-08 reversing revenue reverses released COGS and restores WIP, history preserved', async () => {
+    const originalRevenue = await root.revenueRecognition.findFirst({ where: { projectId: p, entryType: 'ORIGINAL' } })
+    assert(originalRevenue, 'original revenue exists')
+    const r = await financeRecognition.reverseRevenue(originalRevenue!.id, key('REVENUE-REVERSAL'), { reasonCode: 'customer correction' }, actor)
+    assert(!r.replayed && r.data.entryType === 'REVERSAL' && r.data.amountKopecks === '-10000000', 'revenue reversal original amount')
+    const rows = await financeCost.listCostRecognitions(p)
+    const netWip = rows.filter(r => r.location === 'WIP').reduce((s, r) => s + BigInt(r.amountKopecks), 0n)
+    const netCogs = rows.filter(r => r.location === 'COGS').reduce((s, r) => s + BigInt(r.amountKopecks), 0n)
+    assert(netWip === 9000000n, 'released material cost returned to WIP: got ' + netWip)
+    assert(netCogs === 0n, 'COGS net zero after release reversal and delivery reversal: got ' + netCogs)
+    const chain = rows.filter(r => r.entryType === 'REVERSAL' && r.revenueRecognitionId === originalRevenue!.id)
+    assert(chain.length === 2 && chain.some(r => r.location === 'WIP' && r.amountKopecks === '9000000') && chain.some(r => r.location === 'COGS' && r.amountKopecks === '-9000000'), 'two release reversals linked to original revenue')
+    assert(rows.filter(r => r.location === 'WIP').length === 3, 'original WIP + release + release reversal retained')
+    assert(await root.revenueRecognition.count({ where: { projectId: p } }) === 2, 'original revenue + reversal retained')
+    return 'revenue reversal−10000000; WIP restored+9000000 net; COGS net0; release reversals WIP+9000000/COGS−9000000 linked revenue'
+  })
+
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
   if (failures.length) { console.log('FAILURES:'); failures.forEach(f => console.log(' - ' + f)) }
   if (fail) process.exitCode = 1

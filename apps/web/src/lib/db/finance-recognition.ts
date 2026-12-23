@@ -241,6 +241,24 @@ export class FinanceRecognitionRepository {
             occurredAt: now, commandKey: idempotencyKey, entryKey: `${idempotencyKey}:${originalId}`,
           },
         })
+        // Return released cost to WIP: reverse only the release rows linked to this revenue,
+        // keeping the original CostEvent and pre-act WIP cost history intact.
+        const released = await tx.costRecognition.findMany({
+          where: { revenueRecognitionId: originalId, entryType: 'ORIGINAL', projectId: original.projectId },
+          orderBy: { id: 'asc' },
+        })
+        for (const row of released) {
+          await tx.costRecognition.create({
+            data: {
+              id: randomUUID(), costEventId: row.costEventId, projectId: row.projectId,
+              allocationId: row.allocationId, costClass: row.costClass, location: row.location,
+              amountKopecks: -row.amountKopecks, entryType: 'REVERSAL', reversalOfId: row.id,
+              revenueRecognitionId: row.revenueRecognitionId, businessDate: period.businessDate,
+              periodKey: period.periodKey, commandKey: idempotencyKey,
+              entryKey: `${idempotencyKey}:cost-release-reversal:${row.id}`,
+            },
+          })
+        }
         await tx.financialCommand.update({
           where: { idempotencyKey },
           data: {
