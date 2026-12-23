@@ -1,0 +1,13 @@
+{
+  "dialogClosed": true,
+  "dialogError": false,
+  "deliveryCount": 1,
+  "created": {
+    "id": "2b1b4072-2db0-4249-9060-ecf55c920e40",
+    "cost": 1000,
+    "costAllocationId": "24cc0613-b12b-4888-a049-748028b83c8c",
+    "status": "pending",
+    "supplierId": "smoke-fin-supplier"
+  },
+  "exceptions": []
+}
