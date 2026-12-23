@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client'
-import { initializeInventoryValuation, postInventoryIssue, postInventoryReceipt } from '@/lib/db/inventory-valuation'
+import { initializeInventoryValuation, postInventoryIssue, postInventoryReceipt, preclaimInventoryMovement } from '@/lib/db/inventory-valuation'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
@@ -13,15 +13,17 @@ async function main(){
  const opening=await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:itemId,actorId,entryKey:`${RUN}-opening-0001`,quantityMicros:100n*M,valueKopecks:5_000_000n}))
  let v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}}); assert(v.quantityMicros===100n*M&&v.valueKopecks===5_000_000n&&v.status==='ACTIVE','opening100×50000к')
  const rec=await root.$transaction(async tx=>{
+  const pre=await preclaimInventoryMovement(tx as any,{kind:'RECEIPT',warehouseItemId:itemId,warehouseTransactionId:`${RUN}-receipt-tr`,actorId,entryKey:`${RUN}-receipt-0001`,valueKopecks:4_000_000n})
   await tx.warehouseItem.update({where:{id:itemId},data:{quantity:150,availableQty:150,updatedAt:new Date()}})
   const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-receipt-tr`,warehouseItemId:itemId,type:'in',quantity:50}})
-  return postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-receipt-0001`,valueKopecks:4_000_000n})
+  return postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-receipt-0001`,valueKopecks:4_000_000n,preclaim:pre})
  })
  v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}}); assert(v.quantityMicros===150n*M&&v.valueKopecks===9_000_000n,'after receipt150/90000к')
  const iss=await root.$transaction(async tx=>{
+  const pre=await preclaimInventoryMovement(tx as any,{kind:'ISSUE',warehouseItemId:itemId,warehouseTransactionId:`${RUN}-issue-tr`,actorId,entryKey:`${RUN}-issue-0001`})
   await tx.warehouseItem.update({where:{id:itemId},data:{quantity:90,availableQty:90,updatedAt:new Date()}})
   const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-issue-tr`,warehouseItemId:itemId,type:'out',quantity:60}})
-  return postInventoryIssue(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-issue-0001`})
+  return postInventoryIssue(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-issue-0001`,preclaim:pre})
  })
  v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}}); const rows=await root.inventoryValuationLedger.findMany({where:{valuationId:v.id},orderBy:{sequence:'asc'}})
  assert(v.quantityMicros===90n*M&&v.valueKopecks===5_400_000n,'after issue90/54000к'); assert(rows.length===3&&rows[2].quantityDeltaMicros===-60n*M&&rows[2].valueDeltaKopecks===-3_600_000n,'issue ledger−60/−36000к')

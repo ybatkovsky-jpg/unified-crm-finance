@@ -6,7 +6,8 @@ import { vladivostokBusinessPeriod } from '../finance/business-date'
 import { applyInventoryIssue, applyInventoryReceipt } from '../finance/inventory-cost'
 
 type Tx = Prisma.TransactionClient
-type PostInput = { warehouseItemId: string; warehouseTransactionId: string; actorId: string; entryKey: string; valueKopecks?: bigint; businessDate?: Date }
+type InventoryPreclaim={key:string;requestHash:string;replay:boolean;result:any}
+type PostInput = { warehouseItemId: string; warehouseTransactionId: string; actorId: string; entryKey: string; valueKopecks?: bigint; businessDate?: Date; preclaim?:InventoryPreclaim }
 const MAX_BIGINT = 9223372036854775807n
 function micros(value: number,label: string,allowZero=false){if(typeof value!=='number'||!Number.isFinite(value)||value<0||(!allowZero&&value===0))throw new ValidationError(`Некорректное количество: ${label}.`);const m=Math.round(value*1_000_000);if(!Number.isSafeInteger(m)||m/1_000_000!==value||BigInt(m)>MAX_BIGINT)throw new ValidationError(`Некорректное количество: ${label}.`);return BigInt(m)}
 function hash(value: unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex')}
@@ -19,6 +20,20 @@ async function claim(tx:Tx,kind:string,entryKey:string,actorId:string,itemId:str
   return {key,replay:false,result:null as any}
 }
 function replay(result:any){return {replayed:true,valuationId:String(result.valuationId),ledgerId:String(result.ledgerId),warehouseTransactionId:result.warehouseTransactionId?String(result.warehouseTransactionId):null}}
+function checkedPreclaim(preclaim:InventoryPreclaim,requestHash:string){if(preclaim.requestHash!==requestHash)throw new ConflictError('Параметры предварительно заявленной складской оценки изменились.');return preclaim}
+
+/** Call before any WarehouseItem/BOM/Project lock. The finalization functions accept this claim inside the same tx. */
+export async function preclaimInventoryMovement(tx:Tx,input:{kind:'RECEIPT'|'ISSUE';warehouseItemId:string;warehouseTransactionId:string;actorId:string;entryKey:string;valueKopecks?:bigint;businessDate?:Date}){
+ const at=input.businessDate??new Date(),p=period(at)
+ const value=input.valueKopecks??0n
+ if(input.kind==='RECEIPT'&&(value<0n||value>MAX_BIGINT))throw new ValidationError('Некорректная стоимость прихода.')
+ const requestHash=input.kind==='RECEIPT'
+  ?hash({kind:'RECEIPT',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()})
+  :hash({kind:'ISSUE',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,businessDate:p.businessDate.toISOString()})
+ await lockFinancialWriter(tx)
+ const c=await claim(tx,input.kind,input.entryKey,input.actorId,input.warehouseItemId,requestHash)
+ return {...c,requestHash} satisfies InventoryPreclaim
+}
 
 export async function getInventoryValuation(warehouseItemId:string){return (await import('./prisma')).prisma.inventoryValuation.findUnique({where:{warehouseItemId},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})}
 
@@ -47,7 +62,7 @@ async function existingValuation(tx:Tx,itemId:string){const v=await tx.inventory
 export async function postInventoryReceipt(tx:Tx,input:PostInput){
   const value=input.valueKopecks??0n;if(value<0n||value>MAX_BIGINT)throw new ValidationError('Некорректная стоимость прихода.')
   const at=input.businessDate??new Date(),p=period(at);const requestHash=hash({kind:'RECEIPT',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()})
-  await lockFinancialWriter(tx);const c=await claim(tx,'RECEIPT',input.entryKey,input.actorId,input.warehouseItemId,requestHash);if(c.replay)return replay(c.result)
+  await lockFinancialWriter(tx);const c=input.preclaim?checkedPreclaim(input.preclaim,requestHash):await claim(tx,'RECEIPT',input.entryKey,input.actorId,input.warehouseItemId,requestHash);if(c.replay)return replay(c.result)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${input.warehouseItemId} FOR UPDATE`
   await tx.$queryRaw`SELECT id FROM "InventoryValuation" WHERE id=(SELECT id FROM "InventoryValuation" WHERE "warehouseItemId"=${input.warehouseItemId}) FOR UPDATE`
   const item=await tx.warehouseItem.findUnique({where:{id:input.warehouseItemId}});if(!item)throw new NotFoundError('Складская позиция не найдена.')
@@ -65,7 +80,7 @@ export async function postInventoryReceipt(tx:Tx,input:PostInput){
 /** ISSUE uses moving-average cost with full-depletion residual rule; it does NOT create CostEvent/COGS in B1. */
 export async function postInventoryIssue(tx:Tx,input:Omit<PostInput,'valueKopecks'>){
   const at=input.businessDate??new Date(),p=period(at);const requestHash=hash({kind:'ISSUE',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,businessDate:p.businessDate.toISOString()})
-  await lockFinancialWriter(tx);const c=await claim(tx,'ISSUE',input.entryKey,input.actorId,input.warehouseItemId,requestHash);if(c.replay)return replay(c.result)
+  await lockFinancialWriter(tx);const c=input.preclaim?checkedPreclaim(input.preclaim,requestHash):await claim(tx,'ISSUE',input.entryKey,input.actorId,input.warehouseItemId,requestHash);if(c.replay)return replay(c.result)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${input.warehouseItemId} FOR UPDATE`
   await tx.$queryRaw`SELECT id FROM "InventoryValuation" WHERE id=(SELECT id FROM "InventoryValuation" WHERE "warehouseItemId"=${input.warehouseItemId}) FOR UPDATE`
   const item=await tx.warehouseItem.findUnique({where:{id:input.warehouseItemId}});if(!item)throw new NotFoundError('Складская позиция не найдена.')
