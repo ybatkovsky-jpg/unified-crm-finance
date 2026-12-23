@@ -45,6 +45,7 @@ async function main() {
     return 'recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only'
   })
 
+  let signFirstBonusId='', signFirstProjectId=''
   await check('BONUS-00b signed final act with full payment already received automatically earns OPEN liability', async () => {
     const p2=`${RUN}-signfirst-project`,ctc2=`${RUN}-signfirst-contact`,cid2=`${p2}-contract`,bonus2Id=`${p2}-bonus`
     await root.contact.create({data:{id:ctc2,type:'company',companyName:'Sign-first customer',updatedAt:now}})
@@ -54,6 +55,7 @@ async function main() {
     const ob2=await financeRecognition.createObligation(p2,{code:'OB-BONUS-2',amountKopecks:'5000000'},actor)
     const al2=await financeRecognition.createAllocation(p2,{acceptanceActId:act2.data.id,obligationId:ob2.id,amountKopecks:'5000000'},actor)
     await root.designerBonus.create({data:{id:bonus2Id,projectId:p2,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
+    signFirstBonusId=bonus2Id; signFirstProjectId=p2
     await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
     assert(await root.costEvent.count({where:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}})===0,'not earned before act signed')
     await acceptanceActs.sign(act2.data.id,{},actor)
@@ -64,6 +66,41 @@ async function main() {
     const bonus2=await root.designerBonus.findUniqueOrThrow({where:{id:bonus2Id}})
     assert(bonus2.status==='pending', 'sign-triggered earn keeps bonus pending')
     return 'acceptanceActs.sign hook auto-earned after coverage met: pending bonus, COGS5000, OPEN outstanding5000 ACCRUE only'
+  })
+  await check('BONUS-00c earned right survives revenue reversal/refund evidence and markPaid only settles it (EARN-02)', async () => {
+    const rev2=await root.revenueRecognition.findFirstOrThrow({where:{projectId:signFirstProjectId,entryType:'ORIGINAL'}})
+    await financeRecognition.reverseRevenue(rev2.id,`${RUN}-signfirst-reverse-0001`,{reasonCode:'earned right survives'},actor)
+    await root.transaction.update({where:{id:`${signFirstProjectId}-income`},data:{deletedAt:now,updatedAt:now}})
+    const paid=await designerBonuses.markPaid(signFirstBonusId,false,actor.id)
+    assert(paid.status==='paid'&&!!paid.paidAt,'earned bonus can be paid even though conditions later fail')
+    const ev=await root.costEvent.findMany({where:{projectId:signFirstProjectId,sourceType:'DESIGNER_BONUS_EARNED'}})
+    assert(ev.length===1&&ev[0].amountKopecks===5000n,'no second cost and original expense retained')
+    const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev[0].id},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
+    assert(liability.status==='SETTLED'&&liability.outstandingKopecks===0n&&liability.ledgerRows.length===2,'settled via second ledger row')
+    assert(liability.ledgerRows[0].kind==='ACCRUE'&&liability.ledgerRows[0].amountKopecks===5000n&&liability.ledgerRows[1].kind==='SETTLE'&&liability.ledgerRows[1].amountKopecks===-5000n,'ACCRUE then SETTLE−5000')
+    const summary=await getProjectFinancialResult(signFirstProjectId)
+    assert(summary?.recognizedRevenueKopecks==='0'&&summary.recognizedCostKopecks==='5000'&&summary.wipKopecks==='0','revenue0; bonus expense5000 retained')
+    return 'after earned: revenue reversed, income soft-deleted; markPaid still settles OPEN obligation without new expense'
+  })
+  await check('BONUS-00d direct markPaid without prior earn creates OPEN then SETTLED in one transaction (deferred trigger fix)', async () => {
+    const p3=`${RUN}-directpay-project`,ctc3=`${RUN}-directpay-contact`,cid3=`${p3}-contract`,bonus3Id=`${p3}-bonus`
+    await root.contact.create({data:{id:ctc3,type:'company',companyName:'Direct pay customer',updatedAt:now}})
+    await root.contract.create({data:{id:cid3,number:`NUM3-${RUN}`,contactId:ctc3,title:'Direct pay bonus verify',amount:'50000.00',status:'signed',signedAt:now,updatedAt:now}})
+    await root.project.create({data:{id:p3,externalNumber:`EXT3-${RUN}`,name:'Direct pay bonus verify',contractId:cid3,contactId:ctc3,contractAmount:'50000.00',managerId:actor.id,updatedAt:now}})
+    const act3=await acceptanceActs.create(p3,{},actor)
+    const ob3=await financeRecognition.createObligation(p3,{code:'OB-BONUS-3',amountKopecks:'5000000'},actor)
+    await financeRecognition.createAllocation(p3,{acceptanceActId:act3.data.id,obligationId:ob3.id,amountKopecks:'5000000'},actor)
+    await acceptanceActs.sign(act3.data.id,{},actor)
+    await root.transaction.create({data:{id:`${p3}-income`,projectId:p3,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.designerBonus.create({data:{id:bonus3Id,projectId:p3,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
+    const paid=await designerBonuses.markPaid(bonus3Id,false,actor.id)
+    assert(paid.status==='paid'&&!!paid.paidAt,'direct markPaid completed')
+    const ev=await root.costEvent.findMany({where:{projectId:p3,sourceType:'DESIGNER_BONUS_EARNED'}})
+    assert(ev.length===1&&ev[0].amountKopecks===5000n,'one earned cost5000')
+    const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev[0].id},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
+    assert(liability.status==='SETTLED'&&liability.outstandingKopecks===0n&&liability.ledgerRows.length===2,'SETTLED0 with two rows committed without deferred trigger false mismatch')
+    assert(liability.ledgerRows[0].kind==='ACCRUE'&&liability.ledgerRows[1].kind==='SETTLE'&&liability.ledgerRows[1].amountKopecks===-5000n,'ACCRUE then SETTLE−5000')
+    return 'ensureEarned OPEN+liability then update SETTLED0 in same tx committed; trigger reads current liability at commit'
   })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)

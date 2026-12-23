@@ -123,9 +123,11 @@ export class DeliveryRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
-    const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'metadata')}});
+    let current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'metadata')}});
     if(!current)throw missingLogistics();
     await lockLogisticsProject(tx,current.projectId,actor,'metadata');
+    // Re-read under the project lock so a concurrent completion cannot leave us with stale status/cost.
+    current=await tx.delivery.findUniqueOrThrow({where:{id}});
     if(data.costAllocationId&&!await tx.acceptanceAllocation.findFirst({where:{id:data.costAllocationId,acceptanceAct:{projectId:current.projectId}},select:{id:true}}))throw new ValidationError('Распределение затрат не принадлежит проекту.')
     if(current.status==='delivered'){
       if(data.cost!==undefined&&(data.cost??null)!==(current.cost==null?null:Number(current.cost)))throw new ConflictError('Стоимость завершённой доставки уже проведена; требуется корректирующая операция.')

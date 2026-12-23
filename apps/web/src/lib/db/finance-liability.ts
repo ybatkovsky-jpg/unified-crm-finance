@@ -79,6 +79,7 @@ export async function settlePerformerLiability(
     const nextOutstanding = liability.outstandingKopecks - amountKopecks
     const nextStatus = nextOutstanding === 0n ? 'SETTLED' : 'PARTIAL'
     const ledgerId = randomUUID()
+    const sequence = await tx.performerLiabilityLedger.count({ where: { liabilityId } })
     await tx.financialCommand.create({
       data: {
         idempotencyKey: commandKey, commandType: 'PERFORMER_SETTLEMENT', actorId: actor.id,
@@ -89,7 +90,7 @@ export async function settlePerformerLiability(
       data: {
         id: ledgerId, liabilityId, costEventId: liability.costEventId, kind: 'SETTLE',
         amountKopecks: -amountKopecks, payoutEventId,
-        sequence: 0, commandKey,
+        sequence, commandKey,
         businessDate: period.businessDate, periodKey: period.periodKey, idempotencyKey: commandKey,
       },
     })

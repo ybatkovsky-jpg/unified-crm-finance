@@ -2366,6 +2366,7 @@ model PerformerLiabilityLedger {
   @@index([costEventId])
   @@index([commandKey])
   @@index([liabilityId, createdAt, sequence])
+  @@unique([liabilityId, sequence])
 }
 
 model CostRecognition {

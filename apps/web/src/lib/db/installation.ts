@@ -114,9 +114,11 @@ export class InstallationRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
-    const inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
+    let inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
     if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
     await lockInstallationProject(tx,inst.projectId,actor,'metadata');
+    // Re-read under the project lock so a concurrent completion cannot leave us with stale status/cost.
+    inst=await tx.installation.findUniqueOrThrow({where:{id}});
     if(inst.status==='completed'){
       if(data.cost!==undefined&&(data.cost??null)!==(inst.cost==null?null:Number(inst.cost)))throw new ConflictError('Стоимость завершённого монтажа уже проведена; требуется корректирующая операция.')
       if(data.costAllocationId!==undefined&&(data.costAllocationId??null)!==(inst.costAllocationId??null))throw new ConflictError('Распределение затрат завершённого монтажа нельзя менять без корректирующей операции.')

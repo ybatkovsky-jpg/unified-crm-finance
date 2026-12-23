@@ -167,18 +167,23 @@ export class DesignerBonusRepository {
       if(!bonus)throw new NotFoundError('Бонус не найден.');
       if(bonus.status==='paid')return bonus;
       if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
-      if (!await hasFullAcceptanceCoverage(tx, bonus.projectId)) {
-        throw new ConflictError(
-          'Выплата бонуса заблокирована: полное исполнение договора не подтверждено.'
-        );
-      }
-      if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
-      const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-      const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
-      if (contract <= 0 || received < contract) {
-        throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
-      }
       const bonusKopecks = bonusKopecksForCost(bonus.amount);
+      const existingEarned = bonusKopecks > 0n
+        ? await tx.costEvent.findFirst({ where: { sourceType: 'DESIGNER_BONUS_EARNED', sourceId: `designer-bonus:${bonus.id}`, sourceRevision: 1, entryType: 'ORIGINAL' }, select: { id: true } })
+        : null;
+      let received=0, contract=Math.round(Number(project.contractAmount??0)*100);
+      // EARN-02: once the right is earned, payout settlement must not depend on rechecking eligibility.
+      if (!existingEarned) {
+        if (!await hasFullAcceptanceCoverage(tx, bonus.projectId)) {
+          throw new ConflictError('Выплата бонуса заблокирована: полное исполнение договора не подтверждено.');
+        }
+        if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
+        const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+        received=Math.round(Number(_sum.amount??0)*100);
+        if (contract <= 0 || received < contract) {
+          throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
+        }
+      }
       if (bonusKopecks > 0n) {
         if (!actorId) throw new ValidationError('Укажите исполнителя для проведения бонуса.');
         const earned = await ensureDesignerBonusEarned(tx, bonus, actorId);
