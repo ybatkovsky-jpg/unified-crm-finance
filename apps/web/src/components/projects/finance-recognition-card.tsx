@@ -281,7 +281,7 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
                 <Button disabled={busy || !costSourceId.trim() || !costAmount.trim()} onClick={submitCost}>Добавить затрату</Button>
               </div>
             )}
-            <p className="text-xs text-muted-foreground">Ручное проведение фактических затрат. Операционные источники и сторнирование затрат подключаются отдельно.</p>
+              <p className="text-xs text-muted-foreground">Ручное проведение фактических затрат. Доставка и монтаж с указанной стоимостью проводятся автоматически при единственном распределении; для нескольких распределений выберите распределение вручную.</p>
           </section>
         </>
       )}
