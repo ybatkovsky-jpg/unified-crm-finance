@@ -1,0 +1,14 @@
+﻿# Vera round75 review — FIN-A final package recommended
+
+- Qualification model proposed: immutable DesignerBonusQualification per bonus UNIQUE, projectId, qualifiedAt, businessDate Vladivostok, amountKopecks frozen, performerId, contractKopecks, confirmedPaymentKopecks, proof JSONB (acts/revenue recognitions/payments IDs), actorId. Created under Project lock when both coverage and full payment conditions first hold. Outbox handler must use recorded qualification, NOT re-evaluate current project; later refund/reversal does not destroy qualification. Adjust only separate approved operation.
+- OUT-01 P0: failure catch unconditional update PENDING could reopen task already PROCESSED by concurrent worker. Use updateMany where id,status PENDING; recheck availableAt after row lock.
+- OUT-02 P0: qualifiedAt payload currently ignored and tryEarn re-evaluates. Qualification model solves; accrual must use stored businessDate, never new Date; if period closed do not shift month; keep unprocessed and block/flag for approved adjustment/reopen. Period close should check unprocessed qualifications.
+- OUT-03 P0: three accrual mechanisms remain (in-tx tryEarn, postcommit reconcile, outbox). After qualification use ONE accrual mechanism via Outbox; manual earn same service.
+- OUT-04 P0: post-COMMIT drain findMany error can make API return failure though sign/payment committed. Must isolate background failure.
+- OUT-05 pre-release P0: CLI/protected endpoint not enough; need actual periodic worker ~30s, oldest pending<=60s normal, warn>5m, escalate10 attempts, lost tasks0 (suggested ops settings not approved requirements).
+- MIG-01: migration88 SQL lacks explicit BEGIN/COMMIT; confirm disable trigger/backfill/enable/index atomic.
+- Do not big refactor finance repos. Do targeted split: designer-bonus-qualification.ts, designer-bonus-accrual.ts, finance-outbox.ts delivery, designer-bonus.ts management/payment. Resolve FinancialCommand after Project lock violating C4→P8. EARN-01 stays R05 required P0; real scheduler pre-release gate.
+- FIN-A remaining checklist: QUAL-01 immutable right/evidence; QUAL-02 freeze amount/recipient; OUT-01 retry concurrency; OUT-03 one mechanism; OUT-04 postcommit isolation; LOCK-01 ordering/payment routes; PERIOD-01 stored date/period close; MIG-01 atomic upgrade; EARN-01 returns R05; scheduler pre-release.
+- Recommended FIN-A-FINAL single package then move FIN-B materials/weighted average/WIP. Avoid endless bonus cosmetics. Status IN PROGRESS, main/fix/prod etc HOLD.
+
+Lev round75 applied before response end: OUT-01 updateMany only PENDING + availableAt recheck after lock; OUT-04 processPendingFinanceOutboxAfterCommit catches/logs and returns zero; sign/payment use isolated wrapper; migration88 explicit BEGIN/COMMIT (freshDB89 deploy + harness16/16 PASS, tsc exit0). Still not done NEW qualification/outbox single mechanism/scheduler/lock order; b226c1a9 runtime.
