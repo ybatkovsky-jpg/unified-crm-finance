@@ -61,6 +61,8 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const [costSourceType, setCostSourceType] = useState("OTHER_APPROVED")
   const [costSourceId, setCostSourceId] = useState("")
   const [costAmount, setCostAmount] = useState("")
+  const [reversingCostId, setReversingCostId] = useState<string | null>(null)
+  const [reverseCostReason, setReverseCostReason] = useState("")
 
   const load = useCallback(async () => {
     setLoading(true); setError(null)
@@ -118,6 +120,11 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
       sourceId: costSourceId.trim(), amountKopecks,
     })
   }, () => { setCostSourceId(""); setCostAmount("") })
+
+  const submitCostReversal = (eventId: string) => run(async () => {
+    if (!reverseCostReason.trim()) throw new Error("Укажите причину сторнирования затраты.")
+    await financeRecognitionApi.reverseCostEvent(eventId, `ui-cost-reverse-${crypto.randomUUID()}`, reverseCostReason.trim())
+  }, () => { setReversingCostId(null); setReverseCostReason("") })
 
   const reversedOriginalIds = new Set(revenues.filter(r => r.entryType === "REVERSAL" && r.reversalOfId).map(r => r.reversalOfId!))
   const netKopecks = revenues.reduce((sum, r) => sum + BigInt(r.amountKopecks), 0n)
@@ -216,8 +223,23 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
                   <div key={e.id} className="rounded-md border px-3 py-2 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span><span className="font-mono">{e.costClass}</span>{" · "}{e.sourceType} / {e.sourceId} · <strong>{formatKopecks(e.amountKopecks)}</strong> · {e.businessDate}</span>
-                      <span className="text-xs text-muted-foreground">{e.costRecognitions.map(r => `${r.location}: ${formatKopecks(r.amountKopecks)}`).join(" · ")}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">{e.costRecognitions.map(r => `${r.location}: ${formatKopecks(r.amountKopecks)}`).join(" · ")}</span>
+                        {canRecord && e.entryType === "ORIGINAL"
+                          && !costEvents.some(x => x.entryType === "REVERSAL" && x.reversalOfId === e.id)
+                          && !e.costRecognitions.some(r => r.revenueRecognitionId !== null || (r.location === "WIP" && BigInt(r.amountKopecks) < 0n))
+                          && reversingCostId !== e.id && (
+                          <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReversingCostId(e.id); setReverseCostReason("") }}>Сторнировать затрату</Button>
+                        )}
+                      </div>
                     </div>
+                    {reversingCostId === e.id && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Input className="min-w-60 flex-1" placeholder="Причина сторнирования затраты" value={reverseCostReason} onChange={ev => setReverseCostReason(ev.target.value)} />
+                        <Button size="sm" variant="destructive" disabled={busy || !reverseCostReason.trim()} onClick={() => submitCostReversal(e.id)}>Подтвердить сторно затраты</Button>
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => setReversingCostId(null)}>Отмена</Button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

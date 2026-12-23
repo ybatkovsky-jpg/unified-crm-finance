@@ -133,6 +133,17 @@ export class FinanceRecognitionApiClient {
     return parseJson<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>>(response)
   }
 
+  async reverseCostEvent(id: string, requestKey: string, reasonCode: string): Promise<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>> {
+    if (!id || !requestKey) throw new ApiClientError(400, 'Validation failed', 'id and requestKey are required')
+    const response = await this.fetchFn(this.url(`/finance/cost-events/${id}/reverse`), {
+      method: 'POST',
+      headers: { ...this.defaultHeaders, 'Idempotency-Key': requestKey },
+      body: JSON.stringify({ reasonCode }),
+    })
+    if (!response.ok) return parseApiError(response)
+    return parseJson<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>>(response)
+  }
+
   async reverseRevenue(id: string, requestKey: string, reasonCode: string, businessDate?: string): Promise<ApiResponse<RevenueRecognitionData>> {
     if (!id || !requestKey) throw new ApiClientError(400, 'Validation failed', 'id and requestKey are required')
     const response = await this.fetchFn(this.url(`/finance/revenue-recognitions/${id}/reverse`), {
@@ -166,6 +177,7 @@ export const {
   listRevenueRecognitions,
   listCostEvents,
   recordCost,
+  reverseCostEvent,
   reverseRevenue,
 } = financeRecognitionApi
 export default financeRecognitionApi
