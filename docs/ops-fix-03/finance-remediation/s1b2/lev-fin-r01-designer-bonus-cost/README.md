@@ -16,3 +16,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up liability read API — runtime `d7ae8013977a3c328e4940a9c1c6aef1ea573be8`
 - GET /api/projects/[id]/finance/performer-liabilities uses finance-section read access and returns project liabilities with costEvent source and ordered ledgerRows; all kopeck amounts serialized strings. RealPG bonus harness now asserts read model after markPaid (4/4 PASS incl assertion), tsc exit0. No UI yet; general settlement API/payout allocation not implemented. DB/role cleaned.
+
+## Follow-up liability UI — runtime `11b75ff7722fe81796c122bf6877c4bd98e2c250`
+- FinanceRecognitionCard loads listPerformerLiabilities in parallel and renders read-only section Обязательства исполнителей: empty message, or each liability source/accrued amount/outstanding/status and ledger summary (kind amount periodKey). Client type/method added. tsc exit0 Next build exit0. No browser render check for nonempty liability yet; API read model already realPG asserted. Page loading now includes this endpoint for finance readers; route requires finance section and card already only for finance.
