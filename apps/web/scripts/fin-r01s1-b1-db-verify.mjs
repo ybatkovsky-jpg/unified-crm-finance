@@ -3,7 +3,10 @@
 //   B1_RUN_ID=b1v1 DATABASE_URL=... node scripts/fin-r01s1-b1-db-verify.mjs
 import { PrismaClient } from '@prisma/client'
 
-const prisma = new PrismaClient()
+const root = new PrismaClient()
+let prisma = root
+let inFixtureTransaction = false
+let probeSequence = 0
 const runId = process.env.B1_RUN_ID || `b1-${Date.now()}`
 const now = new Date('2026-12-23T01:00:00.000Z')
 const results = []
@@ -49,9 +52,14 @@ async function insertCostRecognition(o) {
 }
 async function mustReject(label, fn, expectedTexts) {
   try {
+    if (inFixtureTransaction) await prisma.$executeRawUnsafe(`SAVEPOINT b1_probe_${++probeSequence}`)
     await fn()
     throw new Error('EXPECTED_REJECTION_NOT_RAISED')
   } catch (e) {
+    if (inFixtureTransaction) {
+      await prisma.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT b1_probe_${probeSequence}`)
+      await prisma.$executeRawUnsafe(`RELEASE SAVEPOINT b1_probe_${probeSequence}`)
+    }
     if (String(e?.message).includes('EXPECTED_REJECTION_NOT_RAISED')) throw e
     const text = errText(e)
     const matched = expectedTexts.some((t) => text.includes(t))
@@ -86,6 +94,9 @@ try {
   await prisma.acceptanceAct.create({ data: { id: a2, projectId: p2, number: 1, status: 'signed', signedAt: now, signedById: u, updatedAt: now } })
   ok('generated Prisma Client creates legacy base/fixture rows (existing AcceptanceAct cardinality untouched)')
 
+  await root.$transaction(async (tx) => {
+  prisma = tx
+  inFixtureTransaction = true
   // Prisma new-model checks through generated client.
   const cmd = await prisma.financialCommand.create({ data: { idempotencyKey: cmd1, commandType: 'B1_RECOGNIZE_ACT', actorId: u, scopeKind: 'PROJECT', projectId: p1, requestHash: 'hash-cmd1' } })
   assert(cmd.status === 'IN_PROGRESS' && cmd.completedAt === null, 'command starts IN_PROGRESS')
@@ -161,6 +172,13 @@ try {
   }
   await mustReject('reject TRUNCATE ContractObligation CASCADE via trigger', () => prisma.$executeRawUnsafe(`TRUNCATE TABLE "ContractObligation" CASCADE`), ['FIN_B1_TRUNCATE_FORBIDDEN'])
 
+  for (const key of [cmd2, cmdP2]) {
+    await prisma.financialCommand.update({ where: { idempotencyKey: key }, data: { status: 'POSTED', completedAt: now, resultJson: { probe: true } } })
+  }
+  }, { timeout: 120000 })
+  prisma = root
+  inFixtureTransaction = false
+
   // COR-08 privileges: NOLOGIN finance runtime role exists, table/column grants limited.
   const privRows = await prisma.$queryRawUnsafe(`SELECT
     has_table_privilege('crm_finance_runtime','public."RevenueRecognition"','UPDATE') rr_update,
@@ -206,6 +224,7 @@ try {
       await tx.financialCommand.create({ data: { idempotencyKey: ckey, commandType: 'B1_CONCURRENT', actorId: u, scopeKind: 'PROJECT', projectId: p1, requestHash: 'same-hash' } })
       markInserted()
       await gate
+      await tx.financialCommand.update({ where: { idempotencyKey: ckey }, data: { status: 'POSTED', completedAt: now, resultJson: { ok: true } } })
       return 'first-committed'
     }, { timeout: 20000 })
     await inserted
@@ -243,6 +262,32 @@ try {
   assert(await count(`SELECT count(*)::int n FROM "FinancialCommand" WHERE "idempotencyKey"=$1`, rollKey) === 0, 'command key removed on rollback')
   ok('forced rollback: command key + ledger rows absent, before counts unchanged', `revenue=${beforeR} costRecognition=${beforeC}`)
 
+  // Deferred commit contract: independently committed transactions.
+  const commandData = (key) => ({ idempotencyKey: key, commandType: 'B1_TX', actorId: u, scopeKind: 'PROJECT', projectId: p1, requestHash: 'tx-hash' })
+  const finish = (tx, key) => tx.financialCommand.update({ where: { idempotencyKey: key }, data: { status: 'POSTED', completedAt: now, resultJson: { ok: true } } })
+  const unfinished = runId + '-unfinished'
+  await mustReject('TX01 unfinished command commit rejected', () => root.$transaction(async tx => {
+    await tx.financialCommand.create({ data: commandData(unfinished) })
+    await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE')
+  }), ['FIN_B1_COMMAND_UNFINISHED'])
+  assert(await root.financialCommand.count({where:{idempotencyKey:unfinished}}) === 0, 'unfinished absent')
+  const atomic = runId + '-atomic'
+  const atomicRow = runId + '-atomic-revenue'
+  const postAtomic = async (tx) => {
+    await tx.financialCommand.create({data:commandData(atomic)})
+    await insertRevenue({id:atomicRow,projectId:p1,acceptanceActId:a1,allocationId:al1,generation:20,amount:1n,commandKey:atomic,entryKey:atomicRow},tx)
+  }
+  await mustReject('TX02 unfinished command with posting rolls back', () => root.$transaction(async tx => {
+    await postAtomic(tx)
+    await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE')
+  }), ['FIN_B1_COMMAND_UNFINISHED'])
+  assert(await root.financialCommand.count({where:{idempotencyKey:atomic}}) === 0 && await root.revenueRecognition.count({where:{id:atomicRow}}) === 0,'atomic rollback')
+  await root.$transaction(async tx => { await postAtomic(tx); await finish(tx,atomic) })
+  assert(await root.revenueRecognition.count({where:{id:atomicRow}}) === 1,'posting committed')
+  ok('TX03/TX05 completed command commits; rolled back key reusable')
+  await mustReject('TX04 duplicate completed key rejected',()=>root.financialCommand.create({data:commandData(atomic)}),['P2002','23505'])
+  assert(await root.revenueRecognition.count({where:{id:atomicRow}}) === 1,'no duplicate posting')
+
   // Replay query uses stored result and remains POSTED after all failed attempts.
   const replay = await prisma.financialCommand.findUnique({ where: { idempotencyKey: cmd1 } })
   assert(replay.status === 'POSTED' && replay.resultJson.revenueIds.length === 2, 'stored replay result intact')
@@ -259,5 +304,5 @@ try {
   console.error('B1_DB_VERIFY_ERROR ' + (e?.stack || e))
   process.exitCode = 1
 } finally {
-  await prisma.$disconnect()
+  await root.$disconnect()
 }
