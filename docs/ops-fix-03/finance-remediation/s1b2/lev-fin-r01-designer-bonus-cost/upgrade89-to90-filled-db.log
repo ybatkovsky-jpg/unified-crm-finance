@@ -1,0 +1,24 @@
+UPGRADE89_TO_90_TEST
+deploy89 exit=0
+seed89 exit=0
+BEFORE counts User,Role,Project,Category,FinanceOutbox: 1|8|0|20|0
+DEPLOY90 exit=0
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_upgrade89", schema "public" at "localhost:5432"
+
+90 migrations found in prisma/migrations
+
+Applying migration `20261223239000_designer_bonus_qualification`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261223239000_designer_bonus_qualification/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+
+AFTER: 1|8|0|20|0
+DesignerBonusQualification regclass: "DesignerBonusQualification"
