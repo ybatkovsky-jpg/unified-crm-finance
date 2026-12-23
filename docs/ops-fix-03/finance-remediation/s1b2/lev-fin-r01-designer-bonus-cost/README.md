@@ -1,0 +1,8 @@
+﻿# FIN-R03 partial — DesignerBonusEarned separate COGS cost + FREEZE-04 guards
+
+Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/revenue primitives. No migration.
+
+- designer-bonus.markPaid: after existing coverage + full-payment conditions pass and pending bonus found, creates one DESIGNER_BONUS_EARNED CostEvent and COGS CostRecognition for bonus amount (positive kopecks), allocation = latest signed act's latest allocation (or null legacy), revenueRecognitionId null, deterministic source `designer-bonus:<id>` and FinancialCommand key, POSTED result. Happens in same transaction as paid status/audit; repeat markPaid early-return no duplicate.
+- Generic manual recordCost DESIGNER_BONUS remains rejected; generic reverseCostEvent DESIGNER_BONUS rejected; WIP release/revenue reversal release selectors exclude DESIGNER_BONUS => FREEZE-04 earned/paid bonus stays expense and is not auto-reversed.
+- Real PG harness `scripts/fin-r01-designer-bonus-db-verify.ts` fresh DB84: **4/4 PASS**: BONUS-01 paid after full coverage/payment -> one event COGS10000 (bonus100 RUB) linked latest allocation, command POSTED, result revenue10000000 cost10000 gross9990000; BONUS-02 repeat no duplicate; BONUS-03 revenue reversal -> revenue0, bonus COGS10000 retained, WIP0, gross−10000; BONUS-04 generic reversal rejected with approved-action message. tsc exit0. DB/role cleaned.
+- Limits: no PerformerLiability/accrual settlement ledger or dedicated approved correction UI; earned event tied to markPaid path; this is partial R03, not complete. No browser click test for this specific flow. Main/fix/prod untouched.
