@@ -48,3 +48,6 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 ## Follow-up cost reversal UI — runtime `95120fac97f25aac1d3ca2ad5b120be6d4aa23c3`
 - Client `reverseCostEvent` and per-event reversal form in finance recognition card; button appears only for ORIGINAL unreleased/unreversed cost rows (released WIP/revenue chains remain backend-rejected and hidden from simple action). tsc exit0, targeted finance tests15/15, Next build exit0. Actual browser interaction still NOT RUN. DB not needed for this client/UI-only change.
 
+
+## Follow-up full unwind after revenue reversal — runtime `c4b67524e815ce231a9ac149036f8ceee7e3eb89`
+- reverseCostEvent now skips recognition rows already reversed by coordinated reverseRevenue; rejects only still-unreversed revenue release rows; reverses remaining original WIP row. After reversing revenue, original cost event can be reversed without double-reversing release rows. Real-PG cost harness11/11 PASS (COST-09: material reversal−9000000+WIP−9000000; net WIP0/COGS0/gross0;8 history rows retained; events4). tsc exit0. DB/role cleaned.
