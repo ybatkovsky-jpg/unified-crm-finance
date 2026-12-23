@@ -1,0 +1,15 @@
+FIN-R01S1-B1 local disposable cleanup after final evidence capture.
+
+Dropped test databases (all names matching unified_crm_fin_b1_%):
+- unified_crm_fin_b1_20261223
+- unified_crm_fin_b1_6eed22ef
+- unified_crm_fin_b1_6eed_baseline
+- unified_crm_fin_b1_866d_empty
+- unified_crm_fin_b1_ae_baseline
+- unified_crm_fin_b1_ae_empty
+- unified_crm_fin_b1_baseline_20261223
+
+All DROP DATABASE exit 0 (WITH FORCE), only the explicitly listed local disposable B1 DBs.
+Dropped NOLOGIN role created by migration: DROP ROLE IF EXISTS crm_finance_runtime; exit 0.
+Final verification: remaining unified_crm_fin_b1_% DBs <none>; remaining role <none>.
+No Next/web/server processes were started by these B1 database tests. Only local PostgreSQL 16.4 psql/Prisma/Node verification and static builds were used. Runtime tests also ran tsc/Vitest/build without starting a long-lived server; next build exited normally. Main/fix/prod DB never touched.
