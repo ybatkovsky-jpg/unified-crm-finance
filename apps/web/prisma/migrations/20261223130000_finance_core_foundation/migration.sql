@@ -572,3 +572,33 @@ GRANT SELECT ON TABLE "Project","Contract","AcceptanceAct","PeriodClose","User" 
 GRANT SELECT, INSERT ON TABLE "ContractObligation","AcceptanceAllocation","RevenueRecognition","CostEvent","CostRecognition","FinancialCommand" TO crm_finance_runtime;
 GRANT UPDATE ("status","resultKind","resultId","resultJson","updatedAt","completedAt") ON TABLE "FinancialCommand" TO crm_finance_runtime;
 GRANT USAGE ON TYPE "FinanceEntryType","FinanceCostClass","FinanceCostSourceType","FinanceCostLocation","FinanceCommandStatus" TO crm_finance_runtime;
+
+
+-- Vera B1 hardening: a cost posting is not a reversal merely because it
+-- transfers value out of WIP. Negative originals are restricted to WIP
+-- release linked to revenue; COGS originals and WIP accruals are positive.
+ALTER TABLE "CostRecognition" ADD CONSTRAINT "fin_b1_cost_recognition_original_direction"
+  CHECK ("entryType" <> 'ORIGINAL' OR "amountKopecks" > 0
+    OR ("location" = 'WIP' AND "revenueRecognitionId" IS NOT NULL));
+
+-- Allocations are financial source identities, not mutable draft documents.
+-- Corrections require a new approved operation; never rewrite posted scope.
+CREATE TRIGGER finance_b1_allocation_immutable BEFORE UPDATE OR DELETE ON "AcceptanceAllocation"
+  FOR EACH ROW EXECUTE FUNCTION finance_b1_append_only();
+
+-- Keep the obligation identity stable once created. Status can change;
+-- amount corrections require a separately designed adjustment workflow.
+CREATE FUNCTION finance_b1_obligation_identity_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW."projectId" IS DISTINCT FROM OLD."projectId"
+     OR NEW."contractId" IS DISTINCT FROM OLD."contractId"
+     OR NEW.code IS DISTINCT FROM OLD.code
+     OR NEW."amountKopecks" IS DISTINCT FROM OLD."amountKopecks"
+     OR NEW.currency IS DISTINCT FROM OLD.currency THEN
+    RAISE EXCEPTION 'FIN_B1_OBLIGATION_IMMUTABLE: obligation identity and amount cannot be rewritten' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER finance_b1_obligation_identity BEFORE UPDATE ON "ContractObligation"
+  FOR EACH ROW EXECUTE FUNCTION finance_b1_obligation_identity_guard();
