@@ -5,6 +5,7 @@ import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost } from '@/lib/db/finance-cost'
 import { designerBonuses } from '@/lib/db/designer-bonus'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
+import { listPerformerLiabilities } from '@/lib/db/finance-liability'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient(); const RUN = process.env.BONUS_RUN_ID || `bonus-${Date.now()}`; const now = new Date()
@@ -45,6 +46,9 @@ async function main() {
     const ledgerSum = liability.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n)
     assert(liability.ledgerRows.length === 2 && ledgerSum === liability.outstandingKopecks, 'ledger sum equals outstanding0')
     assert(liability.ledgerRows.some(r => r.kind === 'ACCRUE' && r.amountKopecks === 10000n) && liability.ledgerRows.some(r => r.kind === 'SETTLE' && r.amountKopecks === -10000n && r.payoutEventId === bonusId), 'ACCRUE+10000 SETTLE−10000 linked bonus payout declaration')
+    const listed = await listPerformerLiabilities(p)
+    const dto = listed.find(x => x.costEventId === ev[0].id)
+    assert(dto?.amountKopecks === '10000' && dto.outstandingKopecks === '0' && dto.status === 'SETTLED' && dto.ledgerRows.length === 2 && dto.ledgerRows.every(x => typeof x.amountKopecks === 'string'), 'read model serializes kopecks strings and includes ledger rows')
     const r = await getProjectFinancialResult(p); assert(r?.recognizedRevenueKopecks === '10000000' && r?.recognizedCostKopecks === '10000' && r?.grossProfitKopecks === '9990000', 'result includes bonus expense once')
     return `event=${ev[0].id.slice(0, 8)} COGS10000; liability SETTLED outstanding0; ledger ACCRUE+10000/SETTLE−10000`
   })
