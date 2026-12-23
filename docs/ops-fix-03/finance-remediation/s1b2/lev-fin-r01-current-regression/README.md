@@ -10,3 +10,6 @@ Runtime `wip/fin-r01s1-b2` HEAD `201cf457ebd684ff7c666a9e3844da698c251915` (runt
 
 ## Follow-up after operational hooks — runtime64315af8 + test-only f4cc2e3c/a3fd1fb1
 - Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0 current runtime. Real-PG cost harness16/16 includes actual DELIVERY delivered and INSTALLATION status chain. Logs vitest-full-after-operational-hooks.log,next-build-after-operational-hooks.log.
+
+## Follow-up B1 real-PG compatibility after operational/bonus changes — runtime64315af8+test-only a3fd1fb1
+- Fresh DB84. Original B1 harness exit0:57/57 PASS (includes same-act concurrency P2034 path; distinct-act concurrency explicitly B1 limitation deferred). Hardening script exit0:12/12 PASS (append-only/immutability guards, IN_PROGRESS0). Confirms earlier B1 still compatible after later B2 changes. Logs b1-legacy-db-verification-after-integration.log,b1-hardening-after-integration.log. DB/role cleaned.
