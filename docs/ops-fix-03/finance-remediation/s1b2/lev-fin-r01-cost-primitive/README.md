@@ -1,6 +1,6 @@
 # FIN-R01 cost/WIP ledger primitive — Lev implementation
 
-Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`** (parent `04bd0948`), follow-up WIP release **`98490434e3fdca8083fc7b19a2387fe989426336`**, pushed. Owner directive remains Lev does remaining development. No new migration; uses accepted B1 CostEvent/CostRecognition tables.
+Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`** (parent `04bd0948`), follow-up WIP release **`98490434e3fdca8083fc7b19a2387fe989426336`**, cost UI/client **`53a91c9704519f76b5520573184cbc2309c581ef`**, pushed. Owner directive remains Lev does remaining development. No new migration; uses accepted B1 CostEvent/CostRecognition tables.
 
 ## Added
 
@@ -26,8 +26,9 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
   - COST-04 duplicate original source new key rejected by natural uniqueness.
   - COST-05 after rejects exactly two events/recognitions, list returns both with recognitions.
 - Follow-up `98490434` automatic WIP release: inside acceptance act sign transaction after revenue originals, computes net positive WIP per cost event/allocation and creates original negative WIP + positive COGS rows linked to the revenue recognition under deterministic `wip-release:<actId>` POSTED FinancialCommand; no eligible WIP → no release command. Real-PG rerun at exact follow-up exit0 **6/6 PASS** (`wip-release-db-verification.log`): pre-sign MATERIALS WIP9,000,000 → signing releases WIP−9,000,000 / COGS+9,000,000 → later DELIVERY COGS+1,500,000; net WIP0, COGS10,500,000, events2/recognitions4. `tsc` exit0 (`tsc-wip-release.log`). Test DB/role cleaned.
+- Follow-up `53a91c97` cost UI/client: finance client listCostEvents/recordCost and project finance recognition card section lists cost events with WIP/COGS recognitions and lets finance writers record manual actual costs against an allocation. `tsc` exit0 (`tsc-cost-ui.log`), targeted input/client tests15/15 (`tests-cost-ui.log`), Next build exit0 (`next-build-cost-ui.log`); actual browser interaction still NOT RUN.
 
 ## Limits (not claim R02 complete)
 
 - **CostEvent/CostRecognition reversal not yet implemented**; R02/R03 operational source integration (materials/delivery/installation/bonus), partial WIP/release correctness and corrections are next. (Automatic full net WIP release on sign now implemented in follow-up98490434.)
-- No UI controls for costs yet. No new full Vitest/build after this last primitive (tsc + targeted + real-PG only; previous full pass at04bd/UI). Main/fix/prod/deploy untouched.
+- Cost UI is manual actual-cost entry only; no reverse/correct cost control yet. No new full Vitest after cost primitive latest commits (targeted tests + tsc + Next build pass; previous full pass at04bd). Main/fix/prod/deploy untouched.
