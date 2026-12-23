@@ -167,17 +167,18 @@ try {
   await mustReject('reject DELETE CostEvent', () => prisma.$executeRawUnsafe(`DELETE FROM "CostEvent" WHERE id=$1`, ce1), ['FIN_B1_APPEND_ONLY'])
   await mustReject('reject UPDATE CostRecognition', () => prisma.$executeRawUnsafe(`UPDATE "CostRecognition" SET "amountKopecks"="amountKopecks"+1 WHERE id=$1`, cr1), ['FIN_B1_APPEND_ONLY'])
   await mustReject('reject DELETE CostRecognition', () => prisma.$executeRawUnsafe(`DELETE FROM "CostRecognition" WHERE id=$1`, cr1), ['FIN_B1_APPEND_ONLY'])
-  for (const table of ['ContractObligation', 'AcceptanceAllocation', 'RevenueRecognition', 'CostEvent', 'CostRecognition', 'FinancialCommand']) {
-    await mustReject(`reject TRUNCATE ${table}`, () => prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}"`), ['FIN_B1_TRUNCATE_FORBIDDEN', 'cannot truncate a table referenced in a foreign key constraint'])
-  }
-  await mustReject('reject TRUNCATE ContractObligation CASCADE via trigger', () => prisma.$executeRawUnsafe(`TRUNCATE TABLE "ContractObligation" CASCADE`), ['FIN_B1_TRUNCATE_FORBIDDEN'])
-
   for (const key of [cmd2, cmdP2]) {
     await prisma.financialCommand.update({ where: { idempotencyKey: key }, data: { status: 'POSTED', completedAt: now, resultJson: { probe: true } } })
   }
   }, { timeout: 120000 })
   prisma = root
   inFixtureTransaction = false
+
+  for (const table of ['ContractObligation', 'AcceptanceAllocation', 'RevenueRecognition', 'CostEvent', 'CostRecognition', 'FinancialCommand']) {
+    await mustReject(`reject TRUNCATE ${table}`, () => prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}"`), ['FIN_B1_TRUNCATE_FORBIDDEN', 'cannot truncate a table referenced in a foreign key constraint'])
+  }
+  await mustReject('reject TRUNCATE ContractObligation CASCADE via trigger', () => prisma.$executeRawUnsafe(`TRUNCATE TABLE "ContractObligation" CASCADE`), ['FIN_B1_TRUNCATE_FORBIDDEN'])
+
 
   // COR-08 privileges: NOLOGIN finance runtime role exists, table/column grants limited.
   const privRows = await prisma.$queryRawUnsafe(`SELECT
