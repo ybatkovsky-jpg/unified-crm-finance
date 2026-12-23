@@ -39,9 +39,9 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-function isCostReversible(e: CostEventData): boolean {
+function isCostReversible(e: CostEventData, events: CostEventData[]): boolean {
   if (e.entryType !== "ORIGINAL") return false
-  if (e.costRecognitions.some(r => r.entryType === "REVERSAL" && r.reversalOfId === e.id)) return false
+  if (events.some(x => x.entryType === "REVERSAL" && x.reversalOfId === e.id)) return false
   const reversedRecognitionIds = new Set(
     e.costRecognitions.filter(r => r.entryType === "REVERSAL" && r.reversalOfId).map(r => r.reversalOfId!)
   )
@@ -249,7 +249,7 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
                       <span><span className="font-mono">{e.costClass}</span>{" · "}{e.sourceType} / {e.sourceId} · <strong>{formatKopecks(e.amountKopecks)}</strong> · {e.businessDate}</span>
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground">{e.costRecognitions.map(r => `${r.location}: ${formatKopecks(r.amountKopecks)}`).join(" · ")}</span>
-                        {canRecord && isCostReversible(e) && reversingCostId !== e.id && (
+                        {canRecord && isCostReversible(e, costEvents) && reversingCostId !== e.id && (
                           <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReversingCostId(e.id); setReverseCostReason("") }}>Сторнировать затрату</Button>
                         )}
                       </div>
