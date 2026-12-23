@@ -1,0 +1,15 @@
+run1 exit=0 sec=5.2
+{"run":"lock09run1","signFulfilled":true,"deleteFulfilled":true,"incomeSoftDeleted":true,"qualificationExists":true,"bonusCostEvents":1,"bonusStatus":"pending","pendingOutbox":0,"inProgress":0}
+FIN_A_LOCK_09 PASS
+
+
+run2 exit=0 sec=5.4
+{"run":"lock09run2","signFulfilled":true,"deleteFulfilled":true,"incomeSoftDeleted":true,"qualificationExists":true,"bonusCostEvents":1,"bonusStatus":"pending","pendingOutbox":0,"inProgress":0}
+FIN_A_LOCK_09 PASS
+
+
+run3 exit=0 sec=4.6
+{"run":"lock09run3","signFulfilled":true,"deleteFulfilled":true,"incomeSoftDeleted":true,"qualificationExists":true,"bonusCostEvents":1,"bonusStatus":"pending","pendingOutbox":0,"inProgress":0}
+FIN_A_LOCK_09 PASS
+
+
