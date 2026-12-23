@@ -713,6 +713,8 @@ model Project {
   ProjectStatusHistory ProjectStatusHistory[]
   Deal                 Deal?                  @relation(fields: [dealId], references: [id])
   AcceptanceAct        AcceptanceAct[]
+  AcceptanceActSequence AcceptanceActSequence?
+  AcceptanceActCreation AcceptanceActCreation[]
   DesignerBonus        DesignerBonus?
   financeObligations   ContractObligation[]
   financeRevenueRecognitions RevenueRecognition[]
@@ -754,6 +756,25 @@ model AcceptanceAct {
   @@index([projectId])
   @@index([status])
   @@unique([projectId, number])
+}
+
+model AcceptanceActSequence {
+  projectId  String @id
+  lastNumber Int
+  Project    Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+}
+
+model AcceptanceActCreation {
+  projectId   String
+  requestKey  String
+  actorId     String
+  payloadHash String
+  actId       String @unique
+  createdAt   DateTime @default(now())
+
+  Project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, requestKey])
 }
 
 /// Бонус дизайнеру по проекту (минимальный след для PROJ-13; полная логика выплат/долга — FIN-06, Phase 8).

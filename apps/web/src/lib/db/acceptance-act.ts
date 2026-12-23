@@ -1,6 +1,6 @@
 import {prisma} from './prisma'
 import type {Prisma} from '@prisma/client'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {ValidationError,NotFoundError,ConflictError} from './errors'
 import type {SessionUser} from '@/lib/auth/session'
 import {canModify,isAdminOrDirector} from '@/lib/auth/permissions'
@@ -68,6 +68,18 @@ async function checkFile(tx:Prisma.TransactionClient,id:string|null|undefined,ac
  if(!canModify(actor,file.uploadedBy===actor.id))throw new LogisticsForbidden(403)
  if(file.AcceptanceActFile&&file.AcceptanceActFile.id!==actId)throw new ConflictError('Файл уже связан с другим актом.')
 }
+async function nextActNumber(tx:Prisma.TransactionClient,projectId:string):Promise<number>{
+ const rows=await tx.$queryRaw<Array<{lastNumber:number}>>`
+   INSERT INTO "AcceptanceActSequence"
+     ("projectId", "lastNumber")
+   VALUES (${projectId}, 1)
+   ON CONFLICT ("projectId")
+   DO UPDATE SET "lastNumber" =
+     "AcceptanceActSequence"."lastNumber" + 1
+   RETURNING "lastNumber"
+ `
+ return rows[0].lastNumber
+}
 export class AcceptanceActRepository{
  async findByProject(projectId:string,actor?:SessionUser){
   if(actor)await access(db,projectId,actor,'read')
@@ -83,7 +95,34 @@ export class AcceptanceActRepository{
    const existing=await tx.acceptanceAct.findFirst({where:{projectId},orderBy:{number:'asc'},include})
    if(existing)return {data:existing,created:false}
    await checkFile(tx,data.actFileId,actor)
-   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:1,status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   return {data:result,created:true}
+  },{isolationLevel:'ReadCommitted'})
+ }
+ async listByProject(projectId:string,actor:SessionUser){
+  await access(db,projectId,actor,'read')
+  return db.acceptanceAct.findMany({where:{projectId},orderBy:{number:'asc'},include})
+ }
+ async createAdditional(projectId:string,requestKey:string,value:unknown,actor:SessionUser){
+  if(typeof requestKey!=='string'||!/^[a-zA-Z0-9_-]{16,128}$/.test(requestKey))throw new ValidationError('Некорректный ключ запроса.')
+  const data=actFields(value,true)
+  const payloadHash=createHash('sha256').update(JSON.stringify(data)).digest('hex')
+  return prisma.$transaction(async extended=>{
+   const tx=extended as unknown as Prisma.TransactionClient
+   await lockProject(tx,projectId)
+   const project=await access(tx,projectId,actor,'create')
+   const previous=await tx.acceptanceActCreation.findUnique({where:{projectId_requestKey:{projectId,requestKey}}})
+   if(previous){
+    if(previous.actorId!==actor.id||previous.payloadHash!==payloadHash)throw new ConflictError('Ключ запроса уже использован.')
+    const existing=await tx.acceptanceAct.findFirst({where:{id:previous.actId,projectId},include})
+    if(!existing)throw new ConflictError('Ранее созданный акт удалён.')
+    return {data:existing,created:false}
+   }
+   const current=await tx.project.findUnique({where:{id:projectId},select:{status:true}})
+   if(!current||['completed','closed'].includes(current.status))throw new ConflictError('Заказ закрыт.')
+   await checkFile(tx,data.actFileId,actor)
+   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   await tx.acceptanceActCreation.create({data:{projectId,requestKey,actorId:actor.id,payloadHash,actId:result.id}})
    return {data:result,created:true}
   },{isolationLevel:'ReadCommitted'})
  }
