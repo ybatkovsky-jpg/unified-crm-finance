@@ -8,3 +8,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round100 full regression after pure helpers — runtime d55dd0e1
 - Full npm test exit0:140 files passed/7 skipped(147),1708 tests passed/10 skipped/0 failed; new inventory cost helpers4 tests included. tsc exit0. Migration91/schema/service still next.
+
+## Round103 migration91 fresh apply — runtime c807e641
+- Fresh disposable PostgreSQL: prisma migrate deploy all91 migrations exit0 incl20261224010000_inventory_valuation_foundation. DB dropped. This only proves SQL apply on empty DB; no service/usage/tests, no deferred sum triggers/TRUNCATE hardening yet, no filled90→91 upgrade test.
