@@ -121,3 +121,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up full regression after P0-05 partial lock alignment — runtime eca63a5d
 - Full npm test exit0:139 files passed/7 skipped,1704 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0. FreshDB90 harness17/17 PASS after settlement lock reorder. Logs vitest-full-after-p005-lock-order.log,next-build-after-p005-lock-order.log.
+
+## Follow-up Vera round87 FINAL package — runtime `19dc1d506bbcdc00d0e9adde9202344c222f5785`
+- Summary vera-review-round87.md. FINAL-02 transactions.update/softDelete now Project-first (source+target sorted ID locks) before Transaction; FINAL-03 settlement internal key scoped liabilityId. FreshDB90 harness17/17 PASS, tsc exit0. FINAL-01 exception docs/concurrent proof, FINAL-04 closed-period race, FINAL-05 filled upgrade90 and full LOCK-01..10 matrix still pending. DB/role cleaned.
