@@ -45,6 +45,26 @@ async function main() {
     return 'recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only'
   })
 
+  await check('BONUS-00b signed final act with full payment already received automatically earns OPEN liability', async () => {
+    const p2=`${RUN}-signfirst-project`,ctc2=`${RUN}-signfirst-contact`,cid2=`${p2}-contract`,bonus2Id=`${p2}-bonus`
+    await root.contact.create({data:{id:ctc2,type:'company',companyName:'Sign-first customer',updatedAt:now}})
+    await root.contract.create({data:{id:cid2,number:`NUM2-${RUN}`,contactId:ctc2,title:'Sign-first bonus verify',amount:'50000.00',status:'signed',signedAt:now,updatedAt:now}})
+    await root.project.create({data:{id:p2,externalNumber:`EXT2-${RUN}`,name:'Sign-first bonus verify',contractId:cid2,contactId:ctc2,contractAmount:'50000.00',managerId:actor.id,updatedAt:now}})
+    const act2=await acceptanceActs.create(p2,{},actor)
+    const ob2=await financeRecognition.createObligation(p2,{code:'OB-BONUS-2',amountKopecks:'5000000'},actor)
+    const al2=await financeRecognition.createAllocation(p2,{acceptanceActId:act2.data.id,obligationId:ob2.id,amountKopecks:'5000000'},actor)
+    await root.designerBonus.create({data:{id:bonus2Id,projectId:p2,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
+    await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
+    assert(await root.costEvent.count({where:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}})===0,'not earned before act signed')
+    await acceptanceActs.sign(act2.data.id,{},actor)
+    const ev=await root.costEvent.findMany({where:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}})
+    assert(ev.length===1&&ev[0].amountKopecks===5000n&&ev[0].allocationId===al2.id,'sign hook posts one COGS event5000')
+    const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev[0].id},include:{ledgerRows:true}})
+    assert(liability.status==='OPEN'&&liability.outstandingKopecks===5000n&&liability.ledgerRows.length===1&&liability.ledgerRows[0].kind==='ACCRUE','OPEN liability outstanding5000 ACCRUE only')
+    const bonus2=await root.designerBonus.findUniqueOrThrow({where:{id:bonus2Id}})
+    assert(bonus2.status==='pending', 'sign-triggered earn keeps bonus pending')
+    return 'acceptanceActs.sign hook auto-earned after coverage met: pending bonus, COGS5000, OPEN outstanding5000 ACCRUE only'
+  })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)
     assert(earned.status === 'pending' && earned.paidAt === null, 'bonus remains pending before payout')
