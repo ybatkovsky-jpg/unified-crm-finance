@@ -31,3 +31,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 - Runtime e65362be integrated preclaim into warehouse.applyTransaction ACTIVE valuation; targeted replay6/6 after mock update; full Vitest exit0 140 files/1708 passed after integration. Runtime4f0d2f84 test-only extended matrix.
 - RealPG fresh92: integrated apply produced receipt/issue and linked ledger; preclaim API path PASS. Concurrency3 runs: concurrent receipts+50/+30 ->180/12,000,000к; two issues100 ->one wins residual80/5,333,333к with−6,666,667 cost/no IN_PROGRESS; reserve/release invariant; mixed concurrent receipt20/issue30 both fulfill and observed issue-first5,333,333к and receipt-first5,133,333к valid serial outcomes, ledger sums equal final.
 - Next build after migrations/integration exit0. tsc exit0. Still not complete B1: remaining INV scenarios maybe closed period through integrated path covered service, cancellation/adjustments out of scope, external APIs maybe none explicit; full final regression after all, Vera review B1. No production/main.
+
+## Round156 Vera FINAL APPROVE FIN-B.1
+- Runtime202e8f22 migration94 APPROVED/CLOSED. See vera-final-approval-fin-b1-round156.md. Followups B1-OBS01/02/03 nonblocking. Candidate tagged shortly; new FIN-B.2 branch from candidate. B2 GO.
