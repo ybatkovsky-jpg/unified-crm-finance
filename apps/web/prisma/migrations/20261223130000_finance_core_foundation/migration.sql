@@ -602,3 +602,44 @@ BEGIN
 END $$;
 CREATE TRIGGER finance_b1_obligation_identity BEFORE UPDATE ON "ContractObligation"
   FOR EACH ROW EXECUTE FUNCTION finance_b1_obligation_identity_guard();
+
+
+-- Serialize allocation capacity checks at the obligation root. A no-op
+-- UPDATE creates a row version, so repeatable-read competitors must retry
+-- rather than validate against a stale snapshot.
+CREATE OR REPLACE FUNCTION finance_b1_validate_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE act_project text; obligation_project text; obligation_amount bigint; used numeric;
+BEGIN
+  SELECT a."projectId" INTO act_project FROM "AcceptanceAct" a WHERE a.id = NEW."acceptanceActId";
+  UPDATE "ContractObligation" SET "updatedAt" = "updatedAt"
+    WHERE id = NEW."obligationId"
+    RETURNING "projectId", "amountKopecks" INTO obligation_project, obligation_amount;
+  IF act_project IS NULL OR obligation_project IS NULL OR act_project <> obligation_project THEN
+    RAISE EXCEPTION 'FIN_B1_CROSS_PROJECT: AcceptanceAllocation act/obligation project mismatch' USING ERRCODE = '23514';
+  END IF;
+  SELECT COALESCE(SUM(a."amountKopecks"),0) INTO used FROM "AcceptanceAllocation" a
+    WHERE a."obligationId" = NEW."obligationId";
+  IF used + NEW."amountKopecks" > obligation_amount THEN
+    RAISE EXCEPTION 'FIN_B1_ALLOCATION_EXCEEDS_OBLIGATION' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+-- The restricted role needs only this column for the serialization write.
+GRANT UPDATE ("updatedAt") ON TABLE "ContractObligation" TO crm_finance_runtime;
+
+-- A command claim is transient within a transaction, never a durable
+-- unfinished command. Check current row state at deferred trigger time.
+CREATE FUNCTION finance_b1_command_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM "FinancialCommand" c
+    WHERE c."idempotencyKey" = NEW."idempotencyKey" AND c.status = 'POSTED'
+  ) THEN
+    RAISE EXCEPTION 'FIN_B1_COMMAND_UNFINISHED: command must be posted before commit' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER finance_b1_command_commit_guard
+  AFTER INSERT OR UPDATE ON "FinancialCommand"
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  EXECUTE FUNCTION finance_b1_command_commit_guard();
