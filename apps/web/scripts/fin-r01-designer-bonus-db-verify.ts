@@ -32,9 +32,9 @@ async function main() {
   await root.designerBonus.create({ data: { id: bonusId, projectId: p, designerId: actor.id, percent: 0.1, amount: '100.00', status: 'pending', updatedAt: now } })
   const origRevenue = await root.revenueRecognition.findFirstOrThrow({ where: { projectId: p, entryType: 'ORIGINAL' } })
 
-  await check('BONUS-01 markPaid after coverage+full payment posts one DESIGNER_BONUS_EARNED COGS cost + POSTED command', async () => {
-    const paid = await designerBonuses.markPaid(bonusId, false, actor.id)
-    assert(paid.status === 'paid' && !!paid.paidAt, 'bonus paid')
+  await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
+    const earned = await designerBonuses.earn(bonusId, actor.id)
+    assert(earned.status === 'pending' && earned.paidAt === null, 'bonus remains pending before payout')
     const ev = await root.costEvent.findMany({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } })
     assert(ev.length === 1 && ev[0].costClass === 'DESIGNER_BONUS' && ev[0].amountKopecks === 10000n && ev[0].allocationId === al.id, 'one earned cost event 10000 linked latest allocation')
     const rec = await root.costRecognition.findMany({ where: { costEventId: ev[0].id } })
@@ -42,15 +42,31 @@ async function main() {
     const cmd = await root.financialCommand.findFirst({ where: { projectId: p, commandType: 'DESIGNER_BONUS_EARNED' } })
     assert(cmd?.status === 'POSTED' && cmd.actorId === actor.id, 'command POSTED')
     const liability = await root.performerLiability.findUniqueOrThrow({ where: { costEventId: ev[0].id }, include: { ledgerRows: true } })
-    assert(liability.performerId === actor.id && liability.amountKopecks === 10000n && liability.outstandingKopecks === 0n && liability.status === 'SETTLED', 'performer liability accrued and declared payout settled it')
+    assert(liability.performerId === actor.id && liability.amountKopecks === 10000n && liability.outstandingKopecks === 10000n && liability.status === 'OPEN', 'earned liability OPEN outstanding10000')
     const ledgerSum = liability.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n)
-    assert(liability.ledgerRows.length === 2 && ledgerSum === liability.outstandingKopecks, 'ledger sum equals outstanding0')
-    assert(liability.ledgerRows.length === 2 && liability.ledgerRows[0].kind === 'ACCRUE' && liability.ledgerRows[0].amountKopecks === 10000n && liability.ledgerRows[1].kind === 'SETTLE' && liability.ledgerRows[1].amountKopecks === -10000n && liability.ledgerRows[1].payoutEventId === bonusId, 'ordered ACCRUE+10000 then SETTLE−10000 linked bonus payout declaration')
+    assert(liability.ledgerRows.length === 1 && ledgerSum === liability.outstandingKopecks && liability.ledgerRows[0].kind === 'ACCRUE' && liability.ledgerRows[0].amountKopecks === 10000n, 'only ACCRUE+10000; ledger sum equals outstanding10000')
     const listed = await listPerformerLiabilities(p)
     const dto = listed.find(x => x.costEventId === ev[0].id)
-    assert(dto?.amountKopecks === '10000' && dto.outstandingKopecks === '0' && dto.status === 'SETTLED' && dto.ledgerRows.length === 2 && dto.ledgerRows.every(x => typeof x.amountKopecks === 'string'), 'read model serializes kopecks strings and includes ledger rows')
+    assert(dto?.amountKopecks === '10000' && dto.outstandingKopecks === '10000' && dto.status === 'OPEN' && dto.ledgerRows.length === 1 && dto.ledgerRows.every(x => typeof x.amountKopecks === 'string'), 'read model shows OPEN outstanding10000 one ledger row')
+    assert(await root.financialCommand.count({ where: { projectId: p, commandType: 'PERFORMER_SETTLEMENT' } }) === 0, 'no settlement command at earn stage')
+    const again = await designerBonuses.earn(bonusId, actor.id)
+    assert(again.status === 'pending' && await root.costEvent.count({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } }) === 1 && await root.performerLiabilityLedger.count({ where: { liabilityId: liability.id } }) === 1, 'repeat earn idempotent no duplicate expense/ledger')
     const r = await getProjectFinancialResult(p); assert(r?.recognizedRevenueKopecks === '10000000' && r?.recognizedCostKopecks === '10000' && r?.grossProfitKopecks === '9990000', 'result includes bonus expense once')
-    return `event=${ev[0].id.slice(0, 8)} COGS10000; liability SETTLED outstanding0; ledger ACCRUE+10000/SETTLE−10000`
+    return `event=${ev[0].id.slice(0, 8)} COGS10000; pending; liability OPEN outstanding10000; ledger ACCRUE+10000 only`
+  })
+  await check('BONUS-01b markPaid after earn settles OPEN liability without second expense', async () => {
+    const paid = await designerBonuses.markPaid(bonusId, false, actor.id)
+    assert(paid.status === 'paid' && !!paid.paidAt, 'bonus paid')
+    const ev = await root.costEvent.findMany({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } })
+    assert(ev.length === 1, 'no second cost event')
+    const liability = await root.performerLiability.findUniqueOrThrow({ where: { costEventId: ev[0].id }, include: { ledgerRows: { orderBy: { sequence: 'asc' } } } })
+    assert(liability.outstandingKopecks === 0n && liability.status === 'SETTLED', 'liability SETTLED outstanding0')
+    const ledgerSum = liability.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n)
+    assert(liability.ledgerRows.length === 2 && ledgerSum === liability.outstandingKopecks, 'ledger sum equals outstanding0')
+    assert(liability.ledgerRows[0].kind === 'ACCRUE' && liability.ledgerRows[0].amountKopecks === 10000n && liability.ledgerRows[1].kind === 'SETTLE' && liability.ledgerRows[1].amountKopecks === -10000n && liability.ledgerRows[1].payoutEventId === bonusId, 'ordered ACCRUE+10000 then SETTLE−10000 linked bonus payout declaration')
+    const settleCmd = await root.financialCommand.findFirst({ where: { projectId: p, commandType: 'PERFORMER_SETTLEMENT' } })
+    assert(settleCmd?.status === 'POSTED', 'separate settlement command POSTED')
+    return `event still1 COGS10000; liability SETTLED0; ledger ACCRUE+10000/SETTLE−10000; settlement command POSTED`
   })
   await check('BONUS-02 repeat markPaid idempotent no duplicate cost', async () => {
     const before = await root.costEvent.count({ where: { projectId: p } })
