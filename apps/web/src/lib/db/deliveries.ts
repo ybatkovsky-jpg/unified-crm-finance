@@ -47,6 +47,7 @@ export type DeliveryCreateInput = {
   fromLocation?: string;
   toLocation?: string;
   cost?: number;
+  costAllocationId?: string;
   estimatedDate?: Date;
   notes?: string;
 };
@@ -58,6 +59,7 @@ export type DeliveryUpdateInput = {
   fromLocation?: string | null;
   toLocation?: string | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   estimatedDate?: Date | null;
   notes?: string | null;
 };
@@ -75,6 +77,7 @@ export class DeliveryRepository {
       await lockFinancialWriter(tx);
       if(actor)await lockLogisticsProject(tx,data.projectId,actor,'create');
       await lockOpenOrder(tx,data.projectId);
+      if(data.costAllocationId&&!await tx.acceptanceAllocation.findFirst({where:{id:data.costAllocationId,acceptanceAct:{projectId:data.projectId}},select:{id:true}}))throw new ValidationError('Распределение затрат не принадлежит проекту.')
       return tx.delivery.create({
       data: {
         id: randomUUID(),
@@ -88,6 +91,7 @@ export class DeliveryRepository {
         fromLocation: data.fromLocation,
         toLocation: data.toLocation,
         cost: data.cost ?? null,
+        costAllocationId: data.costAllocationId ?? null,
         estimatedDate: data.estimatedDate,
         notes: data.notes,
         updatedAt: new Date(),
@@ -122,6 +126,7 @@ export class DeliveryRepository {
     const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'metadata')}});
     if(!current)throw missingLogistics();
     await lockLogisticsProject(tx,current.projectId,actor,'metadata');
+    if(data.costAllocationId&&!await tx.acceptanceAllocation.findFirst({where:{id:data.costAllocationId,acceptanceAct:{projectId:current.projectId}},select:{id:true}}))throw new ValidationError('Распределение затрат не принадлежит проекту.')
     return tx.delivery.update({
       where: { id },
       data: { ...data, updatedAt: new Date() },
@@ -160,7 +165,7 @@ export class DeliveryRepository {
         try{amountKopecks=toKopecks(current.cost)}catch{throw new ValidationError('Некорректная стоимость доставки для финансового учёта.')}
         await postSingleAllocationOperationalCost(tx,{
           projectId:current.projectId,actorId:actor.id,costClass:'DELIVERY',sourceType:'DELIVERY_PERFORMED',
-          sourceId:current.id,sourceRevision:1,amountKopecks,occurredAt:now,
+          sourceId:current.id,sourceRevision:1,amountKopecks,occurredAt:now,allocationId:current.costAllocationId,
         })
       }
       return updated;

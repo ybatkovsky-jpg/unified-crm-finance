@@ -38,6 +38,7 @@ export type InstallationCreateInput = {
   advancePercent?: number;
   advanceAmount?: number | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   notes?: string | null;
 };
 
@@ -46,6 +47,7 @@ export type InstallationUpdateInput = {
   advancePercent?: number | null;
   advanceAmount?: number | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   notes?: string | null;
 };
 
@@ -55,6 +57,7 @@ export class InstallationRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
     await lockInstallationProject(tx,data.projectId,actor,'create');
+    if(data.costAllocationId&&!await tx.acceptanceAllocation.findFirst({where:{id:data.costAllocationId,acceptanceAct:{projectId:data.projectId}},select:{id:true}}))throw new ValidationError('Распределение затрат не принадлежит проекту.')
     // Assignment belongs to the creation transaction, never to an
     // unscoped worker insert. Only active users with the installer role.
     if(data.workerId){
@@ -74,6 +77,7 @@ export class InstallationRepository {
         advancePercent: data.advancePercent ?? 30,
         advanceAmount: data.advanceAmount ?? null,
         cost: data.cost ?? null,
+        costAllocationId: data.costAllocationId ?? null,
         notes: data.notes ?? null,
         ...(data.workerId?{InstallationWorker:{create:{id:randomUUID(),userId:data.workerId}}}:{}),
         updatedAt: new Date(),
@@ -114,7 +118,7 @@ export class InstallationRepository {
     if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
     await lockInstallationProject(tx,inst.projectId,actor,'metadata');
     if(data.plannedStartDate&&inst.actualEndDate&&new Date(data.plannedStartDate)>inst.actualEndDate)throw new ValidationError('Дата начала позже завершения.');
-    const updateData: Prisma.InstallationUpdateInput = {
+    const updateData: Prisma.InstallationUncheckedUpdateInput = {
       updatedAt: new Date(),
     };
 
@@ -124,6 +128,10 @@ export class InstallationRepository {
     if (data.advancePercent !== undefined && data.advancePercent !== null) updateData.advancePercent = data.advancePercent;
     if (data.advanceAmount !== undefined) updateData.advanceAmount = data.advanceAmount;
     if (data.cost !== undefined) updateData.cost = data.cost;
+    if (data.costAllocationId !== undefined) {
+      if (data.costAllocationId && !await tx.acceptanceAllocation.findFirst({ where: { id: data.costAllocationId, acceptanceAct: { projectId: inst.projectId } }, select: { id: true } })) throw new ValidationError('Распределение затрат не принадлежит проекту.');
+      updateData.costAllocationId = data.costAllocationId;
+    }
     if (data.notes !== undefined) updateData.notes = data.notes;
 
     return tx.installation.update({
@@ -233,7 +241,7 @@ export class InstallationRepository {
         try{amountKopecks=toKopecks(inst.cost)}catch{throw new ValidationError('Некорректная стоимость монтажа для финансового учёта.')}
         await postSingleAllocationOperationalCost(tx,{
           projectId:inst.projectId,actorId:actor.id,costClass:'INSTALLATION',sourceType:'INSTALLATION_PERFORMED',
-          sourceId:inst.id,sourceRevision:1,amountKopecks,occurredAt:updateData.actualEndDate as Date,
+          sourceId:inst.id,sourceRevision:1,amountKopecks,occurredAt:updateData.actualEndDate as Date,allocationId:inst.costAllocationId,
         })
       }
       return updated;

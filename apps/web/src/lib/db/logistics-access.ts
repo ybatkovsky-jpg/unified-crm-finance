@@ -58,18 +58,19 @@ export function money(value:unknown):number|null{
  return value
 }
 export function installationFields(value:unknown,create=false){
- const b=objectBody(value,['plannedStartDate','advancePercent','advanceAmount','cost','notes',...(create?['workerId']:[])])
- const out:{plannedStartDate?:Date|null;advancePercent?:number;advanceAmount?:number|null;cost?:number|null;notes?:string|null;workerId?:string}={}
+  const b=objectBody(value,['plannedStartDate','advancePercent','advanceAmount','cost','costAllocationId','notes',...(create?['workerId']:[])])
+  const out:{plannedStartDate?:Date|null;advancePercent?:number;advanceAmount?:number|null;cost?:number|null;costAllocationId?:string|null;notes?:string|null;workerId?:string}={}
  if(b.workerId!==undefined){if(typeof b.workerId!=='string'||!b.workerId.trim())throw new ValidationError('Выберите монтажника.');out.workerId=b.workerId}
  if(b.plannedStartDate!==undefined)out.plannedStartDate=parseDate(b.plannedStartDate)
  if(b.advancePercent!==undefined){if(typeof b.advancePercent!=='number'||!Number.isFinite(b.advancePercent)||b.advancePercent<0||b.advancePercent>100)throw new ValidationError('Аванс должен быть от 0 до 100%.');out.advancePercent=b.advancePercent}
  if(b.advanceAmount!==undefined)out.advanceAmount=money(b.advanceAmount)
- if(b.cost!==undefined)out.cost=money(b.cost)
+  if(b.cost!==undefined)out.cost=money(b.cost)
+  if(b.costAllocationId!==undefined){if(b.costAllocationId!==null&&(typeof b.costAllocationId!=='string'||!b.costAllocationId.trim()))throw new ValidationError('Некорректное распределение затрат.');out.costAllocationId=b.costAllocationId===null?null:b.costAllocationId.trim()}
  if(b.notes!==undefined){if(b.notes!==null&&typeof b.notes!=='string')throw new ValidationError('Заметки должны быть текстом.');out.notes=b.notes as string|null}
  return out
 }
 export function deliveryFields(value:unknown,create=false){
- const fields=['deliveryType','trackingNumber','carrier','fromLocation','toLocation','notes'] as const
+  const fields=['deliveryType','trackingNumber','carrier','fromLocation','toLocation','costAllocationId','notes'] as const
  const b=objectBody(value,[...fields,'cost','estimatedDate',...(create?['projectId','supplierId','invoiceId']:[])])
  const out:Record<string,string|number|Date|null>={}
  for(const k of fields)if(b[k]!==undefined){if(b[k]!==null&&typeof b[k]!=='string')throw new ValidationError('Некорректное поле '+k);out[k]=b[k] as string|null}

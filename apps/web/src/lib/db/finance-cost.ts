@@ -348,16 +348,23 @@ export async function postSingleAllocationOperationalCost(
     projectId: string; actorId: string; costClass: 'DELIVERY' | 'INSTALLATION'
     sourceType: 'DELIVERY_PERFORMED' | 'INSTALLATION_PERFORMED'
     sourceId: string; sourceRevision?: number; amountKopecks: bigint; occurredAt: Date
+    allocationId?: string | null
   },
 ): Promise<{ posted: boolean; eventId?: string }> {
   if (args.amountKopecks <= 0n) return { posted: false }
-  const allocations = await tx.acceptanceAllocation.findMany({
-    where: { acceptanceAct: { projectId: args.projectId } },
-    select: { id: true, acceptanceAct: { select: { id: true, status: true } } },
-  })
-  if (allocations.length !== 1) return { posted: false }
-  const allocation = allocations[0]
-  if (!['draft', 'signed'].includes(allocation.acceptanceAct.status)) return { posted: false }
+  const select = { id: true, acceptanceAct: { select: { id: true, status: true } } } as const
+  const allocation = args.allocationId
+    ? await tx.acceptanceAllocation.findFirst({ where: { id: args.allocationId, acceptanceAct: { projectId: args.projectId } }, select })
+    : null
+  if (args.allocationId && !allocation) throw new ConflictError('Указанное распределение затрат не принадлежит проекту.')
+  let allocations: Array<{ id: string; acceptanceAct: { id: string; status: string } }> = []
+  if (!args.allocationId) {
+    allocations = await tx.acceptanceAllocation.findMany({ where: { acceptanceAct: { projectId: args.projectId } }, select })
+    if (allocations.length !== 1) return { posted: false }
+  }
+  const selected = allocation ?? allocations[0]
+  if (!selected) return { posted: false }
+  if (!['draft', 'signed'].includes(selected.acceptanceAct.status)) return { posted: false }
   const sourceRevision = args.sourceRevision ?? 1
   const commandKey = `operational-cost:${args.sourceType}:${args.sourceId}:${sourceRevision}`
   const previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
@@ -369,21 +376,21 @@ export async function postSingleAllocationOperationalCost(
     return { posted: true, eventId: saved?.costEventId }
   }
   const period = vladivostokBusinessPeriod(args.occurredAt)
-  const location = allocation.acceptanceAct.status === 'signed' ? 'COGS' : 'WIP'
+  const location = selected.acceptanceAct.status === 'signed' ? 'COGS' : 'WIP'
   const requestHash = createHash('sha256').update(JSON.stringify({
     commandType: 'RECORD_COST', sourceType: args.sourceType, sourceId: args.sourceId,
-    sourceRevision, amountKopecks: args.amountKopecks.toString(), allocationId: allocation.id,
+    sourceRevision, amountKopecks: args.amountKopecks.toString(), allocationId: selected.id,
     businessDate: period.businessDate.toISOString().slice(0, 10),
   })).digest('hex')
   await tx.financialCommand.create({
     data: {
       idempotencyKey: commandKey, commandType: 'RECORD_COST', actorId: args.actorId,
-      scopeKind: 'PROJECT', scopeId: allocation.acceptanceAct.id, projectId: args.projectId, requestHash,
+      scopeKind: 'PROJECT', scopeId: selected.acceptanceAct.id, projectId: args.projectId, requestHash,
     },
   })
   const event = await tx.costEvent.create({
     data: {
-      id: randomUUID(), projectId: args.projectId, allocationId: allocation.id, costClass: args.costClass,
+      id: randomUUID(), projectId: args.projectId, allocationId: selected.id, costClass: args.costClass,
       sourceType: args.sourceType, sourceId: args.sourceId, sourceRevision,
       amountKopecks: args.amountKopecks, entryType: 'ORIGINAL', occurredAt: args.occurredAt,
       businessDate: period.businessDate, periodKey: period.periodKey,
@@ -392,7 +399,7 @@ export async function postSingleAllocationOperationalCost(
   })
   const recognition = await tx.costRecognition.create({
     data: {
-      id: randomUUID(), costEventId: event.id, projectId: args.projectId, allocationId: allocation.id,
+      id: randomUUID(), costEventId: event.id, projectId: args.projectId, allocationId: selected.id,
       costClass: args.costClass, location, amountKopecks: args.amountKopecks, entryType: 'ORIGINAL',
       businessDate: period.businessDate, periodKey: period.periodKey,
       commandKey, entryKey: `${commandKey}:recognition`,

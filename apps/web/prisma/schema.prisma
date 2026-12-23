@@ -462,6 +462,7 @@ model Delivery {
   fromLocation   String?
   toLocation     String?
   cost           Decimal?     @db.Decimal(15, 2)
+  costAllocationId String?
   estimatedDate  DateTime?
   actualDate     DateTime?
   notes          String?
@@ -470,8 +471,10 @@ model Delivery {
   Invoice        Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   Counterparty   Counterparty @relation(fields: [supplierId], references: [id])
   Project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  costAllocation AcceptanceAllocation? @relation("DeliveryCostAllocation", fields: [costAllocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([projectId])
+  @@index([costAllocationId])
 }
 
 model EmailLog {
@@ -936,14 +939,17 @@ model Installation {
   advancePercent     Float                @default(30)
   advanceAmount      Decimal?             @db.Decimal(15, 2)
   cost               Decimal?             @db.Decimal(15, 2)
+  costAllocationId   String?
   notes              String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime
   Project            Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   InstallationWorker InstallationWorker[]
+  costAllocation     AcceptanceAllocation? @relation("InstallationCostAllocation", fields: [costAllocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([projectId, number])
   @@index([status])
+  @@index([costAllocationId])
 }
 
 model InstallationWorker {
@@ -2253,6 +2259,8 @@ model AcceptanceAllocation {
   revenueRecognitions RevenueRecognition[]
   costEvents          CostEvent[]
   costRecognitions    CostRecognition[]
+  deliveryCostAllocations Delivery[]          @relation("DeliveryCostAllocation")
+  installationCostAllocations Installation[]  @relation("InstallationCostAllocation")
 
   @@unique([acceptanceActId, obligationId])
   @@index([obligationId])

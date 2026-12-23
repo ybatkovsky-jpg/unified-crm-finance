@@ -187,6 +187,29 @@ async function main() {
     return `installation=${instId.slice(0, 12)} full status chain completed; COGS50000; result COGS1800000`
   })
 
+  await check('COST-13 explicit costAllocationId routes operational cost in multi-allocation project to chosen draft allocation WIP', async () => {
+    const p2 = `${RUN}-multi-project`, ctc2 = `${RUN}-multi-contact`, cid2 = `${p2}-contract`
+    await root.contact.create({ data: { id: ctc2, type: 'company', companyName: 'Multi allocation customer', updatedAt: now } })
+    await root.contract.create({ data: { id: cid2, number: `MULTI-${RUN}`, contactId: ctc2, title: 'Multi allocation verify', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+    await root.project.create({ data: { id: p2, externalNumber: `MULTI-EXT-${RUN}`, name: 'Multi allocation verify', contractId: cid2, contactId: ctc2, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
+    const act2 = await acceptanceActs.create(p2, {}, actor)
+    const act3 = await acceptanceActs.createAdditional(p2, `${RUN}-multi-act-0001`, {}, actor)
+    const ob2 = await financeRecognition.createObligation(p2, { code: 'OB-COST-2', amountKopecks: '10000000' }, actor)
+    const al2 = await financeRecognition.createAllocation(p2, { acceptanceActId: act2.data.id, obligationId: ob2.id, amountKopecks: '4000000' }, actor)
+    const al3 = await financeRecognition.createAllocation(p2, { acceptanceActId: act3.data.id, obligationId: ob2.id, amountKopecks: '6000000' }, actor)
+    const delivery2Id = `${RUN}-delivery2`
+    await root.delivery.create({ data: { id: delivery2Id, projectId: p2, supplierId: `${RUN}-supplier`, status: 'pending', cost: '1000.00', costAllocationId: al2.id, updatedAt: now } })
+    const updated = await deliveries.transitionStatus(delivery2Id, 'delivered', actor)
+    assert(updated.status === 'delivered' && updated.costAllocationId === al2.id, 'delivered with explicit allocation')
+    const event = await root.costEvent.findFirst({ where: { projectId: p2, sourceType: 'DELIVERY_PERFORMED', sourceId: delivery2Id }, include: { costRecognitions: true } })
+    assert(event && event.costClass === 'DELIVERY' && event.amountKopecks === 100000n && event.allocationId === al2.id, 'cost event100000 linked explicitly chosen second allocation')
+    assert(event.costRecognitions.length === 1 && event.costRecognitions[0].location === 'WIP' && event.costRecognitions[0].allocationId === al2.id && event.costRecognitions[0].amountKopecks === 100000n, 'draft act chosen allocation -> WIP100000')
+    const summary = await getProjectFinancialResult(p2)
+    assert(summary?.recognizedCostKopecks === '0' && summary.wipKopecks === '100000', 'WIP100000 on explicit draft allocation; COGS0')
+    assert(al2.id !== al3.id, 'two allocations exist in multi project')
+    return `explicitAllocation=${al2.id.slice(0, 8)} chosen among2; WIP100000; COGS0`
+  })
+
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
   if (failures.length) { console.log('FAILURES:'); failures.forEach(f => console.log(' - ' + f)) }
   if (fail) process.exitCode = 1
