@@ -5,3 +5,6 @@ Vera round98 design: InventoryValuation + immutable InventoryValuationLedger; mo
 Vera round99 precision decision: APPROVED BigInt micro-units; keep existing WarehouseItem Float during B1; register fields quantityMicros/valueKopecks and ledger quantityDeltaMicros/valueDeltaKopecks/quantityAfterMicros/valueAfterKopecks all BigInt. Formula issue: full depletion returns valueKopecks else (valueKopecks*issueMicros+quantityMicros/2n)/quantityMicros. Classify by actual physical stock delta/business op; in/out actual receipt/issue only; reserve/release including release-ledger without stock change get no valuation entry. Check overflow/range, JSON strings.
 
 Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/finance/inventory-cost.ts +4 unit tests PASS; covers examples, fractional round-half-up, full depletion residual, invalid/overflow. tsc exit0. Candidate FIN-A tag unchanged. Not yet done: migration91/models/command+DB constraints/service wiring/real-PG INV matrix.
+
+## Round100 full regression after pure helpers — runtime d55dd0e1
+- Full npm test exit0:140 files passed/7 skipped(147),1708 tests passed/10 skipped/0 failed; new inventory cost helpers4 tests included. tsc exit0. Migration91/schema/service still next.
