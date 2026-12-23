@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — финансовое исправление CRM (design only)
 
-Status: **G4-FIN-FREEZE-VERIFY final verification delivered for Vera review (FREEZE-01…05 closure, acyclic lock graph vs runtime baseline, final constraint candidate, clean oracle v5 48/48 tests, FIN-R01 limited package doc); Schema & Oracle Freeze still HOLD pending Vera acceptance.** All prior 19 policies plus new owner FREEZE-04 bonus rule recorded. Runtime/migrations/financial acceptance/G4-02…10/G5 HOLD. Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed.
+Status: **G4-FIN-FREEZE-VERIFY conditionally accepted; FIN-R01S1-A preparation delivered (independent clean oracle rerun 48/48 & source hashes, final FV-04→Prisma/PostgreSQL mapping, draft S1-B SQL NOT applied, FinancialCommand fixed at C4 rank). Schema & Oracle Freeze still HOLD pending Vera acceptance of S1-A.** 20 policies approved (OWNER/OD19 + OWNER-FREEZE-04). Runtime/migrations/financial acceptance/G4-02…10/G5 HOLD. Code/runtime baseline remains `a136bdfc82630187ba3d9889c99db4657cfd2233`; no runtime files, Prisma schema, dependencies, historical data or migrations were changed/executed.
 
 ## Objective
 
@@ -29,6 +29,7 @@ Design a coherent remediation for the confirmed P0s and the financial accounting
 | [schema-design/](schema-design/README.md) | PLAN.3 SD-01…SD-10 detailed technical model: ER, fields/constraints/indexes, posting rules, locking, RBAC, migration/openings, API compatibility, report switch, backup/rollback, test matrix. Design only; schema freeze HOLD. |
 | [final-design/](final-design/README.md) | PLAN.4 P4-01…P4-10 final consolidation superseding SD contradictions: SD-COR closure, final ER/posting, global lock matrix, Option A opening spec, API atomicity, FIN-R final plan, oracle v4 42 tests, 19-policy coverage, readiness report. |
 | [freeze-verify/](freeze-verify/README.md) | FREEZE-VERIFY FV-01…FV-08: FREEZE-01…05 closure, final acyclic lock DAG/root Project serialization & actual runtime audit, final FK/CHECK/UNIQUE candidate, diff audit, clean oracle 48/48 log, candidate ID, FIN-R01 limited implementation package spec. |
+| [s1a/](s1a/README.md) | FIN-R01S1-A: independent oracle clean rerun/hashes, FV-04→Prisma/PostgreSQL mapping, draft FIN-R01S1-B SQL (not executed), FinancialCommand C4 lock rank correction. No runtime/schema changes. |
 | [regression-plan.md](regression-plan.md) | Regression matrix: P0s, weighted average, WIP/acts, partial receipts/payments, claims, periods/timezone, reporting consistency, migration replay/rollback. |
 | [acceptance-gates.md](acceptance-gates.md) | Gates G0 design → G1 open decisions → G2 implementation readiness → G3 migration/cutover → G4 functional/financial remediation → G5 release (HOLD). |
 | [risk-register.md](risk-register.md) | Risks/mitigations and remaining owner decisions OD-01…12 not implicitly approved by OWNER-01…07. |

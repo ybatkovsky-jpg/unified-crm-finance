@@ -1,6 +1,6 @@
 # FV-02/FV-03 — Final global lock graph, acyclic proof, runtime baseline audit
 
-Status: static design audit of actual runtime baseline a136 (working tree wip HEAD `3ec43bace3d8e878439bd779ca10304856e5c004`; `git diff a136..HEAD -- apps/web/src apps/web/prisma` empty). No runtime code changed. This file supersedes P4-04 ordering where inconsistent (esp. auth order and missing Project root serialization). Schema freeze HOLD.
+Status: static design audit of actual runtime baseline a136 (working tree wip HEAD `3ec43bace3d8e878439bd779ca10304856e5c004`; `git diff a136..HEAD -- apps/web/src apps/web/prisma` empty). No runtime code changed. This file supersedes P4-04 ordering where inconsistent (esp. auth order and missing Project root serialization). Schema freeze HOLD. **S1-A addendum: FinancialCommand position corrected to C4 immediately after F3 before A4/path advisory/P8/domain locks (see [../s1a/FinancialCommand-lock-position.md](../s1a/FinancialCommand-lock-position.md)); old F25 placement withdrawn.**
 
 ## 1. Actual runtime facts verified (a136)
 
@@ -52,16 +52,16 @@ Every transaction that may write finance rows must acquire locks in strictly inc
 | **F22** | PerformerLiability + PerformerLiabilityLedger rows | sorted liability/event id |
 | **F23** | MaterialSuspenseLot + MaterialSuspenseLedger rows | sorted lot id |
 | **F24** | CashApplication / AR-advance allocation rows, Claim/ClaimProduction rows | sorted id; only if not represented by Project-level command key; no warehouse/cost lock back to earlier ranks |
-| **F25** | FinancialCommand / outbox row writes | insert/update after domain rows? Unique command key insert actually placed **before domain rows** (after F3) to serialize duplicates; see §3. Outbox insert after domain writes is new row no lock wait. |
+| **C4 (S1-A final)** | **FinancialCommand idempotency insert/claim** | **immediately after F3 period advisory and before A4/path advisory/P8/all domain rows.** Same-key duplicate waits on unique PK while holding only U/F/C command row intent; winner acquires A4/P8/domain. Rollback removes key. Outbox result update after domain writes is a result-column update/new outbox insert, not a new lock rank; no advisory/domain lock acquired after it. Old F25 placement is withdrawn. |
 
-**Important:** `FinancialCommand` idempotency insert is after F3/A4? It must not invert existing path: use after F3 and before first domain row (at latest before P8). Same command key duplicate waits on unique index while holding only U/F allowed; winner can acquire P8/domain. No domain row held by loser. For existing operational paths with their own WarehouseOperationIdempotency/ProductionOperationIdempotency already existing pre-domain, new finance command key can be attached in same tx after F3 before domain rows; do not remove existing idempotency.
+**Important:** `FinancialCommand` idempotency insert is **C4 after F3 and before A4/path advisory and P8/all domain rows** (S1-A final; supersedes earlier F25/ambiguous wording). Same command key duplicate waits on unique index holding only U/F; winner is free to acquire domain locks; loser never holds a domain row. Existing operational paths keep their own WarehouseOperationIdempotency/ProductionOperationIdempotency at their accepted position; new finance registry claim may be inserted at C4 before them, without removing existing idempotency. Do not place FinancialCommand after any domain row.
 
 ## 3. Directed acquisition graph (proof sketch)
 
 Edges for finance writers after correction (each `X→Y` means Y acquired while X held, in increasing rank => all edges point forward):
 
 ```
-U0 -> U1 -> U2 -> F3 -> A4 -> E5 -> E6 -> E7 -> P8 -> E9 -> E10 -> E11 -> E12 -> E13 -> E14 -> F15 -> F16 -> F17 -> F18 -> F19 -> F20 -> F21 -> F22 -> F23 -> F24 -> F25
+U0 -> U1 -> U2 -> F3 -> C4(FinancialCommand) -> A4 -> E5 -> E6 -> E7 -> P8 -> E9 -> E10 -> E11 -> E12 -> E13 -> E14 -> F15 -> F16 -> F17 -> F18 -> F19 -> F20 -> F21 -> F22 -> F23 -> F24 -> (domain/outbox result writes)
 ```
 
 All existing accepted path-specific sequences are subsequences of this total order (verified above):
