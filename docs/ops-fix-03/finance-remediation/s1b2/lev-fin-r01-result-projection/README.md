@@ -10,3 +10,6 @@ Runtime `wip/fin-r01s1-b2` commit **`175c05d7a46e7958c117dac765029952f57633d0`**
 
 ## Follow-up real-PG projection assertions — runtime `e317bf5ba6725d9730eac9a5631208ea4a28d771`
 - Extended cost harness verifies getProjectFinancialResult against persisted ledgers: after release+delivery recognizedRevenue10000000, recognizedCost10500000, grossProfit−500000, wip0; after cost and revenue reversals recognizedRevenue0, cost0, gross0, wip9000000, margin null. Fresh disposable DB all84 deploy and cost harness10/10 PASS; tsc exit0. Legacy report consumers still not switched.
+
+## Follow-up UI result summary — runtime `3710b5f9583c285e35555d6a9fcc16fbb370a17b`
+- Client getFinancialResult and four summary cells in finance recognition card: recognized revenue, COGS, gross profit, WIP + margin. tsc exit0, targeted8/8, Next build exit0. Actual browser not run. First push hit transient GitHub connection reset; retry succeeded.
