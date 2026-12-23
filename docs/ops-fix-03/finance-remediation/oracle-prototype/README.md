@@ -1,12 +1,12 @@
-# FIN-R10 Pure Oracle Prototype — PLAN.4 final-design candidate (v4, 42 tests)
+# FIN-R10 Pure Oracle Prototype — FREEZE-VERIFY candidate (v5, 48 tests)
 
-Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants, ORACLE-FIX-01…08, ORC-RES-01…05 and PLAN.4 SD-COR-01…10 test scenarios. No runtime/schema/migrations changed.
+Status: **design-stage pure prototype only; NOT runtime code; no Prisma/server/DB/runtime imports.** Standard library only. Implements approved OWNER/OD invariants, ORACLE-FIX-01…08, ORC-RES-01…05, PLAN.4 SD-COR-01…10 and FREEZE-VERIFY tests ORT43…48. No runtime/schema/migrations changed.
 
 ## Files / run
 
 - `oracle.py` — event-sourced `ProjectLedger` with full additive effects, WIP by performance obligation, exact signed reversal, state-aware cost correction, weighted-average inventory, shop-WIP transfer/consumption/return/scrap, AP/cash, designer-bonus earned condition, UTC+10 businessDate, derived projection.
-- `test_oracle.py` — **42** unittest cases: original 14 (10 required minimal + 4 OD extras) + `Plan2HardeningTests` ORT-15…ORT-28 + `Plan3ResidualTests` ORT-29…ORT-35 (incl. two seeded generative tests) + `Plan4FinalDesignTests` ORT-36…ORT-42.
-- `test-results.txt` — actual run log: `Ran 42 tests ... OK`, exit_code=0; `py_compile` exit0.
+- `test_oracle.py` — **48** unittest cases: original 14 + ORT-15…ORT-28 + ORT-29…ORT-35 + ORT-36…ORT-42 + `FreezeVerifyTests` ORT-43…ORT-48.
+- `test-results.txt` — actual final clean log: `Ran 48 tests ... OK`, exit_code=0, `python -X utf8 -B test_oracle.py` with `PYTHONDONTWRITEBYTECODE=1`, no pycache.
 - Run by path: `python -X utf8 test_oracle.py` (or the absolute path).
 
 ## ORACLE-FIX-01…08 resolution mapping
@@ -51,3 +51,16 @@ PLAN.3 tests ORT-29…35 all pass; previous 28 preserved. Generative tests use f
 | ORT42 | `allocate_rounding(total_kopecks, weights)`: proportional half-up non-last lines, last line exact residual; e.g.100 over [1,1,1]→[33,33,34], total preserved; 10 [1,2,3]→[2,3,5]; weights with zero; invalid negative/float/zero-weight rejected. Large integer precision kopecks("999999999999.99")=99999999999999 exact. |
 
 Additional prototype model state: `accrued_liability`, `liability_by_event`, `contractor_prepayment`, `contractor_receivable`, `opening_receivable`, `opening_balance_equity`; snapshot exposes `accruedLiabilityKopecks`, `liabilityByEvent`, `contractorPrepaymentKopecks`, `contractorReceivableKopecks`, `openingReceivableKopecks`, `openingBalanceEquityKopecks`, `financialCloseReady`/`financialCloseBlockers`. Replay rebuilds `liability_order` metadata as well. Still pure stdlib, no runtime imports; unmodeled limits remain (VAT rates, overhead allocation/net profit, FX, multi-line database posting, RBAC/DB locks).
+
+## FREEZE-VERIFY oracle v5 additions (ORT43…48)
+
+| Test | Scenario / behavior |
+|---|---|
+| ORT43 | FREEZE-02 counterexample: `allocate_rounding(2,[1,1,1,1])` returns **[1,1,0,0]** sum2 all nonnegative deterministic; 3/[1,1,1,1]→[1,1,1,0]. Algorithm caps each non-last rounded amount by remaining total before last residual. |
+| ORT44 | 1500 seeded generative rounding cases (seed20261225) random weights incl zero and totals up to1e14: exact sum total, all list ints≥0, deterministic repeated result. |
+| ORT45 | Opening customer advance350k imported pre-cutover (liability opening, period cash0) → act500k: revenue500k, earnedAR150k, closing advances0, opening advance applied350k/remaining0, period advances received0, customer invariant LHS=RHS difference0. |
+| ORT46 | Simultaneous opening AR100k + opening advance50k remain separate/no netting: act300k uses advance50k → revenue300k, AR350k, opening advance remaining0; receipt100k settles opening AR (cash100, opening AR0), revenue stays300k, AR250k; customer invariant difference0. |
+| ORT47 | FREEZE-04 owner rule: act→full payment→bonus25k accrued+paid→reverse act. Revenue0, advance500k, earnedAR0; bonus **stays recognized expense designer_bonus25k**, liability0, no new designer debt; cash spent bonus unchanged. Act reversal excludes designer_bonus keys from cost reversal. |
+| ORT48 | FREEZE-04 owner rule: act→full payment→bonus25k paid→approved customer refund500k. Net cash received0, refunds500k, cash spent bonus25k, revenue still500k, earnedAR reinstated500k, advances0, bonus expense25k stays, liability0, customer invariant difference0. Refund only cash/advance/AR; no automatic bonus/revenue reversal or designer debt. |
+
+Additional state: opening_customer_advance/opening_advance_remaining/opening_advance_applied/period_advances_received/new_advances_applied/opening_receivable_collected/customer_refunds_total; snapshot `customerCashInvariant` and opening/period/turnover fields. Owner FREEZE-04 decision documented [../freeze-verify/FV-01-FREEZE-closure-register.md](../freeze-verify/FV-01-FREEZE-closure-register.md). All 48 tests pass; previous42 preserved. Pure stdlib only; date tie etc as earlier.

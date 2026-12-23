@@ -239,7 +239,10 @@ class ProjectLedger:
     SCALARS = ("cash_received", "cash_spent", "advance_balance", "receivable",
                "revenue_recognized", "wip_cost", "recognized_cost", "material_suspense_value",
                "accrued_liability", "contractor_prepayment", "contractor_receivable",
-               "opening_receivable", "opening_balance_equity")
+               "opening_receivable", "opening_balance_equity",
+               "opening_customer_advance", "opening_advance_remaining", "opening_advance_applied",
+               "period_advances_received", "new_advances_applied", "opening_receivable_collected",
+               "customer_refunds_total")
     MAPS = ("recognized_by_key", "wip_by_key", "inventory_qty", "inventory_value",
             "workshop_qty", "workshop_value", "ap", "act_revenue", "act_cost",
             "act_open_receivable", "act_cash_collected", "act_advance_applied",
@@ -522,6 +525,21 @@ class ProjectLedger:
         self._post(event_id, "opening_earned_receivable", payload, effect)
         return None
 
+    def import_opening_customer_advance(self, amount_kopecks: int, event_id: str, at: datetime):
+        """OD-02 opening customer advance (pre-cutover cash): liability opening, no period cash/revenue."""
+        amount_kopecks = _strict_kopecks(amount_kopecks, "opening customer advance")
+        bd = business_date(at)
+        payload = {"amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd}
+        old = self._existing(event_id, "opening_customer_advance", payload)
+        if old is not None:
+            return old.result
+        effect = {"advance_balance": amount_kopecks,
+                  "opening_customer_advance": amount_kopecks,
+                  "opening_advance_remaining": amount_kopecks,
+                  "opening_balance_equity": amount_kopecks}
+        self._post(event_id, "opening_customer_advance", payload, effect)
+        return None
+
     def receive_customer_cash(self, amount_kopecks: int, event_id: str, at: datetime):
         amount_kopecks = _strict_kopecks(amount_kopecks, "customer cash")
         bd = business_date(at)
@@ -552,10 +570,66 @@ class ProjectLedger:
                 break
         effect = _merge(
             {"cash_received": amount_kopecks, "receivable": scalar_recv_delta,
-             "opening_receivable": -opening_take,
-             "advance_balance": remaining}, maps,
+             "opening_receivable": -opening_take, "opening_receivable_collected": opening_take,
+             "advance_balance": remaining, "period_advances_received": remaining}, maps,
         )
         self._post(event_id, "customer_receipt", payload, effect)
+        return None
+
+    def refund_customer_cash(self, amount_kopecks: int, event_id: str, at: datetime,
+                             reason: str, approved_by: str):
+        """Approved customer refund: return cash, reverse unearned advances first,
+        otherwise reinstate earned/opening receivable. Revenue and already earned
+        designer bonus are NOT automatically reversed (FREEZE-04 owner decision)."""
+        if not isinstance(reason, str) or not reason.strip() or not approved_by:
+            raise ValidationError("customer refund requires reason and approver")
+        amount_kopecks = _strict_kopecks(amount_kopecks, "customer refund")
+        bd = business_date(at)
+        payload = {"amount": amount_kopecks, "at": at.isoformat(), "businessDate": bd,
+                   "reason": reason, "approvedBy": approved_by}
+        old = self._existing(event_id, "customer_refund", payload)
+        if old is not None:
+            return old.result
+        if amount_kopecks > self.cash_received:
+            raise OverpaymentError("refund exceeds customer cash received")
+        remaining = amount_kopecks
+        maps: dict = {}
+        advance_delta = 0
+        opening_adv_remaining_delta = 0
+        receivable_delta = 0
+        if remaining > 0 and self.advance_balance > 0:
+            take = min(self.advance_balance, remaining)
+            advance_delta -= take
+            opening_part = min(self.opening_advance_remaining, take)
+            opening_adv_remaining_delta -= opening_part
+            remaining -= take
+        for act in reversed(self.act_order):
+            if remaining == 0:
+                break
+            capacity = self.act_revenue.get(act, 0) - self.act_open_receivable.get(act, 0)
+            take = min(max(0, capacity), remaining)
+            if take > 0:
+                maps.setdefault("act_open_receivable", {})[act] = take
+                receivable_delta += take
+                remaining -= take
+        if remaining > 0 and self.opening_receivable_collected > 0:
+            take = min(self.opening_receivable_collected, remaining)
+            opening_restored = take
+            remaining -= take
+        else:
+            opening_restored = 0
+        if remaining > 0:
+            raise PolicyError("refund exceeds unearned advances and reinstatable receivable")
+        effect = _merge(
+            {"cash_received": -amount_kopecks, "customer_refunds_total": amount_kopecks,
+             "advance_balance": advance_delta,
+             "opening_advance_remaining": opening_adv_remaining_delta,
+             "receivable": receivable_delta + opening_restored,
+             "opening_receivable": opening_restored,
+             "opening_receivable_collected": -opening_restored},
+            maps,
+        )
+        self._post(event_id, "customer_refund", payload, effect)
         return None
 
     def recognize_acceptance_act(self, act_id: str, amount_kopecks: int, signed_at: datetime,
@@ -591,12 +665,17 @@ class ProjectLedger:
                    "obligationId": obligation_id, "allocationId": allocation_id, "bucketId": bucket,
                    "obligationArg": requested_obligation, "allocationArg": requested_allocation, "businessDate": bd}
         applied_adv = min(self.advance_balance, amount_kopecks)
+        opening_adv_applied = min(self.opening_advance_remaining, applied_adv)
+        new_adv_applied = applied_adv - opening_adv_applied
         new_receivable = amount_kopecks - applied_adv
         prefix = bucket + "|"
         release_by_key = {k: v for k, v in self.wip_by_key.items() if k.startswith(prefix) and v > 0}
         release = sum(release_by_key.values())
         effect = _merge(
             {"revenue_recognized": amount_kopecks, "advance_balance": -applied_adv,
+             "opening_advance_remaining": -opening_adv_applied,
+             "opening_advance_applied": opening_adv_applied,
+             "new_advances_applied": new_adv_applied,
              "receivable": new_receivable, "wip_cost": -release, "recognized_cost": release,
              "act_revenue": {act_id: amount_kopecks}, "act_open_receivable": {act_id: new_receivable},
              "act_advance_applied": {act_id: applied_adv}, "act_cost": {act_id: release}},
@@ -773,7 +852,10 @@ class ProjectLedger:
             adv_applied = self.act_advance_applied.get(act_id, 0)
             cash_coll = self.act_cash_collected.get(act_id, 0)
             prefix = bucket + "|"
-            rec_keys = {k: v for k, v in self.recognized_by_key.items() if k.startswith(prefix) and v > 0}
+            # FREEZE-04 owner rule: an already earned/paid designer bonus is not
+            # automatically reversed by act reversal; it stays separate expense.
+            rec_keys = {k: v for k, v in self.recognized_by_key.items()
+                        if k.startswith(prefix) and v > 0 and not k.endswith("|designer_bonus")}
             rec_total = sum(rec_keys.values())
             # Restoring the reversed act's consideration creates customer advance. Contract
             # practice applies available advance to other unpaid earned acts in signing order.
@@ -952,6 +1034,10 @@ class ProjectLedger:
 
     def snapshot(self) -> dict:
         gross = self.revenue_recognized - self.recognized_cost
+        new_act_receivable = sum(self.act_open_receivable.values())
+        customer_lhs = self.cash_received + self.opening_customer_advance
+        customer_rhs = (self.revenue_recognized - new_act_receivable + self.advance_balance
+                        + self.opening_receivable_collected)
         inv_items = set(self.inventory_qty) | set(self.inventory_value)
         workshop_items = set(self.workshop_qty) | set(self.workshop_value)
         act_results = {}
@@ -975,7 +1061,8 @@ class ProjectLedger:
             "wipByObligation": dict(sorted(self._aggregate_by_obligation(self.wip_by_key).items())),
             "recognizedCostByObligation": dict(sorted(self._aggregate_by_obligation(self.recognized_by_key).items())),
             "actResults": act_results,
-            "cash": {"receivedKopecks": self.cash_received, "spentKopecks": self.cash_spent,
+            "cash": {"receivedKopecks": self.cash_received, "refundsKopecks": self.customer_refunds_total,
+                     "spentKopecks": self.cash_spent,
                      "cashResultKopecks": self.cash_received - self.cash_spent},
             "earnedReceivableKopecks": self.receivable,
             "customerAdvancesKopecks": self.advance_balance,
@@ -996,6 +1083,22 @@ class ProjectLedger:
             "contractorReceivableKopecks": self.contractor_receivable,
             "openingReceivableKopecks": self.opening_receivable,
             "openingBalanceEquityKopecks": self.opening_balance_equity,
+            "openingReceivableCollectedKopecks": self.opening_receivable_collected,
+            "openingCustomerAdvanceKopecks": self.opening_customer_advance,
+            "openingAdvanceRemainingKopecks": self.opening_advance_remaining,
+            "openingAdvanceAppliedKopecks": self.opening_advance_applied,
+            "periodAdvancesReceivedKopecks": self.period_advances_received,
+            "newAdvancesAppliedKopecks": self.new_advances_applied,
+            "customerCashInvariant": {
+                "cashReceivedPeriodNetKopecks": self.cash_received,
+                "openingCustomerAdvanceKopecks": self.opening_customer_advance,
+                "revenueRecognizedKopecks": self.revenue_recognized,
+                "newActReceivableKopecks": new_act_receivable,
+                "closingCustomerAdvancesKopecks": self.advance_balance,
+                "openingReceivableCollectedKopecks": self.opening_receivable_collected,
+                "lhsKopecks": customer_lhs, "rhsKopecks": customer_rhs,
+                "differenceKopecks": customer_lhs - customer_rhs,
+            },
             "inventory": {i: {"qtyMicro": self.inventory_qty.get(i, 0),
                                "valueKopecks": round_kopecks(Fraction(self.inventory_value.get(i, 0), MICRO))}
                           for i in sorted(inv_items)},

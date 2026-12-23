@@ -924,5 +924,132 @@ class Plan4FinalDesignTests(unittest.TestCase):
             o.allocate_rounding(10, [1.5, 1])
 
 
+class FreezeVerifyTests(unittest.TestCase):
+    """ORT-43..ORT-48 for G4-FIN-FREEZE-VERIFY."""
+
+    def test_ORT43_two_kopecks_four_lines_nonnegative_rounding(self):
+        parts = o.allocate_rounding(2, [1, 1, 1, 1])
+        self.assertEqual(parts, [1, 1, 0, 0])
+        self.assertEqual(sum(parts), 2)
+        self.assertTrue(all(isinstance(x, int) and x >= 0 for x in parts))
+        self.assertEqual(o.allocate_rounding(2, [1, 1, 1, 1]), parts)  # deterministic
+        self.assertEqual(o.allocate_rounding(3, [1, 1, 1, 1]), [1, 1, 1, 0])
+
+    def test_ORT44_generative_rounding_nonnegative_exact(self):
+        import random
+        rng = random.Random(20261225)
+        for _ in range(1500):
+            n = rng.randint(1, 25)
+            weights = [rng.randint(0, 20) for _ in range(n)]
+            if sum(weights) == 0:
+                weights[rng.randrange(n)] = 1
+            total = rng.choice([0, 1, 2, 3, rng.randint(0, 200), rng.randint(0, 10 ** 14)])
+            parts = o.allocate_rounding(total, weights)
+            self.assertEqual(sum(parts), total)
+            self.assertEqual(len(parts), n)
+            self.assertTrue(all(isinstance(x, int) and x >= 0 for x in parts))
+            self.assertEqual(o.allocate_rounding(total, weights), parts)
+
+    def test_ORT45_opening_advance_and_new_act_after_cutover(self):
+        l = ledger()
+        opening_adv = o.kopecks("350000.00")
+        l.import_opening_customer_advance(opening_adv, "opening-advance", T)
+        start = l.snapshot()
+        self.assertEqual(start["revenueRecognizedKopecks"], 0)
+        self.assertEqual(start["cash"]["receivedKopecks"], 0)  # opening cash not new-period receipt
+        self.assertEqual(start["customerAdvancesKopecks"], opening_adv)
+        self.assertEqual(start["openingCustomerAdvanceKopecks"], opening_adv)
+        self.assertEqual(start["openingAdvanceRemainingKopecks"], opening_adv)
+        self.assertEqual(start["periodAdvancesReceivedKopecks"], 0)
+        self.assertEqual(start["customerCashInvariant"]["differenceKopecks"], 0)
+        l.recognize_acceptance_act("act", o.kopecks("500000.00"), T)
+        s = l.snapshot()
+        self.assertEqual(s["revenueRecognizedKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(s["earnedReceivableKopecks"], o.kopecks("150000.00"))
+        self.assertEqual(s["customerAdvancesKopecks"], 0)
+        self.assertEqual(s["openingAdvanceRemainingKopecks"], 0)
+        self.assertEqual(s["openingAdvanceAppliedKopecks"], opening_adv)
+        self.assertEqual(s["periodAdvancesReceivedKopecks"], 0)
+        self.assertEqual(s["cash"]["receivedKopecks"], 0)
+        inv = s["customerCashInvariant"]
+        self.assertEqual(inv["differenceKopecks"], 0)
+        self.assertEqual(inv["cashReceivedPeriodNetKopecks"], 0)
+        self.assertEqual(inv["openingCustomerAdvanceKopecks"], opening_adv)
+        self.assertEqual(inv["revenueRecognizedKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(inv["newActReceivableKopecks"], o.kopecks("150000.00"))
+
+    def test_ORT46_simultaneous_opening_advances_and_receivable(self):
+        l = ledger()
+        l.import_opening_earned_receivable(o.kopecks("100000.00"), "opening-ar", T)
+        l.import_opening_customer_advance(o.kopecks("50000.00"), "opening-advance", T)
+        start = l.snapshot()
+        self.assertEqual(start["revenueRecognizedKopecks"], 0)
+        self.assertEqual(start["earnedReceivableKopecks"], o.kopecks("100000.00"))
+        self.assertEqual(start["openingReceivableKopecks"], o.kopecks("100000.00"))
+        self.assertEqual(start["customerAdvancesKopecks"], o.kopecks("50000.00"))
+        self.assertEqual(start["openingAdvanceRemainingKopecks"], o.kopecks("50000.00"))
+        self.assertEqual(start["cash"]["receivedKopecks"], 0)
+        self.assertEqual(start["customerCashInvariant"]["differenceKopecks"], 0)
+        l.recognize_acceptance_act("act", o.kopecks("300000.00"), T)
+        s = l.snapshot()
+        self.assertEqual(s["revenueRecognizedKopecks"], o.kopecks("300000.00"))
+        self.assertEqual(s["openingAdvanceAppliedKopecks"], o.kopecks("50000.00"))
+        self.assertEqual(s["openingAdvanceRemainingKopecks"], 0)
+        self.assertEqual(s["customerAdvancesKopecks"], 0)
+        self.assertEqual(s["earnedReceivableKopecks"], o.kopecks("350000.00"))
+        self.assertEqual(s["customerCashInvariant"]["differenceKopecks"], 0)
+        l.receive_customer_cash(o.kopecks("100000.00"), "collect-opening-ar", T)
+        end = l.snapshot()
+        self.assertEqual(end["cash"]["receivedKopecks"], o.kopecks("100000.00"))
+        self.assertEqual(end["openingReceivableKopecks"], 0)
+        self.assertEqual(end["openingReceivableCollectedKopecks"], o.kopecks("100000.00"))
+        self.assertEqual(end["earnedReceivableKopecks"], o.kopecks("250000.00"))
+        self.assertEqual(end["revenueRecognizedKopecks"], o.kopecks("300000.00"))
+        self.assertEqual(end["customerCashInvariant"]["differenceKopecks"], 0)
+
+    def test_ORT47_act_reversal_after_bonus_accrual_keeps_bonus_expense(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("act", o.kopecks("500000.00"), T)
+        l.receive_customer_cash(o.kopecks("150000.00"), "final", T)
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        l.pay_performed_work_cash(o.kopecks("25000.00"), "pay-bonus", T)
+        before = l.snapshot()
+        self.assertEqual(before["recognizedDirectCostKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(before["accruedLiabilityKopecks"], 0)
+        l.reverse_event("acceptance_act:act", "rev-act", T, "correct act", "director")
+        after = l.snapshot()
+        self.assertEqual(after["revenueRecognizedKopecks"], 0)
+        self.assertEqual(after["customerAdvancesKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(after["earnedReceivableKopecks"], 0)
+        # OWNER FREEZE-04 decision: do not auto-reverse earned/paid bonus or create designer debt.
+        self.assertEqual(after["recognizedDirectCostKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(after["recognizedCostByClass"], {"designer_bonus": o.kopecks("25000.00")})
+        self.assertEqual(after["accruedLiabilityKopecks"], 0)
+        self.assertEqual(after["cash"]["spentKopecks"], o.kopecks("25000.00"))
+
+    def test_ORT48_customer_refund_after_bonus_paid_keeps_bonus_expense(self):
+        l = ledger()
+        l.receive_customer_cash(o.kopecks("350000.00"), "adv", T)
+        l.recognize_acceptance_act("act", o.kopecks("500000.00"), T)
+        l.receive_customer_cash(o.kopecks("150000.00"), "final", T)
+        l.incur_performed_work_cost("designer_bonus", o.kopecks("25000.00"), "bonus", T)
+        l.pay_performed_work_cash(o.kopecks("25000.00"), "pay-bonus", T)
+        l.refund_customer_cash(o.kopecks("500000.00"), "refund-client", T, "client payment returned", "director")
+        s = l.snapshot()
+        self.assertEqual(s["cash"]["receivedKopecks"], 0)
+        self.assertEqual(s["cash"]["refundsKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(s["cash"]["spentKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(s["revenueRecognizedKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(s["earnedReceivableKopecks"], o.kopecks("500000.00"))
+        self.assertEqual(s["customerAdvancesKopecks"], 0)
+        # No automatic removal of earned/paid bonus and no fabricated designer debt.
+        self.assertEqual(s["recognizedDirectCostKopecks"], o.kopecks("25000.00"))
+        self.assertEqual(s["recognizedCostByClass"], {"designer_bonus": o.kopecks("25000.00")})
+        self.assertEqual(s["accruedLiabilityKopecks"], 0)
+        self.assertEqual(s["customerCashInvariant"]["differenceKopecks"], 0)
+        self.assertEqual(s["customerCashInvariant"]["cashReceivedPeriodNetKopecks"], 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

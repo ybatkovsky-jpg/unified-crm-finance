@@ -1,8 +1,15 @@
+command: python -X utf8 -B test_oracle.py
 exit_code=0
 test_designer_bonus_requires_signed_act_and_full_client_payment (__main__.ApprovedODAdditionalTests.test_designer_bonus_requires_signed_act_and_full_client_payment) ... ok
 test_f_a_after_act_full_work_full_payment_profit_hierarchy (__main__.ApprovedODAdditionalTests.test_f_a_after_act_full_work_full_payment_profit_hierarchy) ... ok
 test_issue_to_workshop_return_and_scrap_are_separate (__main__.ApprovedODAdditionalTests.test_issue_to_workshop_return_and_scrap_are_separate) ... ok
 test_multiple_acts_within_contract_and_reversal_of_cost (__main__.ApprovedODAdditionalTests.test_multiple_acts_within_contract_and_reversal_of_cost) ... ok
+test_ORT43_two_kopecks_four_lines_nonnegative_rounding (__main__.FreezeVerifyTests.test_ORT43_two_kopecks_four_lines_nonnegative_rounding) ... ok
+test_ORT44_generative_rounding_nonnegative_exact (__main__.FreezeVerifyTests.test_ORT44_generative_rounding_nonnegative_exact) ... ok
+test_ORT45_opening_advance_and_new_act_after_cutover (__main__.FreezeVerifyTests.test_ORT45_opening_advance_and_new_act_after_cutover) ... ok
+test_ORT46_simultaneous_opening_advances_and_receivable (__main__.FreezeVerifyTests.test_ORT46_simultaneous_opening_advances_and_receivable) ... ok
+test_ORT47_act_reversal_after_bonus_accrual_keeps_bonus_expense (__main__.FreezeVerifyTests.test_ORT47_act_reversal_after_bonus_accrual_keeps_bonus_expense) ... ok
+test_ORT48_customer_refund_after_bonus_paid_keeps_bonus_expense (__main__.FreezeVerifyTests.test_ORT48_customer_refund_after_bonus_paid_keeps_bonus_expense) ... ok
 test_ORT15_two_acts_release_only_their_own_wip (__main__.Plan2HardeningTests.test_ORT15_two_acts_release_only_their_own_wip) ... ok
 test_ORT16_costs_after_first_act_for_second_stage_stay_wip (__main__.Plan2HardeningTests.test_ORT16_costs_after_first_act_for_second_stage_stay_wip) ... ok
 test_ORT17_repeat_scrap_is_idempotent_and_changed_payload_conflicts (__main__.Plan2HardeningTests.test_ORT17_repeat_scrap_is_idempotent_and_changed_payload_conflicts) ... ok
@@ -43,6 +50,6 @@ test_09_overpayment_is_rejected_without_state_change (__main__.RequiredOracleTes
 test_10_business_date_boundary_utc10 (__main__.RequiredOracleTests.test_10_business_date_boundary_utc10) ... ok
 
 ----------------------------------------------------------------------
-Ran 42 tests in 0.098s
+Ran 48 tests in 0.232s
 
 OK
