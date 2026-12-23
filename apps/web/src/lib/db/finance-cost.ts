@@ -4,6 +4,7 @@ import { prisma } from './prisma'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { lockFinancialWriter } from './financial-lock-order'
 import { resolveBusinessPeriod } from '@/lib/finance/business-date'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { parseCostInput, parseFinanceIdempotencyKey } from '@/lib/finance/recognition-input'
 
 type Actor = { id: string }
@@ -153,3 +154,87 @@ export class FinanceCostRepository {
 }
 
 export const financeCost = new FinanceCostRepository()
+
+/**
+ * Release net pre-act WIP for each allocation into COGS when its act is signed.
+ * Must execute inside the acceptance-act sign transaction after revenue originals exist.
+ */
+export async function releaseWipForSignedAct(
+  tx: Tx,
+  args: { actId: string; projectId: string; actorId: string; now: Date },
+): Promise<{ recognitionIds: string[]; replayed: boolean }> {
+  const { actId, projectId, actorId, now } = args
+  const revenues = await tx.revenueRecognition.findMany({
+    where: { acceptanceActId: actId, projectId, entryType: 'ORIGINAL' },
+    select: { id: true, allocationId: true },
+    orderBy: { id: 'asc' },
+  })
+  if (!revenues.length) return { recognitionIds: [], replayed: false }
+  const commandKey = `wip-release:${actId}`
+  const previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+  if (previous) {
+    if (previous.commandType !== 'RELEASE_WIP' || previous.actorId !== actorId || previous.projectId !== projectId || previous.status !== 'POSTED') {
+      throw new ConflictError('Команда списания WIP по этому акту уже использована.')
+    }
+    const saved = previous.resultJson as { recognitionIds?: string[] } | null
+    return { recognitionIds: saved?.recognitionIds ?? [], replayed: true }
+  }
+  const allocationIds = revenues.map(r => r.allocationId)
+  const events = await tx.costEvent.findMany({
+    where: { projectId, entryType: 'ORIGINAL', allocationId: { in: allocationIds } },
+    select: { id: true, allocationId: true, costClass: true },
+    orderBy: { id: 'asc' },
+  })
+  const planned: Array<{ eventId: string; allocationId: string; costClass: string; revenueId: string; amount: bigint }> = []
+  for (const revenue of revenues) {
+    for (const event of events.filter(e => e.allocationId === revenue.allocationId)) {
+      const agg = await tx.costRecognition.aggregate({
+        where: { costEventId: event.id, location: 'WIP' },
+        _sum: { amountKopecks: true },
+      })
+      const net = agg._sum.amountKopecks ?? 0n
+      if (net > 0n) planned.push({ eventId: event.id, allocationId: event.allocationId!, costClass: event.costClass, revenueId: revenue.id, amount: net })
+    }
+  }
+  if (!planned.length) return { recognitionIds: [], replayed: false }
+  const requestHash = createHash('sha256').update(JSON.stringify({
+    commandType: 'RELEASE_WIP', actId, items: planned.map(p => [p.eventId, p.revenueId, p.amount.toString()]),
+  })).digest('hex')
+  await tx.financialCommand.create({
+    data: {
+      idempotencyKey: commandKey, commandType: 'RELEASE_WIP', actorId,
+      scopeKind: 'PROJECT', scopeId: actId, projectId, requestHash,
+    },
+  })
+  const period = vladivostokBusinessPeriod(now)
+  const recognitionIds: string[] = []
+  for (const item of planned) {
+    const wip = await tx.costRecognition.create({
+      data: {
+        id: randomUUID(), costEventId: item.eventId, projectId, allocationId: item.allocationId,
+        costClass: item.costClass as any, location: 'WIP', amountKopecks: -item.amount,
+        entryType: 'ORIGINAL', revenueRecognitionId: item.revenueId,
+        businessDate: period.businessDate, periodKey: period.periodKey,
+        commandKey, entryKey: `${commandKey}:${item.eventId}:wip-release`,
+      },
+    })
+    const cogs = await tx.costRecognition.create({
+      data: {
+        id: randomUUID(), costEventId: item.eventId, projectId, allocationId: item.allocationId,
+        costClass: item.costClass as any, location: 'COGS', amountKopecks: item.amount,
+        entryType: 'ORIGINAL', revenueRecognitionId: item.revenueId,
+        businessDate: period.businessDate, periodKey: period.periodKey,
+        commandKey, entryKey: `${commandKey}:${item.eventId}:cogs-release`,
+      },
+    })
+    recognitionIds.push(wip.id, cogs.id)
+  }
+  await tx.financialCommand.update({
+    where: { idempotencyKey: commandKey },
+    data: {
+      status: 'POSTED', completedAt: now, resultKind: 'WIP_RELEASE', resultId: recognitionIds[0] ?? null,
+      resultJson: { acceptanceActId: actId, recognitionIds },
+    },
+  })
+  return { recognitionIds, replayed: false }
+}

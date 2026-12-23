@@ -51,20 +51,28 @@ async function main() {
   await check('COST-03 sign acceptance act posts revenue; subsequent cost on signed act posts COGS not WIP', async () => {
     await acceptanceActs.sign(act.data.id, {}, actor)
     assert(await root.revenueRecognition.count({ where: { projectId: p } }) === 1, 'revenue original exists')
+    const released = await financeCost.listCostRecognitions(p)
+    assert(released.length === 3, 'pre-act WIP original + WIP release + COGS release')
+    assert(released.filter(r => r.location === 'WIP').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 0n, 'net WIP zero after sign')
+    assert(released.filter(r => r.location === 'COGS').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 9000000n, 'COGS recognizes released material cost')
+    const releasedRows = released.filter(r => r.revenueRecognitionId)
+    assert(releasedRows.length === 2 && releasedRows.some(r => r.amountKopecks === '-9000000' && r.location === 'WIP') && releasedRows.some(r => r.amountKopecks === '9000000' && r.location === 'COGS'), 'release rows linked to revenue original')
     const r = await financeCost.recordCost(p, key('DELIVERY'), { allocationId: al.id, costClass: 'DELIVERY', sourceType: 'DELIVERY_PERFORMED', sourceId: 'delivery-001', amountKopecks: '1500000' }, actor)
     assert(r.data.recognitions[0].location === 'COGS' && r.data.recognitions[0].amountKopecks === '1500000', 'signed act immediate COGS')
     const rows = await financeCost.listCostRecognitions(p)
-    assert(rows.length === 2 && rows[0].location === 'WIP' && rows[1].location === 'COGS', 'ordered cost recognitions WIP,COGS')
-    return 'pre-sign MATERIALS=WIP9000000; post-sign DELIVERY=COGS1500000'
+    assert(rows.length === 4, 'four recognition rows after delivery')
+    assert(rows.filter(r => r.location === 'WIP').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 0n, 'WIP remains zero')
+    assert(rows.filter(r => r.location === 'COGS').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 10500000n, 'COGS total 10500000')
+    return 'pre-sign MATERIALS WIP9000000 → sign releases WIP−9000000/COGS+9000000 → post-sign DELIVERY COGS+1500000; WIP0/COGS10500000'
   })
 
   await reject('COST-04 duplicate original source with new key rejected by natural uniqueness', () => financeCost.recordCost(p, key('DUP'), { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor), 'Источник затрат уже проведён')
 
   await check('COST-05 after rejected duplicates database has exactly two events/recognitions', async () => {
     assert(await root.costEvent.count({ where: { projectId: p } }) === 2, 'events2')
-    assert(await root.costRecognition.count({ where: { projectId: p } }) === 2, 'recognitions2')
+    assert(await root.costRecognition.count({ where: { projectId: p } }) === 4, 'recognitions4')
     assert((await financeCost.listCostEvents(p)).length === 2, 'list events2 with recognitions')
-    return 'events2; recognitions2'
+    return 'events2; recognitions4'
   })
 
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
