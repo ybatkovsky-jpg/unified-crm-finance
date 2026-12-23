@@ -8,6 +8,7 @@ import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { listPerformerLiabilities, settlePerformerLiability } from '@/lib/db/finance-liability'
 import { projectPayments } from '@/lib/db/project-payments'
 import { processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
+import { periodCloses } from '@/lib/db/period-closes'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient(); const RUN = process.env.BONUS_RUN_ID || `bonus-${Date.now()}`; const now = new Date()
@@ -173,6 +174,9 @@ async function main() {
     assert(freezeError.includes('нельзя изменить'),'upsert amount rejected immediately after qualification')
     const frozen=await root.designerBonus.findUniqueOrThrow({where:{id:bonus5Id}})
     assert(Number(frozen.amount)===50&&frozen.designerId===actor.id,'bonus amount/recipient unchanged')
+    let closeBlocked=''
+    try{await periodCloses.close({period:q.periodKey,note:'must block unresolved right'},actor.id)}catch(e){closeBlocked=et(e)}
+    assert(closeBlocked.includes('есть заработанные бонусы без проведённого начисления')&&closeBlocked.includes(bonus5Id),'period close rejected while qualification unposted')
     const rev5=await root.revenueRecognition.findFirstOrThrow({where:{projectId:p5,entryType:'ORIGINAL'}})
     await financeRecognition.reverseRevenue(rev5.id,`${RUN}-qual-manual-reverse-0001`,{reasonCode:'right already qualified'},actor)
     await root.transaction.update({where:{id:`${p5}-income`},data:{deletedAt:now,updatedAt:now}})
@@ -181,7 +185,10 @@ async function main() {
     assert(ev.amountKopecks===5000n&&ev.allocationId===al5.id&&ev.occurredAt.getTime()===q.qualifiedAt.getTime(),'manual earn accrues frozen5000 at stored qualification date')
     const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev.id}})
     assert(liability.status==='OPEN'&&liability.outstandingKopecks===5000n,'OPEN liability5000 created from existing right')
-    return 'qualification froze amount(upsert60 rejected); after revenue reversal+income soft-delete manual earn accrued frozen5000 at qualifiedAt'
+    const closed=await periodCloses.close({period:q.periodKey,note:'all qualified bonuses posted'},actor.id)
+    assert(closed.period.isClosed,'period closes after accrual posted')
+    await periodCloses.reopen(closed.period.id,{reason:'test restore open period'},actor.id)
+    return 'qualification froze amount(upsert60 rejected); unposted qualification blocked period close; after reversal+soft-deleted income manual earn accrued frozen5000 at qualifiedAt; then period close succeeded and reopened for remaining tests'
   })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)
