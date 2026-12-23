@@ -9,6 +9,7 @@ import {
   type AcceptanceAllocationData,
   type CostEventData,
   type ContractObligationData,
+  type ProjectFinancialResultData,
   type RevenueRecognitionData,
 } from "@/lib/api/finance-recognition"
 import type { AcceptanceActData } from "@/lib/api/types"
@@ -43,6 +44,7 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const [allocations, setAllocations] = useState<AcceptanceAllocationData[]>([])
   const [revenues, setRevenues] = useState<RevenueRecognitionData[]>([])
   const [costEvents, setCostEvents] = useState<CostEventData[]>([])
+  const [financialResult, setFinancialResult] = useState<ProjectFinancialResultData | null>(null)
   const [acts, setActs] = useState<AcceptanceActData[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -67,15 +69,17 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const load = useCallback(async () => {
     setLoading(true); setError(null)
     try {
-      const [obs, als, revs, costList, actList] = await Promise.all([
+      const [obs, als, revs, costList, result, actList] = await Promise.all([
         financeRecognitionApi.listObligations(projectId),
         financeRecognitionApi.listAllocations(projectId),
         financeRecognitionApi.listRevenueRecognitions(projectId),
         financeRecognitionApi.listCostEvents(projectId),
+        financeRecognitionApi.getFinancialResult(projectId),
         acceptanceActsApi.listAcceptanceActs(projectId),
       ])
       setObligations(obs.data); setAllocations(als.data); setRevenues(revs.data); setActs(actList.data)
       setCostEvents(costList.data)
+      setFinancialResult(result.data)
       setAllocActId(prev => actList.data.some(a => a.id === prev) ? prev : (actList.data.find(a => a.status === "draft")?.id ?? ""))
       setAllocObligationId(prev => obs.data.some(o => o.id === prev) ? prev : (obs.data.find(o => o.status === "OPEN")?.id ?? ""))
       setCostAllocationId(prev => als.data.some(a => a.id === prev) ? prev : (als.data[0]?.id ?? ""))
@@ -136,6 +140,14 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
       {error && <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
       {loading ? <p className="text-sm text-muted-foreground">Загрузка финансовых данных…</p> : (
         <>
+          {financialResult && (
+            <div className="grid gap-2 rounded-md border bg-muted/30 p-3 text-sm sm:grid-cols-4">
+              <div><div className="text-xs text-muted-foreground">Признанная выручка</div><strong>{formatKopecks(financialResult.recognizedRevenueKopecks)}</strong></div>
+              <div><div className="text-xs text-muted-foreground">Себестоимость (COGS)</div><strong>{formatKopecks(financialResult.recognizedCostKopecks)}</strong></div>
+              <div><div className="text-xs text-muted-foreground">Валовая прибыль</div><strong>{formatKopecks(financialResult.grossProfitKopecks)}</strong></div>
+              <div><div className="text-xs text-muted-foreground">WIP / маржа</div><strong>{formatKopecks(financialResult.wipKopecks)}{financialResult.grossMarginBasisPoints !== null ? ` · ${(Number(financialResult.grossMarginBasisPoints) / 100).toFixed(2)}%` : " · —"}</strong></div>
+            </div>
+          )}
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-medium">Обязательства по договору</h3>

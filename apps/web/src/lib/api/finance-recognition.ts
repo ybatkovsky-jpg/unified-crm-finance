@@ -83,6 +83,16 @@ export type CostEventData = {
   costRecognitions: CostRecognitionData[]
 }
 
+export type ProjectFinancialResultData = {
+  projectId: string
+  currency: string
+  recognizedRevenueKopecks: string
+  recognizedCostKopecks: string
+  grossProfitKopecks: string
+  wipKopecks: string
+  grossMarginBasisPoints: string | null
+}
+
 const DEFAULT_BASE_URL = '/api'
 
 export class FinanceRecognitionApiClient {
@@ -120,6 +130,12 @@ export class FinanceRecognitionApiClient {
 
   listCostEvents(projectId: string): Promise<ApiResponse<CostEventData[]>> {
     return this.getList(`/projects/${projectId}/finance/cost-events`)
+  }
+
+  async getFinancialResult(projectId: string): Promise<ApiResponse<ProjectFinancialResultData>> {
+    const response = await this.fetchFn(this.url(`/projects/${projectId}/finance/result`), { headers: this.defaultHeaders })
+    if (!response.ok) return parseApiError(response)
+    return parseJson<ApiResponse<ProjectFinancialResultData>>(response)
   }
 
   async recordCost(projectId: string, requestKey: string, data: { allocationId: string; costClass: string; sourceType: string; sourceId: string; sourceRevision?: number; amountKopecks: string; businessDate?: string }): Promise<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>> {
