@@ -1,6 +1,6 @@
 # FIN-R01 project revenue recognition UI — Lev implementation
 
-Runtime `wip/fin-r01s1-b2` commit **`e80b7c097219853b77b2e09cbcadc6a0314be1ee`** (parent `56a9f6d8`). Owner directive: Vera does what she can; Lev remaining development. No migration/schema change.
+Runtime `wip/fin-r01s1-b2` commit **`e80b7c097219853b77b2e09cbcadc6a0314be1ee`** (parent `56a9f6d8`); follow-up test commit **`04bd09488094a85d926099f06503a0d35ac48924`**. Owner directive: Vera does what she can; Lev remaining development. No migration/schema change.
 
 ## Added
 
@@ -14,6 +14,7 @@ Runtime `wip/fin-r01s1-b2` commit **`e80b7c097219853b77b2e09cbcadc6a0314be1ee`**
 - `npx tsc --noEmit`: exit0 (`tsc.log`).
 - Full Vitest first run: 1 failure in known flaky `learning/source-refs.test.ts` timeout 5000ms (remained 1 failed/1684 passed; preserved `vitest-first-flaky-timeout.log`); isolated retry of that file **22/22 passed in ~1.20s** (`vitest-isolated-retry.log`); full rerun exit0 **134 files passed /7 skipped; 1685 tests passed /10 skipped /0 failed** (`vitest-full-retry.log`). Same historical flake recorded in B1 evidence.
 - `npx next build`: exit0; generated next-env restored (`next-build.log`).
+- Client API unit tests added in follow-up `04bd0948`: 5 tests covering project list routes, exact-string POST bodies for obligations/allocations, reversal `Idempotency-Key` header/body, API error mapping to ApiClientError409 and pre-network validation; targeted `npx vitest run src/__tests__/api/finance-recognition.test.ts src/__tests__/finance/recognition-input.test.ts` exit0 **14/14 passed** (`client-api-tests.log`); `tsc --noEmit` exit0 after mock typing fix (`tsc-after-client-tests.log`).
 
 ## Limits
 
