@@ -7,3 +7,6 @@ Runtime `wip/fin-r01s1-b2` commit **`175c05d7a46e7958c117dac765029952f57633d0`**
 - GET `/api/projects/[id]/finance/result`: finance-section read access (`logisticsActor('finance')`).
 - Tests: 3/3 targeted PASS (owner F-A reference: revenue500000, cost240000, gross260000, margin52%=5200bp; signed reversals net; WIP excluded from COGS; null margin when revenue nonpositive; negative gross allowed). `tsc --noEmit` exit0 after fixing Prisma extended-client union typing.
 - Limits: DB loader/API projection only compiled + pure-tested; not yet run against populated disposable DB or wired into all legacy reports/R09. WIP release/reversal tests already established ledger values.
+
+## Follow-up real-PG projection assertions — runtime `e317bf5ba6725d9730eac9a5631208ea4a28d771`
+- Extended cost harness verifies getProjectFinancialResult against persisted ledgers: after release+delivery recognizedRevenue10000000, recognizedCost10500000, grossProfit−500000, wip0; after cost and revenue reversals recognizedRevenue0, cost0, gross0, wip9000000, margin null. Fresh disposable DB all84 deploy and cost harness10/10 PASS; tsc exit0. Legacy report consumers still not switched.
