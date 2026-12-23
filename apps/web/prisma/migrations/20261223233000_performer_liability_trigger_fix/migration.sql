@@ -16,12 +16,18 @@ BEGIN
 END $$;
 
 -- Deterministic unique ordering inside one liability. Backfill from append history before adding uniqueness.
+-- Migration87 installed the append-only trigger; owner migration must temporarily disable it
+-- to assign sequence numbers to already existing rows, then restore it in the same transaction.
+ALTER TABLE "PerformerLiabilityLedger" DISABLE TRIGGER finance_performer_ledger_append_only;
+
 WITH numbered AS (
-  SELECT id, row_number() OVER (PARTITION BY "liabilityId" ORDER BY "createdAt", id) - 1 AS rn
+  SELECT id, row_number() OVER (PARTITION BY "liabilityId" ORDER BY "sequence", "createdAt", id) - 1 AS rn
   FROM "PerformerLiabilityLedger"
 )
 UPDATE "PerformerLiabilityLedger" l SET "sequence" = numbered.rn
 FROM numbered WHERE l.id = numbered.id;
+
+ALTER TABLE "PerformerLiabilityLedger" ENABLE TRIGGER finance_performer_ledger_append_only;
 
 CREATE UNIQUE INDEX "PerformerLiabilityLedger_liabilityId_sequence_key"
   ON "PerformerLiabilityLedger"("liabilityId", "sequence");
