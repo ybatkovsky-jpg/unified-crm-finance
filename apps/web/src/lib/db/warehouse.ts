@@ -295,7 +295,7 @@ export class WarehouseRepository {
       await context?.authorizeSession?.(tx);
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       // FIN-B.1: claim valuation command after F3 but before any Project/BOM/WarehouseItem lock.
-      const transactionId=randomUUID();
+      const transactionId=context?.idempotencyKey?`warehouse:${createHash('sha256').update(`${context.actorId}:${context.idempotencyKey}`).digest('hex').slice(0,40)}`:randomUUID();
       const valuation=await tx.inventoryValuation.findUnique({where:{warehouseItemId:itemId},select:{status:true}});
       const activeValuation=valuation?.status==='ACTIVE';
       let valuationPreclaim: Awaited<ReturnType<typeof preclaimInventoryMovement>>|undefined;

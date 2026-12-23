@@ -45,7 +45,17 @@ async function main(){
  assert(vm.quantityMicros===70n*M,'concurrent receipt20 and issue30 from80 leaves70')
  const validValues=[5_133_333n,5_333_333n];assert(validValues.includes(vm.valueKopecks),'mixed outcome follows actual serial order (receipt-first 5,133,333 or issue-first 5,333,333)')
  assert(vm.ledgerRows.reduce((s,r)=>s+r.quantityDeltaMicros,0n)===vm.quantityMicros&&vm.ledgerRows.reduce((s,r)=>s+r.valueDeltaKopecks,0n)===vm.valueKopecks,'mixed ledger sums equal final valuation')
- console.log(JSON.stringify({run:RUN,receiptsFulfilled:2,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),concurrentIssuesFulfilled:ok,rejected,reserveValuationUnchanged:true,mixedFinalQuantityMicros:vm.quantityMicros.toString(),mixedFinalValueKopecks:vm.valueKopecks.toString(),ledgerRows:vm.ledgerRows.length,inProgress:0}))
+ // INV-21: two concurrent identical warehouse idempotency keys value once and replay the same movement.
+ const sameKey=`${RUN}-same-idem-0001`, sameEntry=`${RUN}-same-valuation-entry-0001`
+ const rr=await Promise.allSettled([
+  warehouse.applyTransaction(itemId,{type:'in',quantity:10,notes:'same key replay'},undefined,undefined,undefined,undefined,{actorId,idempotencyKey:sameKey,valuation:{entryKey:sameEntry,valueKopecks:1_000_000n,businessDate:now}}),
+  warehouse.applyTransaction(itemId,{type:'in',quantity:10,notes:'same key replay'},undefined,undefined,undefined,undefined,{actorId,idempotencyKey:sameKey,valuation:{entryKey:sameEntry,valueKopecks:1_000_000n,businessDate:now}}),
+ ])
+ if(rr.some(r=>r.status==='rejected'))console.error('REPLAY_REJECT',rr.find(r=>r.status==='rejected')?.reason?.message)
+ assert(rr.every(r=>r.status==='fulfilled'),'INV21 both concurrent same-key calls fulfill')
+ const vr=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId},include:{ledgerRows:true}})
+ assert(vr.quantityMicros===80n*M&&vr.valueKopecks===vm.valueKopecks+1_000_000n&&vr.ledgerRows.length===vm.ledgerRows.length+1,'INV21 one physical/valuation receipt only')
+ console.log(JSON.stringify({run:RUN,receiptsFulfilled:2,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),concurrentIssuesFulfilled:ok,rejected,reserveValuationUnchanged:true,mixedFinalQuantityMicros:vm.quantityMicros.toString(),mixedFinalValueKopecks:vm.valueKopecks.toString(),sameKeyConcurrentFulfilled:2,sameKeyFinalQuantity:vr.quantityMicros.toString(),sameKeyFinalValue:vr.valueKopecks.toString(),ledgerRows:vr.ledgerRows.length,inProgress:0}))
  console.log('FIN_B1_INV_CONCURRENCY PASS')
 }
 main().catch(e=>{console.error('FIN_B1_INV_CONCURRENCY FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
