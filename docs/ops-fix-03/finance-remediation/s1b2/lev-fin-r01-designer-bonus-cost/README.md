@@ -124,3 +124,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up Vera round87 FINAL package — runtime `19dc1d506bbcdc00d0e9adde9202344c222f5785`
 - Summary vera-review-round87.md. FINAL-02 transactions.update/softDelete now Project-first (source+target sorted ID locks) before Transaction; FINAL-03 settlement internal key scoped liabilityId. FreshDB90 harness17/17 PASS, tsc exit0. FINAL-01 exception docs/concurrent proof, FINAL-04 closed-period race, FINAL-05 filled upgrade90 and full LOCK-01..10 matrix still pending. DB/role cleaned.
+
+## Follow-up FINAL-03 real regression + lock exception documentation — runtime19dc1d50 + test-only0a39e269
+- BONUS-09 creates second OPEN labor liability10000 with ACCRUE, settles5000 using same external requestKey previously used on first liability; succeeds outstanding5000 PARTIAL, first untouched, FinancialCommand count>1 proves liability-scoped keys. FreshDB90 harness18/18 PASS, tsc exit0. FINAL-01 candidate documented in fin-a-lock-exception-candidate.md (not Vera-approved yet). Remaining dedicated LOCK matrix, FINAL-04 closed-period race, FINAL-05 filled upgrade90. DB/role cleaned.
