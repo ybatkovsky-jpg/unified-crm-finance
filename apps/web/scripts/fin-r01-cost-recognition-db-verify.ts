@@ -5,6 +5,7 @@ import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost, postSingleAllocationOperationalCost } from '@/lib/db/finance-cost'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { deliveries } from '@/lib/db/deliveries'
+import { installations } from '@/lib/db/installation'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient()
@@ -167,6 +168,23 @@ async function main() {
     const summary = await getProjectFinancialResult(p)
     assert(summary?.recognizedCostKopecks === '1750000' && summary.wipKopecks === '0', 'result includes installation1500000+delivery250000=1750000')
     return `delivery=${deliveryId.slice(0, 12)} status delivered; COGS250000; result COGS1750000`
+  })
+
+  await check('COST-12 real INSTALLATION planned→advance_paid→started→completed posts its cost to COGS', async () => {
+    const instId = `${RUN}-install`, catId = `${RUN}-income-cat`
+    await root.category.create({ data: { id: catId, name: 'Installation verify income', type: 'income', updatedAt: now } })
+    await root.transaction.create({ data: { id: `${RUN}-income`, projectId: p, categoryId: catId, createdBy: actor.id, date: now, amount: '100000.00', type: 'income', status: 'confirmed', updatedAt: now } })
+    await root.projectPayment.create({ data: { id: `${RUN}-prepay`, projectId: p, paymentType: 'prepayment', plannedPercent: 0.7, plannedAmount: '70000.00', receivedAmount: '70000.00', status: 'paid', updatedAt: now } })
+    await root.installation.create({ data: { id: instId, projectId: p, number: 1, status: 'planned', cost: '500.00', updatedAt: now } })
+    let row = await installations.transitionStatus(instId, 'advance_paid', undefined, actor); assert(row.status === 'advance_paid', 'advance_paid')
+    row = await installations.transitionStatus(instId, 'started', undefined, actor); assert(row.status === 'started' && !!row.actualStartDate, 'started with actualStartDate')
+    row = await installations.transitionStatus(instId, 'completed', undefined, actor); assert(row.status === 'completed' && !!row.actualEndDate, 'completed with actualEndDate')
+    const event = await root.costEvent.findFirst({ where: { projectId: p, sourceType: 'INSTALLATION_PERFORMED', sourceId: instId }, include: { costRecognitions: true } })
+    assert(event && event.costClass === 'INSTALLATION' && event.amountKopecks === 50000n && event.allocationId === al.id, 'installation cost event50000 on single allocation')
+    assert(event.costRecognitions.length === 1 && event.costRecognitions[0].location === 'COGS' && event.costRecognitions[0].amountKopecks === 50000n, 'COGS50000')
+    const summary = await getProjectFinancialResult(p)
+    assert(summary?.recognizedCostKopecks === '1800000' && summary.wipKopecks === '0', 'result includes prior1750000 + installation50000 =1800000')
+    return `installation=${instId.slice(0, 12)} full status chain completed; COGS50000; result COGS1800000`
   })
 
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
