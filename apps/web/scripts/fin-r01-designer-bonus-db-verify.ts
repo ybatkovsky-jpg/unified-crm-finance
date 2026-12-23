@@ -312,6 +312,19 @@ async function main() {
     assert(deleteError.includes('FIN_PERFORMER_LEDGER_APPEND_ONLY'), 'DELETE rejected append-only')
     return 'UPDATE and DELETE rejected by trigger'
   })
+  await check('BONUS-09 same external settlement key on a different liability is independent (FINAL-03)', async () => {
+    const ev2=await financeCost.recordCost(p,`${RUN}-labor2-cost-key-0001`,{allocationId:al.id,costClass:'DIRECT_LABOR',sourceType:'DIRECT_LABOR_TIME',sourceId:`${RUN}-labor-002`,amountKopecks:'10000'},actor)
+    const labor2LiabilityId=`${RUN}-labor2-liability`
+    await root.$transaction(async tx=>{
+      await tx.performerLiability.create({data:{id:labor2LiabilityId,costEventId:ev2.data.event.id,performerId:actor.id,amountKopecks:10000n,outstandingKopecks:10000n,status:'OPEN'}})
+      await tx.performerLiabilityLedger.create({data:{id:`${labor2LiabilityId}-accrue`,liabilityId:labor2LiabilityId,costEventId:ev2.data.event.id,kind:'ACCRUE',amountKopecks:10000n,payoutEventId:null,sequence:0,commandKey:ev2.data.event.commandKey,businessDate:new Date(ev2.data.event.businessDate),periodKey:ev2.data.event.periodKey,idempotencyKey:`${labor2LiabilityId}:accrue`}})
+    })
+    const sameExternalKey=`${RUN}-settle-key-0001`
+    const second=await settlePerformerLiability(labor2LiabilityId,sameExternalKey,{amountKopecks:'5000'},actor)
+    assert(!second.replayed&&second.data.outstandingKopecks==='5000'&&second.data.status==='PARTIAL','same external key accepted for different liability')
+    assert(await root.financialCommand.count({where:{commandType:'PERFORMER_SETTLEMENT',projectId:p}})>1,'internal command keys scoped by liability')
+    return 'same requestKey used on second liability settles5000 outstanding5000 without touching first'
+  })
   console.log(`BONUS_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`); if (failures.length) failures.forEach(f => console.log(' - ' + f)); if (fail) process.exitCode = 1
 }
 main().catch(e => { console.error('BONUS_DB_VERIFY_FATAL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
