@@ -4,6 +4,8 @@ import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost } from '@/lib/db/finance-cost'
 import { settlePerformerLiability } from '@/lib/db/finance-liability'
+import { designerBonuses } from '@/lib/db/designer-bonus'
+import { processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient(); const RUN = process.env.LOCK_RUN_ID || `lock-${Date.now()}`; const now = new Date()
@@ -49,6 +51,46 @@ async function main() {
   assert(fulfilled6 === 1 && rejected6 === 1 && l6.outstandingKopecks === 0n && l6.status === 'SETTLED', 'LOCK-06 exactly one full settlement wins, other rejected')
   assert(l6.ledgerRows.length === 3 && l6.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n) === 0n, 'LOCK-06 ledger ACCRUE+10000, SETTLE−4000, SETTLE−6000 sum0')
   assert(inProgress === 0, 'no IN_PROGRESS FinancialCommand')
-  console.log('FIN_A_LOCK_MATRIX_05_06 PASS')
+  // LOCK-04 markPaid vs partial settlement on the same OPEN bonus liability.
+  await root.transaction.create({data:{id:`${RUN}-income`,projectId:p,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+  const bonus1=`${RUN}-bonus1`
+  await root.designerBonus.create({data:{id:bonus1,projectId:p,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
+  await designerBonuses.earn(bonus1,actor.id)
+  const liability1=await root.performerLiability.findFirstOrThrow({where:{costEvent:{projectId:p,sourceType:'DESIGNER_BONUS_EARNED'}}})
+  const r4=await Promise.allSettled([
+    designerBonuses.markPaid(bonus1,false,actor.id),
+    settlePerformerLiability(liability1.id,`${RUN}-lock04-partial-001`,{amountKopecks:'3000'},actor),
+  ])
+  const bonus1After=await root.designerBonus.findUniqueOrThrow({where:{id:bonus1}})
+  const l1=await root.performerLiability.findUniqueOrThrow({where:{id:liability1.id},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
+  assert(r4[0].status==='fulfilled'&&bonus1After.status==='paid','LOCK-04 markPaid always fulfills')
+  assert(l1.status==='SETTLED'&&l1.outstandingKopecks===0n&&l1.ledgerRows.reduce((s,r)=>s+r.amountKopecks,0n)===0n,'LOCK-04 serialized to settled ledger sum0')
+  if(r4[1].status==='fulfilled'){
+    assert(l1.ledgerRows.length===3&&l1.ledgerRows[1].amountKopecks===-3000n&&l1.ledgerRows[2].amountKopecks===-7000n,'LOCK-04 partial3000 then markPaid settles remaining7000')
+  }else{
+    assert(l1.ledgerRows.length===2&&l1.ledgerRows[1].amountKopecks===-10000n,'LOCK-04 markPaid wins, partial rejected, one SETTLE−10000')
+  }
+  // LOCK-03 worker vs markPaid on another earned OPEN liability.
+  const p2=`${RUN}-bonus2-project`,cid2=`${p2}-contract`
+  await root.contract.create({data:{id:cid2,number:`NUM2-${RUN}`,contactId:ctc,title:'LOCK matrix second',amount:'100000.00',status:'signed',signedAt:now,updatedAt:now}})
+  await root.project.create({data:{id:p2,externalNumber:`EXT2-${RUN}`,name:'LOCK bonus2',contractId:cid2,contactId:ctc,contractAmount:'100000.00',managerId:actor.id,updatedAt:now}})
+  const act2=await acceptanceActs.create(p2,{},actor)
+  const ob2=await financeRecognition.createObligation(p2,{code:'OB-LOCK2',amountKopecks:'10000000'},actor)
+  await financeRecognition.createAllocation(p2,{acceptanceActId:act2.data.id,obligationId:ob2.id,amountKopecks:'10000000'},actor)
+  await acceptanceActs.sign(act2.data.id,{},actor)
+  await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+  const bonus2=`${RUN}-bonus2`
+  await root.designerBonus.create({data:{id:bonus2,projectId:p2,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
+  await designerBonuses.earn(bonus2,actor.id)
+  const pendingTaskId=`${RUN}-lock03-task`
+  await root.financeOutbox.create({data:{id:pendingTaskId,topic:'DESIGNER_BONUS_RECONCILE',dedupeKey:`designer-bonus-reconcile:lock03:${RUN}`,payload:{projectId:p2,actorId:actor.id,qualifiedAt:now.toISOString()}}})
+  const r3=await Promise.allSettled([processPendingFinanceOutbox(),designerBonuses.markPaid(bonus2,false,actor.id)])
+  const bonus2After=await root.designerBonus.findUniqueOrThrow({where:{id:bonus2}})
+  const task=await root.financeOutbox.findUniqueOrThrow({where:{id:pendingTaskId}})
+  const l2=await root.performerLiability.findFirstOrThrow({where:{costEvent:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}},include:{ledgerRows:true}})
+  assert(r3.every(x=>x.status==='fulfilled')&&bonus2After.status==='paid'&&task.status==='PROCESSED'&&l2.status==='SETTLED'&&l2.outstandingKopecks===0n&&l2.ledgerRows.reduce((s,r)=>s+r.amountKopecks,0n)===0n,'LOCK-03 worker and markPaid serialize no duplicate')
+  assert(await root.costEvent.count({where:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}})===1,'LOCK-03 one expense event')
+  assert(await root.financialCommand.count({where:{status:'IN_PROGRESS'}})===0,'no IN_PROGRESS after LOCK03/04')
+  console.log('FIN_A_LOCK_MATRIX_03_04_05_06 PASS')
 }
 main().catch(e => { console.error('FIN_A_LOCK_MATRIX_05_06 FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
