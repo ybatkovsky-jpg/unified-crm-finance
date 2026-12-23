@@ -36,3 +36,7 @@ Explicit owner approval received in active conversation; exact approval time una
 | OD-12 | Direct labor assigned to orders; overhead separate; multiple profit levels. | APPROVED |
 
 G4-FIN-REMEDIATION-PLAN.1 GO: ARCH-COR-01–08 docs, OD/schema dependency matrix, FIN-R10 oracle specification v2 and independent pure oracle under docs/ops-fix-03/finance-remediation/oracle-prototype/ only. No Prisma/server/DB/runtime imports. Schema freeze, runtime, migrations, financial acceptance, G4-02–10/G5/main/fix/prod/merge/deploy/UAT08 HOLD. Cutover date and actual opening values remain unapproved. OD-03 is an explicit conditional bonus earning rule, not a general cash-based expense rule; distinguish earned event from bonus payout and specify partial acts, final payment, reversals and late earning. Preserve historical pending statuses as history; this entry supersedes them.
+
+## OWNER-FREEZE-04 — APPROVED (2026-12-23)
+
+Owner approval reported explicitly in the active conversation; exact approval clock not captured. «Не сторнировать автоматически; бонус остаётся отдельным расходом, корректировка только отдельным согласованным действием (рекомендуется).» Already earned/paid designer bonus remains a separate expense after act reversal or customer refund; no automatic designer debt or bonus reversal. Separate approved correction only. Evidence candidate 4676a363852fcde261a5663882a0c44546ac1d6a, FV-01 and ORT47/48. Total approved policies: 20. This decision does not authorize implementation, migration, production or release.
