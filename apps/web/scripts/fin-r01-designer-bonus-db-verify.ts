@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client'
 import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost } from '@/lib/db/finance-cost'
-import { designerBonuses } from '@/lib/db/designer-bonus'
+import { designerBonuses, qualifyDesignerBonusInTx } from '@/lib/db/designer-bonus'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { listPerformerLiabilities, settlePerformerLiability } from '@/lib/db/finance-liability'
 import { projectPayments } from '@/lib/db/project-payments'
@@ -154,6 +154,34 @@ async function main() {
     const done=await root.financeOutbox.findUniqueOrThrow({where:{id}})
     assert(done.status==='PROCESSED'&&done.attempts===2&&done.lastError===null&&!!done.processedAt,'processed with attempts2 and cleared error')
     return 'failure kept task PENDING attempts1 lastError; corrected payload retried PROCESSED attempts2'
+  })
+  await check('BONUS-00h qualification freezes bonus; manual earn works after revenue reversal/refund before accrual', async () => {
+    const p5=`${RUN}-qual-manual-project`,ctc5=`${RUN}-qual-manual-contact`,cid5=`${p5}-contract`,bonus5Id=`${p5}-bonus`
+    await root.contact.create({data:{id:ctc5,type:'company',companyName:'Qualification manual customer',updatedAt:now}})
+    await root.contract.create({data:{id:cid5,number:`NUM5-${RUN}`,contactId:ctc5,title:'Qualification manual verify',amount:'50000.00',status:'signed',signedAt:now,updatedAt:now}})
+    await root.project.create({data:{id:p5,externalNumber:`EXT5-${RUN}`,name:'Qualification manual verify',contractId:cid5,contactId:ctc5,contractAmount:'50000.00',managerId:actor.id,updatedAt:now}})
+    const act5=await acceptanceActs.create(p5,{},actor)
+    const ob5=await financeRecognition.createObligation(p5,{code:'OB-QUAL-MANUAL',amountKopecks:'5000000'},actor)
+    const al5=await financeRecognition.createAllocation(p5,{acceptanceActId:act5.data.id,obligationId:ob5.id,amountKopecks:'5000000'},actor)
+    await acceptanceActs.sign(act5.data.id,{},actor)
+    await root.transaction.create({data:{id:`${p5}-income`,projectId:p5,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.designerBonus.create({data:{id:bonus5Id,projectId:p5,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
+    const q=await root.$transaction(async tx=>await qualifyDesignerBonusInTx(tx as any,p5,actor.id,now))
+    assert(q&&q.amountKopecks===5000n,'qualification created before accrual')
+    let freezeError=''
+    try{await designerBonuses.upsert(p5,{amount:60},actor.id)}catch(e){freezeError=et(e)}
+    assert(freezeError.includes('нельзя изменить'),'upsert amount rejected immediately after qualification')
+    const frozen=await root.designerBonus.findUniqueOrThrow({where:{id:bonus5Id}})
+    assert(Number(frozen.amount)===50&&frozen.designerId===actor.id,'bonus amount/recipient unchanged')
+    const rev5=await root.revenueRecognition.findFirstOrThrow({where:{projectId:p5,entryType:'ORIGINAL'}})
+    await financeRecognition.reverseRevenue(rev5.id,`${RUN}-qual-manual-reverse-0001`,{reasonCode:'right already qualified'},actor)
+    await root.transaction.update({where:{id:`${p5}-income`},data:{deletedAt:now,updatedAt:now}})
+    await designerBonuses.earn(bonus5Id,actor.id)
+    const ev=await root.costEvent.findFirstOrThrow({where:{projectId:p5,sourceType:'DESIGNER_BONUS_EARNED'}})
+    assert(ev.amountKopecks===5000n&&ev.allocationId===al5.id&&ev.occurredAt.getTime()===q.qualifiedAt.getTime(),'manual earn accrues frozen5000 at stored qualification date')
+    const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev.id}})
+    assert(liability.status==='OPEN'&&liability.outstandingKopecks===5000n,'OPEN liability5000 created from existing right')
+    return 'qualification froze amount(upsert60 rejected); after revenue reversal+income soft-delete manual earn accrued frozen5000 at qualifiedAt'
   })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)

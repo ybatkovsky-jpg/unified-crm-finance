@@ -158,11 +158,12 @@ export class DesignerBonusRepository {
       const old=await tx.designerBonus.findUnique({where:{projectId}});
       if(old?.status==='paid')throw new ConflictError('Выплаченный бонус нельзя изменить.');
       const alreadyEarned=old?await tx.costEvent.findFirst({where:{sourceType:'DESIGNER_BONUS_EARNED',sourceId:`designer-bonus:${old.id}`,entryType:'ORIGINAL'},select:{id:true}}):null;
+      const qualified=old?await tx.designerBonusQualification.findUnique({where:{bonusId:old.id},select:{id:true}}):null;
       const percent=data.percent??old?.percent??0.1;
       const amount=data.amount??(data.percent!==undefined||!old?Math.round(Number(project.contractAmount??0)*percent*100)/100:Number(old.amount));
       if(!validBudgetAmount(amount))throw new ValidationError('Некорректная сумма бонуса.');
       const designerId=data.designerId===undefined?(old?old.designerId:project.managerId):data.designerId;
-      if(alreadyEarned&&(amount!==Number(old?.amount)||designerId!==old?.designerId))throw new ConflictError('Заработанный бонус нельзя изменить по сумме или получателю без корректирующей операции.');
+      if((alreadyEarned||qualified)&&(amount!==Number(old?.amount)||designerId!==old?.designerId))throw new ConflictError('Заработанный бонус нельзя изменить по сумме или получателю без корректирующей операции.');
       if(designerId&&!await tx.user.findFirst({where:{id:designerId,isActive:true,deletedAt:null},select:{id:true}}))throw new ValidationError('Получатель бонуса не найден или неактивен.');
       const updated=old?await tx.designerBonus.update({where:{id:old.id},data:{designerId,percent,amount,notes:data.notes===undefined?old.notes:data.notes,updatedAt:new Date()}}):
         await tx.designerBonus.create({data:{id:randomUUID(),projectId,designerId,percent,amount,notes:data.notes??null,status:'pending',updatedAt:new Date()}});
@@ -183,11 +184,14 @@ export class DesignerBonusRepository {
       if(!bonus)throw new NotFoundError('Бонус не найден.');
       if(bonus.status==='paid')throw new ConflictError('Бонус уже выплачен; повторное начисление не требуется.');
       if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
-      if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))throw new ConflictError('Начисление бонуса заблокировано: полное исполнение договора не подтверждено.');
-      if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
-      const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-      const received=toKopecks(_sum.amount??0),contract=toKopecks(project.contractAmount??0);
-      if(contract<=0n||received<contract)throw new ConflictError('Бонус заработан только после полной подтверждённой оплаты договора.');
+      const qualification=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id},select:{id:true}});
+      if(!qualification){
+        if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))throw new ConflictError('Начисление бонуса заблокировано: полное исполнение договора не подтверждено.');
+        if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
+        const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+        const received=toKopecks(_sum.amount??0),contract=toKopecks(project.contractAmount??0);
+        if(contract<=0n||received<contract)throw new ConflictError('Бонус заработан только после полной подтверждённой оплаты договора.');
+      }
       const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
       if(!earned.replayed)await audit(tx,actorId,'earn',bonus,bonus,{liabilityId:earned.liabilityId});
       return bonus;
@@ -211,9 +215,10 @@ export class DesignerBonusRepository {
       const existingEarned = bonusKopecks > 0n
         ? await tx.costEvent.findFirst({ where: { sourceType: 'DESIGNER_BONUS_EARNED', sourceId: `designer-bonus:${bonus.id}`, sourceRevision: 1, entryType: 'ORIGINAL' }, select: { id: true } })
         : null;
+      const qualification=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id},select:{id:true}});
       let received=0n, contract=toKopecks(project.contractAmount??0);
       // EARN-02: once the right is earned, payout settlement must not depend on rechecking eligibility.
-      if (!existingEarned) {
+      if (!existingEarned && !qualification) {
         if (!await hasFullAcceptanceCoverage(tx, bonus.projectId)) {
           throw new ConflictError('Выплата бонуса заблокирована: полное исполнение договора не подтверждено.');
         }
