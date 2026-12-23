@@ -190,9 +190,17 @@ export class FinanceCostRepository {
         if (already) throw new ConflictError('Затрата уже сторнирована.')
         const originals = await tx.costRecognition.findMany({ where: { costEventId: originalId, entryType: 'ORIGINAL' } })
         if (!originals.length) throw new ConflictError('У события затрат нет оригинального признания.')
-        if (originals.some(r => r.revenueRecognitionId !== null || (r.location === 'WIP' && r.amountKopecks < 0n))) {
+        const existingReversals = await tx.costRecognition.findMany({
+          where: { reversalOfId: { in: originals.map(r => r.id) } }, select: { reversalOfId: true },
+        })
+        const reversedIds = new Set(existingReversals.map(r => r.reversalOfId))
+        // Release rows become reversible only after their revenue recognition was reversed
+        // (the coordinated reverseRevenue path already created their REVERSAL rows).
+        const unreversed = originals.filter(r => !reversedIds.has(r.id))
+        if (unreversed.some(r => r.revenueRecognitionId !== null || (r.location === 'WIP' && r.amountKopecks < 0n))) {
           throw new ConflictError('Затрата уже участвует в списании WIP/признании выручки; требуется согласованное сторнирование признания.')
         }
+        if (!unreversed.length) throw new ConflictError('Все признания затраты уже сторнированы.')
         const now = new Date()
         const period = vladivostokBusinessPeriod(now)
         await tx.financialCommand.create({
@@ -212,7 +220,7 @@ export class FinanceCostRepository {
           },
         })
         const recognitions = []
-        for (const row of originals) {
+        for (const row of unreversed) {
           recognitions.push(await tx.costRecognition.create({
             data: {
               // DB reversal invariant: recognition keeps the original CostEvent scope and references the original recognition.

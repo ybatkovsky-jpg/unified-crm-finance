@@ -113,6 +113,21 @@ async function main() {
     return 'revenue reversal−10000000; WIP restored+9000000 net; COGS net0; release reversals WIP+9000000/COGS−9000000 linked revenue'
   })
 
+  await check('COST-09 after revenue reversal original cost event is reversible; all balances unwind to zero', async () => {
+    const r = await financeCost.reverseCostEvent(materialId, key('COST-REV-AFTER-REVENUE'), { reasonCode: 'full unwind' }, actor)
+    assert(!r.replayed && r.data.event.entryType === 'REVERSAL' && r.data.event.amountKopecks === '-9000000' && r.data.event.reversalOfId === materialId, 'negative original CostEvent reversal')
+    assert(r.data.recognitions.length === 1 && r.data.recognitions[0].entryType === 'REVERSAL' && r.data.recognitions[0].location === 'WIP' && r.data.recognitions[0].amountKopecks === '-9000000' && r.data.recognitions[0].reversalOfId, 'reverses only still-unreversed original WIP row; release rows already reversed by revenue path not double-reversed')
+    const rows = await financeCost.listCostRecognitions(p)
+    assert(rows.filter(r => r.location === 'WIP').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 0n, 'net WIP0')
+    assert(rows.filter(r => r.location === 'COGS').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 0n, 'net COGS0')
+    assert(rows.length === 8, 'all history retained:8 recognition rows')
+    const events = await financeCost.listCostEvents(p)
+    assert(events.length === 4, 'events: material original+reversal, delivery original+reversal')
+    const summary = await getProjectFinancialResult(p)
+    assert(summary?.recognizedRevenueKopecks === '0' && summary.recognizedCostKopecks === '0' && summary.grossProfitKopecks === '0' && summary.wipKopecks === '0', 'result all zero after full unwind')
+    return 'material original reversal−9000000 + WIP−9000000; WIP0/COGS0/gross0;8 history rows retained'
+  })
+
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
   if (failures.length) { console.log('FAILURES:'); failures.forEach(f => console.log(' - ' + f)) }
   if (fail) process.exitCode = 1
