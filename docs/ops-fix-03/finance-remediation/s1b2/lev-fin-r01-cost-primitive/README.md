@@ -66,3 +66,6 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 
 ## Follow-up real INSTALLATION status chain verification — runtime code64315af8 + harness a3fd1fb1
 - Fresh DB84 COST-12: raw planned Installation cost500RUB on signed single-allocation project, confirmed income100000RUB+ProjectPayment prepayment planned/received70000RUB for transition gates. Real installations.transitionStatus advance_paid→started→completed; actualStartDate/actualEndDate set. One INSTALLATION_PERFORMED CostEvent50000 kopecks linked single allocation and one COGS recognition50000; result COGS prior1750000+50000=1800000. Harness16/16 PASS, tsc exit0. DB/role cleaned. Both delivery and installation operational transition hooks now real-DB exercised on unambiguous single allocation; multi-allocation behavior remains explicit/manual.
+
+## Follow-up UI guidance — runtime `e7834ce56ec50b370d192bdf7736dfc40c0ee5e9`
+- Cost card footnote now truthfully scopes automatic delivery/installation costs to single-allocation projects and tells operators to select allocation manually when several exist. No behavior change. tsc exit0. Earlier full Vitest1699/build after operational hooks applies to behavior code; text-only change not separately browser checked.
