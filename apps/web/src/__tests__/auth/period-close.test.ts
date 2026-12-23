@@ -2,7 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest'
 import {NextRequest} from 'next/server'
 import {calendarParentPeriods} from '@/lib/periods'
 import {parseCloseInput,parseReopenInput} from '@/lib/db/period-closes'
-const {db,session}=vi.hoisted(()=>({db:{periodClose:{findMany:vi.fn(),findUnique:vi.fn(),create:vi.fn(),update:vi.fn()},$queryRaw:vi.fn(),$transaction:vi.fn()},session:{getSession:vi.fn()}}))
+const {db,session}=vi.hoisted(()=>({db:{periodClose:{findMany:vi.fn(),findUnique:vi.fn(),create:vi.fn(),update:vi.fn()},designerBonusQualification:{findMany:vi.fn()},costEvent:{findMany:vi.fn()},$queryRaw:vi.fn(),$transaction:vi.fn()},session:{getSession:vi.fn()}}))
 vi.mock('@/lib/db/prisma',()=>({prisma:db}))
 vi.mock('@/lib/auth/session',()=>session)
 import {GET} from '@/app/api/accounting/periods/route'
@@ -10,7 +10,7 @@ import {POST as close} from '@/app/api/accounting/periods/close/route'
 import {POST as reopen} from '@/app/api/accounting/periods/[id]/reopen/route'
 const req=(body:unknown)=>new NextRequest('http://localhost/api/accounting/periods',{method:'POST',body:JSON.stringify(body)})
 const params={params:Promise.resolve({id:'id'})}
-beforeEach(()=>{vi.resetAllMocks();db.$transaction.mockImplementation(fn=>fn(db));db.periodClose.findMany.mockResolvedValue([]);db.periodClose.findUnique.mockResolvedValue(null);session.getSession.mockResolvedValue({id:'actor',roleCodes:['accountant']})})
+beforeEach(()=>{vi.resetAllMocks();db.$transaction.mockImplementation(fn=>fn(db));db.periodClose.findMany.mockResolvedValue([]);db.periodClose.findUnique.mockResolvedValue(null);db.designerBonusQualification.findMany.mockResolvedValue([]);db.costEvent.findMany.mockResolvedValue([]);session.getSession.mockResolvedValue({id:'actor',roleCodes:['accountant']})})
 it.each(['2094','2094-Q1','2094-Q4','2094-01','2094-12'])('accepts calendar period %s',period=>expect(parseCloseInput({period})).toEqual({period,note:null}))
 it.each(['all','3m','2094-Q0','2094-Q5','2094-00','2094-13','2094-1',' 2094','0000',null])('rejects invalid calendar period %s',period=>expect(()=>parseCloseInput({period})).toThrow())
 it('requires reason and validates input fields',()=>{expect(()=>parseReopenInput({reason:' '})).toThrow();expect(()=>parseReopenInput({reason:'ok',actor:'forged'})).toThrow();expect(parseReopenInput({reason:'  correction  '})).toBe('correction');expect(()=>parseCloseInput({period:'2094',closedBy:'forged'})).toThrow()})
