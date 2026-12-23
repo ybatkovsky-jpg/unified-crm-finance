@@ -102,3 +102,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up full regression including worker tests — runtime `6aeb7746534a2308e10b6ed29b572905e9c83b48`
 - Full npm test exit0:139 files passed/7 skipped(146),1704 tests passed/10 skipped/0 failed. Includes qualification/outbox/worker route and fake-timer worker tests. Build/tsc already exit0. Log vitest-full-after-outbox-worker.log.
+
+## Follow-up Vera round81 final FIN-A gate + P0-01/P0-02 — runtime `2267b55e2945b27345e274c7d482a67ef77d9667`
+- Full verdict/checklist in vera-review-round81.md. Applied P0-01 freeze on qualification existence; P0-02 manual earn and markPaid skip original eligibility if qualification exists, accrual uses frozen values/date. FreshDB90 harness17/17 PASS incl BONUS-00h: qualification exists before CostEvent, upsert amount60 rejected, revenue reversed+income softdeleted, manual earn still posts COGS5000 OPEN5000 at stored qualifiedAt. tsc exit0. P0-03 period close unresolved qualification block, P0-04 alternate entitlement paths, P0-05 lock audit, 8 final checks still pending; full Vitest/build after2267 not rerun. Worker is opt-in not deployed; P1 running flag pending. DB/role cleaned.
