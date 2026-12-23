@@ -30,6 +30,13 @@ async function main() {
   const al = await financeRecognition.createAllocation(p, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '10000000' }, actor)
   const m1key = key('MATERIALS'); let materialId = '', deliveryId = ''
 
+  await reject('COST-00 manual DESIGNER_BONUS cost blocked before earning/payment policy path', () => financeCost.recordCost(p, key('BONUS-BLOCKED'), { allocationId: al.id, costClass: 'DESIGNER_BONUS', sourceType: 'DESIGNER_BONUS_EARNED', sourceId: 'bonus-manual-001', amountKopecks: '100000' }, actor), 'отдельным событием после приёмки')
+  await check('COST-00b rejected bonus leaves no CostEvent/command', async () => {
+    assert(await root.costEvent.count({ where: { projectId: p } }) === 0, 'no cost event')
+    assert(await root.financialCommand.count({ where: { projectId: p } }) === 0, 'no financial command')
+    return 'events0; commands0'
+  })
+
   await check('COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command', async () => {
     const r = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
     assert(!r.replayed && r.data.event.amountKopecks === '9000000' && r.data.event.entryType === 'ORIGINAL', 'event serialized positive original')

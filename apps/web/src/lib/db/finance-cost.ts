@@ -94,6 +94,9 @@ export class FinanceCostRepository {
           select: { id: true, acceptanceActId: true, acceptanceAct: { select: { status: true } } },
         })
         if (!allocation) throw new NotFoundError('Распределение затрат по акту не найдено.')
+        if (data.costClass === 'DESIGNER_BONUS') {
+          throw new ConflictError('Затраты на бонус дизайнеру проводятся отдельным событием после приёмки и полной оплаты.')
+        }
         const now = new Date()
         const period = resolveBusinessPeriod(data.businessDate, now)
         const dateKey = period.businessDate.toISOString().slice(0, 10)
@@ -273,7 +276,7 @@ export async function releaseWipForSignedAct(
   }
   const allocationIds = revenues.map(r => r.allocationId)
   const events = await tx.costEvent.findMany({
-    where: { projectId, entryType: 'ORIGINAL', allocationId: { in: allocationIds } },
+    where: { projectId, entryType: 'ORIGINAL', allocationId: { in: allocationIds }, costClass: { not: 'DESIGNER_BONUS' } },
     select: { id: true, allocationId: true, costClass: true },
     orderBy: { id: 'asc' },
   })

@@ -244,7 +244,7 @@ export class FinanceRecognitionRepository {
         // Return released cost to WIP: reverse only the release rows linked to this revenue,
         // keeping the original CostEvent and pre-act WIP cost history intact.
         const released = await tx.costRecognition.findMany({
-          where: { revenueRecognitionId: originalId, entryType: 'ORIGINAL', projectId: original.projectId },
+          where: { revenueRecognitionId: originalId, entryType: 'ORIGINAL', projectId: original.projectId, costClass: { not: 'DESIGNER_BONUS' } },
           orderBy: { id: 'asc' },
         })
         for (const row of released) {
