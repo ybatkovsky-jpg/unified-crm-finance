@@ -1,0 +1,11 @@
+exit_code=0
+B2_GUARD_VERIFY START run=g4e3 exact_sha=4e3f1039fb46297a5a1b6e356b0809143880dfc2
+PASS Legacy create completed project/no act -> 409 ConflictError and DB snapshot unchanged :: status=409; message= Заказ закрыт.; acts=0,seq=null,journal=0
+PASS Legacy create closed project/no act -> 409 ConflictError and DB snapshot unchanged :: status=409; message= Заказ закрыт.; acts=0,seq=null,journal=0
+PASS Plural createAdditional closed/completed still -> 409 and DB snapshot unchanged :: closed and completed each 409; snapshots unchanged
+PASS Legacy create open project with existing act -> 200 semantic created:false, same act, snapshot unchanged :: created:false; routeStatus=200; id=fd74ce44-70bb-475b-9c6f-fa902acb5521; snapshot unchanged
+PASS Legacy create COMPLETED project with existing act -> unchanged existing returned (compat), no new row :: existing compatibility created:false; routeStatus=200; act #1; snapshot unchanged
+PASS Legacy create open project/no act -> created:true #1, route semantic201 :: created:true; routeStatus=201; #1 draft; sequence=1
+B2_GUARD_VERIFY SUMMARY pass=6 fail=0
+
+--- STDERR ---
