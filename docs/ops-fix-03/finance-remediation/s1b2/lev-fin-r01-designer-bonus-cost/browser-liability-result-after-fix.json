@@ -1,0 +1,15 @@
+{
+  "checks": {
+    "sectionPresent": true,
+    "nonEmpty": true,
+    "accruedVisible": true,
+    "outstandingVisible": true,
+    "statusSettled": true,
+    "ledgerAccrue": true,
+    "ledgerSettle": true,
+    "loadError": false,
+    "exceptions": []
+  },
+  "slice": "Обязательства исполнителей\nDESIGNER_BONUS_EARNED / designer-bonus:bonusdev4-project-bonus · начислено 100,00 ₽\nостаток 0,00 ₽ · SETTLED\nACCRUE 100,00 ₽ (2026-12) · SETTLE -100,00 ₽ (2026-12)\nБонус дизайнеру\n100 ₽\nВыплачен\n10% от договора\nДизайнер: Bonus verify\nВыплачен: 23.12.2026\nСпецификация\n\nСпецификация ещё не создана. Загрузите Excel-файл или создайте пустую спецификацию.\n\nЗагрузить Excel\nСоздать пустую\nБюджет проекта\nДобавить\n\nБюджет не установлен. Добавьте бюджет по категориям и периодам.\n\nФайлы проекта\n\nФайлы не прикреплены\n\nСвязанные сущности\n\nКлиент\n\n—\n\nМенеджер\n\nBonus verify\n\nСделка\n\n—\n\nКонтракт\n\nBonus verify\nКоманда\n\nНет членов команды\n\nМетаданные\nСоздан\n23.12.2026\nОбновлён\n23.12.2026\nИстория статусов",
+  "exceptions": []
+}
