@@ -21,3 +21,6 @@ Runtime `wip/fin-r01s1-b2` commit **`e80b7c097219853b77b2e09cbcadc6a0314be1ee`**
 - No real browser interaction/screenshot performed yet; UI tested only tsc/build plus underlying backend/harness from commit56a9f6d8. Browser acceptance remains pending.
 - UI is functional minimal controls, not final design review; cost/WIP/R02+ and reports/R09 remain.
 - No new DB test needed for pure client/UI change; prior backend real-PG19/19 at56a9f6d8. Main/fix/prod/deploy untouched.
+
+## Follow-up read-permission fix — runtime `e35774c59669be42c9a082d17dd60496c5b65a19`
+- Found integration mismatch: project page renders finance recognition card for all hasSection('finance') roles (incl. manager_designer, supply), but five GET list routes rejected anyone without canRecordFinance. GET now requires only logisticsActor('finance'); POST/reverse writes remain canRecordFinance-restricted. tsc exit0. No browser/API auth harness run; logic reviewed from ROLE_MATRIX.
