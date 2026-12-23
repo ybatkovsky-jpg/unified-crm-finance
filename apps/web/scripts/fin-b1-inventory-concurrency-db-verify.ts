@@ -30,7 +30,22 @@ async function main(){
  assert(v.ledgerRows.length===4&&v.ledgerRows[3].kind==='ISSUE'&&v.ledgerRows[3].valueDeltaKopecks===-6_666_667n,'only one ISSUE row with rounded cost6,666,667')
  const item=await root.warehouseItem.findUniqueOrThrow({where:{id:itemId}});assert(item.quantity===80&&item.availableQty===80,'physical and valuation quantity agree')
  assert(await root.financialCommand.count({where:{actorId,status:'IN_PROGRESS'}})===0,'no IN_PROGRESS commands after rejected issue rollback')
- console.log(JSON.stringify({run:RUN,receiptsFulfilled:2,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),concurrentIssuesFulfilled:ok,rejected,ledger:v.ledgerRows.map(r=>({kind:r.kind,q:r.quantityDeltaMicros.toString(),v:r.valueDeltaKopecks.toString(),afterQ:r.quantityAfterMicros.toString(),afterV:r.valueAfterKopecks.toString()})),inProgress:0}))
+ // reserve/release change availability only, never valuation/ledger.
+ const beforeReserve=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}});const beforeLedger=await root.inventoryValuationLedger.count({where:{valuationId:beforeReserve.id}})
+ await warehouse.applyTransaction(itemId,{type:'reserve',quantity:10,notes:'FIN-B1 reserve no valuation'},undefined,undefined,undefined,undefined,{actorId})
+ await warehouse.applyTransaction(itemId,{type:'release',quantity:10},undefined,undefined,undefined,undefined,{actorId})
+ const afterReserve=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}});assert(afterReserve.quantityMicros===beforeReserve.quantityMicros&&afterReserve.valueKopecks===beforeReserve.valueKopecks&&await root.inventoryValuationLedger.count({where:{valuationId:beforeReserve.id}})===beforeLedger,'reserve/release leaves valuation and ledger unchanged')
+ // INV-11 concurrent receipt and issue: serial order defines result, both valid outcomes must conserve ledger.
+ const mixed=await Promise.allSettled([
+  warehouse.applyTransaction(itemId,{type:'in',quantity:20,notes:'mixed receipt'},undefined,undefined,undefined,undefined,{actorId,valuation:{entryKey:`${RUN}-mixed-receipt-0001`,valueKopecks:2_000_000n,businessDate:now}}),
+  warehouse.applyTransaction(itemId,{type:'out',quantity:30,notes:'mixed issue'},undefined,undefined,undefined,undefined,{actorId,valuation:{entryKey:`${RUN}-mixed-issue-0001`,businessDate:now}}),
+ ])
+ assert(mixed.every(r=>r.status==='fulfilled'),'concurrent receipt and issue both fulfill')
+ const vm=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
+ assert(vm.quantityMicros===70n*M,'concurrent receipt20 and issue30 from80 leaves70')
+ const validValues=[5_133_333n,5_333_333n];assert(validValues.includes(vm.valueKopecks),'mixed outcome follows actual serial order (receipt-first 5,133,333 or issue-first 5,333,333)')
+ assert(vm.ledgerRows.reduce((s,r)=>s+r.quantityDeltaMicros,0n)===vm.quantityMicros&&vm.ledgerRows.reduce((s,r)=>s+r.valueDeltaKopecks,0n)===vm.valueKopecks,'mixed ledger sums equal final valuation')
+ console.log(JSON.stringify({run:RUN,receiptsFulfilled:2,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),concurrentIssuesFulfilled:ok,rejected,reserveValuationUnchanged:true,mixedFinalQuantityMicros:vm.quantityMicros.toString(),mixedFinalValueKopecks:vm.valueKopecks.toString(),ledgerRows:vm.ledgerRows.length,inProgress:0}))
  console.log('FIN_B1_INV_CONCURRENCY PASS')
 }
 main().catch(e=>{console.error('FIN_B1_INV_CONCURRENCY FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
