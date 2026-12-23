@@ -157,7 +157,7 @@ async function main() {
     return 'failure kept task PENDING attempts1 lastError; corrected payload retried PROCESSED attempts2'
   })
   await check('BONUS-00h qualification freezes bonus; manual earn works after revenue reversal/refund before accrual', async () => {
-    const p5=`${RUN}-qual-manual-project`,ctc5=`${RUN}-qual-manual-contact`,cid5=`${p5}-contract`,bonus5Id=`${p5}-bonus`
+    const p5=`${RUN}-qual-manual-project`,ctc5=`${RUN}-qual-manual-contact`,cid5=`${p5}-contract`
     await root.contact.create({data:{id:ctc5,type:'company',companyName:'Qualification manual customer',updatedAt:now}})
     await root.contract.create({data:{id:cid5,number:`NUM5-${RUN}`,contactId:ctc5,title:'Qualification manual verify',amount:'50000.00',status:'signed',signedAt:now,updatedAt:now}})
     await root.project.create({data:{id:p5,externalNumber:`EXT5-${RUN}`,name:'Qualification manual verify',contractId:cid5,contactId:ctc5,contractAmount:'50000.00',managerId:actor.id,updatedAt:now}})
@@ -166,7 +166,10 @@ async function main() {
     const al5=await financeRecognition.createAllocation(p5,{acceptanceActId:act5.data.id,obligationId:ob5.id,amountKopecks:'5000000'},actor)
     await acceptanceActs.sign(act5.data.id,{},actor)
     await root.transaction.create({data:{id:`${p5}-income`,projectId:p5,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
-    await root.designerBonus.create({data:{id:bonus5Id,projectId:p5,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
+    // P0-04: bonus configured after both conditions already hold must qualify and enqueue.
+    const configured=await designerBonuses.upsert(p5,{amount:50},actor.id)
+    const bonus5Id=configured.id
+    assert(configured.id===bonus5Id&&configured.status==='pending','bonus configured after conditions remains pending')
     const q=await root.$transaction(async tx=>await qualifyDesignerBonusInTx(tx as any,p5,actor.id,now))
     assert(q&&q.amountKopecks===5000n,'qualification created before accrual')
     let freezeError=''
@@ -185,6 +188,8 @@ async function main() {
     assert(ev.amountKopecks===5000n&&ev.allocationId===al5.id&&ev.occurredAt.getTime()===q.qualifiedAt.getTime(),'manual earn accrues frozen5000 at stored qualification date')
     const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev.id}})
     assert(liability.status==='OPEN'&&liability.outstandingKopecks===5000n,'OPEN liability5000 created from existing right')
+    const drained=await processPendingFinanceOutbox()
+    assert(drained.found>=1&&drained.processed>=1,'outbox task enqueued by bonus configuration is processed idempotently after manual accrual')
     const closed=await periodCloses.close({period:q.periodKey,note:'all qualified bonuses posted'},actor.id)
     assert(closed.period.isClosed,'period closes after accrual posted')
     await periodCloses.reopen(closed.period.id,{reason:'test restore open period'},actor.id)

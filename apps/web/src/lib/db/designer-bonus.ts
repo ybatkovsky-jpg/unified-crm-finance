@@ -167,6 +167,12 @@ export class DesignerBonusRepository {
       if(designerId&&!await tx.user.findFirst({where:{id:designerId,isActive:true,deletedAt:null},select:{id:true}}))throw new ValidationError('Получатель бонуса не найден или неактивен.');
       const updated=old?await tx.designerBonus.update({where:{id:old.id},data:{designerId,percent,amount,notes:data.notes===undefined?old.notes:data.notes,updatedAt:new Date()}}):
         await tx.designerBonus.create({data:{id:randomUUID(),projectId,designerId,percent,amount,notes:data.notes??null,status:'pending',updatedAt:new Date()}});
+      // P0-04: configuring a bonus after coverage+payment already exist must also raise the right.
+      if(actorId&&updated.status==='pending'){
+        const at=new Date()
+        const qualification=await qualifyDesignerBonusInTx(tx,projectId,actorId,at)
+        if(qualification)await tx.financeOutbox.create({data:{id:randomUUID(),topic:'DESIGNER_BONUS_RECONCILE',dedupeKey:`designer-bonus-reconcile:bonus-configured:${randomUUID()}`,payload:{projectId,actorId,qualifiedAt:qualification.qualifiedAt.toISOString()}}})
+      }
       await audit(tx,actorId,old?'update':'create',old,updated);
       return updated;
     });
