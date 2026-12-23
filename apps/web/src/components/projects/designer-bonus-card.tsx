@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { designerBonusesApi, ApiClientError } from "@/lib/api/designer-bonus"
+import { financeRecognitionApi } from "@/lib/api/finance-recognition"
 import type { DesignerBonusData } from "@/lib/api/types"
 
 interface DesignerBonusCardProps {
@@ -38,6 +39,8 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
   const [percent, setPercent] = useState("10")
   const [saving, setSaving] = useState(false)
   const [marking, setMarking] = useState(false)
+  const [earning, setEarning] = useState(false)
+  const [earned, setEarned] = useState(false)
 
   const fetchBonus = useCallback(async () => {
     setLoading(true)
@@ -46,6 +49,10 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
       const response = await designerBonusesApi.getDesignerBonus(projectId)
       setBonus(response.data)
       if (response.data) setPercent(String(Math.round(response.data.percent * 100)))
+      if (response.data) {
+        const liabilities = await financeRecognitionApi.listPerformerLiabilities(projectId)
+        setEarned(liabilities.data.some(l => l.costEvent.sourceType === "DESIGNER_BONUS_EARNED" && l.costEvent.sourceId === `designer-bonus:${response.data!.id}`))
+      } else setEarned(false)
     } catch (err) {
       console.error("Failed to fetch designer bonus:", err)
       setError("Не удалось загрузить бонус дизайнеру")
@@ -89,6 +96,7 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
     try {
       const response = await designerBonusesApi.markPaid(bonus.id)
       setBonus(response.data)
+      setEarned(true)
       onUpdate?.()
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -98,6 +106,22 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
       }
     } finally {
       setMarking(false)
+    }
+  }
+
+  const handleEarn = async () => {
+    if (!bonus || !canWrite || earning || bonus.status === 'paid') return
+    setEarning(true)
+    setError(null)
+    try {
+      const response = await designerBonusesApi.earn(bonus.id)
+      setBonus(response.data)
+      setEarned(true)
+      onUpdate?.()
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Не удалось зафиксировать заработанный бонус")
+    } finally {
+      setEarning(false)
     }
   }
 
@@ -170,13 +194,19 @@ export function DesignerBonusCard({ projectId, onUpdate }: DesignerBonusCardProp
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-medium">{formatRub(Number(bonus.amount))}</span>
           <Badge variant={isPaid ? "secondary" : "outline"}>
-            {isPaid ? "Выплачен" : "Ожидает выплаты"}
+            {isPaid ? "Выплачен" : earned ? "Заработан · ожидает выплаты" : "Ожидает выполнения условий"}
           </Badge>
         </div>
-        {!isPaid && canWrite && (
+        {!isPaid && canWrite && earned && (
           <Button size="sm" onClick={handleMarkPaid} disabled={marking}>
             <Check className="size-3 mr-1" />
             {marking ? "..." : "Отметить выплаченным"}
+          </Button>
+        )}
+        {!isPaid && canWrite && !earned && (
+          <Button size="sm" onClick={handleEarn} disabled={earning}>
+            <Check className="size-3 mr-1" />
+            {earning ? "..." : "Зафиксировать заработанный бонус"}
           </Button>
         )}
       </div>
