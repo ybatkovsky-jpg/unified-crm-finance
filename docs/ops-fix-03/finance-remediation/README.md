@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — финансовое исправление CRM (design only)
 
-Status: **FIN-R01S1-A accepted with conditions; Vera owns development. FIN-R01S1-B1 final candidate `ae4454f86bc2bd7705fbdf2e7c42bfe8b6adc72e` locally verified by Lev: harness 57 PASS/0 FAIL incl natural-COMMIT atomicity TX01–TX10 + same-act concurrency, 6eed hardening12 PASS, all82 migrations from empty/baseline→82/repeat PASS, tsc/Vitest/build/oracle PASS; awaiting Vera acceptance. Distinct-act allocation concurrency explicitly deferred B2; pre-existing Prisma drift separate package. Schema/Oracle Freeze conditional; runtime activation/reports/prod HOLD.** 20 policies approved. Runtime main/fix/prod/merge/deploy/UAT-08 untouched; migrations applied only on local disposable test DBs, subsequently cleaned.
+Status: **FIN-R01S1-A CLOSED; FIN-R01S1-B1 ACCEPTED — SCHEMA FOUNDATION and CLOSED by Vera for candidate `ae4454f86bc2bd7705fbdf2e7c42bfe8b6adc72e` (harness57/57, hardening12/12, Vitest1666 pass, oracle48/48, builds PASS; record [s1b1/VERA-ACCEPTANCE.md](s1b1/VERA-ACCEPTANCE.md)). Next: FIN-R01S1-B2 design/development by Vera (multiple acceptance acts). Vera owns development; Lev audit/local tests. Schema & Oracle Freeze CONDITIONAL; B2/runtime activation/reports/main/fix/prod/merge/deploy/UAT-08 HOLD.** 20 policies approved. Migrations applied only on local disposable test DBs, cleaned; no production touched.
 
 ## Objective
 
@@ -33,6 +33,7 @@ Design a coherent remediation for the confirmed P0s and the financial accounting
 | [s1b1/](s1b1/README.md) | FIN-R01S1-B1 draft runtime branch `524cf696` + real-PG verification logs/migration logs/tsc/Vitest/build/oracle, handoff to Vera development ownership. Applied only on two local disposable test DBs; not production/main. |
 | [s1b1/vera-6eed22ef/](s1b1/vera-6eed22ef/README.md) | Independent Lev local verification of Vera-owned candidate `6eed22ef`: new constraints real-PG PASS, logs; open risks/remaining items. |
 | [s1b1/vera-ae4454f8/](s1b1/vera-ae4454f8/README.md) | Final candidate independent full verification: 57/57 harness incl TX natural commit/concurrency, hardening12/12, migrations/tsc/Vitest/build/oracle logs, cleanup noted; awaiting Vera acceptance. |
+| [s1b1/VERA-ACCEPTANCE.md](s1b1/VERA-ACCEPTANCE.md) | Vera acceptance verdict: FIN-R01S1-B1 ACCEPTED — SCHEMA FOUNDATION / CLOSED; scope limits and B2 next stage. |
 | [regression-plan.md](regression-plan.md) | Regression matrix: P0s, weighted average, WIP/acts, partial receipts/payments, claims, periods/timezone, reporting consistency, migration replay/rollback. |
 | [acceptance-gates.md](acceptance-gates.md) | Gates G0 design → G1 open decisions → G2 implementation readiness → G3 migration/cutover → G4 functional/financial remediation → G5 release (HOLD). |
 | [risk-register.md](risk-register.md) | Risks/mitigations and remaining owner decisions OD-01…12 not implicitly approved by OWNER-01…07. |
