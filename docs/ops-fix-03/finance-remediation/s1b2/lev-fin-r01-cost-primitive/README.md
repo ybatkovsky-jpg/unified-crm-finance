@@ -44,3 +44,7 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 
 - `FinanceRecognitionRepository.reverseRevenue` now appends exact opposite REVERSAL CostRecognition rows for all original release rows linked to the original revenue (`revenueRecognitionId`), inside the same reversal transaction/command. Original CostEvent and original WIP/release rows remain immutable; reversing revenue restores released cost to WIP and removes COGS effect.
 - Real-PG cost harness extended to **10 PASS / 0 FAIL** (`coordinated-reversal-db-verification.log`): after COST-06/07, COST-08 revenue reversal −10,000,000 creates two release reversals WIP +9,000,000 / COGS −9,000,000 linked to original revenue; net WIP restored +9,000,000; net COGS0; history retained. `tsc --noEmit` exit0 (`tsc-coordinated-reversal.log`). DB/role cleaned. Cost reversal still not available from UI; operational-source integrations/partial WIP remain.
+
+## Follow-up cost reversal UI — runtime `95120fac97f25aac1d3ca2ad5b120be6d4aa23c3`
+- Client `reverseCostEvent` and per-event reversal form in finance recognition card; button appears only for ORIGINAL unreleased/unreversed cost rows (released WIP/revenue chains remain backend-rejected and hidden from simple action). tsc exit0, targeted finance tests15/15, Next build exit0. Actual browser interaction still NOT RUN. DB not needed for this client/UI-only change.
+
