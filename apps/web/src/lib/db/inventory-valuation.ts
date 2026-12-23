@@ -65,7 +65,7 @@ export async function postInventoryReceipt(tx:Tx,input:PostInput){
   if(input.valueKopecks===undefined||input.valueKopecks<0n||input.valueKopecks>MAX_BIGINT)throw new ValidationError('Для прихода требуется явно подтверждённая стоимость.')
   const value=input.valueKopecks
   await lockFinancialWriter(tx);let p:ReturnType<typeof period>,c:{key:string;replay:boolean;result:any}
-  if(input.preclaim){p={businessDate:input.preclaim.businessDate,periodKey:input.preclaim.periodKey} as ReturnType<typeof period>;c=checkedPreclaim(input.preclaim,commandKey('RECEIPT',input.entryKey),input.preclaim.requestHash,input.actorId,input.warehouseItemId,'RECEIPT')}
+  if(input.preclaim){p={businessDate:input.preclaim.businessDate,periodKey:input.preclaim.periodKey} as ReturnType<typeof period>;const expectedHash=hash({kind:'RECEIPT',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()});c=checkedPreclaim(input.preclaim,commandKey('RECEIPT',input.entryKey),expectedHash,input.actorId,input.warehouseItemId,'RECEIPT')}
   else{const key=commandKey('RECEIPT',input.entryKey),existing=await tx.financialCommand.findUnique({where:{idempotencyKey:key},select:{createdAt:true}});const at=input.businessDate??existing?.createdAt??new Date();p=period(at);const requestHash=hash({kind:'RECEIPT',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()});c=await claim(tx,'RECEIPT',input.entryKey,input.actorId,input.warehouseItemId,requestHash,at)}
   if(c.replay)return replay(c.result)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${input.warehouseItemId} FOR UPDATE`
@@ -85,7 +85,7 @@ export async function postInventoryReceipt(tx:Tx,input:PostInput){
 /** ISSUE uses moving-average cost with full-depletion residual rule; it does NOT create CostEvent/COGS in B1. */
 export async function postInventoryIssue(tx:Tx,input:Omit<PostInput,'valueKopecks'>){
   await lockFinancialWriter(tx);let p:ReturnType<typeof period>,c:{key:string;replay:boolean;result:any}
-  if(input.preclaim){p={businessDate:input.preclaim.businessDate,periodKey:input.preclaim.periodKey} as ReturnType<typeof period>;c=checkedPreclaim(input.preclaim,commandKey('ISSUE',input.entryKey),input.preclaim.requestHash,input.actorId,input.warehouseItemId,'ISSUE')}
+  if(input.preclaim){p={businessDate:input.preclaim.businessDate,periodKey:input.preclaim.periodKey} as ReturnType<typeof period>;const expectedHash=hash({kind:'ISSUE',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,businessDate:p.businessDate.toISOString()});c=checkedPreclaim(input.preclaim,commandKey('ISSUE',input.entryKey),expectedHash,input.actorId,input.warehouseItemId,'ISSUE')}
   else{const key=commandKey('ISSUE',input.entryKey),existing=await tx.financialCommand.findUnique({where:{idempotencyKey:key},select:{createdAt:true}});const at=input.businessDate??existing?.createdAt??new Date();p=period(at);const requestHash=hash({kind:'ISSUE',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,businessDate:p.businessDate.toISOString()});c=await claim(tx,'ISSUE',input.entryKey,input.actorId,input.warehouseItemId,requestHash,at)}
   if(c.replay)return replay(c.result)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${input.warehouseItemId} FOR UPDATE`
