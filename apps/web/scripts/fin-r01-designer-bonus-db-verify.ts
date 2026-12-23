@@ -102,6 +102,30 @@ async function main() {
     assert(liability.ledgerRows[0].kind==='ACCRUE'&&liability.ledgerRows[1].kind==='SETTLE'&&liability.ledgerRows[1].amountKopecks===-5000n,'ACCRUE then SETTLE−5000')
     return 'ensureEarned OPEN+liability then update SETTLED0 in same tx committed; trigger reads current liability at commit'
   })
+  await check('BONUS-00e earned bonus in multi-allocation project is direct project expense without arbitrary allocation', async () => {
+    const p4=`${RUN}-multialloc-bonus-project`,ctc4=`${RUN}-multialloc-contact`,cid4=`${p4}-contract`,bonus4Id=`${p4}-bonus`
+    await root.contact.create({data:{id:ctc4,type:'company',companyName:'Multi bonus customer',updatedAt:now}})
+    await root.contract.create({data:{id:cid4,number:`NUM4-${RUN}`,contactId:ctc4,title:'Multi allocation bonus verify',amount:'100000.00',status:'signed',signedAt:now,updatedAt:now}})
+    await root.project.create({data:{id:p4,externalNumber:`EXT4-${RUN}`,name:'Multi allocation bonus verify',contractId:cid4,contactId:ctc4,contractAmount:'100000.00',managerId:actor.id,updatedAt:now}})
+    const actA=await acceptanceActs.create(p4,{},actor)
+    const ob4=await financeRecognition.createObligation(p4,{code:'OB-BONUS-4',amountKopecks:'10000000'},actor)
+    await financeRecognition.createAllocation(p4,{acceptanceActId:actA.data.id,obligationId:ob4.id,amountKopecks:'4000000',scopeDescription:'Первый этап'},actor)
+    const actB=await acceptanceActs.createAdditional(p4,`${RUN}-bonus-multi-act-0001`,{},actor)
+    await financeRecognition.createAllocation(p4,{acceptanceActId:actB.data.id,obligationId:ob4.id,amountKopecks:'6000000',scopeDescription:'Второй этап'},actor)
+    await acceptanceActs.sign(actA.data.id,{},actor)
+    await acceptanceActs.sign(actB.data.id,{},actor)
+    await root.transaction.create({data:{id:`${p4}-income`,projectId:p4,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.designerBonus.create({data:{id:bonus4Id,projectId:p4,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
+    await designerBonuses.earn(bonus4Id,actor.id)
+    const ev=await root.costEvent.findFirstOrThrow({where:{projectId:p4,sourceType:'DESIGNER_BONUS_EARNED'},include:{costRecognitions:true}})
+    assert(ev.amountKopecks===10000n&&ev.allocationId===null,'bonus expense has no arbitrary allocation in multi-allocation project')
+    assert(ev.costRecognitions.length===1&&ev.costRecognitions[0].location==='COGS'&&ev.costRecognitions[0].allocationId===null,'COGS project level allocationId null')
+    const liability=await root.performerLiability.findUniqueOrThrow({where:{costEventId:ev.id}})
+    assert(liability.status==='OPEN'&&liability.outstandingKopecks===10000n,'liability still OPEN10000')
+    const summary=await getProjectFinancialResult(p4)
+    assert(summary?.recognizedRevenueKopecks==='10000000'&&summary.recognizedCostKopecks==='10000'&&summary.grossProfitKopecks==='9990000','project total profit correct')
+    return 'two allocations: bonus COGS10000 allocationId null, liability OPEN10000, project profit unaffected'
+  })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)
     assert(earned.status === 'pending' && earned.paidAt === null, 'bonus remains pending before payout')

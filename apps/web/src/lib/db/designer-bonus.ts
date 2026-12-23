@@ -37,8 +37,10 @@ async function ensureDesignerBonusEarned(tx:Tx,bonus:DesignerBonus,actorId:strin
     if(!liability)throw new ConflictError('У заработанного бонуса отсутствует обязательство исполнителя.');
     return {liabilityId:liability.id,replayed:true};
   }
-  const latestAct=await tx.acceptanceAct.findFirst({where:{projectId:bonus.projectId,status:'signed'},orderBy:[{signedAt:'desc'},{number:'desc'}],select:{id:true}});
-  const allocation=latestAct?await tx.acceptanceAllocation.findFirst({where:{acceptanceActId:latestAct.id},orderBy:[{createdAt:'desc'},{id:'desc'}],select:{id:true}}):null;
+  // EARN-03: a bonus is a project-level expense. Only attribute it when the project has one
+  // unambiguous allocation; multi-act profit distortion needs an approved allocation methodology.
+  const allocationCandidates=await tx.acceptanceAllocation.findMany({where:{acceptanceAct:{projectId:bonus.projectId}},select:{id:true},take:2});
+  const allocation=allocationCandidates.length===1?allocationCandidates[0]:null;
   const now=new Date();
   const period=vladivostokBusinessPeriod(now);
   const commandKey=`designer-bonus-earned:${bonus.id}`;
@@ -66,8 +68,8 @@ export async function tryEarnDesignerBonusInTx(tx:Tx,projectId:string,actorId:st
   const project=await tx.project.findUnique({where:{id:projectId},select:{contractAmount:true}});
   if(!project)return null;
   const {_sum}=await tx.transaction.aggregate({where:{projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-  const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
-  if(contract<=0||received<contract)return null;
+  const received=toKopecks(_sum.amount??0),contract=toKopecks(project.contractAmount??0);
+  if(contract<=0n||received<contract)return null;
   const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
   if(!earned.replayed)await audit(tx,actorId,'earn_auto',bonus,bonus,{liabilityId:earned.liabilityId});
   return earned;
@@ -146,8 +148,8 @@ export class DesignerBonusRepository {
       if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))throw new ConflictError('Начисление бонуса заблокировано: полное исполнение договора не подтверждено.');
       if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
       const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-      const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
-      if(contract<=0||received<contract)throw new ConflictError('Бонус заработан только после полной подтверждённой оплаты договора.');
+      const received=toKopecks(_sum.amount??0),contract=toKopecks(project.contractAmount??0);
+      if(contract<=0n||received<contract)throw new ConflictError('Бонус заработан только после полной подтверждённой оплаты договора.');
       const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
       if(!earned.replayed)await audit(tx,actorId,'earn',bonus,bonus,{liabilityId:earned.liabilityId});
       return bonus;
@@ -171,7 +173,7 @@ export class DesignerBonusRepository {
       const existingEarned = bonusKopecks > 0n
         ? await tx.costEvent.findFirst({ where: { sourceType: 'DESIGNER_BONUS_EARNED', sourceId: `designer-bonus:${bonus.id}`, sourceRevision: 1, entryType: 'ORIGINAL' }, select: { id: true } })
         : null;
-      let received=0, contract=Math.round(Number(project.contractAmount??0)*100);
+      let received=0n, contract=toKopecks(project.contractAmount??0);
       // EARN-02: once the right is earned, payout settlement must not depend on rechecking eligibility.
       if (!existingEarned) {
         if (!await hasFullAcceptanceCoverage(tx, bonus.projectId)) {
@@ -179,8 +181,8 @@ export class DesignerBonusRepository {
         }
         if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
         const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-        received=Math.round(Number(_sum.amount??0)*100);
-        if (contract <= 0 || received < contract) {
+        received=toKopecks(_sum.amount??0);
+        if (contract <= 0n || received < contract) {
           throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
         }
       }
@@ -219,7 +221,7 @@ export class DesignerBonusRepository {
         }
       }
       const updated=await tx.designerBonus.update({where:{id},data:{status:'paid',paidAt:new Date(),updatedAt:new Date()}});
-      await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:received/100,contractAmount:contract/100});
+      await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:Number(received)/100,contractAmount:Number(contract)/100});
       return updated;
     });
   }
