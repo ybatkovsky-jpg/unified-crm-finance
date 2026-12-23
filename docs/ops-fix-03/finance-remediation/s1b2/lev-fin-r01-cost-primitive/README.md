@@ -51,3 +51,6 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 
 ## Follow-up full unwind after revenue reversal — runtime `c4b67524e815ce231a9ac149036f8ceee7e3eb89`
 - reverseCostEvent now skips recognition rows already reversed by coordinated reverseRevenue; rejects only still-unreversed revenue release rows; reverses remaining original WIP row. After reversing revenue, original cost event can be reversed without double-reversing release rows. Real-PG cost harness11/11 PASS (COST-09: material reversal−9000000+WIP−9000000; net WIP0/COGS0/gross0;8 history rows retained; events4). tsc exit0. DB/role cleaned.
+
+## Follow-up UI eligibility after unwind — runtime `66ae32443945d7f1c82efe8bcef5ab6b3287f252`
+- UI isCostReversible now mirrors backend: ignores release-original recognition rows that already have REVERSAL rows. Button hidden while active released chain, visible again after revenue reversal reversed release rows so original cost can be fully unwound. tsc exit0, targeted16/16, Next build exit0. Browser click for this path not run.
