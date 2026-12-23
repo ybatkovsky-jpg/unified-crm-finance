@@ -10,3 +10,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 ## Follow-up performer liability/settlement ledger — runtime `d0ac1d31c8a8f1124d7e982aa7fad9aacbdf391b`, **86th migration** 20261223220000_performer_liability
 - PerformerLiability one-to-one CostEvent (performerId, amount>0, outstanding>=0<=amount, status OPEN/PARTIAL/SETTLED). PerformerLiabilityLedger rows kind ACCRUE/SETTLE/ADJUST/REVERSE signed, payoutEventId optional, businessDate/periodKey/idempotencyKey unique. DB checks added in migration.
 - DesignerBonus markPaid same tx after event/recognition creates liability amount=bonus, outstanding0, status SETTLED and ledger ACCRUE+bonus + SETTLE−bonus payoutEventId=bonus.id. Actual bonus payout declaration is settlement; no separate partial payout/general performer settlement API yet; materials supplier AP not covered. RealPG freshDB86 bonus harness4/4 PASS incl ledger sum0; tsc exit0. Full Vitest/build not rerun after86 yet; no UI for liability. DB/role cleaned.
+
+## Follow-up full regression after migration86 — runtime `d0ac1d31c8a8f1124d7e982aa7fad9aacbdf391b`
+- Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0; realPG bonus harness4/4 PASS. Logs vitest-full-after-migration86.log,next-build-after-migration86.log.
