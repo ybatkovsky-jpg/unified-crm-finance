@@ -1,0 +1,31 @@
+import { PrismaClient } from '@prisma/client'
+import { initializeInventoryValuation, postInventoryIssue, postInventoryReceipt } from '@/lib/db/inventory-valuation'
+import { disconnectPrisma } from '@/lib/db/prisma'
+const root=new PrismaClient(); const RUN=process.env.INV_RUN_ID||`inv-basic-${Date.now()}`; const now=new Date(); const M=1_000_000n
+function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(m)}
+async function main(){
+ const actorId=`${RUN}-admin`,itemId=`${RUN}-item`
+ await root.user.create({data:{id:actorId,email:`${RUN}@invalid`,name:'INV verify',passwordHash:'not-login',updatedAt:now}})
+ await root.warehouseItem.create({data:{id:itemId,name:`INV ${RUN}`,article:RUN,quantity:100,reservedQty:0,availableQty:100,updatedAt:now}})
+ const tx=root as any
+ const opening=await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:itemId,actorId,entryKey:`${RUN}-opening-0001`,quantityMicros:100n*M,valueKopecks:5_000_000n}))
+ let v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}}); assert(v.quantityMicros===100n*M&&v.valueKopecks===5_000_000n&&v.status==='ACTIVE','opening100×50000к')
+ const rec=await root.$transaction(async tx=>{
+  await tx.warehouseItem.update({where:{id:itemId},data:{quantity:150,availableQty:150,updatedAt:new Date()}})
+  const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-receipt-tr`,warehouseItemId:itemId,type:'in',quantity:50}})
+  return postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-receipt-0001`,valueKopecks:4_000_000n})
+ })
+ v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}}); assert(v.quantityMicros===150n*M&&v.valueKopecks===9_000_000n,'after receipt150/90000к')
+ const iss=await root.$transaction(async tx=>{
+  await tx.warehouseItem.update({where:{id:itemId},data:{quantity:90,availableQty:90,updatedAt:new Date()}})
+  const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-issue-tr`,warehouseItemId:itemId,type:'out',quantity:60}})
+  return postInventoryIssue(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-issue-0001`})
+ })
+ v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}}); const rows=await root.inventoryValuationLedger.findMany({where:{valuationId:v.id},orderBy:{sequence:'asc'}})
+ assert(v.quantityMicros===90n*M&&v.valueKopecks===5_400_000n,'after issue90/54000к'); assert(rows.length===3&&rows[2].quantityDeltaMicros===-60n*M&&rows[2].valueDeltaKopecks===-3_600_000n,'issue ledger−60/−36000к')
+ const replay=await root.$transaction(tx=>postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:`${RUN}-receipt-tr`,actorId,entryKey:`${RUN}-receipt-0001`,valueKopecks:4_000_000n})); assert(replay.replayed===true,'receipt replay')
+ assert(await root.inventoryValuationLedger.count({where:{valuationId:v.id}})===3,'replay adds no ledger')
+ console.log(JSON.stringify({run:RUN,opening:opening.replayed,receipt:rec.replayed,receiptReplay:replay.replayed,issue:iss.replayed,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),ledger:rows.map(r=>({kind:r.kind,q:r.quantityDeltaMicros.toString(),v:r.valueDeltaKopecks.toString(),afterQ:r.quantityAfterMicros.toString(),afterV:r.valueAfterKopecks.toString()})),commands:await root.financialCommand.count({where:{actorId,status:'POSTED'}})}))
+ console.log('FIN_B1_INV_BASIC PASS')
+}
+main().catch(e=>{console.error('FIN_B1_INV_BASIC FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})

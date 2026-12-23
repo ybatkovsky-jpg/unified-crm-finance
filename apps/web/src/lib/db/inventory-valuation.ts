@@ -15,7 +15,7 @@ function commandKey(kind:string,entryKey:string){return `inventory-valuation:${k
 async function claim(tx:Tx,kind:string,entryKey:string,actorId:string,itemId:string,requestHash:string){
   const key=commandKey(kind,entryKey); const previous=await tx.financialCommand.findUnique({where:{idempotencyKey:key}})
   if(previous){if(previous.requestHash!==requestHash)throw new ConflictError('Ключ идемпотентности уже использован с другими параметрами складской оценки.');if(previous.status!=='POSTED')throw new ConflictError('Складская оценка ещё выполняется.');return {key,replay:true,result:previous.resultJson as any}}
-  await tx.financialCommand.create({data:{idempotencyKey:key,commandType:`INVENTORY_${kind}`,actorId,scopeKind:'WAREHOUSE_ITEM',scopeId:itemId,requestHash}})
+  await tx.financialCommand.create({data:{idempotencyKey:key,commandType:`INVENTORY_${kind}`,actorId,scopeKind:'GLOBAL',scopeId:itemId,requestHash}})
   return {key,replay:false,result:null as any}
 }
 function replay(result:any){return {replayed:true,valuationId:String(result.valuationId),ledgerId:String(result.ledgerId),warehouseTransactionId:result.warehouseTransactionId?String(result.warehouseTransactionId):null}}
