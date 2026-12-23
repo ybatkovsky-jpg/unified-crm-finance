@@ -2319,12 +2319,48 @@ model CostEvent {
   reversalOf       CostEvent?            @relation("CostEventReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   reversal         CostEvent?            @relation("CostEventReversal")
   costRecognitions CostRecognition[]
+  performerLiability PerformerLiability?
+  performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCost")
 
   @@index([projectId, businessDate])
   @@index([allocationId, sourceType, sourceId])
   @@index([periodKey, projectId])
   @@index([commandKey])
   @@index([sourceType, sourceId, sourceRevision])
+}
+
+model PerformerLiability {
+  id                  String   @id
+  costEventId         String   @unique
+  performerId         String?
+  amountKopecks       BigInt
+  outstandingKopecks  BigInt
+  status              String   @default("OPEN")
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+  costEvent           CostEvent @relation(fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ledgerRows          PerformerLiabilityLedger[]
+
+  @@index([performerId, status])
+  @@index([status])
+}
+
+model PerformerLiabilityLedger {
+  id             String   @id
+  liabilityId    String
+  costEventId    String
+  kind           String
+  amountKopecks  BigInt
+  payoutEventId  String?
+  businessDate   DateTime @db.Date
+  periodKey      String   @db.Char(7)
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  liability      PerformerLiability @relation(fields: [liabilityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  costEvent      CostEvent @relation("PerformerLiabilityLedgerCost", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([liabilityId, createdAt])
+  @@index([costEventId])
 }
 
 model CostRecognition {

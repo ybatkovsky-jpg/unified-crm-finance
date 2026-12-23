@@ -152,6 +152,28 @@ export class DesignerBonusRepository {
               periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:recognition`,
             },
           });
+          const liability = await tx.performerLiability.create({
+            data: {
+              id: randomUUID(), costEventId: event.id, performerId: bonus.designerId,
+              amountKopecks: bonusKopecks, outstandingKopecks: 0n, status: 'SETTLED',
+            },
+          });
+          await tx.performerLiabilityLedger.createMany({
+            data: [
+              {
+                id: randomUUID(), liabilityId: liability.id, costEventId: event.id, kind: 'ACCRUE',
+                amountKopecks: bonusKopecks, payoutEventId: null,
+                businessDate: period.businessDate, periodKey: period.periodKey,
+                idempotencyKey: `${commandKey}:liability:accrue`,
+              },
+              {
+                id: randomUUID(), liabilityId: liability.id, costEventId: event.id, kind: 'SETTLE',
+                amountKopecks: -bonusKopecks, payoutEventId: bonus.id,
+                businessDate: period.businessDate, periodKey: period.periodKey,
+                idempotencyKey: `${commandKey}:liability:settle`,
+              },
+            ],
+          });
           await tx.financialCommand.update({
             where: { idempotencyKey: commandKey },
             data: {

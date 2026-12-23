@@ -40,8 +40,13 @@ async function main() {
     assert(rec.length === 1 && rec[0].location === 'COGS' && rec[0].amountKopecks === 10000n && rec[0].revenueRecognitionId === null, 'direct COGS, not linked for auto reversal')
     const cmd = await root.financialCommand.findFirst({ where: { projectId: p, commandType: 'DESIGNER_BONUS_EARNED' } })
     assert(cmd?.status === 'POSTED' && cmd.actorId === actor.id, 'command POSTED')
+    const liability = await root.performerLiability.findUniqueOrThrow({ where: { costEventId: ev[0].id }, include: { ledgerRows: true } })
+    assert(liability.performerId === actor.id && liability.amountKopecks === 10000n && liability.outstandingKopecks === 0n && liability.status === 'SETTLED', 'performer liability accrued and declared payout settled it')
+    const ledgerSum = liability.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n)
+    assert(liability.ledgerRows.length === 2 && ledgerSum === liability.outstandingKopecks, 'ledger sum equals outstanding0')
+    assert(liability.ledgerRows.some(r => r.kind === 'ACCRUE' && r.amountKopecks === 10000n) && liability.ledgerRows.some(r => r.kind === 'SETTLE' && r.amountKopecks === -10000n && r.payoutEventId === bonusId), 'ACCRUE+10000 SETTLE−10000 linked bonus payout declaration')
     const r = await getProjectFinancialResult(p); assert(r?.recognizedRevenueKopecks === '10000000' && r?.recognizedCostKopecks === '10000' && r?.grossProfitKopecks === '9990000', 'result includes bonus expense once')
-    return `event=${ev[0].id.slice(0, 8)} COGS10000; command POSTED`
+    return `event=${ev[0].id.slice(0, 8)} COGS10000; liability SETTLED outstanding0; ledger ACCRUE+10000/SETTLE−10000`
   })
   await check('BONUS-02 repeat markPaid idempotent no duplicate cost', async () => {
     const before = await root.costEvent.count({ where: { projectId: p } })
