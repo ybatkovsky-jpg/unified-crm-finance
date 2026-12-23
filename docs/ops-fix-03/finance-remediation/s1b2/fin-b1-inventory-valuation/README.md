@@ -26,3 +26,8 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round126 full Vitest on WIP service/schema
 - Runtime85298f18 wip FIN-B branch full npm test exit0:140 files passed/7 skipped,1708 tests passed/10 skipped/0 failed. This is repo unit regression only; real-PG basic INV script separately PASS. B1 not yet integrated/approved.
+
+## Rounds144-148 FIN-B.1 preclaim + warehouse integration + concurrency + build
+- Runtime e65362be integrated preclaim into warehouse.applyTransaction ACTIVE valuation; targeted replay6/6 after mock update; full Vitest exit0 140 files/1708 passed after integration. Runtime4f0d2f84 test-only extended matrix.
+- RealPG fresh92: integrated apply produced receipt/issue and linked ledger; preclaim API path PASS. Concurrency3 runs: concurrent receipts+50/+30 ->180/12,000,000к; two issues100 ->one wins residual80/5,333,333к with−6,666,667 cost/no IN_PROGRESS; reserve/release invariant; mixed concurrent receipt20/issue30 both fulfill and observed issue-first5,333,333к and receipt-first5,133,333к valid serial outcomes, ledger sums equal final.
+- Next build after migrations/integration exit0. tsc exit0. Still not complete B1: remaining INV scenarios maybe closed period through integrated path covered service, cancellation/adjustments out of scope, external APIs maybe none explicit; full final regression after all, Vera review B1. No production/main.
