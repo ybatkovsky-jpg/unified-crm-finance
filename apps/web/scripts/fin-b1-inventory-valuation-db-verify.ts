@@ -38,6 +38,15 @@ async function main(){
  const period=vladivostokBusinessPeriod(now).periodKey;await periodCloses.close({period,note:'FIN-B.1 closed period test'},actorId)
  let closed='';try{await root.$transaction(async tx=>{await tx.warehouseItem.update({where:{id:itemId},data:{quantity:100,availableQty:100,updatedAt:new Date()}});const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-closed-tr`,warehouseItemId:itemId,type:'in',quantity:10}});await postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-closed-receipt-0001`,valueKopecks:1_000_000n})})}catch(e){closed=String((e as any)?.message||e)}
  assert(closed.includes('CRM_PERIOD_CLOSED'),'closed period rejects valuation ledger insert');assert(await root.warehouseTransaction.count({where:{id:`${RUN}-closed-tr`}})===0,'closed period rollback removes warehouse transaction');v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}});assert(v.quantityMicros===90n*M&&v.valueKopecks===5_400_000n,'closed period leaves valuation unchanged')
+ // Fractional residual: 3 units for 100 kopecks must issue 33,34,33 and finish at zero.
+ const closedRow=await root.periodClose.findUniqueOrThrow({where:{period}});await periodCloses.reopen(closedRow.id,{reason:'continue FIN-B.1 fractional test'},actorId)
+ const fracId=`${RUN}-frac-item`;await root.warehouseItem.create({data:{id:fracId,name:`INV fraction ${RUN}`,article:`${RUN}-f`,quantity:3,reservedQty:0,availableQty:3,updatedAt:now}})
+ await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:fracId,actorId,entryKey:`${RUN}-frac-opening-0001`,quantityMicros:3n*M,valueKopecks:100n}))
+ const issued:bigint[]=[]
+ for(let i=0;i<3;i++){
+  await root.$transaction(async tx=>{await tx.warehouseItem.update({where:{id:fracId},data:{quantity:2-i,availableQty:2-i,updatedAt:new Date()}});const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-frac-out-${i}`,warehouseItemId:fracId,type:'out',quantity:1}});const r=await postInventoryIssue(tx as any,{warehouseItemId:fracId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-frac-out-key-${i}`,businessDate:now});issued.push(-(await tx.inventoryValuationLedger.findUniqueOrThrow({where:{id:r.ledgerId}})).valueDeltaKopecks)})
+ }
+ const fv=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:fracId}});assert(issued.join(',')==='33,34,33'&&fv.quantityMicros===0n&&fv.valueKopecks===0n,'fractional sequential issue33/34/33 residual0')
  console.log(JSON.stringify({run:RUN,opening:opening.replayed,receipt:rec.replayed,receiptReplay:replay.replayed,issue:iss.replayed,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),ledger:rows.map(r=>({kind:r.kind,q:r.quantityDeltaMicros.toString(),v:r.valueDeltaKopecks.toString(),afterQ:r.quantityAfterMicros.toString(),afterV:r.valueAfterKopecks.toString()})),commands:await root.financialCommand.count({where:{actorId,status:'POSTED'}})}))
  console.log('FIN_B1_INV_BASIC PASS')
 }
