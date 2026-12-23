@@ -13,3 +13,6 @@ Runtime `wip/fin-r01s1-b2` commit **`175c05d7a46e7958c117dac765029952f57633d0`**
 
 ## Follow-up UI result summary — runtime `3710b5f9583c285e35555d6a9fcc16fbb370a17b`
 - Client getFinancialResult and four summary cells in finance recognition card: recognized revenue, COGS, gross profit, WIP + margin. tsc exit0, targeted8/8, Next build exit0. Actual browser not run. First push hit transient GitHub connection reset; retry succeeded.
+
+## Follow-up client API coverage — runtime `201cf457ebd684ff7c666a9e3844da698c251915`
+- Extended finance client tests: recordCost posts Idempotency-Key/exact fields to finance/cost-events, reverseCostEvent posts key+reason to finance/cost-events/[id]/reverse, getFinancialResult GETs finance/result. Client API tests6/6 PASS; tsc exit0.
