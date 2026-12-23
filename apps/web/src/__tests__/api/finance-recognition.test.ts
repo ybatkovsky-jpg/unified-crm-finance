@@ -67,4 +67,24 @@ describe('FinanceRecognitionApiClient', () => {
     await expect(client.reverseRevenue('id', '', 'reason')).rejects.toMatchObject({ statusCode: 400 })
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('sends cost record/reversal idempotency keys and reads financial result', async () => {
+    const fetchMock = vi.fn(async (..._args: Parameters<typeof fetch>) => jsonResponse({ data: { id: 'x', recognizedRevenueKopecks: '0' } }, 201))
+    const client = new FinanceRecognitionApiClient({ baseUrl: '/api', fetch: fetchMock as unknown as typeof fetch })
+    await client.recordCost('p1', 'ui-cost-1234567890abcdef', {
+      allocationId: 'al1', costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION',
+      sourceId: 'mat-1', amountKopecks: '9000000',
+    })
+    await client.reverseCostEvent('evt1', 'ui-cost-reverse-1234567890', 'correction')
+    await client.getFinancialResult('p1')
+    const [recordCall, reverseCall, resultCall] = fetchMock.mock.calls
+    expect(recordCall![0]).toBe('/api/projects/p1/finance/cost-events')
+    expect((recordCall![1] as RequestInit).headers).toMatchObject({ 'Idempotency-Key': 'ui-cost-1234567890abcdef' })
+    expect(JSON.parse((recordCall![1] as RequestInit).body as string)).toMatchObject({ allocationId: 'al1', amountKopecks: '9000000', costClass: 'MATERIALS' })
+    expect(reverseCall![0]).toBe('/api/finance/cost-events/evt1/reverse')
+    expect((reverseCall![1] as RequestInit).headers).toMatchObject({ 'Idempotency-Key': 'ui-cost-reverse-1234567890' })
+    expect(JSON.parse((reverseCall![1] as RequestInit).body as string)).toEqual({ reasonCode: 'correction' })
+    expect(resultCall![0]).toBe('/api/projects/p1/finance/result')
+    expect((resultCall![1] as RequestInit).method).toBeUndefined()
+  })
 })
