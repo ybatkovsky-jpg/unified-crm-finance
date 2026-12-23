@@ -45,6 +45,44 @@ export type RevenueRecognitionData = {
   createdAt: string
 }
 
+export type CostRecognitionData = {
+  id: string
+  costEventId: string
+  projectId: string
+  allocationId: string | null
+  costClass: string
+  location: 'WIP' | 'COGS'
+  amountKopecks: string
+  entryType: 'ORIGINAL' | 'REVERSAL'
+  reversalOfId: string | null
+  revenueRecognitionId: string | null
+  businessDate: string
+  periodKey: string
+  commandKey: string
+  entryKey: string
+  createdAt: string
+}
+
+export type CostEventData = {
+  id: string
+  projectId: string
+  allocationId: string | null
+  costClass: string
+  sourceType: string
+  sourceId: string
+  sourceRevision: number
+  amountKopecks: string
+  entryType: 'ORIGINAL' | 'REVERSAL'
+  reversalOfId: string | null
+  occurredAt: string
+  businessDate: string
+  periodKey: string
+  commandKey: string
+  entryKey: string
+  createdAt: string
+  costRecognitions: CostRecognitionData[]
+}
+
 const DEFAULT_BASE_URL = '/api'
 
 export class FinanceRecognitionApiClient {
@@ -80,6 +118,21 @@ export class FinanceRecognitionApiClient {
     return this.getList(`/projects/${projectId}/finance/revenue-recognitions`)
   }
 
+  listCostEvents(projectId: string): Promise<ApiResponse<CostEventData[]>> {
+    return this.getList(`/projects/${projectId}/finance/cost-events`)
+  }
+
+  async recordCost(projectId: string, requestKey: string, data: { allocationId: string; costClass: string; sourceType: string; sourceId: string; sourceRevision?: number; amountKopecks: string; businessDate?: string }): Promise<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>> {
+    if (!projectId || !requestKey) throw new ApiClientError(400, 'Validation failed', 'projectId and requestKey are required')
+    const response = await this.fetchFn(this.url(`/projects/${projectId}/finance/cost-events`), {
+      method: 'POST',
+      headers: { ...this.defaultHeaders, 'Idempotency-Key': requestKey },
+      body: JSON.stringify(data),
+    })
+    if (!response.ok) return parseApiError(response)
+    return parseJson<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>>(response)
+  }
+
   async reverseRevenue(id: string, requestKey: string, reasonCode: string, businessDate?: string): Promise<ApiResponse<RevenueRecognitionData>> {
     if (!id || !requestKey) throw new ApiClientError(400, 'Validation failed', 'id and requestKey are required')
     const response = await this.fetchFn(this.url(`/finance/revenue-recognitions/${id}/reverse`), {
@@ -111,6 +164,8 @@ export const {
   listAllocations,
   createAllocation,
   listRevenueRecognitions,
+  listCostEvents,
+  recordCost,
   reverseRevenue,
 } = financeRecognitionApi
 export default financeRecognitionApi

@@ -7,6 +7,7 @@ import { acceptanceActsApi } from "@/lib/api/acceptance-act"
 import {
   financeRecognitionApi,
   type AcceptanceAllocationData,
+  type CostEventData,
   type ContractObligationData,
   type RevenueRecognitionData,
 } from "@/lib/api/finance-recognition"
@@ -41,6 +42,7 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const [obligations, setObligations] = useState<ContractObligationData[]>([])
   const [allocations, setAllocations] = useState<AcceptanceAllocationData[]>([])
   const [revenues, setRevenues] = useState<RevenueRecognitionData[]>([])
+  const [costEvents, setCostEvents] = useState<CostEventData[]>([])
   const [acts, setActs] = useState<AcceptanceActData[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -54,19 +56,27 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const [allocDescription, setAllocDescription] = useState("")
   const [reversingId, setReversingId] = useState<string | null>(null)
   const [reverseReason, setReverseReason] = useState("")
+  const [costAllocationId, setCostAllocationId] = useState("")
+  const [costClass, setCostClass] = useState("OTHER_APPROVED")
+  const [costSourceType, setCostSourceType] = useState("OTHER_APPROVED")
+  const [costSourceId, setCostSourceId] = useState("")
+  const [costAmount, setCostAmount] = useState("")
 
   const load = useCallback(async () => {
     setLoading(true); setError(null)
     try {
-      const [obs, als, revs, actList] = await Promise.all([
+      const [obs, als, revs, costList, actList] = await Promise.all([
         financeRecognitionApi.listObligations(projectId),
         financeRecognitionApi.listAllocations(projectId),
         financeRecognitionApi.listRevenueRecognitions(projectId),
+        financeRecognitionApi.listCostEvents(projectId),
         acceptanceActsApi.listAcceptanceActs(projectId),
       ])
       setObligations(obs.data); setAllocations(als.data); setRevenues(revs.data); setActs(actList.data)
+      setCostEvents(costList.data)
       setAllocActId(prev => actList.data.some(a => a.id === prev) ? prev : (actList.data.find(a => a.status === "draft")?.id ?? ""))
       setAllocObligationId(prev => obs.data.some(o => o.id === prev) ? prev : (obs.data.find(o => o.status === "OPEN")?.id ?? ""))
+      setCostAllocationId(prev => als.data.some(a => a.id === prev) ? prev : (als.data[0]?.id ?? ""))
     } catch (e) { setError(message(e, "Не удалось загрузить финансовые данные заказа.")) }
     finally { setLoading(false) }
   }, [projectId])
@@ -99,6 +109,15 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
     if (!reverseReason.trim()) throw new Error("Укажите причину сторнирования.")
     await financeRecognitionApi.reverseRevenue(originalId, `ui-${crypto.randomUUID()}`, reverseReason.trim())
   }, () => { setReversingId(null); setReverseReason("") })
+
+  const submitCost = () => run(async () => {
+    const amountKopecks = rublesToKopecks(costAmount)
+    if (!costAllocationId || !costSourceId.trim() || !amountKopecks) throw new Error("Выберите распределение, укажите источник и положительную сумму затрат.")
+    await financeRecognitionApi.recordCost(projectId, `ui-cost-${crypto.randomUUID()}`, {
+      allocationId: costAllocationId, costClass, sourceType: costSourceType,
+      sourceId: costSourceId.trim(), amountKopecks,
+    })
+  }, () => { setCostSourceId(""); setCostAmount("") })
 
   const reversedOriginalIds = new Set(revenues.filter(r => r.entryType === "REVERSAL" && r.reversalOfId).map(r => r.reversalOfId!))
   const netKopecks = revenues.reduce((sum, r) => sum + BigInt(r.amountKopecks), 0n)
@@ -187,6 +206,39 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
               </div>
             )}
             <p className="text-xs text-muted-foreground">Сторнирование создаёт обратную запись и не удаляет историю. Выручка, обязательства и распределения рассчитываются в копейках.</p>
+          </section>
+
+          <section className="space-y-2">
+            <h3 className="font-medium">Себестоимость и WIP</h3>
+            {costEvents.length === 0 ? <p className="text-sm text-muted-foreground">Затрат нет. Затраты по черновику акта накапливаются в WIP; при подписании акта WIP автоматически списывается в COGS.</p> : (
+              <div className="space-y-1">
+                {costEvents.map(e => (
+                  <div key={e.id} className="rounded-md border px-3 py-2 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span><span className="font-mono">{e.costClass}</span>{" · "}{e.sourceType} / {e.sourceId} · <strong>{formatKopecks(e.amountKopecks)}</strong> · {e.businessDate}</span>
+                      <span className="text-xs text-muted-foreground">{e.costRecognitions.map(r => `${r.location}: ${formatKopecks(r.amountKopecks)}`).join(" · ")}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {canRecord && allocations.length > 0 && (
+              <div className="grid gap-2 rounded-md border p-3 md:grid-cols-6">
+                <select className="rounded-md border bg-background px-2 py-1.5 text-sm" aria-label="Распределение затрат" value={costAllocationId} onChange={e => setCostAllocationId(e.target.value)}>
+                  {allocations.map(a => <option key={a.id} value={a.id}>Акт №{a.acceptanceAct?.number ?? "?"} · {a.obligation?.code || "—"}</option>)}
+                </select>
+                <select className="rounded-md border bg-background px-2 py-1.5 text-sm" aria-label="Класс затрат" value={costClass} onChange={e => setCostClass(e.target.value)}>
+                  {["MATERIALS", "DELIVERY", "INSTALLATION", "DIRECT_LABOR", "OTHER_APPROVED"].map(v => <option key={v} value={v}>{v}</option>)}
+                </select>
+                <select className="rounded-md border bg-background px-2 py-1.5 text-sm" aria-label="Источник затрат" value={costSourceType} onChange={e => setCostSourceType(e.target.value)}>
+                  {["OTHER_APPROVED", "MATERIAL_CONSUMPTION", "DELIVERY_PERFORMED", "INSTALLATION_PERFORMED", "DIRECT_LABOR_TIME"].map(v => <option key={v} value={v}>{v}</option>)}
+                </select>
+                <Input placeholder="ID источника" value={costSourceId} onChange={e => setCostSourceId(e.target.value)} />
+                <Input placeholder="Сумма, ₽" inputMode="decimal" value={costAmount} onChange={e => setCostAmount(e.target.value)} />
+                <Button disabled={busy || !costSourceId.trim() || !costAmount.trim()} onClick={submitCost}>Добавить затрату</Button>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Ручное проведение фактических затрат. Операционные источники и сторнирование затрат подключаются отдельно.</p>
           </section>
         </>
       )}
