@@ -187,6 +187,7 @@ async function main() {
     return `installation=${instId.slice(0, 12)} full status chain completed; COGS50000; result COGS1800000`
   })
 
+  let multiAllocation1: { id: string }, multiAllocation2: { id: string }
   await check('COST-13 explicit costAllocationId routes operational cost in multi-allocation project to chosen draft allocation WIP', async () => {
     const p2 = `${RUN}-multi-project`, ctc2 = `${RUN}-multi-contact`, cid2 = `${p2}-contract`
     await root.contact.create({ data: { id: ctc2, type: 'company', companyName: 'Multi allocation customer', updatedAt: now } })
@@ -197,6 +198,7 @@ async function main() {
     const ob2 = await financeRecognition.createObligation(p2, { code: 'OB-COST-2', amountKopecks: '10000000' }, actor)
     const al2 = await financeRecognition.createAllocation(p2, { acceptanceActId: act2.data.id, obligationId: ob2.id, amountKopecks: '4000000' }, actor)
     const al3 = await financeRecognition.createAllocation(p2, { acceptanceActId: act3.data.id, obligationId: ob2.id, amountKopecks: '6000000' }, actor)
+    multiAllocation1 = al2; multiAllocation2 = al3
     const delivery2Id = `${RUN}-delivery2`
     await root.delivery.create({ data: { id: delivery2Id, projectId: p2, supplierId: `${RUN}-supplier`, status: 'pending', cost: '1000.00', costAllocationId: al2.id, updatedAt: now } })
     const updated = await deliveries.transitionStatus(delivery2Id, 'delivered', actor)
@@ -208,6 +210,29 @@ async function main() {
     assert(summary?.recognizedCostKopecks === '0' && summary.wipKopecks === '100000', 'WIP100000 on explicit draft allocation; COGS0')
     assert(al2.id !== al3.id, 'two allocations exist in multi project')
     return `explicitAllocation=${al2.id.slice(0, 8)} chosen among2; WIP100000; COGS0`
+  })
+
+  await check('COST-14 delivered cost and attribution are frozen against rewrite', async () => {
+    let costError = '', allocationError = ''
+    try { await deliveries.update(`${RUN}-delivery2`, { cost: 2000 }, actor) } catch (e) { costError = et(e) }
+    try { await deliveries.update(`${RUN}-delivery2`, { costAllocationId: multiAllocation2.id }, actor) } catch (e) { allocationError = et(e) }
+    assert(costError.includes('корректирующая операция'), 'cost rewrite rejected')
+    assert(allocationError.includes('корректирующ'), `attribution rewrite rejected, got: ${allocationError.slice(0, 300)}`)
+    const saved = await root.delivery.findUniqueOrThrow({ where: { id: `${RUN}-delivery2` } })
+    assert(Number(saved.cost) === 1000 && saved.costAllocationId === multiAllocation1.id, 'stored direct delivery unchanged')
+    return 'rewrite of posted cost/allocation rejected; stored values unchanged'
+  })
+
+  await check('COST-15 multi-allocation delivery without explicit attribution fails loudly and rolls back status', async () => {
+    const p2 = `${RUN}-multi-project`, delivery3Id = `${RUN}-delivery3`
+    await root.delivery.create({ data: { id: delivery3Id, projectId: p2, supplierId: `${RUN}-supplier`, status: 'pending', cost: '1000.00', updatedAt: now } })
+    let error = ''
+    try { await deliveries.transitionStatus(delivery3Id, 'delivered', actor) } catch (e) { error = et(e) }
+    assert(error.includes('не отнесена к распределению'), 'ambiguous attribution rejected')
+    const saved = await root.delivery.findUniqueOrThrow({ where: { id: delivery3Id } })
+    assert(saved.status === 'pending' && saved.actualDate === null && saved.costAllocationId === null, 'transition rolled back')
+    assert(await root.costEvent.count({ where: { sourceId: delivery3Id } }) === 0, 'no financial event created')
+    return 'delivered transition rejected before commit; no silent cost loss'
   })
 
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)

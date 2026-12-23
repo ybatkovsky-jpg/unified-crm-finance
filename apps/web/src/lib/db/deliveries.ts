@@ -127,6 +127,10 @@ export class DeliveryRepository {
     if(!current)throw missingLogistics();
     await lockLogisticsProject(tx,current.projectId,actor,'metadata');
     if(data.costAllocationId&&!await tx.acceptanceAllocation.findFirst({where:{id:data.costAllocationId,acceptanceAct:{projectId:current.projectId}},select:{id:true}}))throw new ValidationError('Распределение затрат не принадлежит проекту.')
+    if(current.status==='delivered'){
+      if(data.cost!==undefined&&(data.cost??null)!==(current.cost==null?null:Number(current.cost)))throw new ConflictError('Стоимость завершённой доставки уже проведена; требуется корректирующая операция.')
+      if(data.costAllocationId!==undefined&&(data.costAllocationId??null)!==current.costAllocationId)throw new ConflictError('Распределение затрат завершённой доставки нельзя менять без корректирующей операции.')
+    }
     return tx.delivery.update({
       where: { id },
       data: { ...data, updatedAt: new Date() },
@@ -163,10 +167,13 @@ export class DeliveryRepository {
       if(newStatus==='delivered'&&current.cost!==null){
         let amountKopecks:bigint;
         try{amountKopecks=toKopecks(current.cost)}catch{throw new ValidationError('Некорректная стоимость доставки для финансового учёта.')}
-        await postSingleAllocationOperationalCost(tx,{
-          projectId:current.projectId,actorId:actor.id,costClass:'DELIVERY',sourceType:'DELIVERY_PERFORMED',
-          sourceId:current.id,sourceRevision:1,amountKopecks,occurredAt:now,allocationId:current.costAllocationId,
-        })
+        if(amountKopecks>0n){
+          const posted=await postSingleAllocationOperationalCost(tx,{
+            projectId:current.projectId,actorId:actor.id,costClass:'DELIVERY',sourceType:'DELIVERY_PERFORMED',
+            sourceId:current.id,sourceRevision:1,amountKopecks,occurredAt:now,allocationId:current.costAllocationId,
+          })
+          if(!posted.posted)throw new ConflictError('Стоимость доставки не отнесена к распределению: укажите распределение затрат в доставке до завершения.')
+        }
       }
       return updated;
     },{isolationLevel:'ReadCommitted'});

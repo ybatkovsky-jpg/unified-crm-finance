@@ -117,6 +117,10 @@ export class InstallationRepository {
     const inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
     if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
     await lockInstallationProject(tx,inst.projectId,actor,'metadata');
+    if(inst.status==='completed'){
+      if(data.cost!==undefined&&(data.cost??null)!==(inst.cost==null?null:Number(inst.cost)))throw new ConflictError('Стоимость завершённого монтажа уже проведена; требуется корректирующая операция.')
+      if(data.costAllocationId!==undefined&&(data.costAllocationId??null)!==(inst.costAllocationId??null))throw new ConflictError('Распределение затрат завершённого монтажа нельзя менять без корректирующей операции.')
+    }
     if(data.plannedStartDate&&inst.actualEndDate&&new Date(data.plannedStartDate)>inst.actualEndDate)throw new ValidationError('Дата начала позже завершения.');
     const updateData: Prisma.InstallationUncheckedUpdateInput = {
       updatedAt: new Date(),
@@ -239,10 +243,13 @@ export class InstallationRepository {
       if(newStatus==='completed'&&inst.cost!==null){
         let amountKopecks:bigint;
         try{amountKopecks=toKopecks(inst.cost)}catch{throw new ValidationError('Некорректная стоимость монтажа для финансового учёта.')}
-        await postSingleAllocationOperationalCost(tx,{
-          projectId:inst.projectId,actorId:actor.id,costClass:'INSTALLATION',sourceType:'INSTALLATION_PERFORMED',
-          sourceId:inst.id,sourceRevision:1,amountKopecks,occurredAt:updateData.actualEndDate as Date,allocationId:inst.costAllocationId,
-        })
+        if(amountKopecks>0n){
+          const posted=await postSingleAllocationOperationalCost(tx,{
+            projectId:inst.projectId,actorId:actor.id,costClass:'INSTALLATION',sourceType:'INSTALLATION_PERFORMED',
+            sourceId:inst.id,sourceRevision:1,amountKopecks,occurredAt:updateData.actualEndDate as Date,allocationId:inst.costAllocationId,
+          })
+          if(!posted.posted)throw new ConflictError('Стоимость монтажа не отнесена к распределению: укажите распределение затрат в монтаже до завершения.')
+        }
       }
       return updated;
     });
