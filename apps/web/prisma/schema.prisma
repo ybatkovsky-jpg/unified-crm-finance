@@ -795,10 +795,32 @@ model DesignerBonus {
   updatedAt  DateTime
   Project    Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
   Designer   User?     @relation("DesignerBonus_Designer", fields: [designerId], references: [id])
+  qualification DesignerBonusQualification?
 
   @@index([projectId])
   @@index([status])
   @@index([designerId])
+}
+
+/// Immutable proof that the bonus earning conditions first became satisfied.
+/// Financial accrual later consumes this record; subsequent refunds/reversals do not erase it.
+model DesignerBonusQualification {
+  id                      String   @id
+  bonusId                 String   @unique
+  projectId               String
+  qualifiedAt             DateTime @db.Timestamptz(6)
+  businessDate            DateTime @db.Date
+  periodKey               String   @db.Char(7)
+  amountKopecks           BigInt
+  performerId             String?
+  contractKopecks         BigInt
+  confirmedPaymentKopecks BigInt
+  proof                   Json
+  actorId                 String
+  createdAt               DateTime @default(now()) @db.Timestamptz(6)
+  bonus                   DesignerBonus @relation(fields: [bonusId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([projectId, qualifiedAt])
 }
 
 model ProjectMember {

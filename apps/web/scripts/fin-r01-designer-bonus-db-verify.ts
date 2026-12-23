@@ -42,8 +42,16 @@ async function main() {
     assert(ev.length === 1 && ev[0].amountKopecks === 10000n && ev[0].allocationId === al.id, 'one automatic COGS cost event')
     const liability = await root.performerLiability.findUniqueOrThrow({ where: { costEventId: ev[0].id }, include: { ledgerRows: true } })
     assert(liability.status === 'OPEN' && liability.outstandingKopecks === 10000n && liability.ledgerRows.length === 1 && liability.ledgerRows[0].kind === 'ACCRUE', 'OPEN liability outstanding10000 with ACCRUE only')
+    const qualification=await root.designerBonusQualification.findUniqueOrThrow({where:{bonusId}})
+    const proof=qualification.proof as {signedAcceptanceActIds?:string[];originalRevenueRecognitionIds?:string[];confirmedIncomeTransactionIds?:string[]}
+    assert(qualification.amountKopecks===10000n&&qualification.performerId===actor.id&&qualification.contractKopecks===10000000n&&qualification.confirmedPaymentKopecks===10000000n,'qualification freezes amount/recipient/contract/payment')
+    assert(qualification.businessDate.toISOString().slice(0,7)===qualification.periodKey&&ev[0].occurredAt.getTime()===qualification.qualifiedAt.getTime(),'accrual uses stored qualification date')
+    assert((proof.signedAcceptanceActIds?.length??0)>=1&&(proof.originalRevenueRecognitionIds?.length??0)>=1&&(proof.confirmedIncomeTransactionIds?.length??0)>=1,'proof contains act/revenue/payment IDs')
+    let immutable=false
+    try{await root.$executeRaw`UPDATE "DesignerBonusQualification" SET "amountKopecks"=1 WHERE "bonusId"=${bonusId}`}catch(e){immutable=et(e).includes('FIN_BONUS_QUALIFICATION_IMMUTABLE')}
+    assert(immutable,'qualification UPDATE rejected immutable')
     assert(await root.financialCommand.count({ where: { projectId: p, commandType: 'PERFORMER_SETTLEMENT' } }) === 0, 'no settlement command yet')
-    return 'recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only'
+    return 'recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only; qualification frozen amount/performer/date/proof, UPDATE rejected'
   })
 
   let signFirstBonusId='', signFirstProjectId=''
