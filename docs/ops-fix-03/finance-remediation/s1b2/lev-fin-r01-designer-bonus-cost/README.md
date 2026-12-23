@@ -82,3 +82,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up Vera round75 FIN-A final package review — runtime `b226c1a9216d8379fc6026bb58fde9104b170d9c`
 - Vera review passed/a099 etc provisional; AUTO-12 preliminary accepted. New qualification design in vera-review-round75.md. Lev applied OUT-01 conditional retry updateMany status PENDING + availableAt recheck; OUT-04 isolated after-commit wrapper; migration88 explicit BEGIN/COMMIT. tsc exit0, freshDB89 deploy+harness16/16 PASS. NOT yet implemented: immutable DesignerBonusQualification + proof/date freeze, OUT-02/03 single accrual service via outbox, manual earn using same, automatic worker, lock-order changes, closed-period qualification blocking, EARN-01 R05 returns. Full Vitest/build after b226c1a9 not yet rerun.
+
+## Follow-up full regression after b226c1a9
+- First full npm test had known unrelated flaky learning/source-refs.test.ts timeout5s; isolated retry22/22 PASS then full rerun exit0:138 files passed/7 skipped(145),1702 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0. FreshDB89 harness16/16 PASS. Logs vitest-full-after-outbox-hardening75.log,source-refs-flaky-retry.log,next-build-after-outbox-hardening75.log.
