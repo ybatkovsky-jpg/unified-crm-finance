@@ -1,0 +1,47 @@
+exit_code=0
+elapsed_sec=8.98
+R01_DB_VERIFY START run=r01dev3 now=2026-12-23T06:29:21.126Z
+R01_PASS R01-01 reject obligation sum above contract ::  Сумма обязательств превышает стоимость договора.
+R01_PASS R01-01 obligations exact kopecks + cumulative contract cap + list :: obligations=2; total=10000000 kopecks; over-contract rejected
+R01_PASS R01-02 duplicate act/obligation allocation rejected ::  Обязательство уже распределено на этот акт.
+prisma:error 
+Invalid `prisma.acceptanceAllocation.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "FIN_B1_ALLOCATION_EXCEEDS_OBLIGATION", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+R01_PASS R01-02 request above remaining obligation capacity rejected ::  Сумма распределений превышает договорное обязательство.
+R01_PASS R01-02 allocation creation / cap / duplicate / list :: 40% + 60% allocation; over/duplicate rejected
+R01_PASS R01-03 signing act1 atomically posts only act1 original revenue :: act1 revenue=4000000; act2=no revenue; command POSTED; coverage=false
+R01_PASS R01-03b second allocation after signing rejected ::  Распределить сумму можно только до подписания акта.
+R01_PASS R01-03b allocation to another obligation after act signing rejected :: draft-only allocation guard remains after first allocation posted
+R01_PASS R01-04 signing act2 posts 6000000 and makes full coverage true :: revenue=4000000+6000000; coverage true; two POSTED commands
+R01_PASS R01-05 same key changed payload rejected ::  Ключ идемпотентности уже использован.
+R01_PASS R01-05 new key same original rejected ::  Признание выручки уже сторнировано.
+R01_PASS R01-05 reversal of reversal rejected ::  Сторнировать можно только оригинальное признание.
+R01_PASS R01-05 reversal exact negative, replay idempotency, changed payload/duplicate reversal reject :: reversal=-6000000; net=4000000; replay same id; changed/duplicate rejected
+R01_PASS R01-06 legacy sign without allocations creates no finance rows (compatibility) :: signed; zero finance rows; legacy coverage true
+prisma:error 
+Invalid `tx.revenueRecognition.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-recognition.ts:304:33
+
+  301 const revenueIds: string[] = []
+  302 for (const allocation of allocations) {
+  303   const id = randomUUID()
+→ 304   await tx.revenueRecognition.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+R01_PASS R01-07 sign during closed period rejected ::  Финансовый период 2026-12 закрыт. Переоткройте его с причиной или оформите корректировку в открытом периоде.
+R01_PASS R01-07 closed period rejects signing and rolls back act/signature/ledger/command :: closed reject: act draft, revenue0, commands0; reopened sign posts10000000
+prisma:error 
+Invalid `prisma.revenueRecognition.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+R01_PASS R01-08 closed period rejects reversal and leaves ledger unchanged ::  Финансовый период 2026-12 закрыт. Переоткройте его с причиной или оформите корректировку в открытом периоде.
+R01_PASS R01-08 after closed-period reversal failure no reversal/command persisted :: no partial reversal or command persisted
+R01_PASS R01-09 concurrent sign same act: one succeeds, one conflicts, single revenue/command :: one success one conflict; revenue rows1; POSTED commands1
+R01_DB_VERIFY SUMMARY pass=19 fail=0
+
+--- STDERR ---
