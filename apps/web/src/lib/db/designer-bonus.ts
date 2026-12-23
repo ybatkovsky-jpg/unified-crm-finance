@@ -165,12 +165,14 @@ export class DesignerBonusRepository {
                 amountKopecks: bonusKopecks, payoutEventId: null,
                 businessDate: period.businessDate, periodKey: period.periodKey,
                 idempotencyKey: `${commandKey}:liability:accrue`,
+                createdAt: now,
               },
               {
                 id: randomUUID(), liabilityId: liability.id, costEventId: event.id, kind: 'SETTLE',
                 amountKopecks: -bonusKopecks, payoutEventId: bonus.id,
                 businessDate: period.businessDate, periodKey: period.periodKey,
                 idempotencyKey: `${commandKey}:liability:settle`,
+                createdAt: new Date(now.getTime() + 1),
               },
             ],
           });

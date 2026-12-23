@@ -9,7 +9,7 @@ export async function listPerformerLiabilities(projectId: string) {
       id: true, costEventId: true, performerId: true, amountKopecks: true, outstandingKopecks: true,
       status: true, createdAt: true, updatedAt: true,
       costEvent: { select: { id: true, costClass: true, sourceType: true, sourceId: true, occurredAt: true, businessDate: true } },
-      ledgerRows: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, kind: true, amountKopecks: true, payoutEventId: true, businessDate: true, periodKey: true, idempotencyKey: true, createdAt: true } },
+      ledgerRows: { orderBy: [{ createdAt: 'asc' }, { kind: 'asc' }, { id: 'asc' }], select: { id: true, kind: true, amountKopecks: true, payoutEventId: true, businessDate: true, periodKey: true, idempotencyKey: true, createdAt: true } },
     },
   })
   return rows.map(row => ({
