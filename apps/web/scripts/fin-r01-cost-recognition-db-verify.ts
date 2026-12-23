@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client'
 import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost } from '@/lib/db/finance-cost'
+import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient()
@@ -64,6 +65,8 @@ async function main() {
     assert(rows.length === 4, 'four recognition rows after delivery')
     assert(rows.filter(r => r.location === 'WIP').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 0n, 'WIP remains zero')
     assert(rows.filter(r => r.location === 'COGS').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 10500000n, 'COGS total 10500000')
+    const summary = await getProjectFinancialResult(p)
+    assert(summary?.recognizedRevenueKopecks === '10000000' && summary.recognizedCostKopecks === '10500000' && summary.grossProfitKopecks === '-500000' && summary.wipKopecks === '0', 'DB result projection matches ledgers')
     return 'pre-sign MATERIALS WIP9000000 → sign releases WIP−9000000/COGS+9000000 → post-sign DELIVERY COGS+1500000; WIP0/COGS10500000'
   })
 
@@ -105,6 +108,8 @@ async function main() {
     assert(chain.length === 2 && chain.some(r => r.location === 'WIP' && r.amountKopecks === '9000000') && chain.some(r => r.location === 'COGS' && r.amountKopecks === '-9000000'), 'two release reversals linked to original revenue')
     assert(rows.filter(r => r.location === 'WIP').length === 3, 'original WIP + release + release reversal retained')
     assert(await root.revenueRecognition.count({ where: { projectId: p } }) === 2, 'original revenue + reversal retained')
+    const summary = await getProjectFinancialResult(p)
+    assert(summary?.recognizedRevenueKopecks === '0' && summary.recognizedCostKopecks === '0' && summary.grossProfitKopecks === '0' && summary.wipKopecks === '9000000' && summary.grossMarginBasisPoints === null, 'DB result projection after reversal: revenue0/cost0/gross0/WIP9000000/margin null')
     return 'revenue reversal−10000000; WIP restored+9000000 net; COGS net0; release reversals WIP+9000000/COGS−9000000 linked revenue'
   })
 
