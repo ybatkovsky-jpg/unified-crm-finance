@@ -11,3 +11,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round103 migration91 fresh apply — runtime c807e641
 - Fresh disposable PostgreSQL: prisma migrate deploy all91 migrations exit0 incl20261224010000_inventory_valuation_foundation. DB dropped. This only proves SQL apply on empty DB; no service/usage/tests, no deferred sum triggers/TRUNCATE hardening yet, no filled90→91 upgrade test.
+
+## Round104 filled90→91 upgrade
+- Temp migrations90+seed User1/Role8/Category20/Outbox0. Normal migrate deploy applied migration91 exit0; counts unchanged; both inventory tables exist. DB dropped.

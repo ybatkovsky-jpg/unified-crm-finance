@@ -1,0 +1,17 @@
+FILLED90_TO_91 deploy90=0 seed=0 before=1|8|20|0 deploy91=0 after=1|8|20|0 tables="InventoryValuation"|"InventoryValuationLedger"
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_b1_upgrade90", schema "public" at "localhost:5432"
+
+91 migrations found in prisma/migrations
+
+Applying migration `20261224010000_inventory_valuation_foundation`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261224010000_inventory_valuation_foundation/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
