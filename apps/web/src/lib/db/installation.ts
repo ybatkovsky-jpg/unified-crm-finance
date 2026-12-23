@@ -15,6 +15,8 @@ import {isAdminOrDirector} from '@/lib/auth/permissions';
 import {lockInstallationProject,installationProjectScope,LogisticsForbidden} from './logistics-access';
 import {requireOrderKickoff} from './order-kickoff';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
+import { toKopecks } from '@/lib/finance/money';
+import { postSingleAllocationOperationalCost } from './finance-cost';
 
 export type InstallationStatus = 'planned' | 'advance_paid' | 'started' | 'completed' | 'cancelled';
 
@@ -222,10 +224,19 @@ export class InstallationRepository {
         updateData.actualEndDate = new Date();
       }
 
-      return tx.installation.update({
+      const updated = await tx.installation.update({
         where: { id },
         data: updateData,
       });
+      if(newStatus==='completed'&&inst.cost!==null){
+        let amountKopecks:bigint;
+        try{amountKopecks=toKopecks(inst.cost)}catch{throw new ValidationError('Некорректная стоимость монтажа для финансового учёта.')}
+        await postSingleAllocationOperationalCost(tx,{
+          projectId:inst.projectId,actorId:actor.id,costClass:'INSTALLATION',sourceType:'INSTALLATION_PERFORMED',
+          sourceId:inst.id,sourceRevision:1,amountKopecks,occurredAt:updateData.actualEndDate as Date,
+        })
+      }
+      return updated;
     });
   }
 

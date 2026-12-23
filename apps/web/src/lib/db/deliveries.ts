@@ -22,6 +22,8 @@ import {lockOpenOrder} from './project-open';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { warehouse } from './warehouse';
 import { lockProjectBomForUpdate } from './purchase-demand';
+import { toKopecks } from '@/lib/finance/money';
+import { postSingleAllocationOperationalCost } from './finance-cost';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -153,6 +155,14 @@ export class DeliveryRepository {
       const now=new Date();
       const updated=await tx.delivery.update({where:{id},data:{status:newStatus,updatedAt:now,...(newStatus==='delivered'?{actualDate:now}:{})}});
       if(newStatus==='delivered'&&current.invoiceId)await this.updateWarehouseFromInvoice(tx,current,now);
+      if(newStatus==='delivered'&&current.cost!==null){
+        let amountKopecks:bigint;
+        try{amountKopecks=toKopecks(current.cost)}catch{throw new ValidationError('Некорректная стоимость доставки для финансового учёта.')}
+        await postSingleAllocationOperationalCost(tx,{
+          projectId:current.projectId,actorId:actor.id,costClass:'DELIVERY',sourceType:'DELIVERY_PERFORMED',
+          sourceId:current.id,sourceRevision:1,amountKopecks,occurredAt:now,
+        })
+      }
       return updated;
     },{isolationLevel:'ReadCommitted'});
   }

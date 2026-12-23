@@ -336,3 +336,74 @@ export async function releaseWipForSignedAct(
   })
   return { recognitionIds, replayed: false }
 }
+
+/**
+ * Operational source hook (delivery/installation): post actual performed-work cost
+ * only when the project has exactly one allocation, making attribution unambiguous.
+ * Multi-allocation projects stay for the explicit allocation-aware R02/R03 workflow.
+ */
+export async function postSingleAllocationOperationalCost(
+  tx: Tx,
+  args: {
+    projectId: string; actorId: string; costClass: 'DELIVERY' | 'INSTALLATION'
+    sourceType: 'DELIVERY_PERFORMED' | 'INSTALLATION_PERFORMED'
+    sourceId: string; sourceRevision?: number; amountKopecks: bigint; occurredAt: Date
+  },
+): Promise<{ posted: boolean; eventId?: string }> {
+  if (args.amountKopecks <= 0n) return { posted: false }
+  const allocations = await tx.acceptanceAllocation.findMany({
+    where: { acceptanceAct: { projectId: args.projectId } },
+    select: { id: true, acceptanceAct: { select: { id: true, status: true } } },
+  })
+  if (allocations.length !== 1) return { posted: false }
+  const allocation = allocations[0]
+  if (!['draft', 'signed'].includes(allocation.acceptanceAct.status)) return { posted: false }
+  const sourceRevision = args.sourceRevision ?? 1
+  const commandKey = `operational-cost:${args.sourceType}:${args.sourceId}:${sourceRevision}`
+  const previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+  if (previous) {
+    if (previous.commandType !== 'RECORD_COST' || previous.actorId !== args.actorId || previous.projectId !== args.projectId || previous.status !== 'POSTED') {
+      throw new ConflictError('Операционная затрата уже проведена другим способом.')
+    }
+    const saved = previous.resultJson as { costEventId?: string } | null
+    return { posted: true, eventId: saved?.costEventId }
+  }
+  const period = vladivostokBusinessPeriod(args.occurredAt)
+  const location = allocation.acceptanceAct.status === 'signed' ? 'COGS' : 'WIP'
+  const requestHash = createHash('sha256').update(JSON.stringify({
+    commandType: 'RECORD_COST', sourceType: args.sourceType, sourceId: args.sourceId,
+    sourceRevision, amountKopecks: args.amountKopecks.toString(), allocationId: allocation.id,
+    businessDate: period.businessDate.toISOString().slice(0, 10),
+  })).digest('hex')
+  await tx.financialCommand.create({
+    data: {
+      idempotencyKey: commandKey, commandType: 'RECORD_COST', actorId: args.actorId,
+      scopeKind: 'PROJECT', scopeId: allocation.acceptanceAct.id, projectId: args.projectId, requestHash,
+    },
+  })
+  const event = await tx.costEvent.create({
+    data: {
+      id: randomUUID(), projectId: args.projectId, allocationId: allocation.id, costClass: args.costClass,
+      sourceType: args.sourceType, sourceId: args.sourceId, sourceRevision,
+      amountKopecks: args.amountKopecks, entryType: 'ORIGINAL', occurredAt: args.occurredAt,
+      businessDate: period.businessDate, periodKey: period.periodKey,
+      commandKey, entryKey: `${commandKey}:event`,
+    },
+  })
+  const recognition = await tx.costRecognition.create({
+    data: {
+      id: randomUUID(), costEventId: event.id, projectId: args.projectId, allocationId: allocation.id,
+      costClass: args.costClass, location, amountKopecks: args.amountKopecks, entryType: 'ORIGINAL',
+      businessDate: period.businessDate, periodKey: period.periodKey,
+      commandKey, entryKey: `${commandKey}:recognition`,
+    },
+  })
+  await tx.financialCommand.update({
+    where: { idempotencyKey: commandKey },
+    data: {
+      status: 'POSTED', completedAt: args.occurredAt, resultKind: 'COST_RECOGNITION', resultId: recognition.id,
+      resultJson: { costEventId: event.id, costRecognitionIds: [recognition.id], location },
+    },
+  })
+  return { posted: true, eventId: event.id }
+}

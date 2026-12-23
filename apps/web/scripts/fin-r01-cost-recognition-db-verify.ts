@@ -2,7 +2,7 @@
 import { PrismaClient } from '@prisma/client'
 import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
-import { financeCost } from '@/lib/db/finance-cost'
+import { financeCost, postSingleAllocationOperationalCost } from '@/lib/db/finance-cost'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
@@ -133,6 +133,25 @@ async function main() {
     const summary = await getProjectFinancialResult(p)
     assert(summary?.recognizedRevenueKopecks === '0' && summary.recognizedCostKopecks === '0' && summary.grossProfitKopecks === '0' && summary.wipKopecks === '0', 'result all zero after full unwind')
     return 'material original reversal−9000000 + WIP−9000000; WIP0/COGS0/gross0;8 history rows retained'
+  })
+
+  await check('COST-10 unambiguous single-allocation operational hook posts INSTALLATION COGS once, idempotent', async () => {
+    let firstId = ''
+    await root.$transaction(async tx => {
+      const r = await postSingleAllocationOperationalCost(tx as any, { projectId: p, actorId: actor.id, costClass: 'INSTALLATION', sourceType: 'INSTALLATION_PERFORMED', sourceId: 'ui-op-install-001', sourceRevision: 1, amountKopecks: 1500000n, occurredAt: new Date() })
+      assert(r.posted && !!r.eventId, 'operational hook posted'); firstId = r.eventId!
+    })
+    await root.$transaction(async tx => {
+      const r = await postSingleAllocationOperationalCost(tx as any, { projectId: p, actorId: actor.id, costClass: 'INSTALLATION', sourceType: 'INSTALLATION_PERFORMED', sourceId: 'ui-op-install-001', sourceRevision: 1, amountKopecks: 1500000n, occurredAt: new Date() })
+      assert(r.posted && r.eventId === firstId, 'replay same event')
+    })
+    const event = await root.costEvent.findUniqueOrThrow({ where: { id: firstId }, include: { costRecognitions: true } })
+    assert(event.costClass === 'INSTALLATION' && event.sourceType === 'INSTALLATION_PERFORMED' && event.amountKopecks === 1500000n && event.allocationId === al.id, 'one event on single allocation')
+    assert(event.costRecognitions.length === 1 && event.costRecognitions[0].location === 'COGS' && event.costRecognitions[0].amountKopecks === 1500000n, 'signed act operational cost direct COGS')
+    assert(await root.costEvent.count({ where: { projectId: p, sourceType: 'INSTALLATION_PERFORMED' } }) === 1, 'no duplicate event')
+    const summary = await getProjectFinancialResult(p)
+    assert(summary?.recognizedCostKopecks === '1500000' && summary.wipKopecks === '0', 'result includes operational cost')
+    return `event=${firstId.slice(0, 8)} COGS1500000; replay same id`
   })
 
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
