@@ -6,6 +6,7 @@ import { financeCost } from '@/lib/db/finance-cost'
 import { designerBonuses } from '@/lib/db/designer-bonus'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { listPerformerLiabilities, settlePerformerLiability } from '@/lib/db/finance-liability'
+import { projectPayments } from '@/lib/db/project-payments'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient(); const RUN = process.env.BONUS_RUN_ID || `bonus-${Date.now()}`; const now = new Date()
@@ -27,10 +28,22 @@ async function main() {
   const ob = await financeRecognition.createObligation(p, { code: 'OB-BONUS', amountKopecks: '10000000' }, actor)
   const al = await financeRecognition.createAllocation(p, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '10000000' }, actor)
   await acceptanceActs.sign(act.data.id, {}, actor)
-  await root.transaction.create({ data: { id: `${p}-income`, projectId: p, categoryId: cat, createdBy: actor.id, date: now, amount: '100000.00', type: 'income', status: 'confirmed', updatedAt: now } })
   const bonusId = `${p}-bonus`
   await root.designerBonus.create({ data: { id: bonusId, projectId: p, designerId: actor.id, percent: 0.1, amount: '100.00', status: 'pending', updatedAt: now } })
+  await root.projectPayment.create({ data: { id: `${p}-stage`, projectId: p, paymentType: 'prepayment', plannedPercent: 1, plannedAmount: '100000.00', receivedAmount: '0.00', status: 'planned', updatedAt: now } })
+  await projectPayments.recordPayment(`${p}-stage`, { amount: 100000, paymentMethod: 'bank', description: 'Bonus verify full payment' }, actor.id)
   const origRevenue = await root.revenueRecognition.findFirstOrThrow({ where: { projectId: p, entryType: 'ORIGINAL' } })
+
+  await check('BONUS-00 payment after fully signed coverage automatically earns OPEN liability without settlement', async () => {
+    const bonus = await root.designerBonus.findUniqueOrThrow({ where: { id: bonusId } })
+    assert(bonus.status === 'pending' && bonus.paidAt === null, 'paid status not set by automatic earn')
+    const ev = await root.costEvent.findMany({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } })
+    assert(ev.length === 1 && ev[0].amountKopecks === 10000n && ev[0].allocationId === al.id, 'one automatic COGS cost event')
+    const liability = await root.performerLiability.findUniqueOrThrow({ where: { costEventId: ev[0].id }, include: { ledgerRows: true } })
+    assert(liability.status === 'OPEN' && liability.outstandingKopecks === 10000n && liability.ledgerRows.length === 1 && liability.ledgerRows[0].kind === 'ACCRUE', 'OPEN liability outstanding10000 with ACCRUE only')
+    assert(await root.financialCommand.count({ where: { projectId: p, commandType: 'PERFORMER_SETTLEMENT' } }) === 0, 'no settlement command yet')
+    return 'recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only'
+  })
 
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)

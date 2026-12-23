@@ -52,6 +52,27 @@ async function ensureDesignerBonusEarned(tx:Tx,bonus:DesignerBonus,actorId:strin
   return {liabilityId:liability.id,replayed:false};
 }
 
+/**
+ * Idempotent automatic earn attempt inside an existing financial transaction.
+ * Caller already holds the financial shared lock and project scope lock.
+ * Returns null while either condition (signed coverage / full client payment) is not met.
+ */
+export async function tryEarnDesignerBonusInTx(tx:Tx,projectId:string,actorId:string){
+  const bonus=await tx.designerBonus.findUnique({where:{projectId}});
+  if(!bonus||bonus.status!=='pending'||!bonus.designerId||Number(bonus.amount)<=0)return null;
+  const already=await tx.costEvent.findFirst({where:{sourceType:'DESIGNER_BONUS_EARNED',sourceId:`designer-bonus:${bonus.id}`,sourceRevision:1,entryType:'ORIGINAL'},select:{id:true}});
+  if(already)return null;
+  if(!await hasFullAcceptanceCoverage(tx,projectId))return null;
+  const project=await tx.project.findUnique({where:{id:projectId},select:{contractAmount:true}});
+  if(!project)return null;
+  const {_sum}=await tx.transaction.aggregate({where:{projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+  const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
+  if(contract<=0||received<contract)return null;
+  const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
+  if(!earned.replayed)await audit(tx,actorId,'earn_auto',bonus,bonus,{liabilityId:earned.liabilityId});
+  return earned;
+}
+
 export type DesignerBonusStatus = 'pending' | 'paid';
 
 export type DesignerBonusUpsertInput = {

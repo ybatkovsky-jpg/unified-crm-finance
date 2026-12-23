@@ -10,6 +10,7 @@ import {objectBody} from './production-lifecycle'
 import {lockFinancialWriter} from './financial-lock-order'
 import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognition'
 import {releaseWipForSignedAct} from './finance-cost'
+import {tryEarnDesignerBonusInTx} from './designer-bonus'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -152,6 +153,7 @@ export class AcceptanceActRepository{
     const signed=await tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
     await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
     await releaseWipForSignedAct(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
+    await tryEarnDesignerBonusInTx(tx,act.projectId,actor.id)
     return signed
    },{isolationLevel:'ReadCommitted'})
   }catch(e){mapRecognitionError(e)}

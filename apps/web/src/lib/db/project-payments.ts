@@ -14,6 +14,7 @@ import { projectPaymentDescription } from '@/lib/format';
 import { NotFoundError, ValidationError, ConflictError } from './errors';
 import { validBudgetAmount } from './budget-validation';
 import { validPaymentDate } from './cashflow-validation';
+import { tryEarnDesignerBonusInTx } from './designer-bonus';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
@@ -185,6 +186,7 @@ export class ProjectPaymentRepository {
       await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'project_payment',entityId:id,action:'record',
         changes:{before:{receivedAmount:paid/100,status:stage.status},after:{receivedAmount:(paid+amount)/100,status:updated.status}},
         metadata:{transactionId:transaction.id,amount:input.amount}}});
+      await tryEarnDesignerBonusInTx(tx,stage.projectId,actorId);
       return updated;
     });
   }
