@@ -53,7 +53,8 @@ export async function settlePerformerLiability(
     if (typeof input.payoutEventId !== 'string' || !input.payoutEventId.trim() || input.payoutEventId.length > 200) throw new ValidationError('Некорректный идентификатор выплаты.')
     payoutEventId = input.payoutEventId.trim()
   }
-  const commandKey = `performer-settlement:${requestKey}`
+  // FINAL-03: internal command key is scoped to the liability; the external request key stays per settlement target.
+  const commandKey = `performer-settlement:${liabilityId}:${requestKey}`
   const requestHash = createHash('sha256').update(JSON.stringify({
     liabilityId, amountKopecks: amountKopecks.toString(), payoutEventId, actorId: actor.id,
   })).digest('hex')

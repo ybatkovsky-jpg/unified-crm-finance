@@ -168,7 +168,14 @@ export class TransactionRepository {
     const result=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
     await lockFinancialWriter(tx)
+      // FINAL-02: lock source/target Projects (stable id order) before taking the Transaction row lock.
+      const reference=await tx.transaction.findUnique({where:{id},select:{projectId:true}});
+      if(!reference)throw new NotFoundError('Транзакция не найдена.');
+      const targetProject=data.projectId===undefined?reference.projectId:data.projectId===null?null:typeof data.projectId==='string'?data.projectId:reference.projectId;
+      const projectIds=[...new Set([reference.projectId,targetProject].filter((x):x is string=>!!x))].sort();
+      for(const projectId of projectIds)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} FOR UPDATE`;
       const old=await lockManual(tx,id,correction);
+      if(old.projectId!==reference.projectId)throw new ConflictError('Привязка транзакции изменилась; повторите операцию.');
       if(data.categoryId!==undefined||data.type!==undefined){
         const cat=await tx.category.findFirst({where:{id:String(data.categoryId??old.categoryId),type:String(data.type??old.type),isActive:true},select:{id:true}});
         if(!cat)throw new ConflictError('Категория не соответствует типу операции.');
@@ -191,6 +198,10 @@ export class TransactionRepository {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
     await lockFinancialWriter(tx)
+      // FINAL-02: serialize deletion of a confirmed payment with qualification under the Project lock.
+      const reference=await tx.transaction.findUnique({where:{id},select:{projectId:true}});
+      if(!reference)throw new NotFoundError('Транзакция не найдена.');
+      if(reference.projectId)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${reference.projectId} FOR UPDATE`;
       await lockManual(tx,id,correction);
       return tx.transaction.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}});
     });
