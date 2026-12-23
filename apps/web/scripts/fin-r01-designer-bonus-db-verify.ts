@@ -5,7 +5,7 @@ import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost } from '@/lib/db/finance-cost'
 import { designerBonuses } from '@/lib/db/designer-bonus'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
-import { listPerformerLiabilities } from '@/lib/db/finance-liability'
+import { listPerformerLiabilities, settlePerformerLiability } from '@/lib/db/finance-liability'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient(); const RUN = process.env.BONUS_RUN_ID || `bonus-${Date.now()}`; const now = new Date()
@@ -75,6 +75,45 @@ async function main() {
     if (et(e).includes('только отдельным согласованным действием')) { pass++; console.log('BONUS_PASS BONUS-04 generic reversal of bonus rejected :: ' + et(e)) }
     else { fail++; failures.push('BONUS-04 wrong error ' + et(e)); console.log('BONUS_FAIL BONUS-04 wrong error ' + et(e)) }
   }
+  const laborEvent = await financeCost.recordCost(p, `${RUN}-labor-cost-key-0001`, {
+    allocationId: al.id, costClass: 'DIRECT_LABOR', sourceType: 'DIRECT_LABOR_TIME',
+    sourceId: `${RUN}-labor-001`, amountKopecks: '20000',
+  }, actor)
+  const laborEventId = laborEvent.data.event.id
+  const laborLiabilityId = `${RUN}-labor-liability`
+  await root.performerLiability.create({
+    data: { id: laborLiabilityId, costEventId: laborEventId, performerId: actor.id, amountKopecks: 20000n, outstandingKopecks: 20000n, status: 'OPEN' },
+  })
+  await check('BONUS-05 partial performer settlement7000, replay same key, changed payload rejected', async () => {
+    const key = `${RUN}-settle-key-0001`
+    const first = await settlePerformerLiability(laborLiabilityId, key, { amountKopecks: '7000', payoutEventId: 'payout-partial-1' }, actor)
+    assert(!first.replayed && first.data.outstandingKopecks === '13000' && first.data.status === 'PARTIAL' && first.data.amountKopecks === '7000', 'partial result outstanding13000 PARTIAL')
+    const replay = await settlePerformerLiability(laborLiabilityId, key, { amountKopecks: '7000', payoutEventId: 'payout-partial-1' }, actor)
+    assert(replay.replayed && replay.data.ledgerId === first.data.ledgerId && replay.data.outstandingKopecks === '13000', 'same key/hash replays same ledger')
+    assert(await root.performerLiabilityLedger.count({ where: { liabilityId: laborLiabilityId, kind: 'SETTLE' } }) === 1, 'one ledger row after replay')
+    let conflict = false
+    try { await settlePerformerLiability(laborLiabilityId, key, { amountKopecks: '6000' }, actor) } catch (e) { conflict = et(e).includes('другим содержимым') }
+    assert(conflict, 'changed amount same key rejected')
+    const l = await root.performerLiability.findUniqueOrThrow({ where: { id: laborLiabilityId } })
+    assert(l.outstandingKopecks === 13000n && l.status === 'PARTIAL', 'stored outstanding13000 PARTIAL')
+    return `SETTLE−7000; outstanding13000 PARTIAL; replay same ledger; changed payload conflict`
+  })
+  await check('BONUS-06 remaining13000 fully settles liability; ledger equals accrued20000', async () => {
+    const second = await settlePerformerLiability(laborLiabilityId, `${RUN}-settle-key-0002`, { amountKopecks: '13000' }, actor)
+    assert(!second.replayed && second.data.outstandingKopecks === '0' && second.data.status === 'SETTLED', 'final settlement SETTLED')
+    const l = await root.performerLiability.findUniqueOrThrow({ where: { id: laborLiabilityId }, include: { ledgerRows: true } })
+    assert(l.outstandingKopecks === 0n && l.status === 'SETTLED' && l.ledgerRows.length === 2, 'liability SETTLED0 two rows')
+    assert(l.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n) === -20000n, 'settlement ledger total−20000')
+    return `SETTLE−13000; outstanding0 SETTLED; ledger rows2 sum−20000`
+  })
+  await check('BONUS-07 overpayment on settled liability rejected without new ledger row', async () => {
+    const before = await root.performerLiabilityLedger.count({ where: { liabilityId: laborLiabilityId } })
+    let rejected = false
+    try { await settlePerformerLiability(laborLiabilityId, `${RUN}-settle-key-0003`, { amountKopecks: '1' }, actor) } catch (e) { rejected = et(e).includes('полностью погашено') }
+    assert(rejected, 'settled liability rejects further payout')
+    assert(await root.performerLiabilityLedger.count({ where: { liabilityId: laborLiabilityId } }) === before, 'no extra ledger row')
+    return 'settled liability overpay rejected; no row'
+  })
   console.log(`BONUS_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`); if (failures.length) failures.forEach(f => console.log(' - ' + f)); if (fail) process.exitCode = 1
 }
 main().catch(e => { console.error('BONUS_DB_VERIFY_FATAL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
