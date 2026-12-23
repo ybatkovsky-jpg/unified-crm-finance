@@ -37,3 +37,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up earn UI — runtime `b17d59a5396a04b07a2ed1c99c629f1271a1bc17`
 - designerBonusesApi.earn POST; DesignerBonusCard loads listPerformerLiabilities to detect existing DESIGNER_BONUS_EARNED for bonus. Pending unearned shows badge Ожидает выполнения условий + button Зафиксировать заработанный бонус; pending earned shows Заработан·ожидает выплаты + payout button; earn handler updates earned state and refreshes parent; payout sets earned. Normal UI no longer collapses earning and payout. tsc exit0 Next build exit0. Real browser clicks not yet run; automatic earn trigger from sign/payment still not wired (operator must click earn).
+
+## Follow-up full regression after hardening/earn lifecycle — runtime `b17d59a5396a04b07a2ed1c99c629f1271a1bc17`
+- Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Current schema87, tsc/build after UI changes exit0. RealPG performance: liability hardening harness9/9, cost/M85 harness19/19 before UI changes (behavior code unchanged by UI). Log vitest-full-after-earn-lifecycle.log.
