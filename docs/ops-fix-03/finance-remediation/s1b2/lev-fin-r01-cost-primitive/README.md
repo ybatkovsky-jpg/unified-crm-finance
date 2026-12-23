@@ -32,3 +32,10 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 
 - **CostEvent/CostRecognition reversal not yet implemented**; R02/R03 operational source integration (materials/delivery/installation/bonus), partial WIP/release correctness and corrections are next. (Automatic full net WIP release on sign now implemented in follow-up98490434.)
 - Cost UI is manual actual-cost entry only; no reverse/correct cost control yet. No new full Vitest after cost primitive latest commits (targeted tests + tsc + Next build pass; previous full pass at04bd). Main/fix/prod/deploy untouched.
+
+## Follow-up cost reversal — runtime `e7451ed96a89e6bc4a1c8370cbccf2524d2183be`
+
+- `FinanceCostRepository.reverseCostEvent` + POST `/api/finance/cost-events/[id]/reverse` (Idempotency-Key + reasonCode).
+- Creates negative REVERSAL CostEvent and REVERSAL CostRecognition tied to original CostEvent/recognition scope, one reversal per original; idempotent replay returns same event, changed reason same key conflicts.
+- Rejects reversing a cost already participating in WIP release/revenue recognition; coordinated released-chain reversal remains not implemented.
+- Real-PG cost harness extended: **9/9 PASS** (`cost-reversal-db-verification.log`): COST-06 delivery COGS +1,500,000 → reversal −1,500,000, net COGS 9,000,000; replay same id; changed reason conflict. COST-07 reversing released MATERIALS rejected. Initial attempt failed DB `FIN_B1_REVERSAL_INVALID` because recognition reversal referenced new reversal event id; corrected to keep original CostEvent scope; fresh DB then 9/9 PASS. `tsc` exit0 (`tsc-before-reverse-scope-fix.log`; correction was type-neutral). DB/role cleaned. No reversal UI button yet.

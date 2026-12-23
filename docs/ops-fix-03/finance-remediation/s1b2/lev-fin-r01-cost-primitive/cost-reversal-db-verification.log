@@ -1,0 +1,19 @@
+exit_code=0
+COST_DB_VERIFY START run=costdev4
+COST_PASS COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command :: event=526d80a1; WIP=9000000; command POSTED
+COST_PASS COST-02 changed amount under same key rejected ::  Ключ идемпотентности уже использован.
+COST_PASS COST-02 same idempotency key/hash replays same event, changed hash rejected :: replay same id; changed payload conflict
+COST_PASS COST-03 sign acceptance act posts revenue; subsequent cost on signed act posts COGS not WIP :: pre-sign MATERIALS WIP9000000 → sign releases WIP−9000000/COGS+9000000 → post-sign DELIVERY COGS+1500000; WIP0/COGS10500000
+prisma:error 
+Invalid `prisma.costEvent.create()` invocation:
+
+
+Unique constraint failed on the fields: (`sourceType`,`sourceId`,`sourceRevision`)
+COST_PASS COST-04 duplicate original source with new key rejected by natural uniqueness ::  Источник затрат уже проведён или ключ идемпотентности использован.
+COST_PASS COST-05 after rejected duplicates database has exactly two events/recognitions :: events2; recognitions4
+COST_PASS COST-06 same key changed reason rejected ::  Ключ идемпотентности уже использован.
+COST_PASS COST-06 reverse direct COGS cost atomically, replay same key, changed payload rejected :: delivery COGS+1500000 reversed COGS−1500000; net COGS9000000; replay same id
+COST_PASS COST-07 reversing cost already released via revenue is rejected ::  Затрата уже участвует в списании WIP/признании выручки; требуется согласованное сторнирование признания.
+COST_DB_VERIFY SUMMARY pass=9 fail=0
+
+--- STDERR ---
