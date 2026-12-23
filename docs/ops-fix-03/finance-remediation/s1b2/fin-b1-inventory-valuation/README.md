@@ -17,3 +17,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Rounds113-115 WIP service + first real-PG INV basic — runtime2ad973d7
 - Draft inventory-valuation.ts initialize OPENING/post RECEIPT/ISSUE/get; claim FinancialCommand scope corrected GLOBAL (existing check allows PROJECT/CONTRACT/PERIOD/GLOBAL), tsc exit0. RealPG all92 migration fresh: basic script exit0 PASS opening100×500₽, receipt50×800₽→150/9,000,000к, issue60→−3,600,000к residual90/5,400,000к, identical replay true no extra row, changed-value replay rejected, over-issue transaction rolled back no temp transaction/valuation unchanged,3 POSTED commands, deferred reconcile triggers accepted. NOT yet integrated warehouse.applyTransaction (claim ordering unresolved), no mismatch/TRUNCATE/closed-period/concurrency/full INV01-20/full regression. WIP.
+
+## Round117 FIN-B.1 DB constraint behavioral tests — runtime0adb2547
+- FreshDB92 scenario PASS incl previous basics plus direct valuation edit rejected FIN_INVENTORY_VALUATION_SUM_MISMATCH rollback; ledger UPDATE rejected FIN_INVENTORY_VALUATION_LEDGER_IMMUTABLE; TRUNCATE rejected same,3 rows remain; closed period2026-12 rejects new receipt CRM_PERIOD_CLOSED with full rollback, valuation remains90/5400000. Still not integrated warehouse.applyTransaction; concurrent/full depletion/fraction DB tests remaining.
