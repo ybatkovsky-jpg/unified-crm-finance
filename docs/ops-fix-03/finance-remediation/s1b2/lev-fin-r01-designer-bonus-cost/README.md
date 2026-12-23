@@ -118,3 +118,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up P0-05 partial settlement lock-order fix — runtime `eca63a5d65c5d31cd7762567d0a650b2559d34b0`
 - See p005-lock-audit-round85.md. settlePerformerLiability now financial advisory→Project FOR UPDATE→liability FOR UPDATE→command/ledger, eliminating reverse liability→Project order vs markPaid/worker. FreshDB90 harness17/17 PASS, tsc exit0. Audit still flags FinancialCommand inserted after Project in ensure/earn/markPaid/worker; full LOCK-01 not closed. DB/role cleaned.
+
+## Follow-up full regression after P0-05 partial lock alignment — runtime eca63a5d
+- Full npm test exit0:139 files passed/7 skipped,1704 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0. FreshDB90 harness17/17 PASS after settlement lock reorder. Logs vitest-full-after-p005-lock-order.log,next-build-after-p005-lock-order.log.
