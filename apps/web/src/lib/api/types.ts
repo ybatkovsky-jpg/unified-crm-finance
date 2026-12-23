@@ -784,6 +784,7 @@ export interface InstallationCreateInput {
   advancePercent?: number | null;
   advanceAmount?: number | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   notes?: string | null;
 }
 
@@ -792,6 +793,7 @@ export interface InstallationUpdateInput {
   advancePercent?: number | null;
   advanceAmount?: number | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   notes?: string | null;
 }
 
@@ -1327,6 +1329,7 @@ export interface DeliveryCreateInput {
   fromLocation?: string;
   toLocation?: string;
   cost?: number;
+  costAllocationId?: string | null;
   estimatedDate?: string | null;
   notes?: string | null;
 }
@@ -1339,6 +1342,7 @@ export interface DeliveryUpdateInput {
   fromLocation?: string | null;
   toLocation?: string | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   estimatedDate?: string | null;
   notes?: string | null;
 }

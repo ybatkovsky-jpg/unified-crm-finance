@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { deliveriesApi, ApiClientError } from "@/lib/api/deliveries"
+import { financeRecognitionApi, type AcceptanceAllocationData } from "@/lib/api/finance-recognition"
 import { invoicesApi } from "@/lib/api/invoices"
 import type { InvoiceData } from "@/lib/api/types"
 
@@ -46,6 +47,8 @@ export function DeliveryCreateDialog({ open, onOpenChange, onSuccess, preselecte
   const [fromLocation, setFromLocation] = useState("")
   const [toLocation, setToLocation] = useState("")
   const [cost, setCost] = useState("")
+  const [costAllocationId, setCostAllocationId] = useState("")
+  const [allocations, setAllocations] = useState<AcceptanceAllocationData[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,11 +68,24 @@ export function DeliveryCreateDialog({ open, onOpenChange, onSuccess, preselecte
     setFromLocation("")
     setToLocation("")
     setCost("")
+    setCostAllocationId("")
+    setAllocations([])
     setError(null)
     setSaving(false)
   }
 
   const selected = invoices.find((i) => i.id === invoiceId)
+  const projectId = preselectedProjectId || selected?.projectId
+  useEffect(() => {
+    setCostAllocationId("")
+    if (!open || !projectId) { setAllocations([]); return }
+    let active = true
+    financeRecognitionApi.listAllocations(projectId)
+      .then(r => { if (active) setAllocations(r.data) })
+      .catch(() => { if (active) setAllocations([]) })
+    return () => { active = false }
+  }, [open, projectId])
+  const allocationLabel = (a: AcceptanceAllocationData) => a.scopeDescription || `Акт №${a.acceptanceAct?.number ?? "—"} · ${a.obligation?.code ?? a.obligationId}`
 
   const handleCreate = async () => {
     setError(null)
@@ -89,6 +105,7 @@ export function DeliveryCreateDialog({ open, onOpenChange, onSuccess, preselecte
         fromLocation: fromLocation.trim() || undefined,
         toLocation: toLocation.trim() || undefined,
         cost: cost ? parseFloat(cost) : undefined,
+        costAllocationId: costAllocationId || undefined,
       })
       onSuccess?.()
       onOpenChange(false)
@@ -121,7 +138,7 @@ export function DeliveryCreateDialog({ open, onOpenChange, onSuccess, preselecte
             <Label>Счёт</Label>
             <Select
               value={invoiceId}
-              onValueChange={(v) => v && setInvoiceId(v)}
+              onValueChange={(v) => { if (v) { setInvoiceId(v); setCostAllocationId("") } }}
               items={Object.fromEntries(invoices.map((inv) => [inv.id, inv.invoiceNumber || inv.number]))}
             >
               <SelectTrigger>
@@ -188,6 +205,24 @@ export function DeliveryCreateDialog({ open, onOpenChange, onSuccess, preselecte
             <Label htmlFor="cost">Стоимость доставки (₽)</Label>
             <Input id="cost" type="number" placeholder="0.00" value={cost} onChange={(e) => setCost(e.target.value)} />
           </div>
+
+          {allocations.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>Распределение затрат на доставку</Label>
+              <Select
+                value={costAllocationId || "__auto"}
+                onValueChange={(v) => v && setCostAllocationId(v === "__auto" ? "" : v)}
+                items={{ __auto: "Автоматически (только при одном распределении)", ...Object.fromEntries(allocations.map(a => [a.id, allocationLabel(a)])) }}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__auto">Автоматически (только при одном распределении)</SelectItem>
+                  {allocations.map(a => <SelectItem key={a.id} value={a.id}>{allocationLabel(a)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">При нескольких распределениях выберите, к какому акту отнести стоимость доставки.</p>
+            </div>
+          )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
