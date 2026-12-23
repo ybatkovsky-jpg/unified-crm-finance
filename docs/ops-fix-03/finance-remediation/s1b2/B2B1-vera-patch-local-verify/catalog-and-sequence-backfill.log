@@ -1,0 +1,15 @@
+ROW:b2b1-proj=3
+COL:AcceptanceActCreation.projectId:text:NO:
+COL:AcceptanceActCreation.requestKey:text:NO:
+COL:AcceptanceActCreation.actorId:text:NO:
+COL:AcceptanceActCreation.payloadHash:text:NO:
+COL:AcceptanceActCreation.actId:text:NO:
+COL:AcceptanceActCreation.createdAt:timestamp without time zone:NO:CURRENT_TIMESTAMP
+COL:AcceptanceActSequence.projectId:text:NO:
+COL:AcceptanceActSequence.lastNumber:integer:NO:
+CON:AcceptanceActCreation_actId_key :: UNIQUE ("actId")
+CON:AcceptanceActCreation_pkey :: PRIMARY KEY ("projectId", "requestKey")
+CON:AcceptanceActCreation_projectId_fkey :: FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+CON:AcceptanceActSequence_pkey :: PRIMARY KEY ("projectId")
+CON:AcceptanceActSequence_positive :: CHECK (("lastNumber" >= 0))
+CON:AcceptanceActSequence_projectId_fkey :: FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE CASCADE ON DELETE RESTRICT
