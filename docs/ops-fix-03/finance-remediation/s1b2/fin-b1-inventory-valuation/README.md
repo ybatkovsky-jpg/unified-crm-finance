@@ -20,3 +20,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round117 FIN-B.1 DB constraint behavioral tests — runtime0adb2547
 - FreshDB92 scenario PASS incl previous basics plus direct valuation edit rejected FIN_INVENTORY_VALUATION_SUM_MISMATCH rollback; ledger UPDATE rejected FIN_INVENTORY_VALUATION_LEDGER_IMMUTABLE; TRUNCATE rejected same,3 rows remain; closed period2026-12 rejects new receipt CRM_PERIOD_CLOSED with full rollback, valuation remains90/5400000. Still not integrated warehouse.applyTransaction; concurrent/full depletion/fraction DB tests remaining.
+
+## Round124 fractional/full-depletion realPG — runtime85298f18
+- FreshDB92 scenario PASS incl second item OPENING3 units for100kopecks then sequential3 ISSUE→ledger values33,34,33 and final0 micros/0 kopecks. All prior constraint/replay/closed tests pass;7 POSTED commands. Still WIP no warehouse.applyTransaction integration/concurrency/full INV01-20.
