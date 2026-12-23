@@ -1,6 +1,6 @@
 # G4-FIN-REMEDIATION-PLAN — финансовое исправление CRM (design only)
 
-Status: **FIN-R01S1-A accepted with conditions; FIN-R01S1-B1 draft implementation on runtime branch `wip/fin-r01s1-b1` commit `524cf69663e3731f483d011f6ab21cdf04606452` and local real-PG test evidence delivered for Vera ownership/review; NOT accepted, full Schema/Oracle Freeze conditional, runtime activation/reports/prod HOLD.** User direction: development owned by Vera; Lev control + local tests. 20 policies approved. Runtime main/fix/prod/merge/deploy/UAT-08 untouched; migration applied only on local disposable test DBs.
+Status: **FIN-R01S1-A accepted with conditions; Vera now owns development. FIN-R01S1-B1 candidate `6eed22ef1cfb7cbd28f1a395187c96e90e0001d7` on runtime branch `wip/fin-r01s1-b1` verified locally by Lev: existing 48 real-PG scenarios PASS, Vera 12 new hardening checks PASS, tsc/Vitest/build/oracle PASS; NOT accepted yet. Open risks: unfinished IN_PROGRESS command with ledger rows reproduced; concurrent obligation overrun pending fix. Full Schema/Oracle Freeze conditional; runtime activation/reports/prod HOLD.** 20 policies approved. Runtime main/fix/prod/merge/deploy/UAT-08 untouched; migration applied only on local disposable test DBs.
 
 ## Objective
 
@@ -31,6 +31,7 @@ Design a coherent remediation for the confirmed P0s and the financial accounting
 | [freeze-verify/](freeze-verify/README.md) | FREEZE-VERIFY FV-01…FV-08: FREEZE-01…05 closure, final acyclic lock DAG/root Project serialization & actual runtime audit, final FK/CHECK/UNIQUE candidate, diff audit, clean oracle 48/48 log, candidate ID, FIN-R01 limited implementation package spec. |
 | [s1a/](s1a/README.md) | FIN-R01S1-A: independent oracle clean rerun/hashes, FV-04→Prisma/PostgreSQL mapping, draft FIN-R01S1-B SQL (not executed), FinancialCommand C4 lock rank correction. No runtime/schema changes. |
 | [s1b1/](s1b1/README.md) | FIN-R01S1-B1 draft runtime branch `524cf696` + real-PG verification logs/migration logs/tsc/Vitest/build/oracle, handoff to Vera development ownership. Applied only on two local disposable test DBs; not production/main. |
+| [s1b1/vera-6eed22ef/](s1b1/vera-6eed22ef/README.md) | Independent Lev local verification of Vera-owned candidate `6eed22ef`: new constraints real-PG PASS, logs; open risks/remaining items. |
 | [regression-plan.md](regression-plan.md) | Regression matrix: P0s, weighted average, WIP/acts, partial receipts/payments, claims, periods/timezone, reporting consistency, migration replay/rollback. |
 | [acceptance-gates.md](acceptance-gates.md) | Gates G0 design → G1 open decisions → G2 implementation readiness → G3 migration/cutover → G4 functional/financial remediation → G5 release (HOLD). |
 | [risk-register.md](risk-register.md) | Risks/mitigations and remaining owner decisions OD-01…12 not implicitly approved by OWNER-01…07. |

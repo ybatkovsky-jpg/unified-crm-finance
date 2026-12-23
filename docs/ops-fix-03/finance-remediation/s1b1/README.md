@@ -1,5 +1,7 @@
 # FIN-R01S1-B1 — DRAFT implementation and local test evidence (handoff to Vera)
 
+> Update: Vera accepted development ownership and pushed candidate `6eed22ef1cfb7cbd28f1a395187c96e90e0001d7` (adds posting-direction/allocation/obligation identity guards). Independent local verification of that candidate is in [vera-6eed22ef/README.md](vera-6eed22ef/README.md): existing 48 scenarios PASS, 12 new hardening checks PASS, tsc/Vitest/build/oracle PASS; two Vera-noted risks remain open (incomplete IN_PROGRESS command reproduced; concurrent obligation overrun pending fix). Initial draft evidence below remains historical.
+
 Status: **local executor implementation draft on separate runtime branch pushed for Vera ownership/review; NOT accepted, not main/merge/deploy/production. Runtime activation, reports and migration application outside disposable test DB remain HOLD.** User direction during this step: development is to be owned by Vera; Lev's role is control and local tests. The draft below was produced locally before that clarification; further code ownership/development is handed to Vera. No more implementation edits by Lev after that message (only test reruns/doc/log capture and restoring accidental global format/next-env changes).
 
 ## Exact runtime candidate
