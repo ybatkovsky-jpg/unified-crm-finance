@@ -137,3 +137,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Round91 Vera verdict — FIN-A CONDITIONAL ACCEPTANCE / FIN-B GO
 - Frozen acceptance candidate annotated tag candidate/fin-a-20261224 -> 0a39e269e3f3e30b69c5addc07a53db0b70b2c50 (pushed). Separate FIN-B branch wip/fin-b-materials created/pushed from same candidate; runtime work will continue there. FIN-A concurrency LOCK-01..10 still mandatory on frozen candidate; P0 pauses FIN-B. See vera-verdict-round91-fin-a-conditional-fin-b-go.md.
+
+## Round92 FIN-A LOCK-05/06 matrix on frozen candidate code
+- Frozen FIN-A acceptance tag candidate/fin-a-20261224 still 0a39e269 (verified). Tests live on separate FIN-B branch wip/fin-b-materials commit213b709d (test-only; runtime candidate behavior unchanged). Fresh DB90 script fin-a-lock-matrix-db-verify.ts run3 times: LOCK-05 two concurrent settle same key4000 same liability -> both fulfilled, one SETTLE−4000 ledger, outstanding6000 PARTIAL; LOCK-06 two concurrent different keys each6000 against remaining6000 -> exactly1 fulfilled,1 rejected, outstanding0 SETTLED, ledger ACCRUE+10000/SETTLE−4000/SETTLE−6000 sum0; IN_PROGRESS FinancialCommand0 each run. tsc exit0. Remaining LOCK-01..04,07..10 not yet run; FINAL-01 exception not final.
