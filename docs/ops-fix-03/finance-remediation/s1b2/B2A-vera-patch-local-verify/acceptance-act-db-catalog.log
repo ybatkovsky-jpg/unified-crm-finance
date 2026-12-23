@@ -1,0 +1,6 @@
+AcceptanceAct_actFileId_key :: CREATE UNIQUE INDEX "AcceptanceAct_actFileId_key" ON public."AcceptanceAct" USING btree ("actFileId")
+AcceptanceAct_pkey :: CREATE UNIQUE INDEX "AcceptanceAct_pkey" ON public."AcceptanceAct" USING btree (id)
+AcceptanceAct_projectId_idx :: CREATE INDEX "AcceptanceAct_projectId_idx" ON public."AcceptanceAct" USING btree ("projectId")
+AcceptanceAct_projectId_number_key :: CREATE UNIQUE INDEX "AcceptanceAct_projectId_number_key" ON public."AcceptanceAct" USING btree ("projectId", number)
+AcceptanceAct_status_idx :: CREATE INDEX "AcceptanceAct_status_idx" ON public."AcceptanceAct" USING btree (status)
+AcceptanceAct_number_positive :: CHECK ((number > 0))
