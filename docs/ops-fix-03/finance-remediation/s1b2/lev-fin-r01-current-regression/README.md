@@ -1,0 +1,3 @@
+﻿# FIN-R01 current WIP full Vitest regression
+
+Runtime `wip/fin-r01s1-b2` HEAD `201cf457ebd684ff7c666a9e3844da698c251915` (runtime application code unchanged since3710b5f9; later commits tests only). Full `npm test` exit0: **137 files passed /7 skipped (144), 1699 tests passed /10 skipped /0 failed** (`vitest-full.log`). Includes new recognition-input, financial-result, client API and route permission tests plus full existing suite. No first-run flake this time. Build evidence from3710 still applies to runtime code; no runtime changes in this run. Main/fix/prod untouched.
