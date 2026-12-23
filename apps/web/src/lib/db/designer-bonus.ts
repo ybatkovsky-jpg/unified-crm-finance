@@ -75,6 +75,25 @@ export async function tryEarnDesignerBonusInTx(tx:Tx,projectId:string,actorId:st
   return earned;
 }
 
+/**
+ * Post-commit reconciliation closes the sign-vs-payment visibility race:
+ * concurrent transactions may each miss the other's uncommitted fact. Both call this
+ * after commit in a fresh transaction; the first creates the right, the second replays it.
+ */
+export async function reconcileDesignerBonusAfterCommit(projectId:string,actorId:string){
+  try{
+    return await prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      await lockFinancialWriter(tx);
+      await lockProject(tx,projectId);
+      return tryEarnDesignerBonusInTx(tx,projectId,actorId);
+    });
+  }catch(error){
+    console.error('[finance] designer bonus auto-earn reconciliation failed',error);
+    return null;
+  }
+}
+
 export type DesignerBonusStatus = 'pending' | 'paid';
 
 export type DesignerBonusUpsertInput = {

@@ -10,7 +10,7 @@ import {objectBody} from './production-lifecycle'
 import {lockFinancialWriter} from './financial-lock-order'
 import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognition'
 import {releaseWipForSignedAct} from './finance-cost'
-import {tryEarnDesignerBonusInTx} from './designer-bonus'
+import {reconcileDesignerBonusAfterCommit,tryEarnDesignerBonusInTx} from './designer-bonus'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -143,8 +143,8 @@ export class AcceptanceActRepository{
  }
  async sign(id:string,value:unknown,actor:SessionUser){
   const input=signFields(value)
-  try{
-   return await prisma.$transaction(async extended=>{
+   try{
+    const signed=await prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
     // Advisory lock must precede Project/act row locks; revenue is posted in this same transaction.
     await lockFinancialWriter(tx)
@@ -156,6 +156,8 @@ export class AcceptanceActRepository{
     await tryEarnDesignerBonusInTx(tx,act.projectId,actor.id)
     return signed
    },{isolationLevel:'ReadCommitted'})
+    await reconcileDesignerBonusAfterCommit(signed.projectId,actor.id)
+    return signed
   }catch(e){mapRecognitionError(e)}
  }
  async delete(id:string,actor:SessionUser){

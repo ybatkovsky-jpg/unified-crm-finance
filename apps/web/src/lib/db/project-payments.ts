@@ -14,7 +14,7 @@ import { projectPaymentDescription } from '@/lib/format';
 import { NotFoundError, ValidationError, ConflictError } from './errors';
 import { validBudgetAmount } from './budget-validation';
 import { validPaymentDate } from './cashflow-validation';
-import { tryEarnDesignerBonusInTx } from './designer-bonus';
+import { reconcileDesignerBonusAfterCommit, tryEarnDesignerBonusInTx } from './designer-bonus';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
@@ -161,7 +161,7 @@ export class ProjectPaymentRepository {
     if(input.idempotencyKey!==undefined&&!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey))throw new ValidationError('Некорректный ключ запроса.');
     const now=new Date(),date=input.transactionDate?new Date(input.transactionDate):now;
     if(!Number.isFinite(date.getTime()))throw new ValidationError('Некорректная дата.');
-    return prisma.$transaction(async extended=>{
+    const updated=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
     await lockFinancialWriter(tx)
       const stage=await lockProjectPayment(tx,id);
@@ -189,6 +189,8 @@ export class ProjectPaymentRepository {
       await tryEarnDesignerBonusInTx(tx,stage.projectId,actorId);
       return updated;
     });
+    await reconcileDesignerBonusAfterCommit(updated.projectId,actorId);
+    return updated;
   }
 
   /**
