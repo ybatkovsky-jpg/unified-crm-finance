@@ -15,3 +15,5 @@ Status: B1 CLOSED (`ae4454f8`). Vera WIP fixes through `4e3f1039` verified. Owne
 - Lev FIN-R01 cost/WIP primitive: [lev-fin-r01-cost-primitive/README.md](lev-fin-r01-cost-primitive/README.md) — commit `43638203`: CostEvent/CostRecognition repository+APIs, WIP for draft act/immediate COGS for signed act, idempotent replay/source uniqueness, tsc exit0, targeted15/15, real-PG6/6; automatic WIP release/reversal/cost UI not yet done.
 
 No runtime code edited by Lev; grep read-only at accepted baseline. Main/fix/prod/deploy/UAT08 HOLD.
+
+- Lev canonical financial result projection [lev-fin-r01-result-projection/README.md](lev-fin-r01-result-projection/README.md) — commit `175c05d7`: pure bigint revenue/COGS/gross/WIP projection and GET finance/result; targeted3/3, tsc exit0; not yet wired to legacy reports.
