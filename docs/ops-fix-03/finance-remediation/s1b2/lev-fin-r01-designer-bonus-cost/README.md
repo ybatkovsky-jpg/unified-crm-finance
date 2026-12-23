@@ -13,3 +13,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up full regression after migration86 — runtime `d0ac1d31c8a8f1124d7e982aa7fad9aacbdf391b`
 - Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0; realPG bonus harness4/4 PASS. Logs vitest-full-after-migration86.log,next-build-after-migration86.log.
+
+## Follow-up liability read API — runtime `d7ae8013977a3c328e4940a9c1c6aef1ea573be8`
+- GET /api/projects/[id]/finance/performer-liabilities uses finance-section read access and returns project liabilities with costEvent source and ordered ledgerRows; all kopeck amounts serialized strings. RealPG bonus harness now asserts read model after markPaid (4/4 PASS incl assertion), tsc exit0. No UI yet; general settlement API/payout allocation not implemented. DB/role cleaned.
