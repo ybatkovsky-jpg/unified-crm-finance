@@ -93,6 +93,19 @@ export type ProjectFinancialResultData = {
   grossMarginBasisPoints: string | null
 }
 
+export type PerformerLiabilityData = {
+  id: string
+  costEventId: string
+  performerId: string | null
+  amountKopecks: string
+  outstandingKopecks: string
+  status: 'OPEN' | 'PARTIAL' | 'SETTLED'
+  createdAt: string
+  updatedAt: string
+  costEvent: { id: string; costClass: string; sourceType: string; sourceId: string; occurredAt: string; businessDate: string }
+  ledgerRows: Array<{ id: string; kind: string; amountKopecks: string; payoutEventId: string | null; businessDate: string; periodKey: string; idempotencyKey: string; createdAt: string }>
+}
+
 const DEFAULT_BASE_URL = '/api'
 
 export class FinanceRecognitionApiClient {
@@ -136,6 +149,10 @@ export class FinanceRecognitionApiClient {
     const response = await this.fetchFn(this.url(`/projects/${projectId}/finance/result`), { headers: this.defaultHeaders })
     if (!response.ok) return parseApiError(response)
     return parseJson<ApiResponse<ProjectFinancialResultData>>(response)
+  }
+
+  async listPerformerLiabilities(projectId: string): Promise<ApiResponse<PerformerLiabilityData[]>> {
+    return this.getList<PerformerLiabilityData>(`/projects/${projectId}/finance/performer-liabilities`)
   }
 
   async recordCost(projectId: string, requestKey: string, data: { allocationId: string; costClass: string; sourceType: string; sourceId: string; sourceRevision?: number; amountKopecks: string; businessDate?: string }): Promise<ApiResponse<{ event: CostEventData; recognitions: CostRecognitionData[] }>> {

@@ -9,6 +9,7 @@ import {
   type AcceptanceAllocationData,
   type CostEventData,
   type ContractObligationData,
+  type PerformerLiabilityData,
   type ProjectFinancialResultData,
   type RevenueRecognitionData,
 } from "@/lib/api/finance-recognition"
@@ -57,6 +58,7 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const [revenues, setRevenues] = useState<RevenueRecognitionData[]>([])
   const [costEvents, setCostEvents] = useState<CostEventData[]>([])
   const [financialResult, setFinancialResult] = useState<ProjectFinancialResultData | null>(null)
+  const [liabilities, setLiabilities] = useState<PerformerLiabilityData[]>([])
   const [acts, setActs] = useState<AcceptanceActData[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -81,17 +83,19 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   const load = useCallback(async () => {
     setLoading(true); setError(null)
     try {
-      const [obs, als, revs, costList, result, actList] = await Promise.all([
+      const [obs, als, revs, costList, result, liabilityList, actList] = await Promise.all([
         financeRecognitionApi.listObligations(projectId),
         financeRecognitionApi.listAllocations(projectId),
         financeRecognitionApi.listRevenueRecognitions(projectId),
         financeRecognitionApi.listCostEvents(projectId),
         financeRecognitionApi.getFinancialResult(projectId),
+        financeRecognitionApi.listPerformerLiabilities(projectId),
         acceptanceActsApi.listAcceptanceActs(projectId),
       ])
       setObligations(obs.data); setAllocations(als.data); setRevenues(revs.data); setActs(actList.data)
       setCostEvents(costList.data)
       setFinancialResult(result.data)
+      setLiabilities(liabilityList.data)
       setAllocActId(prev => actList.data.some(a => a.id === prev) ? prev : (actList.data.find(a => a.status === "draft")?.id ?? ""))
       setAllocObligationId(prev => obs.data.some(o => o.id === prev) ? prev : (obs.data.find(o => o.status === "OPEN")?.id ?? ""))
       setCostAllocationId(prev => als.data.some(a => a.id === prev) ? prev : (als.data[0]?.id ?? ""))
@@ -282,6 +286,18 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
               </div>
             )}
               <p className="text-xs text-muted-foreground">Ручное проведение фактических затрат. Доставка и монтаж с указанной стоимостью проводятся автоматически при единственном распределении; для нескольких распределений выберите распределение вручную.</p>
+          </section>
+          <section className="space-y-2">
+            <h3 className="font-medium">Обязательства исполнителей</h3>
+            {liabilities.length === 0 ? <p className="text-sm text-muted-foreground">Обязательств исполнителей нет.</p> : liabilities.map(l => (
+              <div key={l.id} className="rounded-md border px-3 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span><span className="font-mono">{l.costEvent.sourceType}</span> / {l.costEvent.sourceId} · начислено <strong>{formatKopecks(l.amountKopecks)}</strong></span>
+                  <span className="text-xs text-muted-foreground">остаток {formatKopecks(l.outstandingKopecks)} · {l.status}</span>
+                </div>
+                {l.ledgerRows.length > 0 && <div className="mt-1 text-xs text-muted-foreground">{l.ledgerRows.map(row => `${row.kind} ${formatKopecks(row.amountKopecks)} (${row.periodKey})`).join(" · ")}</div>}
+              </div>
+            ))}
           </section>
         </>
       )}
