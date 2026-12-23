@@ -63,3 +63,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up AUTO-05 race fix — runtime `9c4191d8f5c66bb482323f1340e8f8a80590f710`
 - Added reconcileDesignerBonusAfterCommit fresh tx after commit from sign and projectPayments.recordPayment; creates once when two concurrent transactions each miss other's uncommitted condition; logs reconciliation errors best effort. Harness after reconcile14/14 PASS. Real concurrency test scripts/fin-r03-auto-earn-concurrency-db-verify.ts Promise.allSettled sign + full recordPayment on same pending-bonus project run11 total (autocon1..11): every time both fulfilled,0 rejected, bonus pending, eventCount1 recognition1, liabilityCount1 OPEN outstanding10000 ledger[ACCRUE]. tsc exit0. AUTO-12 concurrent completed install freeze not yet reproduced; EARN-01 refund netting open because no refund model; shared service/lock order still pending.
+
+## Follow-up full regression after post-commit reconciliation — runtime `9c4191d8f5c66bb482323f1340e8f8a80590f710`
+- Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0. RealPG freshDB88 sequential harness14/14 PASS; real concurrency AUTO-05 11 runs PASS. Logs vitest-full-after-reconcile-auto-earn.log,next-build-after-reconcile-auto-earn.log.
