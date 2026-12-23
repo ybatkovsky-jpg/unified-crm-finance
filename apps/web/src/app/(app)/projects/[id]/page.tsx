@@ -18,6 +18,7 @@ import { CreateChangeOrderModal } from "@/components/projects/create-change-orde
 import { CreateMeasurementTask } from "@/components/projects/create-measurement-task"
 import { StageManager } from "@/components/projects/stage-manager"
 import { AcceptanceActCard } from "@/components/projects/acceptance-act-card"
+import { FinanceRecognitionCard } from "@/components/projects/finance-recognition-card"
 import { DesignerBonusCard } from "@/components/projects/designer-bonus-card"
 import { ProjectPaymentsCard } from "@/components/projects/project-payments-card"
 import { BOMSection } from "@/components/procurement/bom-section"
@@ -929,10 +930,28 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 projectId={project.id}
                 contactType={project.contact?.type ?? null}
                 canManage={orderOpen&&(isAdmin||isDirector||project.managerId===me?.id)}
-                onUpdate={() => fetchProject(project.id)}
+                onUpdate={() => { fetchProject(project.id); setFinanceRefresh(value => value + 1) }}
               />
             </CardContent>
           </Card>
+
+          {/* FIN-R01: obligations, allocation and revenue recognition */}
+          {canSeeFinances && <Card data-testid="project-finance-recognition">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileCheck className="size-4" />
+                Признание выручки по актам
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <FinanceRecognitionCard
+                key={`${project.id}:${financeRefresh}`}
+                projectId={project.id}
+                canRecord={isAdmin || isDirector || !!me?.roleCodes?.includes("accountant")}
+                onUpdate={() => fetchProject(project.id)}
+              />
+            </CardContent>
+          </Card>}
 
           {/* Designer Bonus (минимальный след, PROJ-13) */}
           {canSeeDesignerBonus && <Card data-testid="project-designer-bonus">
