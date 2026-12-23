@@ -24,3 +24,6 @@ Runtime `wip/fin-r01s1-b2` commit **`e80b7c097219853b77b2e09cbcadc6a0314be1ee`**
 
 ## Follow-up read-permission fix — runtime `e35774c59669be42c9a082d17dd60496c5b65a19`
 - Found integration mismatch: project page renders finance recognition card for all hasSection('finance') roles (incl. manager_designer, supply), but five GET list routes rejected anyone without canRecordFinance. GET now requires only logisticsActor('finance'); POST/reverse writes remain canRecordFinance-restricted. tsc exit0. No browser/API auth harness run; logic reviewed from ROLE_MATRIX.
+
+## Follow-up route permission tests — runtime `60b106a3aa6d53a6bc080f9dc0093fc3363d910e`
+- 4 tests with hoisted mocks: manager_designer finance reader GET obligations/cost-events200, non-writer POST obligation403 without mutation, accountant POST201. Targeted vitest4/4 PASS, tsc exit0. No live browser.
