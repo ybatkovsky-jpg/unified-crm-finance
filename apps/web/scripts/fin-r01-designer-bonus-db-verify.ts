@@ -7,6 +7,7 @@ import { designerBonuses } from '@/lib/db/designer-bonus'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { listPerformerLiabilities, settlePerformerLiability } from '@/lib/db/finance-liability'
 import { projectPayments } from '@/lib/db/project-payments'
+import { processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient(); const RUN = process.env.BONUS_RUN_ID || `bonus-${Date.now()}`; const now = new Date()
@@ -131,6 +132,20 @@ async function main() {
     assert(rows.length>=2&&rows.every(r=>r.status==='PROCESSED'&&r.attempts>=1&&r.lastError===null),'all outbox rows processed successfully')
     assert(rows.some(r=>r.dedupeKey.startsWith('designer-bonus-reconcile:project-payment:'))&&rows.some(r=>r.dedupeKey.startsWith('designer-bonus-reconcile:acceptance-sign:')),'both payment and sign events persisted')
     return `rows=${rows.length} PROCESSED; sign and payment topics present`
+  })
+  await check('BONUS-00g failed outbox item stays PENDING with attempts/lastError and succeeds on retry', async () => {
+    const id=`${RUN}-outbox-retry-test`
+    await root.financeOutbox.create({data:{id,topic:'DESIGNER_BONUS_RECONCILE',dedupeKey:`designer-bonus-reconcile:retry-test:${RUN}`,payload:{projectId:null,actorId:null,qualifiedAt:now.toISOString()}}})
+    const failed=await processPendingFinanceOutbox()
+    assert(failed.found===1&&failed.processed===0,'invalid payload processing fails')
+    const pending=await root.financeOutbox.findUniqueOrThrow({where:{id}})
+    assert(pending.status==='PENDING'&&pending.attempts===1&&!!pending.lastError&&pending.availableAt>now,'stays PENDING with attempts1 error and backoff')
+    await root.financeOutbox.update({where:{id},data:{payload:{projectId:p,actorId:actor.id,qualifiedAt:now.toISOString()},availableAt:new Date(0)}})
+    const retried=await processPendingFinanceOutbox()
+    assert(retried.found===1&&retried.processed===1,'retry succeeds')
+    const done=await root.financeOutbox.findUniqueOrThrow({where:{id}})
+    assert(done.status==='PROCESSED'&&done.attempts===2&&done.lastError===null&&!!done.processedAt,'processed with attempts2 and cleared error')
+    return 'failure kept task PENDING attempts1 lastError; corrected payload retried PROCESSED attempts2'
   })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)
