@@ -126,6 +126,12 @@ async function main() {
     assert(summary?.recognizedRevenueKopecks==='10000000'&&summary.recognizedCostKopecks==='10000'&&summary.grossProfitKopecks==='9990000','project total profit correct')
     return 'two allocations: bonus COGS10000 allocationId null, liability OPEN10000, project profit unaffected'
   })
+  await check('BONUS-00f transactional outbox rows from auto hooks are drained to PROCESSED', async () => {
+    const rows=await root.financeOutbox.findMany({where:{topic:'DESIGNER_BONUS_RECONCILE'}})
+    assert(rows.length>=2&&rows.every(r=>r.status==='PROCESSED'&&r.attempts>=1&&r.lastError===null),'all outbox rows processed successfully')
+    assert(rows.some(r=>r.dedupeKey.startsWith('designer-bonus-reconcile:project-payment:'))&&rows.some(r=>r.dedupeKey.startsWith('designer-bonus-reconcile:acceptance-sign:')),'both payment and sign events persisted')
+    return `rows=${rows.length} PROCESSED; sign and payment topics present`
+  })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)
     assert(earned.status === 'pending' && earned.paidAt === null, 'bonus remains pending before payout')

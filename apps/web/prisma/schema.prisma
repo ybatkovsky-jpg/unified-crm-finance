@@ -2427,3 +2427,19 @@ model FinancialCommand {
   @@index([scopeKind, scopeId])
   @@index([projectId, createdAt])
 }
+
+model FinanceOutbox {
+  id          String   @id
+  topic       String
+  dedupeKey   String   @unique
+  payload     Json
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  lastError   String?
+  availableAt DateTime @default(now()) @db.Timestamptz(6)
+  processedAt DateTime? @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([topic, status, availableAt])
+}

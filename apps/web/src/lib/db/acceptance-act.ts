@@ -11,6 +11,7 @@ import {lockFinancialWriter} from './financial-lock-order'
 import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognition'
 import {releaseWipForSignedAct} from './finance-cost'
 import {reconcileDesignerBonusAfterCommit,tryEarnDesignerBonusInTx} from './designer-bonus'
+import {enqueueDesignerBonusReconcile,processPendingFinanceOutbox} from './finance-outbox'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -154,9 +155,11 @@ export class AcceptanceActRepository{
     await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
     await releaseWipForSignedAct(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
     await tryEarnDesignerBonusInTx(tx,act.projectId,actor.id)
+    await enqueueDesignerBonusReconcile(tx,{projectId:act.projectId,actorId:actor.id,eventKey:`acceptance-sign:${id}`,qualifiedAt:now})
     return signed
    },{isolationLevel:'ReadCommitted'})
     await reconcileDesignerBonusAfterCommit(signed.projectId,actor.id)
+    await processPendingFinanceOutbox()
     return signed
   }catch(e){mapRecognitionError(e)}
  }
