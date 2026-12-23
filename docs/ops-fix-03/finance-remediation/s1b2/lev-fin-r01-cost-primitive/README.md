@@ -54,3 +54,6 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 
 ## Follow-up UI eligibility after unwind — runtime `66ae32443945d7f1c82efe8bcef5ab6b3287f252`
 - UI isCostReversible now mirrors backend: ignores release-original recognition rows that already have REVERSAL rows. Button hidden while active released chain, visible again after revenue reversal reversed release rows so original cost can be fully unwound. tsc exit0, targeted16/16, Next build exit0. Browser click for this path not run.
+
+## Follow-up OWNER-FREEZE-04 policy guard — runtime commit 84c03ab6
+- Generic manual recordCost rejects costClass DESIGNER_BONUS conflict (dedicated earned event after acceptance/full payment required). WIP release and revenue-reversal release selectors exclude DESIGNER_BONUS safeguard. Cost harness adds COST-00/00b no event/command, passes13/13; tsc exit0. Dedicated DesignerBonusEarned/liability flow remains future R03.
