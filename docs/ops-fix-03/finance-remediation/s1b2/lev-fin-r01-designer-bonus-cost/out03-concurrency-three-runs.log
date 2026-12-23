@@ -1,0 +1,15 @@
+run1 exit=0
+{"run":"autoout1","fulfilled":2,"rejected":0,"bonusStatus":"pending","eventCount":1,"recognitionCount":1,"liabilityCount":1,"liabilityStatus":"OPEN","outstanding":"10000","ledgerKinds":["ACCRUE"]}
+AUTO_DB_VERIFY PASS exactly one OPEN accrual after concurrent sign+payment
+
+
+run2 exit=0
+{"run":"autoout2","fulfilled":2,"rejected":0,"bonusStatus":"pending","eventCount":1,"recognitionCount":1,"liabilityCount":1,"liabilityStatus":"OPEN","outstanding":"10000","ledgerKinds":["ACCRUE"]}
+AUTO_DB_VERIFY PASS exactly one OPEN accrual after concurrent sign+payment
+
+
+run3 exit=0
+{"run":"autoout3","fulfilled":2,"rejected":0,"bonusStatus":"pending","eventCount":1,"recognitionCount":1,"liabilityCount":1,"liabilityStatus":"OPEN","outstanding":"10000","ledgerKinds":["ACCRUE"]}
+AUTO_DB_VERIFY PASS exactly one OPEN accrual after concurrent sign+payment
+
+
