@@ -7,8 +7,7 @@ type Params = { params: Promise<{ id: string }> }
 
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
-    const actor = await logisticsActor('finance')
-    if (!canRecordFinance(actor)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    await logisticsActor('finance')
     const { id } = await params
     return NextResponse.json({ data: await financeRecognition.listAllocations(id) })
   } catch (e) {
