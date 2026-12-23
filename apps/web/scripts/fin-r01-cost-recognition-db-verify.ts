@@ -4,6 +4,7 @@ import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
 import { financeCost, postSingleAllocationOperationalCost } from '@/lib/db/finance-cost'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
+import { deliveries } from '@/lib/db/deliveries'
 import { disconnectPrisma } from '@/lib/db/prisma'
 
 const root = new PrismaClient()
@@ -152,6 +153,20 @@ async function main() {
     const summary = await getProjectFinancialResult(p)
     assert(summary?.recognizedCostKopecks === '1500000' && summary.wipKopecks === '0', 'result includes operational cost')
     return `event=${firstId.slice(0, 8)} COGS1500000; replay same id`
+  })
+
+  await check('COST-11 real DELIVERY delivered transition posts its cost to COGS on single-allocation project', async () => {
+    const supplierId = `${RUN}-supplier`, deliveryId = `${RUN}-delivery`
+    await root.counterparty.create({ data: { id: supplierId, name: 'Cost verify supplier', type: 'supplier', updatedAt: now } })
+    await root.delivery.create({ data: { id: deliveryId, projectId: p, supplierId, status: 'pending', cost: '2500.00', updatedAt: now } })
+    const updated = await deliveries.transitionStatus(deliveryId, 'delivered', actor)
+    assert(updated.status === 'delivered' && !!updated.actualDate, 'delivery transitioned delivered')
+    const event = await root.costEvent.findFirst({ where: { projectId: p, sourceType: 'DELIVERY_PERFORMED', sourceId: deliveryId }, include: { costRecognitions: true } })
+    assert(event && event.costClass === 'DELIVERY' && event.amountKopecks === 250000n && event.allocationId === al.id, 'delivery cost event 250000 on unambiguous allocation')
+    assert(event.costRecognitions.length === 1 && event.costRecognitions[0].amountKopecks === 250000n, 'one recognition')
+    const summary = await getProjectFinancialResult(p)
+    assert(summary?.recognizedCostKopecks === '1750000' && summary.wipKopecks === '0', 'result includes installation1500000+delivery250000=1750000')
+    return `delivery=${deliveryId.slice(0, 12)} status delivered; COGS250000; result COGS1750000`
   })
 
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
