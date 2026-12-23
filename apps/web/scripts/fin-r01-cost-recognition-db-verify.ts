@@ -1,0 +1,74 @@
+/** FIN-R01 cost/WIP primitive real-PG verification. Use disposable DATABASE_URL. */
+import { PrismaClient } from '@prisma/client'
+import { acceptanceActs } from '@/lib/db/acceptance-act'
+import { financeRecognition } from '@/lib/db/finance-recognition'
+import { financeCost } from '@/lib/db/finance-cost'
+import { disconnectPrisma } from '@/lib/db/prisma'
+
+const root = new PrismaClient()
+const RUN = process.env.COST_RUN_ID || `cost-${Date.now()}`
+const now = new Date(); const actor: any = { id: `${RUN}-admin`, email: `${RUN}@invalid`, name: 'Cost verify', roleCodes: ['admin'], isActive: true }
+let pass = 0, fail = 0; const failures: string[] = []; let seq = 0
+const key = (tag: string) => `${RUN}-${tag}-${String(++seq).padStart(4, '0')}-idem-key`
+function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('ASSERT: ' + m) }
+function et(e: any) { return `${e?.code || ''} ${e?.message || e}`.replace(/\s+/g, ' ').slice(0, 600) }
+function ok(label: string, detail = '') { pass++; console.log(`COST_PASS ${label}${detail ? ' :: ' + detail : ''}`) }
+function bad(label: string, detail: string) { fail++; failures.push(label + ' :: ' + detail); console.log(`COST_FAIL ${label} :: ${detail}`) }
+async function check(label: string, fn: () => Promise<string | void>) { try { const d = await fn(); ok(label, d || '') } catch (e) { bad(label, et(e)) } }
+async function reject(label: string, fn: () => Promise<unknown>, token: string) { try { await fn(); bad(label, 'EXPECTED_REJECTION_NOT_RAISED') } catch (e) { const t = et(e); if (t.includes(token)) ok(label, t); else bad(label, t) } }
+
+async function main() {
+  console.log(`COST_DB_VERIFY START run=${RUN}`)
+  await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  const contactId = `${RUN}-contact`, p = `${RUN}-project`, contractId = `${p}-contract`
+  await root.contact.create({ data: { id: contactId, type: 'company', companyName: 'Cost customer', updatedAt: now } })
+  await root.contract.create({ data: { id: contractId, number: `NUM-${RUN}`, contactId, title: 'Cost verify', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: p, externalNumber: `EXT-${RUN}`, name: 'Cost verify', contractId, contactId, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
+  const act = await acceptanceActs.create(p, {}, actor)
+  const ob = await financeRecognition.createObligation(p, { code: 'OB-COST', amountKopecks: '10000000' }, actor)
+  const al = await financeRecognition.createAllocation(p, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '10000000' }, actor)
+  const m1key = key('MATERIALS'); let materialId = ''
+
+  await check('COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command', async () => {
+    const r = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
+    assert(!r.replayed && r.data.event.amountKopecks === '9000000' && r.data.event.entryType === 'ORIGINAL', 'event serialized positive original')
+    assert(r.data.recognitions.length === 1 && r.data.recognitions[0].location === 'WIP' && r.data.recognitions[0].amountKopecks === '9000000', 'WIP recognition positive')
+    assert(r.data.recognitions[0].entryType === 'ORIGINAL' && r.data.recognitions[0].revenueRecognitionId === null, 'original before act')
+    materialId = r.data.event.id
+    const cmd = await root.financialCommand.findFirst({ where: { projectId: p, commandType: 'RECORD_COST' } })
+    assert(cmd?.status === 'POSTED' && cmd.resultId === r.data.recognitions[0].id, 'command POSTED result recognition id')
+    return `event=${materialId.slice(0, 8)}; WIP=9000000; command POSTED`
+  })
+
+  await check('COST-02 same idempotency key/hash replays same event, changed hash rejected', async () => {
+    const replay = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
+    assert(replay.replayed && replay.data.event.id === materialId, 'same event replay')
+    assert(await root.costEvent.count({ where: { projectId: p } }) === 1, 'one cost event row')
+    await reject('COST-02 changed amount under same key rejected', () => financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000001' }, actor), 'Ключ идемпотентности уже использован')
+    return 'replay same id; changed payload conflict'
+  })
+
+  await check('COST-03 sign acceptance act posts revenue; subsequent cost on signed act posts COGS not WIP', async () => {
+    await acceptanceActs.sign(act.data.id, {}, actor)
+    assert(await root.revenueRecognition.count({ where: { projectId: p } }) === 1, 'revenue original exists')
+    const r = await financeCost.recordCost(p, key('DELIVERY'), { allocationId: al.id, costClass: 'DELIVERY', sourceType: 'DELIVERY_PERFORMED', sourceId: 'delivery-001', amountKopecks: '1500000' }, actor)
+    assert(r.data.recognitions[0].location === 'COGS' && r.data.recognitions[0].amountKopecks === '1500000', 'signed act immediate COGS')
+    const rows = await financeCost.listCostRecognitions(p)
+    assert(rows.length === 2 && rows[0].location === 'WIP' && rows[1].location === 'COGS', 'ordered cost recognitions WIP,COGS')
+    return 'pre-sign MATERIALS=WIP9000000; post-sign DELIVERY=COGS1500000'
+  })
+
+  await reject('COST-04 duplicate original source with new key rejected by natural uniqueness', () => financeCost.recordCost(p, key('DUP'), { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor), 'Источник затрат уже проведён')
+
+  await check('COST-05 after rejected duplicates database has exactly two events/recognitions', async () => {
+    assert(await root.costEvent.count({ where: { projectId: p } }) === 2, 'events2')
+    assert(await root.costRecognition.count({ where: { projectId: p } }) === 2, 'recognitions2')
+    assert((await financeCost.listCostEvents(p)).length === 2, 'list events2 with recognitions')
+    return 'events2; recognitions2'
+  })
+
+  console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
+  if (failures.length) { console.log('FAILURES:'); failures.forEach(f => console.log(' - ' + f)) }
+  if (fail) process.exitCode = 1
+}
+main().catch(e => { console.error('COST_DB_VERIFY_FATAL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

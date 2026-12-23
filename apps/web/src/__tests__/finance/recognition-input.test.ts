@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   parseAllocationInput,
+  parseCostInput,
   parseFinanceIdempotencyKey,
   parseObligationInput,
   parseReversalInput,
@@ -48,6 +49,19 @@ describe('finance recognition input', () => {
     for (const value of ['', 'short', 'has space in key 123', 'ключ-кириллица-12345', 'a'.repeat(129)]) {
       expect(() => parseFinanceIdempotencyKey(value)).toThrow()
     }
+  })
+
+  it('parses cost event with allowed enum values and positive integer revision/kopecks', () => {
+    expect(parseCostInput({ allocationId: ' al ', costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: ' src ', amountKopecks: '9000000' }))
+      .toEqual({ allocationId: 'al', costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'src', sourceRevision: 1, amountKopecks: 9000000n, businessDate: undefined })
+    expect(parseCostInput({ allocationId: 'al', costClass: 'DELIVERY', sourceType: 'DELIVERY_PERFORMED', sourceId: 's2', sourceRevision: 2, amountKopecks: 100, businessDate: '2026-12-23' }).sourceRevision).toBe(2)
+    for (const bad of [
+      { allocationId: '', costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 's', amountKopecks: 1 },
+      { allocationId: 'a', costClass: 'BAD', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 's', amountKopecks: 1 },
+      { allocationId: 'a', costClass: 'MATERIALS', sourceType: 'BAD', sourceId: 's', amountKopecks: 1 },
+      { allocationId: 'a', costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 's', amountKopecks: 1, sourceRevision: 0 },
+      { allocationId: 'a', costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 's', amountKopecks: -1 },
+    ]) expect(() => parseCostInput(bad)).toThrow()
   })
 })
 

@@ -81,6 +81,42 @@ export function parseReversalInput(value: unknown) {
   }
 }
 
+export const FINANCE_COST_CLASSES = [
+  'MATERIALS', 'DELIVERY', 'INSTALLATION', 'DESIGNER_BONUS', 'DIRECT_LABOR',
+  'CLAIM_MATERIAL', 'CLAIM_WORK', 'WARRANTY', 'SCRAP', 'OTHER_APPROVED',
+] as const
+
+export const FINANCE_COST_SOURCE_TYPES = [
+  'MATERIAL_CONSUMPTION', 'DELIVERY_PERFORMED', 'INSTALLATION_PERFORMED',
+  'DESIGNER_BONUS_EARNED', 'DIRECT_LABOR_TIME', 'CLAIM_COST', 'SCRAP', 'OTHER_APPROVED',
+] as const
+
+export function parseCostInput(value: unknown) {
+  const b = object(value)
+  rejectUnknown(b, ['allocationId', 'costClass', 'sourceType', 'sourceId', 'sourceRevision', 'amountKopecks', 'businessDate'])
+  const allocationId = typeof b.allocationId === 'string' ? b.allocationId.trim() : ''
+  if (!allocationId || allocationId.length > 128) throw new ValidationError('Укажите распределение затрат по акту.')
+  if (!FINANCE_COST_CLASSES.includes(b.costClass as typeof FINANCE_COST_CLASSES[number])) {
+    throw new ValidationError('Некорректный класс затрат.')
+  }
+  if (!FINANCE_COST_SOURCE_TYPES.includes(b.sourceType as typeof FINANCE_COST_SOURCE_TYPES[number])) {
+    throw new ValidationError('Некорректный источник затрат.')
+  }
+  const sourceId = typeof b.sourceId === 'string' ? b.sourceId.trim() : ''
+  if (!sourceId || sourceId.length > 200) throw new ValidationError('Укажите идентификатор источника затрат (до 200 символов).')
+  const sourceRevision = b.sourceRevision === undefined ? 1 : b.sourceRevision
+  if (typeof sourceRevision !== 'number' || !Number.isSafeInteger(sourceRevision) || sourceRevision < 1) {
+    throw new ValidationError('Версия источника затрат должна быть положительным целым числом.')
+  }
+  return {
+    allocationId, costClass: b.costClass as typeof FINANCE_COST_CLASSES[number],
+    sourceType: b.sourceType as typeof FINANCE_COST_SOURCE_TYPES[number],
+    sourceId, sourceRevision,
+    amountKopecks: parsePositiveKopecks(b.amountKopecks, 'Сумма затрат'),
+    businessDate: b.businessDate === undefined ? undefined : b.businessDate,
+  }
+}
+
 /** Idempotency-Key for financial commands: same alphabet/length as acceptance act creation. */
 export function parseFinanceIdempotencyKey(value: unknown): string {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{16,128}$/.test(value)) {
