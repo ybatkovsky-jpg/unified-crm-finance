@@ -3,6 +3,7 @@ import { initializeInventoryValuation, postInventoryIssue, postInventoryReceipt,
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { warehouse } from '@/lib/db/warehouse'
 const root=new PrismaClient(); const RUN=process.env.INV_RUN_ID||`inv-basic-${Date.now()}`; const now=new Date(); const M=1_000_000n
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(m)}
 async function main(){
@@ -49,6 +50,15 @@ async function main(){
   await root.$transaction(async tx=>{await tx.warehouseItem.update({where:{id:fracId},data:{quantity:2-i,availableQty:2-i,updatedAt:new Date()}});const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-frac-out-${i}`,warehouseItemId:fracId,type:'out',quantity:1}});const r=await postInventoryIssue(tx as any,{warehouseItemId:fracId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-frac-out-key-${i}`,businessDate:now});issued.push(-(await tx.inventoryValuationLedger.findUniqueOrThrow({where:{id:r.ledgerId}})).valueDeltaKopecks)})
  }
  const fv=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:fracId}});assert(issued.join(',')==='33,34,33'&&fv.quantityMicros===0n&&fv.valueKopecks===0n,'fractional sequential issue33/34/33 residual0')
+ // Integration: existing warehouse.applyTransaction with active valuation and preclaim before item lock.
+ const intId=`${RUN}-integrated-item`;await root.warehouseItem.create({data:{id:intId,name:`INV integrated ${RUN}`,article:`${RUN}-int`,quantity:100,reservedQty:0,availableQty:100,updatedAt:now}})
+ await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:intId,actorId,entryKey:`${RUN}-int-opening-0001`,quantityMicros:100n*M,valueKopecks:5_000_000n}))
+ await warehouse.applyTransaction(intId,{type:'in',quantity:50,notes:'FIN-B1 valued receipt'},undefined,undefined,undefined,undefined,{actorId,valuation:{entryKey:`${RUN}-int-receipt-0001`,valueKopecks:4_000_000n,businessDate:now}})
+ await warehouse.applyTransaction(intId,{type:'out',quantity:60,notes:'FIN-B1 valued issue'},undefined,undefined,undefined,undefined,{actorId,valuation:{entryKey:`${RUN}-int-issue-0001`,businessDate:now}})
+ const iv=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:intId},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
+ const wi=await root.warehouseItem.findUniqueOrThrow({where:{id:intId}})
+ assert(wi.quantity===90&&wi.availableQty===90&&iv.quantityMicros===90n*M&&iv.valueKopecks===5_400_000n,'warehouse.applyTransaction integrated valued receipt+issue')
+ assert(iv.ledgerRows.length===3&&iv.ledgerRows[2].warehouseTransactionId!==null&&iv.ledgerRows[2].kind==='ISSUE'&&iv.ledgerRows[2].valueDeltaKopecks===-3_600_000n,'integrated ledger linked to warehouse movements')
  console.log(JSON.stringify({run:RUN,opening:opening.replayed,receipt:rec.replayed,receiptReplay:replay.replayed,issue:iss.replayed,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),ledger:rows.map(r=>({kind:r.kind,q:r.quantityDeltaMicros.toString(),v:r.valueDeltaKopecks.toString(),afterQ:r.quantityAfterMicros.toString(),afterV:r.valueAfterKopecks.toString()})),commands:await root.financialCommand.count({where:{actorId,status:'POSTED'}})}))
  console.log('FIN_B1_INV_BASIC PASS')
 }

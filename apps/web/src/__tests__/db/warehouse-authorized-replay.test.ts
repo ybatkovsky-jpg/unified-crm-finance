@@ -1,13 +1,13 @@
 import {createHash} from 'node:crypto'
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 vi.hoisted(()=>{process.env.AUTH_SECRET ??= 'warehouse-replay-unit-test-only-secret'})
-const m=vi.hoisted(()=>({transaction:vi.fn(),query:vi.fn(),lookup:vi.fn(),movement:vi.fn(),stock:vi.fn(),write:vi.fn(),session:vi.fn(),object:vi.fn()}))
+const m=vi.hoisted(()=>({transaction:vi.fn(),query:vi.fn(),lookup:vi.fn(),movement:vi.fn(),stock:vi.fn(),write:vi.fn(),session:vi.fn(),object:vi.fn(),valuation:vi.fn()}))
 vi.mock('@/lib/db/prisma',()=>({prisma:{$transaction:m.transaction}}))
 import {warehouse} from '@/lib/db/warehouse'
 const input={type:'out' as const,quantity:1,bomItemId:'b',productionId:'p'}
 const key='warehouse-replay-test-001'
 const hash=createHash('sha256').update(JSON.stringify({warehouseItemId:'w',...input,notes:null})).digest('hex')
-const tx={$queryRaw:m.query,warehouseOperationIdempotency:{findUnique:m.lookup,create:m.write},warehouseTransaction:{findUnique:m.movement,create:m.write},warehouseItem:{findUnique:m.stock,update:m.write}}
+const tx={$queryRaw:m.query,inventoryValuation:{findUnique:m.valuation},warehouseOperationIdempotency:{findUnique:m.lookup,create:m.write},warehouseTransaction:{findUnique:m.movement,create:m.write},warehouseItem:{findUnique:m.stock,update:m.write}}
 function call(quantity=1,idempotencyKey=key){
  return warehouse.applyTransaction('w',{...input,quantity},undefined,undefined,undefined,undefined,{actorId:'actor',idempotencyKey,authorizeSession:m.session,authorizeObject:m.object})
 }
@@ -17,6 +17,7 @@ beforeEach(()=>{
  m.lookup.mockResolvedValue({requestHash:hash,transactionId:'movement'})
  m.movement.mockResolvedValue({id:'movement'})
  m.stock.mockResolvedValue({id:'w'})
+ m.valuation.mockResolvedValue(null)
 })
 describe('actual warehouse repository authorized replay',()=>{
  it('returns same movement for same key and payload without writes',async()=>{
