@@ -23,3 +23,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round124 fractional/full-depletion realPG — runtime85298f18
 - FreshDB92 scenario PASS incl second item OPENING3 units for100kopecks then sequential3 ISSUE→ledger values33,34,33 and final0 micros/0 kopecks. All prior constraint/replay/closed tests pass;7 POSTED commands. Still WIP no warehouse.applyTransaction integration/concurrency/full INV01-20.
+
+## Round126 full Vitest on WIP service/schema
+- Runtime85298f18 wip FIN-B branch full npm test exit0:140 files passed/7 skipped,1708 tests passed/10 skipped/0 failed. This is repo unit regression only; real-PG basic INV script separately PASS. B1 not yet integrated/approved.
