@@ -121,7 +121,18 @@ async function main() {
   assert(r2.every(x=>x.status==='fulfilled')&&l02Events===1,'LOCK-02 worker/earn one cost event')
   assert(l02liab.status==='OPEN'&&l02liab.outstandingKopecks===10000n&&l02liab.ledgerRows.length===1&&l02Tasks===1,'LOCK-02 one OPEN liability/ACCRUE, one task processed')
   assert((await root.designerBonus.findUniqueOrThrow({where:{id:l02.bonusId}})).status==='pending','LOCK-02 manual earn did not mark paid')
+  // LOCK-10: identical external settlement key on two different project liabilities concurrently.
+  const sameCrossKey=`${RUN}-lock10-shared-key-0001`
+  const r10=await Promise.allSettled([
+    settlePerformerLiability(l01liab.id,sameCrossKey,{amountKopecks:'3000'},actor),
+    settlePerformerLiability(l02liab.id,sameCrossKey,{amountKopecks:'3000'},actor),
+  ])
+  const l10a=await root.performerLiability.findUniqueOrThrow({where:{id:l01liab.id},include:{ledgerRows:true}})
+  const l10b=await root.performerLiability.findUniqueOrThrow({where:{id:l02liab.id},include:{ledgerRows:true}})
+  assert(r10.every(x=>x.status==='fulfilled'),'LOCK-10 both different-project settlements fulfill with same external key')
+  assert(l10a.status==='PARTIAL'&&l10a.outstandingKopecks===7000n&&l10b.status==='PARTIAL'&&l10b.outstandingKopecks===7000n,'LOCK-10 each outstanding7000 independently')
+  assert(l10a.ledgerRows.length===2&&l10b.ledgerRows.length===2,'LOCK-10 each has ACCRUE plus own SETTLE−3000')
   assert(await root.financialCommand.count({where:{status:'IN_PROGRESS'}})===0,'no IN_PROGRESS after all matrix locks')
-  console.log('FIN_A_LOCK_MATRIX_01_02_03_04_05_06 PASS')
+  console.log('FIN_A_LOCK_MATRIX_01_02_03_04_05_06_10 PASS')
 }
 main().catch(e => { console.error('FIN_A_LOCK_MATRIX_05_06 FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
