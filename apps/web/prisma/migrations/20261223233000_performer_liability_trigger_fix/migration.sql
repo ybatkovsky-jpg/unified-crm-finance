@@ -1,5 +1,6 @@
 -- Vera round65: deferred balance trigger must read the current liability row at execution time,
 -- not the potentially intermediate NEW tuple from an earlier UPDATE in the same transaction.
+BEGIN;
 CREATE OR REPLACE FUNCTION finance_performer_liability_balance_check()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -31,3 +32,4 @@ ALTER TABLE "PerformerLiabilityLedger" ENABLE TRIGGER finance_performer_ledger_a
 
 CREATE UNIQUE INDEX "PerformerLiabilityLedger_liabilityId_sequence_key"
   ON "PerformerLiabilityLedger"("liabilityId", "sequence");
+COMMIT;

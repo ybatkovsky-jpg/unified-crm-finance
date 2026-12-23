@@ -15,7 +15,7 @@ import { NotFoundError, ValidationError, ConflictError } from './errors';
 import { validBudgetAmount } from './budget-validation';
 import { validPaymentDate } from './cashflow-validation';
 import { reconcileDesignerBonusAfterCommit, tryEarnDesignerBonusInTx } from './designer-bonus';
-import { enqueueDesignerBonusReconcile, processPendingFinanceOutbox } from './finance-outbox';
+import { enqueueDesignerBonusReconcile, processPendingFinanceOutboxAfterCommit } from './finance-outbox';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
@@ -192,7 +192,7 @@ export class ProjectPaymentRepository {
       return updated;
     });
     await reconcileDesignerBonusAfterCommit(updated.projectId,actorId);
-    await processPendingFinanceOutbox();
+    await processPendingFinanceOutboxAfterCommit();
     return updated;
   }
 

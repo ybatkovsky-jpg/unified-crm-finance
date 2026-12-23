@@ -29,7 +29,7 @@ async function processOne(id: string): Promise<boolean> {
       await lockFinancialWriter(tx)
       await tx.$queryRaw`SELECT id FROM "FinanceOutbox" WHERE id=${id} FOR UPDATE`
       const item = await tx.financeOutbox.findUnique({ where: { id } })
-      if (!item || item.status !== 'PENDING' || item.topic !== DESIGNER_BONUS_RECONCILE_TOPIC) return false
+      if (!item || item.status !== 'PENDING' || item.topic !== DESIGNER_BONUS_RECONCILE_TOPIC || item.availableAt > new Date()) return false
       const payload = item.payload as unknown as DesignerBonusOutboxPayload
       if (!payload?.projectId || !payload?.actorId) throw new Error('Invalid designer-bonus outbox payload')
       await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${payload.projectId} FOR UPDATE`
@@ -41,8 +41,8 @@ async function processOne(id: string): Promise<boolean> {
     }, { isolationLevel: 'ReadCommitted' })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    await prisma.financeOutbox.update({
-      where: { id }, data: { status: 'PENDING', attempts: { increment: 1 }, lastError: message.slice(0, 1000), availableAt: new Date(Date.now() + 1000) },
+    await prisma.financeOutbox.updateMany({
+      where: { id, status: 'PENDING' }, data: { attempts: { increment: 1 }, lastError: message.slice(0, 1000), availableAt: new Date(Date.now() + 1000) },
     }).catch(() => undefined)
     console.error('[finance] designer bonus outbox item failed', { id, message: message.slice(0, 500) })
     return false
@@ -58,4 +58,14 @@ export async function processPendingFinanceOutbox(limit = 100) {
   let processed = 0
   for (const item of items) if (await processOne(item.id)) processed++
   return { found: items.length, processed }
+}
+
+/** OUT-04: never let delivery/outbox failure change the already-committed business operation outcome. */
+export async function processPendingFinanceOutboxAfterCommit(limit = 100) {
+  try {
+    return await processPendingFinanceOutbox(limit)
+  } catch (error) {
+    console.error('[finance] outbox fast-path drain failed after commit', error)
+    return { found: 0, processed: 0 }
+  }
 }
