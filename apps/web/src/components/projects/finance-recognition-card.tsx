@@ -39,6 +39,18 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
+function isCostReversible(e: CostEventData): boolean {
+  if (e.entryType !== "ORIGINAL") return false
+  if (e.costRecognitions.some(r => r.entryType === "REVERSAL" && r.reversalOfId === e.id)) return false
+  const reversedRecognitionIds = new Set(
+    e.costRecognitions.filter(r => r.entryType === "REVERSAL" && r.reversalOfId).map(r => r.reversalOfId!)
+  )
+  return !e.costRecognitions.some(r =>
+    r.entryType === "ORIGINAL" && !reversedRecognitionIds.has(r.id) &&
+    (r.revenueRecognitionId !== null || (r.location === "WIP" && BigInt(r.amountKopecks) < 0n))
+  )
+}
+
 export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props) {
   const [obligations, setObligations] = useState<ContractObligationData[]>([])
   const [allocations, setAllocations] = useState<AcceptanceAllocationData[]>([])
@@ -237,10 +249,7 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
                       <span><span className="font-mono">{e.costClass}</span>{" · "}{e.sourceType} / {e.sourceId} · <strong>{formatKopecks(e.amountKopecks)}</strong> · {e.businessDate}</span>
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground">{e.costRecognitions.map(r => `${r.location}: ${formatKopecks(r.amountKopecks)}`).join(" · ")}</span>
-                        {canRecord && e.entryType === "ORIGINAL"
-                          && !costEvents.some(x => x.entryType === "REVERSAL" && x.reversalOfId === e.id)
-                          && !e.costRecognitions.some(r => r.revenueRecognitionId !== null || (r.location === "WIP" && BigInt(r.amountKopecks) < 0n))
-                          && reversingCostId !== e.id && (
+                        {canRecord && isCostReversible(e) && reversingCostId !== e.id && (
                           <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReversingCostId(e.id); setReverseCostReason("") }}>Сторнировать затрату</Button>
                         )}
                       </div>
