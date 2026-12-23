@@ -57,3 +57,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 ## Follow-up EARN-03/04 — runtime `d39470d3793dc3b6cc79239b7f1209bb0ee6d07a`
 - EARN-03: ensureDesignerBonusEarned finds allocation candidates for project (take2); links bonus only when exactly1 allocation, otherwise CostEvent/CostRecognition allocationId null project-level direct expense. Single-allocation behavior retained. RealPG BONUS-00e: multi-allocation project two signed acts (two allocations4m+6m), revenue10m, bonus100RUB earned -> COGS10000 allocationId null, OPEN liability10000, project gross9990000. Harness14/14 PASS.
 - EARN-04: earn/markPaid/tryEarn use toKopecks bigint for contract and confirmed income totals/comparisons; Number only for audit display rubles. tsc exit0. Still pending EARN-01 refunds netting; AUTO-05/12 real concurrency; single accrual service/lock order; full Vitest/build after d39470d3.
+
+## Follow-up full regression after Vera65 fixes/EARN03-04 — runtime `d39470d3793dc3b6cc79239b7f1209bb0ee6d07a`
+- Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0. tsc exit0. RealPG freshDB88 harness14/14 PASS. Logs vitest-full-after-vera65-fixes.log,next-build-after-vera65-fixes.log.
