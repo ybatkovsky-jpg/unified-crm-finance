@@ -47,3 +47,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up both auto-earn orders verified — runtime hooks1ab937cf, test-only afc513ac
 - Harness BONUS-00b second project: pending bonus50RUB, one draft act with allocation5,000,000 kopecks, confirmed income50000RUB created before signature. Before sign no bonus CostEvent. Real acceptanceActs.sign signs act -> sign hook auto-earns: one COGS DESIGNER_BONUS_EARNED5000, OPEN liability outstanding5000 with ACCRUE only, bonus remains pending. RealPG freshDB87 harness11/11 PASS; BONUS-00 payment-after-sign and BONUS-00b sign-after-payment both verified. tsc exit0. DB/role cleaned. Manual transactions.create/update income beyond projectPayments still not auto-earn hooked (explicit UI/API fallback remains).
+
+## Follow-up full regression after auto-earn hooks — runtime hooks1ab937cf, test-only afc513ac
+- Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0. RealPG freshDB87 harness11/11 PASS both condition orders. tsc exit0. Logs vitest-full-after-auto-earn.log,next-build-after-auto-earn.log.
