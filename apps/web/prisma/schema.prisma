@@ -247,6 +247,7 @@ model Contract {
   ContractVersion  ContractVersion[]
   Deal             Deal?             @relation(fields: [dealId], references: [id])
   ChangeOrder      ChangeOrder[]
+  financeObligations ContractObligation[]
 
   @@index([dealId])
   @@index([status])
@@ -713,6 +714,11 @@ model Project {
   Deal                 Deal?                  @relation(fields: [dealId], references: [id])
   AcceptanceAct        AcceptanceAct?
   DesignerBonus        DesignerBonus?
+  financeObligations   ContractObligation[]
+  financeRevenueRecognitions RevenueRecognition[]
+  financeCostEvents    CostEvent[]
+  financeCostRecognitions CostRecognition[]
+  financeCommands      FinancialCommand[]
 
   @@index([contractId])
   @@index([dealId])
@@ -742,6 +748,8 @@ model AcceptanceAct {
   Project    Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   SignedBy   User?       @relation("AcceptanceAct_SignedBy", fields: [signedById], references: [id])
   ActFile    FileEntity? @relation("AcceptanceAct_ActFile", fields: [actFileId], references: [id], onDelete: Restrict)
+  financeAllocations AcceptanceAllocation[]
+  financeRevenueRecognitions RevenueRecognition[]
 
   @@index([projectId])
   @@index([status])
@@ -1468,6 +1476,7 @@ model User {
   GoogleCalendarConnection                          GoogleCalendarConnection?
   LearningAssignment                                LearningAssignment[]
   TaskCalendarEvent                                 TaskCalendarEvent[]
+  financeCommands                                   FinancialCommand[]
 
   @@index([deletedAt])
   @@index([isActive])
@@ -2149,4 +2158,199 @@ model ProductionMaterialAllocationHistory {
   operation String
   allocation ProductionMaterialAllocation @relation(fields: [productionId, bomItemId], references: [productionId, bomItemId], onDelete: Restrict, onUpdate: Restrict)
   @@index([productionId, bomItemId, id], map: "allocation_history_production_bom_id_idx")
+}
+
+// FIN-R01S1-B1 additive finance foundation (design contract; runtime activation HOLD).
+enum FinanceEntryType {
+  ORIGINAL
+  REVERSAL
+}
+
+enum FinanceCostClass {
+  MATERIALS
+  DELIVERY
+  INSTALLATION
+  DESIGNER_BONUS
+  DIRECT_LABOR
+  CLAIM_MATERIAL
+  CLAIM_WORK
+  WARRANTY
+  SCRAP
+  OTHER_APPROVED
+}
+
+enum FinanceCostSourceType {
+  MATERIAL_CONSUMPTION
+  DELIVERY_PERFORMED
+  INSTALLATION_PERFORMED
+  DESIGNER_BONUS_EARNED
+  DIRECT_LABOR_TIME
+  CLAIM_COST
+  SCRAP
+  OTHER_APPROVED
+}
+
+enum FinanceCostLocation {
+  WIP
+  COGS
+}
+
+enum FinanceCommandStatus {
+  IN_PROGRESS
+  POSTED
+}
+
+model ContractObligation {
+  id            String                 @id
+  contractId    String
+  projectId     String
+  code          String
+  title         String?
+  amountKopecks BigInt
+  currency      String                 @default("RUB")
+  status        String                 @default("OPEN")
+  createdAt     DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime               @updatedAt @db.Timestamptz(6)
+  contract      Contract               @relation(fields: [contractId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project       Project                @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocations   AcceptanceAllocation[]
+
+  @@unique([contractId, code])
+  @@index([projectId, status])
+}
+
+model AcceptanceAllocation {
+  id                  String               @id
+  acceptanceActId     String
+  obligationId        String
+  amountKopecks       BigInt
+  scopeDescription    String?
+  createdAt           DateTime             @default(now()) @db.Timestamptz(6)
+  acceptanceAct       AcceptanceAct        @relation(fields: [acceptanceActId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  obligation          ContractObligation   @relation(fields: [obligationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revenueRecognitions RevenueRecognition[]
+  costEvents          CostEvent[]
+  costRecognitions    CostRecognition[]
+
+  @@unique([acceptanceActId, obligationId])
+  @@index([obligationId])
+}
+
+model RevenueRecognition {
+  id                    String               @id
+  projectId             String
+  acceptanceActId       String
+  allocationId          String
+  recognitionGeneration Int                  @default(1)
+  amountKopecks         BigInt
+  entryType             FinanceEntryType
+  reversalOfId          String?              @unique
+  reasonCode            String?
+  businessDate          DateTime             @db.Date
+  periodKey             String               @db.Char(7)
+  occurredAt            DateTime             @db.Timestamptz(6)
+  commandKey            String
+  entryKey              String               @unique
+  createdAt             DateTime             @default(now()) @db.Timestamptz(6)
+  project               Project              @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  acceptanceAct         AcceptanceAct        @relation(fields: [acceptanceActId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation            AcceptanceAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command               FinancialCommand     @relation(fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf            RevenueRecognition?  @relation("RevenueRecognitionReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal              RevenueRecognition?  @relation("RevenueRecognitionReversal")
+  costRecognitions      CostRecognition[]
+
+  @@index([projectId, businessDate])
+  @@index([periodKey, projectId])
+  @@index([allocationId])
+  @@index([commandKey])
+}
+
+model CostEvent {
+  id               String                @id
+  projectId        String
+  allocationId     String?
+  costClass        FinanceCostClass
+  sourceType       FinanceCostSourceType
+  sourceId         String
+  sourceRevision   Int                   @default(1)
+  amountKopecks    BigInt
+  entryType        FinanceEntryType
+  reversalOfId     String?               @unique
+  occurredAt       DateTime              @db.Timestamptz(6)
+  businessDate     DateTime              @db.Date
+  periodKey        String                @db.Char(7)
+  commandKey       String
+  entryKey         String                @unique
+  createdAt        DateTime              @default(now()) @db.Timestamptz(6)
+  project          Project               @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation       AcceptanceAllocation? @relation(fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command          FinancialCommand      @relation(fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf       CostEvent?            @relation("CostEventReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal         CostEvent?            @relation("CostEventReversal")
+  costRecognitions CostRecognition[]
+
+  @@index([projectId, businessDate])
+  @@index([allocationId, sourceType, sourceId])
+  @@index([periodKey, projectId])
+  @@index([commandKey])
+  @@index([sourceType, sourceId, sourceRevision])
+}
+
+model CostRecognition {
+  id                   String                @id
+  costEventId          String
+  projectId            String
+  allocationId         String?
+  costClass            FinanceCostClass
+  location             FinanceCostLocation
+  amountKopecks        BigInt
+  entryType            FinanceEntryType
+  reversalOfId         String?               @unique
+  revenueRecognitionId String?
+  businessDate         DateTime              @db.Date
+  periodKey            String                @db.Char(7)
+  commandKey           String
+  entryKey             String                @unique
+  createdAt            DateTime              @default(now()) @db.Timestamptz(6)
+  costEvent            CostEvent             @relation(fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project              Project               @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation           AcceptanceAllocation? @relation(fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revenueRecognition   RevenueRecognition?   @relation(fields: [revenueRecognitionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command              FinancialCommand      @relation(fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf           CostRecognition?      @relation("CostRecognitionReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal             CostRecognition?      @relation("CostRecognitionReversal")
+
+  @@index([projectId, allocationId, location, businessDate])
+  @@index([periodKey, location, projectId])
+  @@index([costEventId])
+  @@index([revenueRecognitionId])
+  @@index([commandKey])
+}
+
+model FinancialCommand {
+  idempotencyKey      String               @id
+  commandType         String
+  actorId             String
+  scopeKind           String
+  scopeId             String?
+  projectId           String?
+  requestHash         String
+  status              FinanceCommandStatus @default(IN_PROGRESS)
+  resultKind          String?
+  resultId            String?
+  resultJson          Json?
+  createdAt           DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @db.Timestamptz(6)
+  completedAt         DateTime?            @db.Timestamptz(6)
+  actor               User                 @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project             Project?             @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revenueRecognitions RevenueRecognition[]
+  costEvents          CostEvent[]
+  costRecognitions    CostRecognition[]
+
+  @@index([actorId, createdAt])
+  @@index([commandType, resultId])
+  @@index([scopeKind, scopeId])
+  @@index([projectId, createdAt])
 }
