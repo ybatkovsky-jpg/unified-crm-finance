@@ -19,3 +19,5 @@ No runtime code edited by Lev; grep read-only at accepted baseline. Main/fix/pro
 - Lev canonical financial result projection [lev-fin-r01-result-projection/README.md](lev-fin-r01-result-projection/README.md) — commit `175c05d7`: pure bigint revenue/COGS/gross/WIP projection and GET finance/result; targeted3/3, tsc exit0; not yet wired to legacy reports.
 
 - Lev authenticated real HTTP smoke on built Next server [lev-fin-r01-http-smoke/README.md](lev-fin-r01-http-smoke/README.md) — 11/11 PASS: login, obligations/allocations GET, cost POST WIP, sign POST→revenue+WIP release, result projection, revenue reversal→WIP restore; browser clicks still not run. Runtime code unchanged (tested built runtime3710 + test-only commits through201cf457).
+
+- Lev real headless Chrome render smoke [lev-fin-r01-browser-smoke/README.md](lev-fin-r01-browser-smoke/README.md) — authenticated admin, project finance card visible with obligations/allocations/summary/cost section, no JS exceptions; screenshot project-finance-card.png. Interactive clicks not yet automated. Server/browser stopped; DB cleaned.
