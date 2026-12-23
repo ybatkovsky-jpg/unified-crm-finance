@@ -268,7 +268,7 @@ try {
   const unfinished = runId + '-unfinished'
   await mustReject('TX01 unfinished command commit rejected', () => root.$transaction(async tx => {
     await tx.financialCommand.create({ data: commandData(unfinished) })
-    await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE')
+    // Return normally: PostgreSQL must reject the actual COMMIT.
   }), ['FIN_B1_COMMAND_UNFINISHED'])
   assert(await root.financialCommand.count({where:{idempotencyKey:unfinished}}) === 0, 'unfinished absent')
   const atomic = runId + '-atomic'
@@ -279,7 +279,7 @@ try {
   }
   await mustReject('TX02 unfinished command with posting rolls back', () => root.$transaction(async tx => {
     await postAtomic(tx)
-    await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE')
+    // Return normally: PostgreSQL must reject the actual COMMIT.
   }), ['FIN_B1_COMMAND_UNFINISHED'])
   assert(await root.financialCommand.count({where:{idempotencyKey:atomic}}) === 0 && await root.revenueRecognition.count({where:{id:atomicRow}}) === 0,'atomic rollback')
   await root.$transaction(async tx => { await postAtomic(tx); await finish(tx,atomic) })
@@ -287,6 +287,60 @@ try {
   ok('TX03/TX05 completed command commits; rolled back key reusable')
   await mustReject('TX04 duplicate completed key rejected',()=>root.financialCommand.create({data:commandData(atomic)}),['P2002','23505'])
   assert(await root.revenueRecognition.count({where:{id:atomicRow}}) === 1,'no duplicate posting')
+
+  // Allocation capacity: B1 has one act per project and unique act/obligation.
+  // Distinct-act aggregate overrun is structurally unavailable until B2.
+  const obTx = runId + '-ob-tx'
+  await root.contractObligation.create({data:{id:obTx,contractId:c1,projectId:p1,code:'OB-TX',amountKopecks:100n}})
+  const allocData = {id:runId+'-alloc-tx',acceptanceActId:a1,obligationId:obTx,amountKopecks:60n}
+  await mustReject('TX07 single allocation exceeds capacity',()=>root.acceptanceAllocation.create({data:{...allocData,amountKopecks:101n}}),['FIN_B1_ALLOCATION_EXCEEDS_OBLIGATION'])
+  await root.$transaction(async tx=>{
+    await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
+    await tx.acceptanceAllocation.create({data:allocData})
+  })
+  assert(await root.acceptanceAllocation.count({where:{id:allocData.id}})===1,'role allocation committed')
+  ok('TX08/TX10 valid allocation under restricted role committed')
+  await mustReject('TX07 repeat allocation would exceed capacity',()=>root.acceptanceAllocation.create({data:{...allocData,id:runId+'-alloc-over',amountKopecks:60n}}),['FIN_B1_ALLOCATION_EXCEEDS_OBLIGATION'])
+  const obRace=runId+'-ob-race'
+  await root.contractObligation.create({data:{id:obRace,contractId:c1,projectId:p1,code:'OB-RACE',amountKopecks:100n}})
+  for (const isolationLevel of ['ReadCommitted','RepeatableRead']) {
+    const suffix=isolationLevel
+    const obId=obRace+'-'+suffix
+    await root.contractObligation.create({data:{id:obId,contractId:c1,projectId:p1,code:'OB-RACE-'+suffix,amountKopecks:100n}})
+    let release, ready, secondReady
+    const gate=new Promise(r=>release=r), firstReady=new Promise(r=>ready=r), secondStarted=new Promise(r=>secondReady=r)
+    let firstPid, secondPid
+    const first=root.$transaction(async tx=>{
+      firstPid=(await tx.$queryRawUnsafe('SELECT pg_backend_pid() AS pid'))[0].pid
+      await tx.acceptanceAllocation.create({data:{id:obId+'-a',acceptanceActId:a1,obligationId:obId,amountKopecks:60n}})
+      ready()
+      await gate
+    },{timeout:20000})
+    await firstReady
+    const second=root.$transaction(async tx=>{
+      secondPid=(await tx.$queryRawUnsafe('SELECT pg_backend_pid() AS pid'))[0].pid
+      await tx.$queryRawUnsafe('SELECT id FROM "ContractObligation" WHERE id=$1',obId)
+      secondReady()
+      await tx.acceptanceAllocation.create({data:{id:obId+'-b',acceptanceActId:a1,obligationId:obId,amountKopecks:60n}})
+    },{isolationLevel,timeout:20000}).then(()=>({ok:true}),e=>({ok:false,error:errText(e)}))
+    let blocked=false
+    try {
+      await secondStarted
+      for(let i=0;i<60;i++){
+        const rows=await root.$queryRawUnsafe('SELECT $1::int = ANY(pg_blocking_pids($2::int)) AS blocked',firstPid,secondPid)
+        if(rows[0].blocked){blocked=true;break}
+        await new Promise(r=>setTimeout(r,100))
+      }
+    } finally {release()}
+    await first
+    const outcome=await second
+    assert(blocked && !outcome.ok,'actual lock wait and rejection '+JSON.stringify(outcome))
+    assert(/FIN_B1_ALLOCATION_EXCEEDS_OBLIGATION|40001|P2034|serialize/i.test(outcome.error),'expected capacity or serialization error '+outcome.error)
+    const total=await root.acceptanceAllocation.aggregate({where:{obligationId:obId},_sum:{amountKopecks:true}})
+    assert(total._sum.amountKopecks===60n,'capacity preserved')
+    ok('TX07/TX09 same-act concurrent capacity '+suffix,outcome.error)
+  }
+  console.log('B1_LIMITATION distinct-act allocation concurrency deferred to B2; same-act lock path tested only')
 
   // Replay query uses stored result and remains POSTED after all failed attempts.
   const replay = await prisma.financialCommand.findUnique({ where: { idempotencyKey: cmd1 } })
