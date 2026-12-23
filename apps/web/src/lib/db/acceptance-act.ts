@@ -10,7 +10,7 @@ import {objectBody} from './production-lifecycle'
 import {lockFinancialWriter} from './financial-lock-order'
 import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognition'
 import {releaseWipForSignedAct} from './finance-cost'
-import {reconcileDesignerBonusAfterCommit,tryEarnDesignerBonusInTx} from './designer-bonus'
+import {qualifyDesignerBonusInTx} from './designer-bonus'
 import {enqueueDesignerBonusReconcile,processPendingFinanceOutboxAfterCommit} from './finance-outbox'
 
 export type AcceptanceActStatus='draft'|'signed'
@@ -154,11 +154,10 @@ export class AcceptanceActRepository{
     const signed=await tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
     await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
     await releaseWipForSignedAct(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
-    await tryEarnDesignerBonusInTx(tx,act.projectId,actor.id)
+    await qualifyDesignerBonusInTx(tx,act.projectId,actor.id,now)
     await enqueueDesignerBonusReconcile(tx,{projectId:act.projectId,actorId:actor.id,eventKey:`acceptance-sign:${id}`,qualifiedAt:now})
     return signed
    },{isolationLevel:'ReadCommitted'})
-    await reconcileDesignerBonusAfterCommit(signed.projectId,actor.id)
     await processPendingFinanceOutboxAfterCommit()
     return signed
   }catch(e){mapRecognitionError(e)}

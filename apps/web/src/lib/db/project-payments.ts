@@ -14,7 +14,7 @@ import { projectPaymentDescription } from '@/lib/format';
 import { NotFoundError, ValidationError, ConflictError } from './errors';
 import { validBudgetAmount } from './budget-validation';
 import { validPaymentDate } from './cashflow-validation';
-import { reconcileDesignerBonusAfterCommit, tryEarnDesignerBonusInTx } from './designer-bonus';
+import { qualifyDesignerBonusInTx } from './designer-bonus';
 import { enqueueDesignerBonusReconcile, processPendingFinanceOutboxAfterCommit } from './finance-outbox';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
@@ -187,11 +187,10 @@ export class ProjectPaymentRepository {
       await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'project_payment',entityId:id,action:'record',
         changes:{before:{receivedAmount:paid/100,status:stage.status},after:{receivedAmount:(paid+amount)/100,status:updated.status}},
         metadata:{transactionId:transaction.id,amount:input.amount}}});
-      await tryEarnDesignerBonusInTx(tx,stage.projectId,actorId);
+      await qualifyDesignerBonusInTx(tx,stage.projectId,actorId,now);
       await enqueueDesignerBonusReconcile(tx,{projectId:stage.projectId,actorId,eventKey:`project-payment:${transaction.id}`,qualifiedAt:now});
       return updated;
     });
-    await reconcileDesignerBonusAfterCommit(updated.projectId,actorId);
     await processPendingFinanceOutboxAfterCommit();
     return updated;
   }
