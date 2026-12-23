@@ -1558,6 +1558,7 @@ model WarehouseItem {
   createdAt            DateTime               @default(now())
   updatedAt            DateTime
   WarehouseTransaction WarehouseTransaction[]
+  inventoryValuation   InventoryValuation?
 
   @@index([name])
   @@index([article])
@@ -2443,6 +2444,7 @@ model FinancialCommand {
   costEvents          CostEvent[]
   costRecognitions    CostRecognition[]
   performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCommand")
+  inventoryValuationLedgerRows InventoryValuationLedger[] @relation("InventoryValuationLedgerCommand")
 
   @@index([actorId, createdAt])
   @@index([commandType, resultId])
@@ -2464,4 +2466,54 @@ model FinanceOutbox {
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
 
   @@index([topic, status, availableAt])
+}
+
+enum InventoryValuationStatus {
+  UNINITIALIZED
+  ACTIVE
+}
+
+enum InventoryValuationKind {
+  OPENING
+  RECEIPT
+  ISSUE
+}
+
+/// FIN-B.1 current moving-average pool for one existing warehouse stock card.
+model InventoryValuation {
+  id               String                    @id
+  warehouseItemId  String                    @unique
+  quantityMicros   BigInt
+  valueKopecks     BigInt
+  status           InventoryValuationStatus  @default(UNINITIALIZED)
+  activatedAt      DateTime?                 @db.Timestamptz(6)
+  createdAt        DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                  @updatedAt @db.Timestamptz(6)
+  WarehouseItem    WarehouseItem             @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ledgerRows       InventoryValuationLedger[]
+}
+
+/// FIN-B.1 immutable valuation movements. Quantity is micro-units, value is integer kopecks.
+model InventoryValuationLedger {
+  id                    String                  @id
+  valuationId           String
+  warehouseTransactionId String?                @unique
+  kind                  InventoryValuationKind
+  quantityDeltaMicros   BigInt
+  valueDeltaKopecks     BigInt
+  quantityAfterMicros   BigInt
+  valueAfterKopecks     BigInt
+  sequence              Int
+  sourceEntryId         String?
+  commandKey            String
+  entryKey              String                  @unique
+  businessDate          DateTime                @db.Date
+  periodKey             String                  @db.Char(7)
+  createdAt             DateTime                @default(now()) @db.Timestamptz(6)
+  valuation             InventoryValuation      @relation(fields: [valuationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command               FinancialCommand        @relation("InventoryValuationLedgerCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([valuationId, sequence])
+  @@index([commandKey])
+  @@index([periodKey])
 }
