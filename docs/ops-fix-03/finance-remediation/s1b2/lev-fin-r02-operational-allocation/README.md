@@ -10,3 +10,6 @@ Runtime `1198a652b54dd37fb59c11172b3a6614b0bb62c1` (parent e7834ce5). **85th mig
 
 ## Follow-up full regression after migration85 — runtime1198a652
 - Full npm test exit0:137 files passed/7 skipped,1699 tests passed/10 skipped/0 failed. Next build exit0. tsc previously exit0; logistics-access targeted4/4; freshDB85 cost harness17/17. Logs vitest-full-after-migration85.log,next-build-after-migration85.log.
+
+## Follow-up UI selectors — runtime `6bbddd59ac69e67881bac968b57d796b470786e7`
+- Client DTOs include costAllocationId. DeliveryCreateDialog and CreateInstallationModal load project allocations when open/project available and render optional select labeled by scopeDescription or act/obligation code; default __auto maps to undefined preserving backend safe single-allocation behavior. Explicit selected id sent in create payload. Delivery invoice change clears selection. tsc exit0, Next build exit0. No real browser interaction test for selects yet; API/migration/harness from1198a652 remain.
