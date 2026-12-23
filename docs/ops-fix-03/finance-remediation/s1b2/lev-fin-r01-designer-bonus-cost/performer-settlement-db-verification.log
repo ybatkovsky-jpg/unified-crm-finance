@@ -1,0 +1,12 @@
+exit_code=0
+BONUS_DB_VERIFY START run=bonusdev6
+BONUS_PASS BONUS-01 markPaid after coverage+full payment posts one DESIGNER_BONUS_EARNED COGS cost + POSTED command :: event=08908c63 COGS10000; liability SETTLED outstanding0; ledger ACCRUE+10000/SETTLE−10000
+BONUS_PASS BONUS-02 repeat markPaid idempotent no duplicate cost :: cost events remain1
+BONUS_PASS BONUS-03 FREEZE-04: revenue reversal does NOT auto reverse designer bonus cost/WIP :: revenue0; bonus COGS10000 retained; WIP0
+BONUS_PASS BONUS-04 generic reversal of bonus rejected ::  Бонус дизайнеру не сторнируется автоматически; корректировка только отдельным согласованным действием.
+BONUS_PASS BONUS-05 partial performer settlement7000, replay same key, changed payload rejected :: SETTLE−7000; outstanding13000 PARTIAL; replay same ledger; changed payload conflict
+BONUS_PASS BONUS-06 remaining13000 fully settles liability; ledger equals accrued20000 :: SETTLE−13000; outstanding0 SETTLED; ledger rows2 sum−20000
+BONUS_PASS BONUS-07 overpayment on settled liability rejected without new ledger row :: settled liability overpay rejected; no row
+BONUS_DB_VERIFY SUMMARY pass=7 fail=0
+
+--- STDERR ---
