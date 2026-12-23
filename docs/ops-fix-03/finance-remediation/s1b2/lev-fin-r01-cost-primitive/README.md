@@ -69,3 +69,5 @@ Runtime `wip/fin-r01s1-b2` commit **`43638203977b147f6d6896cd34699a299ded56a8`**
 
 ## Follow-up UI guidance — runtime `e7834ce56ec50b370d192bdf7736dfc40c0ee5e9`
 - Cost card footnote now truthfully scopes automatic delivery/installation costs to single-allocation projects and tells operators to select allocation manually when several exist. No behavior change. tsc exit0. Earlier full Vitest1699/build after operational hooks applies to behavior code; text-only change not separately browser checked.
+
+- Following text-only UI guidance update e7834ce5: Next build exit0. Full Vitest from immediately prior runtime (same behavior code)1699 pass/10 skipped/0 failed. Log next-build-after-operational-ui-copy.log.
