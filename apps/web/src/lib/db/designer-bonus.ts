@@ -17,6 +17,7 @@ import { parseBonus } from './designer-bonus-validation';
 import { validBudgetAmount } from './budget-validation';
 import { fromKopecks, sumKopecks } from '@/lib/finance/money';
 import { nonNegativeKopecks } from '@/lib/finance/debt-balance';
+import { hasFullAcceptanceCoverage } from './acceptance-coverage';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
@@ -91,15 +92,7 @@ export class DesignerBonusRepository {
       if(!bonus)throw new NotFoundError('Бонус не найден.');
       if(bonus.status==='paid')return bonus;
       if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
-      const acts = await tx.acceptanceAct.findMany({
-        where: { projectId: bonus.projectId },
-        select: { status: true, signedAt: true }
-      });
-      if (
-        acts.length !== 1 ||
-        acts[0].status !== 'signed' ||
-        !acts[0].signedAt
-      ) {
+      if (!await hasFullAcceptanceCoverage(tx, bonus.projectId)) {
         throw new ConflictError(
           'Выплата бонуса заблокирована: полное исполнение договора не подтверждено.'
         );
@@ -107,7 +100,9 @@ export class DesignerBonusRepository {
       if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
       const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
       const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
-      if(!overrideUnmet&&(contract<=0||received<contract))throw new ConflictError('Бонус выплачивается после подтверждённой оплаты договора.');
+      if (contract <= 0 || received < contract) {
+        throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
+      }
       const updated=await tx.designerBonus.update({where:{id},data:{status:'paid',paidAt:new Date(),updatedAt:new Date()}});
       await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:received/100,contractAmount:contract/100});
       return updated;

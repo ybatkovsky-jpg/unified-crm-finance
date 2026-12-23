@@ -37,6 +37,29 @@ const SIGNER_TYPE_LABEL: Record<string, string> = {
   legal: "Юрлицо — подписывает менеджер (ЭДО/бумага)",
 }
 
+function pendingActKey(projectId: string, actorId: string) {
+  return `crm:acceptance-act:create:${actorId}:${projectId}`
+}
+
+function getPendingActRequest(
+  projectId: string,
+  actorId: string
+): string {
+  const key = pendingActKey(projectId, actorId)
+  const existing = localStorage.getItem(key)
+  if (existing) return existing
+  const requestId = crypto.randomUUID()
+  localStorage.setItem(key, requestId)
+  return requestId
+}
+
+function clearPendingActRequest(
+  projectId: string,
+  actorId: string
+) {
+  localStorage.removeItem(pendingActKey(projectId, actorId))
+}
+
 export function AcceptanceActCard({ projectId, contactType, canManage = true, onUpdate }: AcceptanceActCardProps) {
   const { me } = useMe()
   const [acts, setActs] = useState<AcceptanceActData[]>([])
@@ -44,7 +67,6 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
   const act = acts.find(a => a.id === selectedId) ?? acts[0] ?? null
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
-  const requestKeyRef = useRef<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [signOpen, setSignOpen] = useState(false)
@@ -81,18 +103,25 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
     setCreating(true)
     setError(null)
     try {
-      const response = acts.length === 0
+      if (!me?.id) {
+        throw new Error('Пользователь не определён')
+      }
+      const pending = localStorage.getItem(
+        pendingActKey(projectId, me.id)
+      )
+      const response = acts.length === 0 && !pending
         ? await acceptanceActsApi.createAcceptanceAct(projectId)
-        : await acceptanceActsApi.createAdditionalAcceptanceAct(
-            projectId,
-            requestKeyRef.current ??= crypto.randomUUID()
-          )
+        : await acceptanceActsApi
+            .createAdditionalAcceptanceAct(
+              projectId,
+              getPendingActRequest(projectId, me.id)
+            )
       setActs(previous => [
         ...previous.filter(a => a.id !== response.data.id),
         response.data
       ].sort((a, b) => a.number - b.number))
       setSelectedId(response.data.id)
-      requestKeyRef.current = null
+      clearPendingActRequest(projectId, me.id)
       onUpdate?.()
     } catch (err) {
       if (err instanceof ApiClientError) {
