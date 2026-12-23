@@ -151,6 +151,90 @@ export class FinanceCostRepository {
       }, { isolationLevel: 'ReadCommitted' })
     } catch (e) { financeError(e) }
   }
+
+  /**
+   * Reverse an original cost not yet released through revenue recognition.
+   * Released WIP/COGS chains require coordinated recognition reversal and stay rejected.
+   */
+  async reverseCostEvent(originalId: string, rawIdempotencyKey: unknown, value: unknown, actor: Actor) {
+    const idempotencyKey = parseFinanceIdempotencyKey(rawIdempotencyKey)
+    const body = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+    const reasonCode = typeof body?.reasonCode === 'string' ? body.reasonCode.trim() : ''
+    if (!body || Object.keys(body).some(k => k !== 'reasonCode') || !reasonCode || reasonCode.length > 100) {
+      throw new ValidationError('Укажите причину сторнирования затраты (до 100 символов).')
+    }
+    try {
+      return await prisma.$transaction(async extended => {
+        const tx = extended as unknown as Tx
+        await lockFinancialWriter(tx)
+        const original = await tx.costEvent.findUnique({ where: { id: originalId } })
+        if (!original) throw new NotFoundError('Событие затрат не найдено.')
+        if (original.entryType !== 'ORIGINAL') throw new ConflictError('Сторнировать можно только оригинальное событие затрат.')
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Project" WHERE id=${original.projectId} FOR UPDATE`
+        if (!locked.length) throw new NotFoundError('Заказ не найден.')
+        const requestHash = createHash('sha256').update(JSON.stringify({ commandType: 'REVERSE_COST', originalId, reasonCode })).digest('hex')
+        const commandKey = `finance-cost-reverse:${idempotencyKey}`
+        const previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+        if (previous) {
+          if (previous.commandType !== 'REVERSE_COST' || previous.actorId !== actor.id || previous.projectId !== original.projectId || previous.requestHash !== requestHash || previous.status !== 'POSTED') {
+            throw new ConflictError('Ключ идемпотентности уже использован.')
+          }
+          const saved = previous.resultJson as { eventId?: string; recognitionIds?: string[] } | null
+          if (!saved?.eventId || !saved.recognitionIds?.length) throw new ConflictError('Результат сторнирования затрат не найден.')
+          const event = await tx.costEvent.findUnique({ where: { id: saved.eventId } })
+          const recognitions = await tx.costRecognition.findMany({ where: { id: { in: saved.recognitionIds } } })
+          if (!event || recognitions.length !== saved.recognitionIds.length) throw new ConflictError('Результат сторнирования затрат не найден.')
+          return { data: { event: serializeCostEvent(event), recognitions: recognitions.map(serializeCostRecognition) }, replayed: true }
+        }
+        const already = await tx.costEvent.findUnique({ where: { reversalOfId: originalId } })
+        if (already) throw new ConflictError('Затрата уже сторнирована.')
+        const originals = await tx.costRecognition.findMany({ where: { costEventId: originalId, entryType: 'ORIGINAL' } })
+        if (!originals.length) throw new ConflictError('У события затрат нет оригинального признания.')
+        if (originals.some(r => r.revenueRecognitionId !== null || (r.location === 'WIP' && r.amountKopecks < 0n))) {
+          throw new ConflictError('Затрата уже участвует в списании WIP/признании выручки; требуется согласованное сторнирование признания.')
+        }
+        const now = new Date()
+        const period = vladivostokBusinessPeriod(now)
+        await tx.financialCommand.create({
+          data: {
+            idempotencyKey: commandKey, commandType: 'REVERSE_COST', actorId: actor.id,
+            scopeKind: 'PROJECT', scopeId: original.allocationId, projectId: original.projectId, requestHash,
+          },
+        })
+        const event = await tx.costEvent.create({
+          data: {
+            id: randomUUID(), projectId: original.projectId, allocationId: original.allocationId,
+            costClass: original.costClass, sourceType: original.sourceType, sourceId: original.sourceId,
+            sourceRevision: original.sourceRevision, amountKopecks: -original.amountKopecks,
+            entryType: 'REVERSAL', reversalOfId: originalId, occurredAt: now,
+            businessDate: period.businessDate, periodKey: period.periodKey,
+            commandKey, entryKey: `${commandKey}:event`,
+          },
+        })
+        const recognitions = []
+        for (const row of originals) {
+          recognitions.push(await tx.costRecognition.create({
+            data: {
+              // DB reversal invariant: recognition keeps the original CostEvent scope and references the original recognition.
+              id: randomUUID(), costEventId: originalId, projectId: row.projectId, allocationId: row.allocationId,
+              costClass: row.costClass, location: row.location, amountKopecks: -row.amountKopecks,
+              entryType: 'REVERSAL', reversalOfId: row.id, revenueRecognitionId: row.revenueRecognitionId,
+              businessDate: period.businessDate, periodKey: period.periodKey,
+              commandKey, entryKey: `${commandKey}:recognition:${row.id}`,
+            },
+          }))
+        }
+        await tx.financialCommand.update({
+          where: { idempotencyKey: commandKey },
+          data: {
+            status: 'POSTED', completedAt: now, resultKind: 'COST_REVERSAL', resultId: event.id,
+            resultJson: { eventId: event.id, recognitionIds: recognitions.map(r => r.id), reasonCode },
+          },
+        })
+        return { data: { event: serializeCostEvent(event), recognitions: recognitions.map(serializeCostRecognition) }, replayed: false }
+      }, { isolationLevel: 'ReadCommitted' })
+    } catch (e) { financeError(e) }
+  }
 }
 
 export const financeCost = new FinanceCostRepository()

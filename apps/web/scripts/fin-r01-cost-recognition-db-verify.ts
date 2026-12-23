@@ -27,7 +27,7 @@ async function main() {
   const act = await acceptanceActs.create(p, {}, actor)
   const ob = await financeRecognition.createObligation(p, { code: 'OB-COST', amountKopecks: '10000000' }, actor)
   const al = await financeRecognition.createAllocation(p, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '10000000' }, actor)
-  const m1key = key('MATERIALS'); let materialId = ''
+  const m1key = key('MATERIALS'); let materialId = '', deliveryId = ''
 
   await check('COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command', async () => {
     const r = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
@@ -58,6 +58,7 @@ async function main() {
     const releasedRows = released.filter(r => r.revenueRecognitionId)
     assert(releasedRows.length === 2 && releasedRows.some(r => r.amountKopecks === '-9000000' && r.location === 'WIP') && releasedRows.some(r => r.amountKopecks === '9000000' && r.location === 'COGS'), 'release rows linked to revenue original')
     const r = await financeCost.recordCost(p, key('DELIVERY'), { allocationId: al.id, costClass: 'DELIVERY', sourceType: 'DELIVERY_PERFORMED', sourceId: 'delivery-001', amountKopecks: '1500000' }, actor)
+    deliveryId = r.data.event.id
     assert(r.data.recognitions[0].location === 'COGS' && r.data.recognitions[0].amountKopecks === '1500000', 'signed act immediate COGS')
     const rows = await financeCost.listCostRecognitions(p)
     assert(rows.length === 4, 'four recognition rows after delivery')
@@ -74,6 +75,21 @@ async function main() {
     assert((await financeCost.listCostEvents(p)).length === 2, 'list events2 with recognitions')
     return 'events2; recognitions4'
   })
+
+  await check('COST-06 reverse direct COGS cost atomically, replay same key, changed payload rejected', async () => {
+    const rkey = key('COST-REV')
+    const r = await financeCost.reverseCostEvent(deliveryId, rkey, { reasonCode: 'diag correction' }, actor)
+    assert(!r.replayed && r.data.event.entryType === 'REVERSAL' && r.data.event.amountKopecks === '-1500000' && r.data.event.reversalOfId === deliveryId, 'negative CostEvent reversal')
+    assert(r.data.recognitions.length === 1 && r.data.recognitions[0].entryType === 'REVERSAL' && r.data.recognitions[0].location === 'COGS' && r.data.recognitions[0].amountKopecks === '-1500000', 'negative COGS recognition reversal')
+    const replay = await financeCost.reverseCostEvent(deliveryId, rkey, { reasonCode: 'diag correction' }, actor)
+    assert(replay.replayed && replay.data.event.id === r.data.event.id, 'replay same reversal')
+    await reject('COST-06 same key changed reason rejected', () => financeCost.reverseCostEvent(deliveryId, rkey, { reasonCode: 'changed' }, actor), 'Ключ идемпотентности уже использован')
+    const rows = await financeCost.listCostRecognitions(p)
+    assert(rows.filter(r => r.location === 'COGS').reduce((s, r) => s + BigInt(r.amountKopecks), 0n) === 9000000n, 'net COGS after reversal 9000000')
+    return 'delivery COGS+1500000 reversed COGS−1500000; net COGS9000000; replay same id'
+  })
+
+  await reject('COST-07 reversing cost already released via revenue is rejected', () => financeCost.reverseCostEvent(materialId, key('COST-REV-REL'), { reasonCode: 'bad' }, actor), 'участвует в списании WIP')
 
   console.log(`COST_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`)
   if (failures.length) { console.log('FAILURES:'); failures.forEach(f => console.log(' - ' + f)) }
