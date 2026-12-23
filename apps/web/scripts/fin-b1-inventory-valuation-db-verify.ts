@@ -59,6 +59,21 @@ async function main(){
  const wi=await root.warehouseItem.findUniqueOrThrow({where:{id:intId}})
  assert(wi.quantity===90&&wi.availableQty===90&&iv.quantityMicros===90n*M&&iv.valueKopecks===5_400_000n,'warehouse.applyTransaction integrated valued receipt+issue')
  assert(iv.ledgerRows.length===3&&iv.ledgerRows[2].warehouseTransactionId!==null&&iv.ledgerRows[2].kind==='ISSUE'&&iv.ledgerRows[2].valueDeltaKopecks===-3_600_000n,'integrated ledger linked to warehouse movements')
+ // INV-18 repeated OPENING and activation of already-active stock.
+ const replayOpening=await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:intId,actorId,entryKey:`${RUN}-int-opening-0001`,quantityMicros:100n*M,valueKopecks:5_000_000n}))
+ assert(replayOpening.replayed===true,'INV18 same OPENING key replays')
+ let reactivate='';try{await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:intId,actorId,entryKey:`${RUN}-int-opening-other-0001`,quantityMicros:90n*M,valueKopecks:5_400_000n}))}catch(e){reactivate=String((e as any)?.message||e)}
+ assert(reactivate.includes('уже активирован'),'INV18 second OPENING different key rejected')
+ // INV-19 direct physical edit without valuation update is rejected at COMMIT.
+ let directEdit='';try{await root.warehouseItem.update({where:{id:intId},data:{quantity:91,availableQty:91,updatedAt:new Date()}})}catch(e){directEdit=String((e as any)?.message||e)}
+ assert(directEdit.includes('FIN_INVENTORY_VALUATION_PHYSICAL_MISMATCH'),'INV19 direct ACTIVE stock quantity edit rejected');const wiAfter=await root.warehouseItem.findUniqueOrThrow({where:{id:intId}});assert(wiAfter.quantity===90,'INV19 rollback leaves physical90')
+ // INV-20 receipt without confirmed value rejected before mutation.
+ const beforeMissing=await root.warehouseTransaction.count({where:{warehouseItemId:intId}});let missing='';try{await warehouse.applyTransaction(intId,{type:'in',quantity:1},undefined,undefined,undefined,undefined,{actorId,valuation:{entryKey:`${RUN}-missing-cost-0001`}})}catch(e){missing=String((e as any)?.message||e)}
+ assert(missing.includes('стоимост'),'INV20 missing receipt value rejected');assert(await root.warehouseTransaction.count({where:{warehouseItemId:intId}})===beforeMissing,'INV20 no movement created')
+ // INV-22 same command by another actor cannot replay first actor's result.
+ const actor2=`${RUN}-other`;await root.user.create({data:{id:actor2,email:`${actor2}@invalid`,name:'INV other actor',passwordHash:'not-login',updatedAt:now}})
+ let wrongActor='';try{await root.$transaction(tx=>postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:`${RUN}-receipt-tr`,actorId:actor2,entryKey:`${RUN}-receipt-0001`,valueKopecks:4_000_000n}))}catch(e){wrongActor=String((e as any)?.message||e)}
+ assert(wrongActor.includes('другими параметрами'),'INV22 replay by another actor rejected')
  console.log(JSON.stringify({run:RUN,opening:opening.replayed,receipt:rec.replayed,receiptReplay:replay.replayed,issue:iss.replayed,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),ledger:rows.map(r=>({kind:r.kind,q:r.quantityDeltaMicros.toString(),v:r.valueDeltaKopecks.toString(),afterQ:r.quantityAfterMicros.toString(),afterV:r.valueAfterKopecks.toString()})),commands:await root.financialCommand.count({where:{actorId,status:'POSTED'}})}))
  console.log('FIN_B1_INV_BASIC PASS')
 }
