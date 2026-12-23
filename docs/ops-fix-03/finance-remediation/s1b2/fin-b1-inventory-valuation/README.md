@@ -1,0 +1,7 @@
+﻿# FIN-B.1 start — Vera design and precision decision
+
+Vera round98 design: InventoryValuation + immutable InventoryValuationLedger; moving weighted average via BigInt kopecks/micro quantity; receipt value adds; issue round-half-up except full depletion takes all residual. B1: OPENING/RECEIPT/ISSUE only; reserve/release no valuation. New migration91 GO. Uninitialized legacy stock not zero-value. Service inventory-valuation.ts inside existing tx with stable lock order, commands, append-only, period guard, invariants VAL-01..10, real-PG INV-01..20. B1 reduces inventory value only, no COGS/expense until B3-B5.
+
+Vera round99 precision decision: APPROVED BigInt micro-units; keep existing WarehouseItem Float during B1; register fields quantityMicros/valueKopecks and ledger quantityDeltaMicros/valueDeltaKopecks/quantityAfterMicros/valueAfterKopecks all BigInt. Formula issue: full depletion returns valueKopecks else (valueKopecks*issueMicros+quantityMicros/2n)/quantityMicros. Classify by actual physical stock delta/business op; in/out actual receipt/issue only; reserve/release including release-ledger without stock change get no valuation entry. Check overflow/range, JSON strings.
+
+Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/finance/inventory-cost.ts +4 unit tests PASS; covers examples, fractional round-half-up, full depletion residual, invalid/overflow. tsc exit0. Candidate FIN-A tag unchanged. Not yet done: migration91/models/command+DB constraints/service wiring/real-PG INV matrix.
