@@ -60,6 +60,12 @@ export async function settlePerformerLiability(
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as Prisma.TransactionClient
     await lockFinancialWriter(tx)
+    // P0-05 lock order: financial advisory -> Project -> liability row -> command/ledger.
+    const reference = await tx.performerLiability.findUnique({
+      where: { id: liabilityId }, select: { costEvent: { select: { projectId: true } } },
+    })
+    if (!reference) throw new NotFoundError('Обязательство исполнителя не найдено.')
+    await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${reference.costEvent.projectId} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM "PerformerLiability" WHERE id=${liabilityId} FOR UPDATE`
     const liability = await tx.performerLiability.findUnique({
       where: { id: liabilityId }, include: { costEvent: { select: { projectId: true } } },
