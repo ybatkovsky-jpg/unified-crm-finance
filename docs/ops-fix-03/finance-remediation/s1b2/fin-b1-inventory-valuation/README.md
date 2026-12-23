@@ -14,3 +14,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round104 filled90→91 upgrade
 - Temp migrations90+seed User1/Role8/Category20/Outbox0. Normal migrate deploy applied migration91 exit0; counts unchanged; both inventory tables exist. DB dropped.
+
+## Rounds113-115 WIP service + first real-PG INV basic — runtime2ad973d7
+- Draft inventory-valuation.ts initialize OPENING/post RECEIPT/ISSUE/get; claim FinancialCommand scope corrected GLOBAL (existing check allows PROJECT/CONTRACT/PERIOD/GLOBAL), tsc exit0. RealPG all92 migration fresh: basic script exit0 PASS opening100×500₽, receipt50×800₽→150/9,000,000к, issue60→−3,600,000к residual90/5,400,000к, identical replay true no extra row, changed-value replay rejected, over-issue transaction rolled back no temp transaction/valuation unchanged,3 POSTED commands, deferred reconcile triggers accepted. NOT yet integrated warehouse.applyTransaction (claim ordering unresolved), no mismatch/TRUNCATE/closed-period/concurrency/full INV01-20/full regression. WIP.
