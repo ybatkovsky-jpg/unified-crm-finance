@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client'
 import { initializeInventoryValuation, postInventoryIssue, postInventoryReceipt } from '@/lib/db/inventory-valuation'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { periodCloses } from '@/lib/db/period-closes'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 const root=new PrismaClient(); const RUN=process.env.INV_RUN_ID||`inv-basic-${Date.now()}`; const now=new Date(); const M=1_000_000n
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(m)}
 async function main(){
@@ -29,6 +31,13 @@ async function main(){
  assert(changed.includes('другими параметрами'),'same command key changed payload rejected409')
  let over='';try{await root.$transaction(async tx=>{const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-over-tr`,warehouseItemId:itemId,type:'out',quantity:100}});await postInventoryIssue(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-over-0001`})})}catch(e){over=String((e as any)?.message||e)}
  assert(over.length>0,'over-issue rejected');assert(await root.warehouseTransaction.count({where:{id:`${RUN}-over-tr`}})===0,'over-issue rollback removes transaction');v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}});assert(v.quantityMicros===90n*M&&v.valueKopecks===5_400_000n,'over-issue leaves valuation unchanged')
+ let mismatch='';try{await root.inventoryValuation.update({where:{id:v.id},data:{valueKopecks:v.valueKopecks+1n}})}catch(e){mismatch=String((e as any)?.message||e)}
+ assert(mismatch.includes('FIN_INVENTORY_VALUATION_SUM_MISMATCH'),'direct valuation edit without ledger rejected at commit');v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}});assert(v.valueKopecks===5_400_000n,'mismatch rolled back')
+ let immutable='';try{await root.inventoryValuationLedger.update({where:{id:rows[0].id},data:{kind:'RECEIPT'}})}catch(e){immutable=String((e as any)?.message||e)};assert(immutable.includes('FIN_INVENTORY_VALUATION_LEDGER_IMMUTABLE'),'ledger update rejected')
+ let trunc='';try{await root.$executeRawUnsafe('TRUNCATE "InventoryValuationLedger" CASCADE')}catch(e){trunc=String((e as any)?.message||e)};assert(trunc.includes('FIN_INVENTORY_VALUATION_LEDGER_IMMUTABLE'),'TRUNCATE rejected');assert(await root.inventoryValuationLedger.count({where:{valuationId:v.id}})===3,'ledger survived truncate attempt')
+ const period=vladivostokBusinessPeriod(now).periodKey;await periodCloses.close({period,note:'FIN-B.1 closed period test'},actorId)
+ let closed='';try{await root.$transaction(async tx=>{await tx.warehouseItem.update({where:{id:itemId},data:{quantity:100,availableQty:100,updatedAt:new Date()}});const tr=await tx.warehouseTransaction.create({data:{id:`${RUN}-closed-tr`,warehouseItemId:itemId,type:'in',quantity:10}});await postInventoryReceipt(tx as any,{warehouseItemId:itemId,warehouseTransactionId:tr.id,actorId,entryKey:`${RUN}-closed-receipt-0001`,valueKopecks:1_000_000n})})}catch(e){closed=String((e as any)?.message||e)}
+ assert(closed.includes('CRM_PERIOD_CLOSED'),'closed period rejects valuation ledger insert');assert(await root.warehouseTransaction.count({where:{id:`${RUN}-closed-tr`}})===0,'closed period rollback removes warehouse transaction');v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:itemId}});assert(v.quantityMicros===90n*M&&v.valueKopecks===5_400_000n,'closed period leaves valuation unchanged')
  console.log(JSON.stringify({run:RUN,opening:opening.replayed,receipt:rec.replayed,receiptReplay:replay.replayed,issue:iss.replayed,quantityMicros:v.quantityMicros.toString(),valueKopecks:v.valueKopecks.toString(),ledger:rows.map(r=>({kind:r.kind,q:r.quantityDeltaMicros.toString(),v:r.valueDeltaKopecks.toString(),afterQ:r.quantityAfterMicros.toString(),afterV:r.valueAfterKopecks.toString()})),commands:await root.financialCommand.count({where:{actorId,status:'POSTED'}})}))
  console.log('FIN_B1_INV_BASIC PASS')
 }
