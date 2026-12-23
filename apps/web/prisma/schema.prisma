@@ -2352,15 +2352,20 @@ model PerformerLiabilityLedger {
   kind           String
   amountKopecks  BigInt
   payoutEventId  String?
+  sequence       Int      @default(0)
+  commandKey     String
   businessDate   DateTime @db.Date
   periodKey      String   @db.Char(7)
   idempotencyKey String   @unique
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   liability      PerformerLiability @relation(fields: [liabilityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   costEvent      CostEvent @relation("PerformerLiabilityLedgerCost", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command        FinancialCommand @relation("PerformerLiabilityLedgerCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([liabilityId, createdAt])
   @@index([costEventId])
+  @@index([commandKey])
+  @@index([liabilityId, createdAt, sequence])
 }
 
 model CostRecognition {
@@ -2414,6 +2419,7 @@ model FinancialCommand {
   revenueRecognitions RevenueRecognition[]
   costEvents          CostEvent[]
   costRecognitions    CostRecognition[]
+  performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCommand")
 
   @@index([actorId, createdAt])
   @@index([commandType, resultId])

@@ -45,7 +45,7 @@ async function main() {
     assert(liability.performerId === actor.id && liability.amountKopecks === 10000n && liability.outstandingKopecks === 0n && liability.status === 'SETTLED', 'performer liability accrued and declared payout settled it')
     const ledgerSum = liability.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n)
     assert(liability.ledgerRows.length === 2 && ledgerSum === liability.outstandingKopecks, 'ledger sum equals outstanding0')
-    assert(liability.ledgerRows.some(r => r.kind === 'ACCRUE' && r.amountKopecks === 10000n) && liability.ledgerRows.some(r => r.kind === 'SETTLE' && r.amountKopecks === -10000n && r.payoutEventId === bonusId), 'ACCRUE+10000 SETTLE−10000 linked bonus payout declaration')
+    assert(liability.ledgerRows.length === 2 && liability.ledgerRows[0].kind === 'ACCRUE' && liability.ledgerRows[0].amountKopecks === 10000n && liability.ledgerRows[1].kind === 'SETTLE' && liability.ledgerRows[1].amountKopecks === -10000n && liability.ledgerRows[1].payoutEventId === bonusId, 'ordered ACCRUE+10000 then SETTLE−10000 linked bonus payout declaration')
     const listed = await listPerformerLiabilities(p)
     const dto = listed.find(x => x.costEventId === ev[0].id)
     assert(dto?.amountKopecks === '10000' && dto.outstandingKopecks === '0' && dto.status === 'SETTLED' && dto.ledgerRows.length === 2 && dto.ledgerRows.every(x => typeof x.amountKopecks === 'string'), 'read model serializes kopecks strings and includes ledger rows')
@@ -81,8 +81,18 @@ async function main() {
   }, actor)
   const laborEventId = laborEvent.data.event.id
   const laborLiabilityId = `${RUN}-labor-liability`
-  await root.performerLiability.create({
-    data: { id: laborLiabilityId, costEventId: laborEventId, performerId: actor.id, amountKopecks: 20000n, outstandingKopecks: 20000n, status: 'OPEN' },
+  await root.$transaction(async tx => {
+    await tx.performerLiability.create({
+      data: { id: laborLiabilityId, costEventId: laborEventId, performerId: actor.id, amountKopecks: 20000n, outstandingKopecks: 20000n, status: 'OPEN' },
+    })
+    await tx.performerLiabilityLedger.create({
+      data: {
+        id: `${laborLiabilityId}-accrue`, liabilityId: laborLiabilityId, costEventId: laborEventId, kind: 'ACCRUE',
+        amountKopecks: 20000n, payoutEventId: null, sequence: 0, commandKey: laborEvent.data.event.commandKey,
+        businessDate: new Date(laborEvent.data.event.businessDate), periodKey: laborEvent.data.event.periodKey,
+        idempotencyKey: `${laborLiabilityId}:accrue`,
+      },
+    })
   })
   await check('BONUS-05 partial performer settlement7000, replay same key, changed payload rejected', async () => {
     const key = `${RUN}-settle-key-0001`
@@ -102,9 +112,9 @@ async function main() {
     const second = await settlePerformerLiability(laborLiabilityId, `${RUN}-settle-key-0002`, { amountKopecks: '13000' }, actor)
     assert(!second.replayed && second.data.outstandingKopecks === '0' && second.data.status === 'SETTLED', 'final settlement SETTLED')
     const l = await root.performerLiability.findUniqueOrThrow({ where: { id: laborLiabilityId }, include: { ledgerRows: true } })
-    assert(l.outstandingKopecks === 0n && l.status === 'SETTLED' && l.ledgerRows.length === 2, 'liability SETTLED0 two rows')
-    assert(l.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n) === -20000n, 'settlement ledger total−20000')
-    return `SETTLE−13000; outstanding0 SETTLED; ledger rows2 sum−20000`
+    assert(l.outstandingKopecks === 0n && l.status === 'SETTLED' && l.ledgerRows.length === 3, 'liability SETTLED0 with ACCRUE+two settlements')
+    assert(l.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n) === 0n, 'ledger ACCRUE+20000 + settlements−7000−13000 equals outstanding0')
+    return `SETTLE−13000; outstanding0 SETTLED; ledger rows3 ACCRUE+20000/SETTLE−7000/SETTLE−13000 sum0`
   })
   await check('BONUS-07 overpayment on settled liability rejected without new ledger row', async () => {
     const before = await root.performerLiabilityLedger.count({ where: { liabilityId: laborLiabilityId } })
@@ -113,6 +123,15 @@ async function main() {
     assert(rejected, 'settled liability rejects further payout')
     assert(await root.performerLiabilityLedger.count({ where: { liabilityId: laborLiabilityId } }) === before, 'no extra ledger row')
     return 'settled liability overpay rejected; no row'
+  })
+  await check('BONUS-08 hardened ledger rejects UPDATE and DELETE at database level', async () => {
+    const row = await root.performerLiabilityLedger.findFirstOrThrow({ where: { liabilityId: laborLiabilityId } })
+    let updateError = '', deleteError = ''
+    try { await root.$executeRaw`UPDATE "PerformerLiabilityLedger" SET "amountKopecks" = 1 WHERE id = ${row.id}` } catch (e) { updateError = et(e) }
+    try { await root.$executeRaw`DELETE FROM "PerformerLiabilityLedger" WHERE id = ${row.id}` } catch (e) { deleteError = et(e) }
+    assert(updateError.includes('FIN_PERFORMER_LEDGER_APPEND_ONLY'), 'UPDATE rejected append-only')
+    assert(deleteError.includes('FIN_PERFORMER_LEDGER_APPEND_ONLY'), 'DELETE rejected append-only')
+    return 'UPDATE and DELETE rejected by trigger'
   })
   console.log(`BONUS_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`); if (failures.length) failures.forEach(f => console.log(' - ' + f)); if (fail) process.exitCode = 1
 }
