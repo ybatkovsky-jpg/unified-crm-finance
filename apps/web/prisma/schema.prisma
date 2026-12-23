@@ -712,7 +712,7 @@ model Project {
   ProjectPayment       ProjectPayment[]
   ProjectStatusHistory ProjectStatusHistory[]
   Deal                 Deal?                  @relation(fields: [dealId], references: [id])
-  AcceptanceAct        AcceptanceAct?
+  AcceptanceAct        AcceptanceAct[]
   DesignerBonus        DesignerBonus?
   financeObligations   ContractObligation[]
   financeRevenueRecognitions RevenueRecognition[]
@@ -731,7 +731,7 @@ model Project {
 /// физлицо → монтажник подписывает на объекте; юрлицо → менеджер (ЭДО/бумага).
 model AcceptanceAct {
   id         String      @id
-  projectId  String      @unique
+  projectId  String
   number     Int
   /// draft | signed
   status     String      @default("draft")
@@ -753,6 +753,7 @@ model AcceptanceAct {
 
   @@index([projectId])
   @@index([status])
+  @@unique([projectId, number])
 }
 
 /// Бонус дизайнеру по проекту (минимальный след для PROJ-13; полная логика выплат/долга — FIN-06, Phase 8).

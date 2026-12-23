@@ -71,7 +71,7 @@ async function checkFile(tx:Prisma.TransactionClient,id:string|null|undefined,ac
 export class AcceptanceActRepository{
  async findByProject(projectId:string,actor?:SessionUser){
   if(actor)await access(db,projectId,actor,'read')
-  return db.acceptanceAct.findUnique({where:{projectId},include})
+  return db.acceptanceAct.findFirst({where:{projectId},orderBy:{number:'asc'},include})
  }
  async findById(id:string){return db.acceptanceAct.findUnique({where:{id},include})}
  async create(projectId:string,value:unknown,actor:SessionUser){
@@ -80,7 +80,7 @@ export class AcceptanceActRepository{
    const tx=extended as unknown as Prisma.TransactionClient
    await lockProject(tx,projectId)
    const project=await access(tx,projectId,actor,'create')
-   const existing=await tx.acceptanceAct.findUnique({where:{projectId},include})
+   const existing=await tx.acceptanceAct.findFirst({where:{projectId},orderBy:{number:'asc'},include})
    if(existing)return {data:existing,created:false}
    await checkFile(tx,data.actFileId,actor)
    const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:1,status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})

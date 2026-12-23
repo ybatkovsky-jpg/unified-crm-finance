@@ -441,7 +441,12 @@ export class ProjectRepository {
     }
 
     // 1. Акт подписан.
-    const actSigned = project.AcceptanceAct?.status === 'signed' || !!project.AcceptanceAct?.signedAt;
+    const actSigned =
+      project.AcceptanceAct.length === 1 &&
+      (
+        project.AcceptanceAct[0].status === 'signed' ||
+        !!project.AcceptanceAct[0].signedAt
+      );
 
     // 2. Все деньги клиента получены: сумма income-транзакций проекта >= contractAmount.
     const [finances, kickoff] = await Promise.all([getOrderFinances(projectId,db), getOrderKickoff(projectId,db)]);
