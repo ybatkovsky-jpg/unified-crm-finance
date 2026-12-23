@@ -1,0 +1,71 @@
+/** DesignerBonusEarned separate cost event + FREEZE-04 guard real-PG verification. */
+import { PrismaClient } from '@prisma/client'
+import { acceptanceActs } from '@/lib/db/acceptance-act'
+import { financeRecognition } from '@/lib/db/finance-recognition'
+import { financeCost } from '@/lib/db/finance-cost'
+import { designerBonuses } from '@/lib/db/designer-bonus'
+import { getProjectFinancialResult } from '@/lib/db/finance-result'
+import { disconnectPrisma } from '@/lib/db/prisma'
+
+const root = new PrismaClient(); const RUN = process.env.BONUS_RUN_ID || `bonus-${Date.now()}`; const now = new Date()
+const actor: any = { id: `${RUN}-admin`, email: `${RUN}@invalid`, name: 'Bonus verify', roleCodes: ['admin'], isActive: true }
+let pass = 0, fail = 0; const failures: string[] = []
+function assert(c: unknown, m: string): asserts c { if (!c) throw new Error('ASSERT: ' + m) }
+function et(e: any) { return `${e?.code || ''} ${e?.message || e}`.replace(/\s+/g, ' ').slice(0, 800) }
+async function check(label: string, fn: () => Promise<string | void>) { try { const d = await fn(); pass++; console.log(`BONUS_PASS ${label}${d ? ' :: ' + d : ''}`) } catch (e) { fail++; failures.push(label + ' :: ' + et(e)); console.log(`BONUS_FAIL ${label} :: ${et(e)}`) } }
+
+async function main() {
+  console.log(`BONUS_DB_VERIFY START run=${RUN}`)
+  const p = `${RUN}-project`, ctc = `${RUN}-contact`, cid = `${p}-contract`, cat = `${RUN}-income-cat`
+  await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.contact.create({ data: { id: ctc, type: 'company', companyName: 'Bonus customer', updatedAt: now } })
+  await root.category.create({ data: { id: cat, name: 'Bonus verify income', type: 'income', updatedAt: now } })
+  await root.contract.create({ data: { id: cid, number: `NUM-${RUN}`, contactId: ctc, title: 'Bonus verify', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: p, externalNumber: `EXT-${RUN}`, name: 'Bonus verify', contractId: cid, contactId: ctc, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
+  const act = await acceptanceActs.create(p, {}, actor)
+  const ob = await financeRecognition.createObligation(p, { code: 'OB-BONUS', amountKopecks: '10000000' }, actor)
+  const al = await financeRecognition.createAllocation(p, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '10000000' }, actor)
+  await acceptanceActs.sign(act.data.id, {}, actor)
+  await root.transaction.create({ data: { id: `${p}-income`, projectId: p, categoryId: cat, createdBy: actor.id, date: now, amount: '100000.00', type: 'income', status: 'confirmed', updatedAt: now } })
+  const bonusId = `${p}-bonus`
+  await root.designerBonus.create({ data: { id: bonusId, projectId: p, designerId: actor.id, percent: 0.1, amount: '100.00', status: 'pending', updatedAt: now } })
+  const origRevenue = await root.revenueRecognition.findFirstOrThrow({ where: { projectId: p, entryType: 'ORIGINAL' } })
+
+  await check('BONUS-01 markPaid after coverage+full payment posts one DESIGNER_BONUS_EARNED COGS cost + POSTED command', async () => {
+    const paid = await designerBonuses.markPaid(bonusId, false, actor.id)
+    assert(paid.status === 'paid' && !!paid.paidAt, 'bonus paid')
+    const ev = await root.costEvent.findMany({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } })
+    assert(ev.length === 1 && ev[0].costClass === 'DESIGNER_BONUS' && ev[0].amountKopecks === 10000n && ev[0].allocationId === al.id, 'one earned cost event 10000 linked latest allocation')
+    const rec = await root.costRecognition.findMany({ where: { costEventId: ev[0].id } })
+    assert(rec.length === 1 && rec[0].location === 'COGS' && rec[0].amountKopecks === 10000n && rec[0].revenueRecognitionId === null, 'direct COGS, not linked for auto reversal')
+    const cmd = await root.financialCommand.findFirst({ where: { projectId: p, commandType: 'DESIGNER_BONUS_EARNED' } })
+    assert(cmd?.status === 'POSTED' && cmd.actorId === actor.id, 'command POSTED')
+    const r = await getProjectFinancialResult(p); assert(r?.recognizedRevenueKopecks === '10000000' && r?.recognizedCostKopecks === '10000' && r?.grossProfitKopecks === '9990000', 'result includes bonus expense once')
+    return `event=${ev[0].id.slice(0, 8)} COGS10000; command POSTED`
+  })
+  await check('BONUS-02 repeat markPaid idempotent no duplicate cost', async () => {
+    const before = await root.costEvent.count({ where: { projectId: p } })
+    const paid = await designerBonuses.markPaid(bonusId, false, actor.id); assert(paid.status === 'paid', 'still paid')
+    assert(await root.costEvent.count({ where: { projectId: p } }) === before && before === 1, 'no duplicate cost')
+    return 'cost events remain1'
+  })
+  await check('BONUS-03 FREEZE-04: revenue reversal does NOT auto reverse designer bonus cost/WIP', async () => {
+    const rev = await financeRecognition.reverseRevenue(origRevenue.id, `${RUN}-reverse-revenue-000001`, { reasonCode: 'owner freeze test' }, actor)
+    assert(rev.data.entryType === 'REVERSAL', 'revenue reversed')
+    const ev = await root.costEvent.findMany({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } })
+    assert(ev.length === 1 && ev[0].amountKopecks === 10000n, 'bonus cost event stays')
+    const rec = await root.costRecognition.findMany({ where: { costEventId: ev[0].id } })
+    assert(rec.length === 1 && rec[0].entryType === 'ORIGINAL' && rec[0].location === 'COGS' && rec[0].amountKopecks === 10000n, 'no automatic bonus reversal; stays COGS')
+    const r = await getProjectFinancialResult(p); assert(r?.recognizedRevenueKopecks === '0' && r?.recognizedCostKopecks === '10000' && r?.grossProfitKopecks === '-10000' && r?.wipKopecks === '0', 'bonus remains expense after revenue reversal')
+    return 'revenue0; bonus COGS10000 retained; WIP0'
+  })
+  try {
+    await financeCost.reverseCostEvent((await root.costEvent.findFirstOrThrow({ where: { projectId: p, sourceType: 'DESIGNER_BONUS_EARNED' } })).id, `${RUN}-try-reverse-bonus-0001`, { reasonCode: 'not approved' }, actor)
+    fail++; console.log('BONUS_FAIL BONUS-04 generic reversal of bonus must reject'); failures.push('BONUS-04 generic reversal accepted')
+  } catch (e) {
+    if (et(e).includes('только отдельным согласованным действием')) { pass++; console.log('BONUS_PASS BONUS-04 generic reversal of bonus rejected :: ' + et(e)) }
+    else { fail++; failures.push('BONUS-04 wrong error ' + et(e)); console.log('BONUS_FAIL BONUS-04 wrong error ' + et(e)) }
+  }
+  console.log(`BONUS_DB_VERIFY SUMMARY pass=${pass} fail=${fail}`); if (failures.length) failures.forEach(f => console.log(' - ' + f)); if (fail) process.exitCode = 1
+}
+main().catch(e => { console.error('BONUS_DB_VERIFY_FATAL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

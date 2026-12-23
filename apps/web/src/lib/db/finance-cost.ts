@@ -173,6 +173,9 @@ export class FinanceCostRepository {
         const original = await tx.costEvent.findUnique({ where: { id: originalId } })
         if (!original) throw new NotFoundError('Событие затрат не найдено.')
         if (original.entryType !== 'ORIGINAL') throw new ConflictError('Сторнировать можно только оригинальное событие затрат.')
+        if (original.costClass === 'DESIGNER_BONUS') {
+          throw new ConflictError('Бонус дизайнеру не сторнируется автоматически; корректировка только отдельным согласованным действием.')
+        }
         const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Project" WHERE id=${original.projectId} FOR UPDATE`
         if (!locked.length) throw new NotFoundError('Заказ не найден.')
         const requestHash = createHash('sha256').update(JSON.stringify({ commandType: 'REVERSE_COST', originalId, reasonCode })).digest('hex')

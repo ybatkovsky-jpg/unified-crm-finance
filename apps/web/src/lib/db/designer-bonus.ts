@@ -15,9 +15,10 @@ import { randomUUID } from 'node:crypto';
 import { NotFoundError, ConflictError,ValidationError } from './errors';
 import { parseBonus } from './designer-bonus-validation';
 import { validBudgetAmount } from './budget-validation';
-import { fromKopecks, sumKopecks } from '@/lib/finance/money';
+import { fromKopecks, sumKopecks, toKopecks } from '@/lib/finance/money';
 import { nonNegativeKopecks } from '@/lib/finance/debt-balance';
 import { hasFullAcceptanceCoverage } from './acceptance-coverage';
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
@@ -103,6 +104,63 @@ export class DesignerBonusRepository {
       if (contract <= 0 || received < contract) {
         throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
       }
+      const bonusKopecks = bonusKopecksForCost(bonus.amount);
+      if (bonusKopecks > 0n) {
+        if (!actorId) throw new ValidationError('Укажите исполнителя для проведения бонуса.');
+        const sourceId = `designer-bonus:${bonus.id}`;
+        const existingCost = await tx.costEvent.findFirst({
+          where: { sourceType: 'DESIGNER_BONUS_EARNED', sourceId, sourceRevision: 1, entryType: 'ORIGINAL' },
+          select: { id: true, amountKopecks: true },
+        });
+        if (existingCost) {
+          if (existingCost.amountKopecks !== bonusKopecks) throw new ConflictError('Бонус уже проведён в другой сумме.')
+        } else {
+          const latestAct = await tx.acceptanceAct.findFirst({
+            where: { projectId: bonus.projectId, status: 'signed' },
+            orderBy: [{ signedAt: 'desc' }, { number: 'desc' }],
+            select: { id: true },
+          });
+          const allocation = latestAct
+            ? await tx.acceptanceAllocation.findFirst({
+                where: { acceptanceActId: latestAct.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true },
+              })
+            : null;
+          const now = new Date();
+          const period = vladivostokBusinessPeriod(now);
+          const commandKey = `designer-bonus-earned:${bonus.id}`;
+          await tx.financialCommand.create({
+            data: {
+              idempotencyKey: commandKey, commandType: 'DESIGNER_BONUS_EARNED', actorId,
+              scopeKind: 'PROJECT', scopeId: bonus.projectId, projectId: bonus.projectId,
+              requestHash: `designer-bonus:${bonus.id}:${bonusKopecks.toString()}`,
+            },
+          });
+          const event = await tx.costEvent.create({
+            data: {
+              id: randomUUID(), projectId: bonus.projectId, allocationId: allocation?.id ?? null,
+              costClass: 'DESIGNER_BONUS', sourceType: 'DESIGNER_BONUS_EARNED', sourceId,
+              sourceRevision: 1, amountKopecks: bonusKopecks, entryType: 'ORIGINAL',
+              occurredAt: now, businessDate: period.businessDate, periodKey: period.periodKey,
+              commandKey, entryKey: `${commandKey}:event`,
+            },
+          });
+          const recognition = await tx.costRecognition.create({
+            data: {
+              id: randomUUID(), costEventId: event.id, projectId: bonus.projectId,
+              allocationId: allocation?.id ?? null, costClass: 'DESIGNER_BONUS', location: 'COGS',
+              amountKopecks: bonusKopecks, entryType: 'ORIGINAL', businessDate: period.businessDate,
+              periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:recognition`,
+            },
+          });
+          await tx.financialCommand.update({
+            where: { idempotencyKey: commandKey },
+            data: {
+              status: 'POSTED', completedAt: now, resultKind: 'COST_RECOGNITION', resultId: recognition.id,
+              resultJson: { costEventId: event.id, costRecognitionIds: [recognition.id], location: 'COGS' },
+            },
+          });
+        }
+      }
       const updated=await tx.designerBonus.update({where:{id},data:{status:'paid',paidAt:new Date(),updatedAt:new Date()}});
       await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:received/100,contractAmount:contract/100});
       return updated;
@@ -162,6 +220,10 @@ export class DesignerBonusRepository {
   async delete(id: string): Promise<DesignerBonus> {
     return prisma.designerBonus.delete({ where: { id } });
   }
+}
+
+function bonusKopecksForCost(value: unknown): bigint {
+  try { return toKopecks(value ?? 0) } catch { throw new ValidationError('Некорректная сумма бонуса для финансового учёта.') }
 }
 
 export const designerBonuses = new DesignerBonusRepository();
