@@ -91,6 +91,19 @@ export class DesignerBonusRepository {
       if(!bonus)throw new NotFoundError('Бонус не найден.');
       if(bonus.status==='paid')return bonus;
       if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
+      const acts = await tx.acceptanceAct.findMany({
+        where: { projectId: bonus.projectId },
+        select: { status: true, signedAt: true }
+      });
+      if (
+        acts.length !== 1 ||
+        acts[0].status !== 'signed' ||
+        !acts[0].signedAt
+      ) {
+        throw new ConflictError(
+          'Выплата бонуса заблокирована: полное исполнение договора не подтверждено.'
+        );
+      }
       if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
       const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
       const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
