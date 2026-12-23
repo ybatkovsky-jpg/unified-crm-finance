@@ -7,6 +7,8 @@ import {canModify,isAdminOrDirector} from '@/lib/auth/permissions'
 import {canViewAllProjects} from '@/lib/auth/roles'
 import {LogisticsForbidden} from './logistics-access'
 import {objectBody} from './production-lifecycle'
+import {lockFinancialWriter} from './financial-lock-order'
+import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognition'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -139,12 +141,18 @@ export class AcceptanceActRepository{
  }
  async sign(id:string,value:unknown,actor:SessionUser){
   const input=signFields(value)
-  return prisma.$transaction(async extended=>{
-   const tx=extended as unknown as Prisma.TransactionClient
-   const {act,project}=await lockAct(tx,id,actor,'sign')
-   const now=new Date()
-   return tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
-  },{isolationLevel:'ReadCommitted'})
+  try{
+   return await prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient
+    // Advisory lock must precede Project/act row locks; revenue is posted in this same transaction.
+    await lockFinancialWriter(tx)
+    const {act,project}=await lockAct(tx,id,actor,'sign')
+    const now=new Date()
+    const signed=await tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
+    await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
+    return signed
+   },{isolationLevel:'ReadCommitted'})
+  }catch(e){mapRecognitionError(e)}
  }
  async delete(id:string,actor:SessionUser){
   return prisma.$transaction(async extended=>{
