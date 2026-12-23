@@ -25,3 +25,5 @@ No runtime code edited by Lev; grep read-only at accepted baseline. Main/fix/pro
 - Current FIN-R01 WIP full Vitest regression [lev-fin-r01-current-regression/README.md](lev-fin-r01-current-regression/README.md) — HEAD201cf457:137 files passed,1699 tests passed/10 skipped/0 failed.
 
 - Lev DesignerBonusEarned cost [lev-fin-r01-designer-bonus-cost/README.md](lev-fin-r01-designer-bonus-cost/README.md) — separate COGS event on paid bonus after coverage/payment, no auto reversal FREEZE-04, generic reversal blocked; real-PG4/4 PASS, tsc exit0.
+
+- Lev explicit operational cost allocation [lev-fin-r02-operational-allocation/README.md](lev-fin-r02-operational-allocation/README.md) — migration85 nullable Delivery/Installation.costAllocationId, API/repo validation, multi-allocation explicit routing proven COST-13, cost harness17/17 PASS; UI selector not yet added.
