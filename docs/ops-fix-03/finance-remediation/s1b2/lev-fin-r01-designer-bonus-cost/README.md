@@ -99,3 +99,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 ## Follow-up periodic worker + regression — runtime `6aeb7746534a2308e10b6ed29b572905e9c83b48`
 - src/instrumentation.ts register(): NEXT_RUNTIME nodejs and FINANCE_OUTBOX_WORKER_ENABLED=true only; interval default30000ms min5000 via FINANCE_OUTBOX_WORKER_INTERVAL_MS; immediate drain200 then interval; idempotent global timer, unref, catch/log. Unit tests2/2 PASS fake timers disabled-by-default, immediate drain, interval tick, second register same timer. tsc/build exit0.
 - Full Vitest after4a58daaa qualification+OUT03 (before worker-only addition):138 files passed/7 skipped,1702 tests passed/10 skipped/0 failed; build exit0. Worker-only commit unit2 tests targeted pass. DEFAULT OFF: periodic worker exists only as opt-in; not enabled/deployed in current env; still needs ops activation, monitoring thresholds, lock-order review, closed-period gating; instrumentation method is Next-specific but build pass.
+
+## Follow-up full regression including worker tests — runtime `6aeb7746534a2308e10b6ed29b572905e9c83b48`
+- Full npm test exit0:139 files passed/7 skipped(146),1704 tests passed/10 skipped/0 failed. Includes qualification/outbox/worker route and fake-timer worker tests. Build/tsc already exit0. Log vitest-full-after-outbox-worker.log.
