@@ -153,3 +153,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Round96 LOCK-09/10 and matrix status — test-only307d8e9b on FIN-B branch, candidate unchanged
 - LOCK09 3 runs PASS: sign+softDelete income, both fulfill, deleted income, qualification+one bonus event retained. LOCK10 integrated in matrix 2 runs PASS: same external key concurrently settles two different-project liabilities independently each outstanding7000 PARTIAL, own SETTLE−3000. Combined LOCK01-06 +10 PASS. Matrix status summary fin-a-lock-matrix-status-round96.md; LOCK08 mapped to AUTO05 real sign/payment3 post-OUT03 runs. Remaining: final Vera review/approval and formal acceptance record, then FIN-B. Candidate tag unchanged.
+
+## Round97 Vera FINAL APPROVE FIN-A
+- Vera: FIN-A технически принимаю; FINAL-01 APPROVED only examined FIN-A paths; FINAL-02..05 CLOSED; LOCK01-10 PASS with caveat. Candidate unchanged0a39e269. Evidence ca62d082. Residual FIN-A-OBS-01: LOCK-09 real runs sign-first only; delete-first static, verify in common finance regression R10, not blocking. FIN-B GO sequence B1 register/weighted average, B2 receipt/partial acceptance, B3 transfer to WIP, B4 actual consumption/returns, B5 WIP to cost by acts. See vera-final-approval-fin-a-round97.md. Main/fix/prod/deploy HOLD; full finance plan still far from done.
