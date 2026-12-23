@@ -134,3 +134,6 @@ Runtime `wip/fin-r01s1-b2` commit (see runtime log; pushed). Builds on cost/reve
 
 ## Follow-up FINAL-05 filled89→90 upgrade — runtime19dc1d50, migration90
 - Temp migrations tree up to89 applied to fresh disposable DB; prisma seed filled real data User1/Role8/Category20/Project0/FinanceOutbox0. Normal migration deploy applied only 20261223239000_designer_bonus_qualification exit0. Before/after counts identical User1/Role8/Project0/Category20/Outbox0; DesignerBonusQualification table exists. No rows lost. DB dropped. Log upgrade89-to90-filled-db.log. Earlier filled87→88 upgrade also passed. Not production migration execution.
+
+## Round91 Vera verdict — FIN-A CONDITIONAL ACCEPTANCE / FIN-B GO
+- Frozen acceptance candidate annotated tag candidate/fin-a-20261224 -> 0a39e269e3f3e30b69c5addc07a53db0b70b2c50 (pushed). Separate FIN-B branch wip/fin-b-materials created/pushed from same candidate; runtime work will continue there. FIN-A concurrency LOCK-01..10 still mandatory on frozen candidate; P0 pauses FIN-B. See vera-verdict-round91-fin-a-conditional-fin-b-go.md.
