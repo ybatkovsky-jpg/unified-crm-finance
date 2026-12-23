@@ -94,6 +94,8 @@ export class AcceptanceActRepository{
    const project=await access(tx,projectId,actor,'create')
    const existing=await tx.acceptanceAct.findFirst({where:{projectId},orderBy:{number:'asc'},include})
    if(existing)return {data:existing,created:false}
+   const current=await tx.project.findUnique({where:{id:projectId},select:{status:true}})
+   if(!current||['completed','closed'].includes(current.status))throw new ConflictError('Заказ закрыт.')
    await checkFile(tx,data.actFileId,actor)
    const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
    return {data:result,created:true}
