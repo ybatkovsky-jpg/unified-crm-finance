@@ -38,6 +38,11 @@ function settlementKopecks(value: unknown): bigint {
   if (!/^[1-9]\d{0,17}$/.test(text)) throw new ValidationError('Сумма расчёта должна быть положительным целым числом копеек.')
   return BigInt(text)
 }
+/** Exact positive kopecks → DECIMAL(15,2) text without an IEEE-754 Number round-trip. */
+export function kopecksToDecimalString(kopecks: bigint): string {
+  if (kopecks < 0n) throw new ValidationError('Сумма не может быть отрицательной.')
+  return `${(kopecks / 100n).toString()}.${(kopecks % 100n).toString().padStart(2, '0')}`
+}
 
 /** Shared by generic settlement and designer markPaid; caller owns the transaction. */
 export async function settlePerformerLiabilityInTx(tx: Prisma.TransactionClient, liabilityId: string, requestKey: string, rawInput: unknown, actor: { id: string }, syncBonus = true) {
@@ -104,7 +109,7 @@ export async function settlePerformerLiabilityInTx(tx: Prisma.TransactionClient,
     await tx.transaction.create({
       data: {
         id: cashTransactionId, projectId: liability.costEvent.projectId, categoryId: category.id, createdBy: actor.id,
-        date: now, amount: `${(amountKopecks / 100n).toString()}.${(amountKopecks % 100n).toString().padStart(2, '0')}`, type: 'expense', status: 'confirmed',
+        date: now, amount: kopecksToDecimalString(amountKopecks), type: 'expense', status: 'confirmed',
         source: 'performer_payout', externalId: commandKey, description: `Выплата исполнителю по обязательству ${liabilityId}`,
         updatedAt: now,
       },
