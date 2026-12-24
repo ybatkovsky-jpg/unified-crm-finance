@@ -198,6 +198,37 @@ async function main() {
   assert(b4consume.status === 200 && b4consumeBody.data.location === 'WIP' && b4consumeBody.data.valueKopecks === '20000', 'B4 HTTP unallocated consumption posts financial WIP without COGS')
   console.log('B46_REAL_HTTP_RETURN_REPLAY_CHANGED_CONSUMPTION_PASS')
 
+  // WCR-15: B4 full consumption removes material WIP; concurrent/ordered cancel results stay consistent.
+  const w15mat = await addMaterial('b4-wcr15')
+  const w15prod = await addProduction('b4-wcr15', w15mat)
+  await reserve(w15prod, w15mat, 2)
+  await issueHttp(w15prod, w15mat, 1, `${RUN}-WCR15-a-issue-0001`)
+  const w15wip = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: w15prod, kind: 'ISSUE_TO_WORKSHOP' } })
+  const w15consume = (prodId: string, wipId: string, key: string) => fetch(`${baseUrl}/api/productions/${prodId}/wip-outflows`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie, 'idempotency-key': key },
+    body: JSON.stringify({ kind: 'CONSUMPTION', sourceIssueMovementId: wipId, quantity: 1 }),
+  })
+  const [w15c, w15cancel] = await Promise.all([
+    w15consume(w15prod, w15wip.id, `${RUN}-WCR15-a-consume-0001`),
+    cancelHttp(w15prod, `${RUN}-WCR15-a-cancel-0001`),
+  ])
+  assert(w15c.status === 200, `WCR-15 concurrent B4 full consumption succeeds (${w15c.status})`)
+  assert(w15cancel.response.status === 200 || w15cancel.response.status === 409, `WCR-15 concurrent cancel result allowed only 200/409 (${w15cancel.response.status})`)
+  const w15lot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: w15wip.id } })
+  const w15p = await root.production.findUniqueOrThrow({ where: { id: w15prod } })
+  assert(w15lot.remainingQuantityMicros === 0n && ((w15cancel.response.status === 200 && w15p.status === 'cancelled') || (w15cancel.response.status === 409 && w15p.status === 'active')), 'WCR-15 concurrent B4 consumption/cancel: lot zero; cancel success only after WIP zero, otherwise production active')
+  console.log(`WCR15_CONCURRENT_B4_OUTFLOW_CANCEL_SAFE_PASS cancel=${w15cancel.response.status}`)
+  const w15bmat = await addMaterial('b4-wcr15b')
+  const w15bprod = await addProduction('b4-wcr15b', w15bmat)
+  await reserve(w15bprod, w15bmat, 2)
+  await issueHttp(w15bprod, w15bmat, 1, `${RUN}-WCR15-b-issue-0001`)
+  const w15bwip = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: w15bprod, kind: 'ISSUE_TO_WORKSHOP' } })
+  const w15bconsume = await w15consume(w15bprod, w15bwip.id, `${RUN}-WCR15-b-consume-0001`)
+  assert(w15bconsume.status === 200, 'WCR-15 full B4 consumption finishes first')
+  const w15bcancel = await cancelHttp(w15bprod, `${RUN}-WCR15-b-cancel-0001`)
+  assert(w15bcancel.response.status === 200 && w15bcancel.body?.status === 'cancelled' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: w15bwip.id } })).remainingQuantityMicros === 0n, 'WCR-15 outflow then cancel succeeds when WIP reaches zero')
+  console.log('WCR15_OUTFLOW_THEN_CANCEL_ZERO_WIP_SUCCES_PASS')
+
   // FINAL-01: valuation-preclaim replay must not bypass live object authorization.
   const matF = await addMaterial('f')
   const prodF = await addProduction('f', matF)
