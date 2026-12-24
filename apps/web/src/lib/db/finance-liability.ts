@@ -69,7 +69,7 @@ export async function settlePerformerLiability(
     await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${reference.costEvent.projectId} FOR UPDATE`
     await tx.$queryRaw`SELECT id FROM "PerformerLiability" WHERE id=${liabilityId} FOR UPDATE`
     const liability = await tx.performerLiability.findUnique({
-      where: { id: liabilityId }, include: { costEvent: { select: { projectId: true } } },
+      where: { id: liabilityId }, include: { costEvent: { select: { projectId: true, sourceType: true, sourceId: true } } },
     })
     if (!liability) throw new NotFoundError('Обязательство исполнителя не найдено.')
     const previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
@@ -105,6 +105,15 @@ export async function settlePerformerLiability(
       where: { id: liabilityId },
       data: { outstandingKopecks: nextOutstanding, status: nextStatus },
     })
+    // FIN-C.2: the liability/ledger is authoritative. DesignerBonus.status is derived
+    // presentation state and must be finalized in the same transaction as the last payout.
+    if (nextOutstanding === 0n && liability.costEvent.sourceType === 'DESIGNER_BONUS_EARNED' && liability.costEvent.sourceId.startsWith('designer-bonus:')) {
+      const bonusId = liability.costEvent.sourceId.slice('designer-bonus:'.length)
+      await tx.designerBonus.updateMany({
+        where: { id: bonusId, projectId: liability.costEvent.projectId, status: 'pending' },
+        data: { status: 'paid', paidAt: now, updatedAt: now },
+      })
+    }
     const result = {
       liabilityId, ledgerId, amountKopecks: amountKopecks.toString(),
       outstandingKopecks: nextOutstanding.toString(), status: nextStatus,

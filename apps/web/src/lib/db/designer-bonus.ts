@@ -275,44 +275,47 @@ export class DesignerBonusRepository {
     });
   }
 
-  /**
-   * Накопленный долг дизайнера: сумма невыплаченных бонусов (status=pending)
-   * по всем проектам одного дизайнера.
-   */
+  /** FIN-C.2: earned unpaid liability balance from the authoritative performer ledger. */
   async getDesignerDebt(designerId: string): Promise<{ designerId: string; totalDebt: number; pendingCount: number }> {
-    const pending = await prisma.designerBonus.findMany({
-      where: { designerId, status: 'pending', Project: { deletedAt: null } },
-      select: { amount: true },
+    const liabilities = await prisma.performerLiability.findMany({
+      where: {
+        performerId: designerId,
+        status: { in: ['OPEN', 'PARTIAL'] },
+        outstandingKopecks: { gt: 0n },
+        costEvent: { project: { deletedAt: null } },
+      },
+      select: { outstandingKopecks: true },
     });
     return {
       designerId,
-      totalDebt: fromKopecks(sumKopecks(pending, row => nonNegativeKopecks(row.amount))),
-      pendingCount: pending.length,
+      totalDebt: fromKopecks(liabilities.reduce((sum, row) => sum + row.outstandingKopecks, 0n)),
+      pendingCount: liabilities.length,
     };
   }
 
-  /**
-   * Сводка накопленного долга по всем дизайнерам (FIN-06):
-   * GROUP BY designerId WHERE status=pending → сумма долга каждого.
-   */
+  /** FIN-C.2: grouped earned outstanding liabilities; pending configuration is not debt. */
   async getDebtSummary(): Promise<Array<{ designerId: string; designerName: string; totalDebt: number; pendingCount: number }>> {
-    const pending = await prisma.designerBonus.findMany({
-      where: { status: 'pending', designerId: { not: null }, Project: { deletedAt: null } },
-      select: {
-        designerId: true,
-        amount: true,
-        Designer: { select: { name: true, email: true } },
+    const liabilities = await prisma.performerLiability.findMany({
+      where: {
+        performerId: { not: null },
+        status: { in: ['OPEN', 'PARTIAL'] },
+        outstandingKopecks: { gt: 0n },
+        costEvent: { project: { deletedAt: null } },
       },
+      select: { performerId: true, outstandingKopecks: true },
     });
+    const performerIds = [...new Set(liabilities.map(l => l.performerId).filter((id): id is string => !!id))];
+    const users = performerIds.length ? await prisma.user.findMany({ where: { id: { in: performerIds } }, select: { id: true, name: true, email: true } }) : [];
+    const names = new Map(users.map(u => [u.id, u.name ?? u.email ?? 'Дизайнер']));
 
     // Группировка по дизайнеру.
     const byDesigner = new Map<string, { totalDebt: bigint; pendingCount: number; name: string }>();
-    for (const b of pending) {
-      if (!b.designerId) continue;
-      const existing = byDesigner.get(b.designerId) ?? { totalDebt: 0n, pendingCount: 0, name: b.Designer?.name ?? b.Designer?.email ?? 'Дизайнер' };
-      existing.totalDebt += nonNegativeKopecks(b.amount);
+    for (const liability of liabilities) {
+      if (!liability.performerId) continue;
+      const existing = byDesigner.get(liability.performerId) ?? { totalDebt: 0n, pendingCount: 0, name: names.get(liability.performerId) ?? 'Дизайнер' };
+      existing.totalDebt += liability.outstandingKopecks;
       existing.pendingCount += 1;
-      byDesigner.set(b.designerId, existing);
+      byDesigner.set(liability.performerId, existing);
     }
 
     return Array.from(byDesigner.entries())

@@ -125,27 +125,34 @@ export class DebtsRepository {
     });
     const supplierPayables = invoiceBalances.filter(p => p.amount > 0n);
 
-    // ── Кредиторка дизайнерам: невыплаченные бонусы ──
-    const pendingBonuses = includeDesigner ? await prisma.designerBonus.findMany({
-      where: { status: 'pending', Project:projectScope },
+    // ── Кредиторка исполнителям: только заработанные OPEN/PARTIAL обязательства ──
+    // Pending/unearned DesignerBonus configuration is not a liability. Ledger outstanding is authoritative.
+    const earnedLiabilities = includeDesigner ? await prisma.performerLiability.findMany({
+      where: {
+        status: { in: ['OPEN', 'PARTIAL'] },
+        outstandingKopecks: { gt: 0n },
+        costEvent: { project: projectScope },
+      },
       select: {
         id: true,
-        amount: true,
-        createdAt: true,
-        Designer: { select: { name: true, email: true } },
-        Project: { select: { name: true, externalNumber: true } },
+        performerId: true,
+        outstandingKopecks: true,
+        costEvent: { select: { project: { select: { name: true, externalNumber: true } } } },
       },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }) : [];
-
-    const designerPayables = pendingBonuses.map((b) => ({
+    const performerIds = [...new Set(earnedLiabilities.map(l => l.performerId).filter((id): id is string => !!id))];
+    const performers = performerIds.length ? await prisma.user.findMany({ where: { id: { in: performerIds } }, select: { id: true, name: true, email: true } }) : [];
+    const performerById = new Map(performers.map(u => [u.id, u]));
+    const designerPayables = earnedLiabilities.map((l) => ({
       type: 'designer' as const,
-      counterpartyName: b.Designer?.name ?? b.Designer?.email ?? 'Дизайнер',
-      projectName: b.Project ? `${b.Project.externalNumber} — ${b.Project.name}` : null,
-      amount: nonNegativeKopecks(b.amount),
+      counterpartyName: (l.performerId ? performerById.get(l.performerId)?.name ?? performerById.get(l.performerId)?.email : null) ?? 'Исполнитель',
+      projectName: l.costEvent.project ? `${l.costEvent.project.externalNumber} — ${l.costEvent.project.name}` : null,
+      amount: l.outstandingKopecks,
       dueDate: null,
-      overdue: false, // у бонуса нет due date; считается ожидающим
-      refId: b.id,
-    })).filter(p => p.amount > 0n);
+      overdue: false,
+      refId: l.id,
+    }));
 
     const payables = [...supplierPayables, ...designerPayables];
 

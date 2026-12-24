@@ -305,6 +305,12 @@ async function main() {
   assert(skLogin.status === 200, 'T07 storekeeper login succeeds')
   const skCookie = sessionCookie(skLogin.headers)
   const skPost = (body: any, key: string) => fetch(`${baseUrl}/api/productions/${b4prod}/wip-outflows`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: skCookie, 'idempotency-key': key }, body: JSON.stringify(body) })
+  // FIN-C.2 T07: a user without finance authority cannot invoke performer settlement at all.
+  const c2CountsBefore = { liabilities: await root.performerLiability.count(), ledger: await root.performerLiabilityLedger.count(), commands: await root.financialCommand.count() }
+  const c2Denied = await fetch(`${baseUrl}/api/finance/performer-liabilities/${RUN}-not-authorized-probe/settle`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: skCookie, 'Idempotency-Key': `${RUN}-C2-T07-denied-settle` }, body: JSON.stringify({ amountKopecks: '100' }) })
+  const c2CountsAfter = { liabilities: await root.performerLiability.count(), ledger: await root.performerLiabilityLedger.count(), commands: await root.financialCommand.count() }
+  assert(c2Denied.status === 403 && JSON.stringify(c2CountsAfter) === JSON.stringify(c2CountsBefore), `C2-T07 unauthorized performer settlement denied403 with no liability/ledger/command change (${c2Denied.status})`)
+  console.log('C2_T07_UNAUTHORIZED_PERFORMER_SETTLEMENT_HTTP_403_NO_ROWS_PASS')
   const skConsume = await skPost({ kind: 'CONSUMPTION', sourceIssueMovementId: b4wip.id, quantity: 0.05 }, `${RUN}-T07-storekeeper-consume-0001`)
   assert(skConsume.status === 200, `T07 storekeeper ordinary consumption allowed (${skConsume.status})`)
   for (const kind of ['SCRAP', 'WRITE_OFF']) {
