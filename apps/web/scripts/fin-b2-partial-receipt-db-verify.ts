@@ -2,6 +2,8 @@ import { PrismaClient } from '@prisma/client'
 import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
 import { receivePurchaseItemPartial } from '@/lib/db/purchase-receipt'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { periodCloses } from '@/lib/db/period-closes'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 const root=new PrismaClient();const RUN=process.env.PRCRUN||`prc-${Date.now()}`;const now=new Date();const M=1_000_000n
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(m)}
 async function main(){
@@ -21,13 +23,19 @@ async function main(){
  const a=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor)
  assert(a.itemStatus==='partial'&&a.remainingQuantityMicros==='60000000'&&a.receivedValueKopecks==='2080000','PRC01 first40 partial remaining60 actual2,080,000')
  const replay=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor);assert(replay.replayed===true,'PRC07 replay')
+ let changed='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_001n,sourceDocumentRef:'UPD 125'},actor)}catch(e){changed=String((e as any)?.message||e)};assert(changed.includes('другими параметрами'),'PRC08 changed replay payload rejected')
  let over='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-over-0001`,quantityMicros:70n*M,valueKopecks:1n},actor)}catch(e){over=String((e as any)?.message||e)};assert(over.includes('превышает'),'PRC04 over-receipt rejected')
  const b=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-b-0001`,quantityMicros:35n*M,valueKopecks:1_890_000n},actor);assert(b.itemStatus==='partial'&&b.remainingQuantityMicros==='25000000'&&b.receivedValueKopecks==='3970000','PRC02 second35 partial remaining25')
+ const closed=await periodCloses.close({period:vladivostokBusinessPeriod(now).periodKey,note:'PRC14 closed period'},actor.id)
+ let closedErr='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-c-0001`,quantityMicros:25n*M,valueKopecks:1_230_000n},actor)}catch(e){closedErr=String((e as any)?.message||e)};assert(closedErr.length>0&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})===2,'PRC14 closed period rejects final receipt')
+ const midItem=await root.purchaseRequestItem.findUniqueOrThrow({where:{id:itemId}});const midV=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:stockId}});assert(midItem.itemStatus==='partial'&&midItem.receivedQuantityMicros===75n*M&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})===2&&await root.financialCommand.findUnique({where:{idempotencyKey:`purchase-receipt:${RUN}-receipt-c-0001`}})===null,'PRC13/14 closed ledger failure rolls back receipt/command/status')
+ await periodCloses.reopen(closed.period.id,{reason:'PRC14 retry final receipt in open period'},actor.id)
  const c=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-c-0001`,quantityMicros:25n*M,valueKopecks:1_230_000n},actor);assert(c.itemStatus==='received'&&c.remainingQuantityMicros==='0'&&c.receivedValueKopecks==='5200000','PRC03 final25 received actual5,200,000')
  const item=await root.purchaseRequestItem.findUniqueOrThrow({where:{id:itemId}});const v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:stockId},include:{ledgerRows:true}});const rs=await root.purchaseItemReceipt.findMany({where:{purchaseRequestItemId:itemId},orderBy:{createdAt:'asc'}})
  assert(item.itemStatus==='received'&&item.receivedQuantityMicros===100n*M&&item.receivedValueKopecks===5_200_000n&&item.receiptAccountingStatus==='ACTIVE','cumulative item100/5,200,000 ACTIVE received')
  assert(v.quantityMicros===100n*M&&v.valueKopecks===5_200_000n&&v.ledgerRows.length===4,'stock valuation100 units5,200,000 with opening+3 receipts')
  assert(rs.length===3&&rs.reduce((s,r)=>s+r.valueKopecks,0n)===5_200_000n,'three immutable receipt rows sum actual')
+ let immutable='';try{await root.purchaseItemReceipt.update({where:{id:rs[0].id},data:{valueKopecks:1n}})}catch(e){immutable=String((e as any)?.message||e)};assert(immutable.includes('FIN_PURCHASE_ITEM_RECEIPT_IMMUTABLE'),'PRC17 receipt journal UPDATE rejected')
  console.log(JSON.stringify({run:RUN,receipts:rs.map(r=>({q:r.quantityMicros.toString(),v:r.valueKopecks.toString(),source:r.sourceKind})),itemStatus:item.itemStatus,receivedQuantityMicros:item.receivedQuantityMicros.toString(),receivedValueKopecks:item.receivedValueKopecks.toString(),stockQuantityMicros:v.quantityMicros.toString(),stockValueKopecks:v.valueKopecks.toString(),replayed:replay.replayed}))
  console.log('FIN_B2_PARTIAL_DIRECT PASS')
 }
