@@ -1,0 +1,17 @@
+FIN_C2_DB START run=_fin_c2_220140
+C2_T01_UNEARNED_BONUS_DEBT_ZERO_PASS
+C2_T02_EARNED_BONUS_DEBT_25000_PASS
+C2_T03_PARTIAL_PAYOUT_DEBT_15000_PASS
+C2_T04_FINAL_PAYOUT_DEBT_ZERO_STATUS_SYNC_PASS
+C2_T05_MARKPAID_AFTER_GENERIC_FULL_NO_DUPLICATE_PAYOUT_PASS
+C2_T08_PAYOUT_DOES_NOT_CHANGE_COST_GROSS_WIP_PASS
+C2_T06_CONCURRENT_MARKPAID_GENERIC_NO_OVERPAY_PASS outcomes=rejected/fulfilled
+prisma:error 
+Invalid `prisma.performerLiabilityLedger.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C2_T07_REPEAT_CHANGED_CLOSED_PERIOD_NO_EXTRA_ROWS_PASS
+C2_T09_HISTORICAL_INCONSISTENT_STATUS_DOES_NOT_DISTORT_DEBT_PASS
+FIN_C2_DB PASS

@@ -1,0 +1,10 @@
+FIN_C2_DB START run=_fin_c2_214128
+node.exe : FIN_C2_DB FAIL Error: C2_ASSERT: T01 unearned pending bonus not designer debt (got 25000)
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (FIN_C2_DB FAIL ...ebt (got 25000):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    at assert (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-c2-liability-debt-db-verify.ts:21:67)
+    at main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-c2-liability-debt-db-verify.ts:62:3)
