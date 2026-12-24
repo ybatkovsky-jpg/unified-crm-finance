@@ -45,8 +45,8 @@ async function main() {
 
   async function addMaterial(tag: string, plannedQty: number, openingQty: number, openingValueKopecks: number, opening = true) {
     const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3W-${RUN}-${tag}`, name = `B3 WIP material ${RUN} ${tag}`
-    await root.bOMItem.create({ data: { id: partId, bomId, rowNumber: ++rowNumber, name, article, quantity: plannedQty, unit: 'С€С‚', price: 999, isFromWarehouse: true, updatedAt: now } })
-    await root.warehouseItem.create({ data: { id: stockId, name, article, unit: 'С€С‚', quantity: openingQty, reservedQty: 0, availableQty: openingQty, updatedAt: now } })
+    await root.bOMItem.create({ data: { id: partId, bomId, rowNumber: ++rowNumber, name, article, quantity: plannedQty, unit: 'шт', price: 999, isFromWarehouse: true, updatedAt: now } })
+    await root.warehouseItem.create({ data: { id: stockId, name, article, unit: 'шт', quantity: openingQty, reservedQty: 0, availableQty: openingQty, updatedAt: now } })
     if (opening) {
       await root.$transaction(tx => initializeInventoryValuation(tx as any, {
         warehouseItemId: stockId, actorId: actor.id, entryKey: `${RUN}-${tag}-opening`, quantityMicros: micros(openingQty), valueKopecks: BigInt(openingValueKopecks), businessDate: now,
@@ -97,12 +97,12 @@ async function main() {
         actorId: actor.id, idempotencyKey: key,
         authorizeObject: async authTx => {
           const part = await authTx.bOMItem.findUnique({ where: { id: item.partId }, select: { bomId: true, BOM: { select: { projectId: true } } } })
-          if (!part) throw new ConflictError('РЎС‚СЂРѕРєР° СЃРїРµС†РёС„РёРєР°С†РёРё РЅРµ РЅР°Р№РґРµРЅР°.')
+          if (!part) throw new ConflictError('Строка спецификации не найдена.')
           await lockProductionRow(authTx, prodId)
           await lockBomRows(authTx, part.bomId)
           await lockProjectRow(authTx, part.BOM.projectId)
           const production = await authTx.production.findFirst({ where: { id: prodId, projectId: part.BOM.projectId, deletedAt: null }, select: { id: true } })
-          if (!production) throw new ConflictError('РќР°СЂСЏРґ РЅРµ РЅР°Р№РґРµРЅ.')
+          if (!production) throw new ConflictError('Наряд не найден.')
         },
       },
     )
@@ -222,7 +222,7 @@ async function main() {
       actorId: actor.id, idempotencyKey: genericKey,
       authorizeObject: async authTx => {
         const part = await authTx.bOMItem.findUnique({ where: { id: matB.partId }, select: { bomId: true, BOM: { select: { projectId: true } } } })
-        if (!part) throw new ConflictError('РЎС‚СЂРѕРєР° СЃРїРµС†РёС„РёРєР°С†РёРё РЅРµ РЅР°Р№РґРµРЅР°.')
+        if (!part) throw new ConflictError('Строка спецификации не найдена.')
         await lockBomRows(authTx, part.bomId)
         await lockProjectRow(authTx, part.BOM.projectId)
       },
@@ -322,7 +322,7 @@ async function main() {
       warehouseTransactionId: trA1.id, inventoryValuationLedgerId: secondWipA.inventoryValuationLedgerId!, actorId: actor.id,
     }))
   } catch (error) { forgedSourceErr = errText(error) }
-  assert(forgedSourceErr.includes('ISSUE С‚РѕРіРѕ Р¶Рµ СЃРєР»Р°РґСЃРєРѕРіРѕ РґРІРёР¶РµРЅРёСЏ'), 'service rejects a WIP source using another transaction ledger')
+  assert(forgedSourceErr.includes('ISSUE того же складского движения'), 'service rejects a WIP source using another transaction ledger')
   const forgedId = `${RUN}-forged-wip-row`
   let forgedDbErr = ''
   try {
@@ -336,10 +336,10 @@ async function main() {
   const matNeg = await addMaterial('neg', 10, 10, 100_000)
   const wipNegBefore = await root.workshopWipMovement.count(), valNegBefore = await valuation(matNeg.stockId)
   const invalidCases: Array<[string, { status: string; materialMode: string; materialsReceivedAt: Date | null }, string]> = [
-    ['partner', { status: 'active', materialMode: 'partner_materials', materialsReceivedAt: now }, 'РЅРµ РіРѕС‚РѕРІ'],
-    ['planning', { status: 'planning', materialMode: 'our_materials', materialsReceivedAt: now }, 'РЅРµ РіРѕС‚РѕРІ'],
-    ['notreceived', { status: 'active', materialMode: 'our_materials', materialsReceivedAt: null }, 'РЅРµ РіРѕС‚РѕРІ'],
-    ['noalloc', { status: 'active', materialMode: 'our_materials', materialsReceivedAt: now }, 'СЂР°СЃРїСЂРµРґРµР»РµРЅ'],
+    ['partner', { status: 'active', materialMode: 'partner_materials', materialsReceivedAt: now }, 'не готов'],
+    ['planning', { status: 'planning', materialMode: 'our_materials', materialsReceivedAt: now }, 'не готов'],
+    ['notreceived', { status: 'active', materialMode: 'our_materials', materialsReceivedAt: null }, 'не готов'],
+    ['noalloc', { status: 'active', materialMode: 'our_materials', materialsReceivedAt: now }, 'распределен'],
   ]
   for (const [tag, props, expected] of invalidCases) {
     const p = await addProduction(`neg-${tag}`, props)
@@ -359,7 +359,7 @@ async function main() {
   const wipUBefore = await root.workshopWipMovement.count()
   let uninitErr = ''
   try { await issue(prodU.id, matU, 1, `${RUN}-UNINIT-issue-0001`) } catch (error) { uninitErr = errText(error) }
-  assert(uninitErr.includes('Р°РєС‚РёРІРёСЂСѓР№С‚Рµ СЃС‚РѕРёРјРѕСЃС‚РЅРѕР№ СѓС‡С‘С‚'), 'uninitialized valuation production issue is rejected fail-closed')
+  assert(uninitErr.includes('активируйте стоимостной учёт'), 'uninitialized valuation production issue is rejected fail-closed')
   const stockUAfter = await root.warehouseItem.findUniqueOrThrow({ where: { id: matU.stockId } })
   assert(stockUAfter.quantity === stockUBefore.quantity && stockUAfter.reservedQty === stockUBefore.reservedQty && await root.inventoryValuation.findUnique({ where: { warehouseItemId: matU.stockId } }) === null && await root.workshopWipMovement.count() === wipUBefore, 'uninitialized rejection leaves stock/valuation/WIP unchanged')
   console.log('WIP08_UNINITIALIZED_VALUATION_FAIL_CLOSED_PASS')
@@ -519,7 +519,7 @@ async function main() {
   assert(await root.workshopWipMovement.findUnique({ where: { id: b4movId } }) !== null, 'valid B4 outflow row persists')
   console.log('B401_NEGATIVE_DB_INTEGRITY_CONSTRAINTS_PASS')
 
-  // B4.1 P0-04: operation в†” movement date/actor consistency.
+  // B4.1 P0-04: operation ↔ movement date/actor consistency.
   const b4wrongActor = await attemptB4('wrong-actor', 'CONSUMPTION', {}, { createdBy: `${RUN}-not-the-actor` })
   assert(b4wrongActor.includes('FIN_WORKSHOP_WIP_OPERATION_MISMATCH'), 'operation actor must equal movement createdBy')
   const priorDate = new Date(rowsA2[0].businessDate.getTime() - 24 * 60 * 60 * 1000)
