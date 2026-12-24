@@ -83,3 +83,93 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     }
   }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
 }
+
+export interface ConsumeWorkshopWipInput {
+  kind: 'CONSUMPTION' | 'SCRAP' | 'WRITE_OFF'
+  productionId: string
+  sourceIssueMovementId: string
+  quantityMicros: bigint
+  actorId: string
+  idempotencyKey: string
+  allocationId?: string | null
+  reason?: string
+  approvedBy?: string
+  businessDate?: Date
+}
+
+/** B4.4 actual consumption / scrap / write-off from source-lot WIP. */
+export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
+  if (!input.actorId || !input.idempotencyKey) throw new ValidationError('Требуется исполнитель и ключ идемпотентности.')
+  if (input.quantityMicros <= 0n) throw new ValidationError('Количество должно быть положительным.')
+  if ((input.kind === 'SCRAP' || input.kind === 'WRITE_OFF') && (!input.reason?.trim() || !input.approvedBy)) throw new ValidationError('Для брака/списания требуются причина и утвердивший сотрудник.')
+  const bd = input.businessDate ?? new Date(), period = vladivostokBusinessPeriod(bd), now = new Date()
+  const requestHash = createHash('sha256').update(JSON.stringify({
+    kind: input.kind, productionId: input.productionId, sourceIssueMovementId: input.sourceIssueMovementId,
+    quantityMicros: input.quantityMicros.toString(), allocationId: input.allocationId ?? null, reason: input.reason ?? null,
+    approvedBy: input.approvedBy ?? null, businessDate: period.businessDate.toISOString().slice(0, 10),
+  })).digest('hex')
+  return prisma.$transaction(async extended => {
+    const tx = extended as unknown as Tx
+    const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
+    if (replay) {
+      if (replay.kind !== input.kind || replay.requestHash !== requestHash || replay.actorId !== input.actorId || replay.productionId !== input.productionId) throw new ConflictError('Ключ операции уже использован с другими параметрами.')
+      const movement = await tx.workshopWipMovement.findFirstOrThrow({ where: { operationId: replay.id } })
+      return { replayed: true, operationId: replay.id, movementId: movement.id, costEventId: movement.costEventId, quantityMicros: movement.quantityMicros, valueKopecks: movement.valueKopecks }
+    }
+    const source = await tx.workshopWipMovement.findUnique({ where: { id: input.sourceIssueMovementId } })
+    if (!source || source.kind !== 'ISSUE_TO_WORKSHOP' || source.productionId !== input.productionId) throw new NotFoundError('Исходная партия НЗП не найдена.')
+    let location: 'WIP' | 'COGS' = 'WIP'
+    if (input.allocationId) {
+      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId: source.projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
+      if (!allocation) throw new NotFoundError('Распределение затрат не найдено.')
+      if (allocation.acceptanceAct.status === 'signed') location = 'COGS'
+      else if (allocation.acceptanceAct.status !== 'draft') throw new ConflictError('Недопустимый статус акта для затрат.')
+    }
+    const part = await tx.bOMItem.findUnique({ where: { id: source.bomItemId }, select: { bomId: true } })
+    if (!part) throw new NotFoundError('Строка спецификации не найдена.')
+    const operationId = randomUUID(), movementId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
+    await lockProductionRow(tx, input.productionId)
+    await lockBomRows(tx, part.bomId)
+    await lockProjectRow(tx, source.projectId)
+    const lot = await tx.workshopWipLot.findUnique({ where: { sourceIssueMovementId: source.id } })
+    if (!lot || input.quantityMicros > lot.remainingQuantityMicros) throw new ConflictError('Недостаточно доступного НЗП.')
+    const valueKopecks = calculateWorkshopWipOutflowValue(lot.remainingQuantityMicros, lot.remainingValueKopecks, input.quantityMicros)
+    const sourceType = input.kind === 'CONSUMPTION' ? 'MATERIAL_CONSUMPTION' : input.kind === 'SCRAP' ? 'SCRAP' : 'WORKSHOP_WRITE_OFF'
+    const costClass = input.kind === 'CONSUMPTION' ? 'MATERIALS' : input.kind === 'SCRAP' ? 'SCRAP' : 'WRITE_OFF'
+    let costEventId: string | null = null, recognitionId: string | null = null
+    if (valueKopecks > 0n) {
+      await tx.financialCommand.create({ data: {
+        idempotencyKey: commandKey, commandType: 'WORKSHOP_WIP_OUTFLOW', actorId: input.actorId, scopeKind: 'PROJECT',
+        scopeId: input.allocationId ?? source.projectId, projectId: source.projectId, requestHash,
+      } })
+      const event = await tx.costEvent.create({ data: {
+        id: randomUUID(), projectId: source.projectId, allocationId: input.allocationId ?? null, costClass,
+        sourceType, sourceId: movementId, sourceRevision: 1, amountKopecks: valueKopecks, entryType: 'ORIGINAL',
+        occurredAt: now, businessDate: period.businessDate, periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:event`,
+      } })
+      costEventId = event.id
+      const recognition = await tx.costRecognition.create({ data: {
+        id: randomUUID(), costEventId: event.id, projectId: source.projectId, allocationId: input.allocationId ?? null,
+        costClass, location, amountKopecks: valueKopecks, entryType: 'ORIGINAL', businessDate: period.businessDate,
+        periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:recognition`,
+      } })
+      recognitionId = recognition.id
+      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: {
+        status: 'POSTED', completedAt: now, resultKind: 'COST_RECOGNITION', resultId: recognition.id,
+        resultJson: { costEventId: event.id, costRecognitionIds: [recognition.id], location },
+      } })
+    }
+    await tx.workshopWipOperation.create({ data: {
+      id: operationId, kind: input.kind, productionId: input.productionId, projectId: source.projectId,
+      allocationId: input.allocationId ?? null, reason: input.reason ?? null, approvedBy: input.approvedBy ?? null,
+      actorId: input.actorId, idempotencyKey: input.idempotencyKey, requestHash, businessDate: period.businessDate, periodKey: period.periodKey,
+    } })
+    const movement = await tx.workshopWipMovement.create({ data: {
+      id: movementId, kind: input.kind, warehouseTransactionId: null, inventoryValuationLedgerId: null,
+      operationId, sourceIssueMovementId: source.id, costEventId, warehouseItemId: source.warehouseItemId,
+      productionId: input.productionId, projectId: source.projectId, bomItemId: source.bomItemId,
+      quantityMicros: input.quantityMicros, valueKopecks, businessDate: period.businessDate, periodKey: period.periodKey, createdBy: input.actorId,
+    } })
+    return { replayed: false, operationId, movementId: movement.id, costEventId, costRecognitionId: recognitionId, quantityMicros: input.quantityMicros, valueKopecks, location }
+  }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
+}

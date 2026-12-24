@@ -6,7 +6,7 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { getProductionWipBalance, postWorkshopWipIssue } from '@/lib/db/workshop-wip'
-import { returnWorkshopWipToWarehouse } from '@/lib/db/workshop-wip-outflow'
+import { consumeWorkshopWip, returnWorkshopWipToWarehouse } from '@/lib/db/workshop-wip-outflow'
 import { lockProductionRow } from '@/lib/db/production-lifecycle'
 import { lockBomRows } from '@/lib/db/bom-guard'
 import { lockProjectRow } from '@/lib/db/project-open'
@@ -779,6 +779,19 @@ async function main() {
   const b43replay = await returnWorkshopWipToWarehouse({ productionId: finalLotFixture.prod.id, sourceIssueMovementId: finalLotFixture.lot.id, quantityMicros: 10n * M, actorId: actor.id, idempotencyKey: b43key, businessDate: now, reason: 'B4.3 service return test' })
   assert(b43replay.replayed && b43replay.movementId === b43.movementId && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })).remainingQuantityMicros === 50n * M, 'B4.3 replay returns original return without duplicate effect')
   console.log('B43_RETURN_SERVICE_AND_REPLAY_PASS')
+
+  const b44key = `${RUN}-b44-consume-0001`
+  const b44 = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: tiny2Prod.id, sourceIssueMovementId: tiny2Wip.id, quantityMicros: 500_000n, actorId: actor.id, idempotencyKey: b44key, businessDate: now })
+  const b44lot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: tiny2Wip.id } })
+  const b44event = await root.costEvent.findUniqueOrThrow({ where: { id: b44.costEventId! }, include: { costRecognitions: true } })
+  assert(!b44.replayed && b44.valueKopecks === 1n && b44lot.remainingQuantityMicros === 500_000n && b44lot.remainingValueKopecks === 0n, 'B4.4 consumption moves exact lot value and leaves rounded remainder')
+  assert(b44event.sourceType === 'MATERIAL_CONSUMPTION' && b44event.sourceId === b44.movementId && b44event.amountKopecks === 1n
+    && b44event.costRecognitions[0]?.location === 'WIP' && b44event.costRecognitions[0]?.amountKopecks === 1n && b44event.costRecognitions[0]?.allocationId === null, 'B4.4 unallocated consumption posts financial WIP, not COGS')
+  const b44replay = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: tiny2Prod.id, sourceIssueMovementId: tiny2Wip.id, quantityMicros: 500_000n, actorId: actor.id, idempotencyKey: b44key, businessDate: now })
+  assert(b44replay.replayed && b44replay.movementId === b44.movementId && b44replay.costEventId === b44.costEventId, 'B4.4 consumption replay returns original without duplicate cost')
+  const b44scrap = await consumeWorkshopWip({ kind: 'SCRAP', productionId: finalLotFixture.prod.id, sourceIssueMovementId: finalLotFixture.lot.id, quantityMicros: 5n * M, actorId: actor.id, approvedBy: actor.id, reason: 'B4.4 scrap test', idempotencyKey: `${RUN}-b44-scrap-0001`, businessDate: now })
+  assert(!b44scrap.replayed && b44scrap.valueKopecks === 0n && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })).remainingQuantityMicros === 45n * M, 'B4.4 zero-cost scrap reduces quantity without zero-amount CostEvent')
+  console.log('B44_CONSUMPTION_WIP_AND_SCRAP_SERVICE_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
