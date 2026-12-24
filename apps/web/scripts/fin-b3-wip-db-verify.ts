@@ -903,6 +903,23 @@ async function main() {
   assert(wcr31Errors.length === 3 && wcr31Errors.every(e => e.length > 0), `WCR-31 manual automatic-material cost rejected for all automatic sources (${wcr31Errors.join(' | ')})`)
   console.log('WCR31_MANUAL_AUTOMATIC_MATERIAL_COST_REJECTED_PASS')
 
+  const raceCr = async (firstKind: 'CONSUMPTION' | 'RETURN') => {
+    const rr = await newHundredLot(`b4-race-cr-${firstKind.toLowerCase()}`)
+    const call = (kind: 'CONSUMPTION' | 'RETURN') => kind === 'CONSUMPTION'
+      ? consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rr.prod.id, sourceIssueMovementId: rr.lot.id, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-racecr-${firstKind}-${kind}` })
+      : returnWorkshopWipToWarehouse({ productionId: rr.prod.id, sourceIssueMovementId: rr.lot.id, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-racecr-${firstKind}-${kind}`, reason: 'WCR-27 race return' })
+    const other: 'CONSUMPTION' | 'RETURN' = firstKind === 'CONSUMPTION' ? 'RETURN' : 'CONSUMPTION'
+    const p1 = call(firstKind); const p2 = call(other)
+    const results = await Promise.allSettled([p1, p2])
+    return { rr, results }
+  }
+  const raceC = await raceCr('CONSUMPTION')
+  assert(raceC.results[0].status === 'fulfilled' && raceC.results[1].status === 'rejected' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: raceC.rr.lot.id } })).remainingQuantityMicros === 0n, 'WCR-27 CONSUMPTION-first vs RETURN: one wins atomically, lot zero, no overdraw')
+  console.log('WCR27_CONCURRENT_CONSUMPTION_RETURN_CONSUME_WINS_PASS')
+  const raceR = await raceCr('RETURN')
+  assert(raceR.results[0].status === 'fulfilled' && raceR.results[1].status === 'rejected' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: raceR.rr.lot.id } })).remainingQuantityMicros === 0n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: raceR.rr.mat.stockId } })).quantity === 100, 'WCR-27 RETURN-first vs CONSUMPTION: return wins atomically, stock restored, consumption rejected, lot zero')
+  console.log('WCR27_CONCURRENT_CONSUMPTION_RETURN_RETURN_WINS_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
