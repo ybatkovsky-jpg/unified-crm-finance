@@ -1219,6 +1219,67 @@ async function main() {
   assert(t1423lot.remainingQuantityMicros === M && t1423lot.remainingValueKopecks === 100_000n && await root.workshopWipMovement.count({ where: { productionId: t1423prod.id } }) === 1, 'T14-23 both forged returns rolled back; WIP quantity/value and movement count unchanged; no partial WT/ledger/CostEvent')
   console.log('T14_23A_23B_FORGED_RETURN_WRONG_WAREHOUSE_AND_BOM_REJECTED_NO_CHANGE_PASS')
 
+  // FIN-B.5.2 G01/G02/G04: release existing B4 financial WIP through the real signing hook.
+  const b5draft = async (tag: string, amountKopecks: string) => {
+    const act = await acceptanceActs.createAdditional(projectId, `${RUN}-b5-${tag}-act-key`, {}, actor)
+    const ob = await financeRecognition.createObligation(projectId, { code: `OB-B5-${tag}-${RUN}`, amountKopecks }, actor)
+    const allocation = await financeRecognition.createAllocation(projectId, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks }, actor)
+    return { actId: act.data.id, allocationId: allocation.id }
+  }
+  const b5recs = (eventIds: string[]) => root.costRecognition.findMany({ where: { costEventId: { in: eventIds } } })
+  const b5sum = (rows: Array<{ location: string; amountKopecks: bigint }>, location: string) => rows.filter(r => r.location === location).reduce((s, r) => s + r.amountKopecks, 0n)
+
+  // G01: two B4 FIFO slices allocated to one draft act release separately and exactly once.
+  const g01act = await b5draft('g01', '100000')
+  const g01mat = await addMaterial('b5-g01-multi-slice', 2, 2, 100_000)
+  const g01prod = await addProduction('b5-g01-multi-slice', { allocations: [{ part: g01mat, qty: 2 }] })
+  await reserve(g01prod.id, g01mat, 2)
+  await issue(g01prod.id, g01mat, 1, `${RUN}-b5-g01-issue-0001`)
+  await issue(g01prod.id, g01mat, 1, `${RUN}-b5-g01-issue-0002`)
+  const g01res = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: g01prod.id, warehouseItemId: g01mat.stockId, allocationId: g01act.allocationId, quantityMicros: 2n * M, actorId: actor.id, idempotencyKey: `${RUN}-b5-g01-consume-0001`, businessDate: now })
+  assert(g01res.movements.length === 2 && g01res.valueKopecks === 100_000n && g01res.movements.every((m: any) => m.valueKopecks === 50_000n && !!m.costEventId), 'G01 fixture: two FIFO slices created two WIP cost events')
+  const g01eventIds: string[] = g01res.movements.map((m: any) => m.costEventId!).filter((x: string | null): x is string => !!x)
+  assert((await b5recs(g01eventIds)).every(r => r.location === 'WIP' && r.amountKopecks === 50_000n), 'G01 before sign both slices are WIP')
+  await acceptanceActs.sign(g01act.actId, {}, actor)
+  for (const eventId of g01eventIds) {
+    const rows = await b5recs([eventId])
+    assert(b5sum(rows, 'WIP') === 0n && b5sum(rows, 'COGS') === 50_000n && rows.some(r => r.amountKopecks === -50_000n && r.revenueRecognitionId) && rows.some(r => r.amountKopecks === 50_000n && r.location === 'COGS' && r.revenueRecognitionId), `G01 event ${eventId.slice(0, 8)} released once with linked revenue`)
+  }
+  console.log('B5_2_G01_MULTI_SLICE_CONSUMPTION_SIGN_RELEASE_PASS')
+
+  // G02: signing an allocated act must leave unallocated WIP untouched.
+  const g02act = await b5draft('g02', '100000')
+  const g02am = await addMaterial('b5-g02-allocated', 1, 1, 100_000)
+  const g02ap = await addProduction('b5-g02-allocated', { allocations: [{ part: g02am, qty: 1 }] })
+  await reserve(g02ap.id, g02am, 1); await issue(g02ap.id, g02am, 1, `${RUN}-b5-g02-alloc-issue`)
+  const g02ar = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: g02ap.id, warehouseItemId: g02am.stockId, allocationId: g02act.allocationId, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b5-g02-consume-alloc`, businessDate: now })
+  const g02um = await addMaterial('b5-g02-unallocated', 1, 1, 70_000)
+  const g02up = await addProduction('b5-g02-unallocated', { allocations: [{ part: g02um, qty: 1 }] })
+  await reserve(g02up.id, g02um, 1); await issue(g02up.id, g02um, 1, `${RUN}-b5-g02-unalloc-issue`)
+  const g02ur = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: g02up.id, warehouseItemId: g02um.stockId, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b5-g02-consume-unalloc`, businessDate: now })
+  const g02uEvent = await root.costEvent.findUniqueOrThrow({ where: { id: g02ur.costEventId! } })
+  assert(g02uEvent.allocationId === null && (await b5recs([g02uEvent.id])).some(r => r.location === 'WIP' && r.amountKopecks === 70_000n), 'G02 unallocated B4 WIP has null allocation')
+  await acceptanceActs.sign(g02act.actId, {}, actor)
+  const g02aRows = await b5recs([g02ar.costEventId!]), g02uRows = await b5recs([g02uEvent.id])
+  assert(b5sum(g02aRows, 'WIP') === 0n && b5sum(g02aRows, 'COGS') === 100_000n && b5sum(g02uRows, 'WIP') === 70_000n && b5sum(g02uRows, 'COGS') === 0n && g02uRows.length === 1, 'G02 sign releases allocated cost only; unallocated WIP70k untouched')
+  console.log('B5_2_G02_UNALLOCATED_WIP_REMAINS_WIP_PASS')
+
+  // G04: allocated SCRAP and WRITE_OFF keep original cost classes and release WIP->COGS on sign.
+  const g04act = await b5draft('g04', '200000')
+  const g04mat = await addMaterial('b5-g04-scrap-writeoff', 2, 2, 200_000)
+  const g04prod = await addProduction('b5-g04-scrap-writeoff', { allocations: [{ part: g04mat, qty: 2 }] })
+  await reserve(g04prod.id, g04mat, 2); await issue(g04prod.id, g04mat, 2, `${RUN}-b5-g04-issue`)
+  const g04scrap = await consumeWorkshopWip({ kind: 'SCRAP', productionId: g04prod.id, warehouseItemId: g04mat.stockId, quantityMicros: M, allocationId: g04act.allocationId, reason: 'B5.2 G04 scrap', approvedBy: actor.id, actorId: actor.id, idempotencyKey: `${RUN}-b5-g04-scrap-0001`, businessDate: now })
+  const g04wo = await consumeWorkshopWip({ kind: 'WRITE_OFF', productionId: g04prod.id, warehouseItemId: g04mat.stockId, quantityMicros: M, allocationId: g04act.allocationId, reason: 'B5.2 G04 write-off', approvedBy: actor.id, actorId: actor.id, idempotencyKey: `${RUN}-b5-g04-writeoff-0001`, businessDate: now })
+  assert(g04scrap.valueKopecks === 100_000n && g04wo.valueKopecks === 100_000n, 'G04 fixture scrap/writeoff each100k')
+  assert((await b5recs([g04scrap.costEventId!])).every(r => r.location === 'WIP' && r.costClass === 'SCRAP') && (await b5recs([g04wo.costEventId!])).every(r => r.location === 'WIP' && r.costClass === 'WRITE_OFF'), 'G04 draft allocations in financial WIP with original classes')
+  await acceptanceActs.sign(g04act.actId, {}, actor)
+  for (const [eventId, cls] of [[g04scrap.costEventId!, 'SCRAP'], [g04wo.costEventId!, 'WRITE_OFF']] as const) {
+    const rows = await b5recs([eventId])
+    assert(b5sum(rows, 'WIP') === 0n && b5sum(rows, 'COGS') === 100_000n && rows.every(r => r.costClass === cls), `G04 ${cls} released to COGS preserving class`)
+  }
+  console.log('B5_2_G04_ALLOCATED_SCRAP_WRITEOFF_CLASS_PRESERVED_RELEASED_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
