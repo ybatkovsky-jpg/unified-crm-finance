@@ -1,6 +1,6 @@
-# Continue — CRM finance: FIN‑B.3 CLOSED; FIN‑B.4 DESIGN GO
+# Continue — CRM finance: FIN‑B.3 CLOSED; FIN‑B.4 design CONDITIONAL APPROVE, revised design awaiting confirmation
 
-**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.3 FINAL APPROVE получен от Веры на `938bec62cfc6f6209778b41a6580a053fab6f404`: технически принят и CLOSED. FIN‑B.4 — DESIGN GO; migration99/runtime B4 не начинать до approve дизайна.
+**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.3 CLOSED (FINAL APPROVE на `938bec62...`). FIN‑B.4 design получил CONDITIONAL APPROVE и обязательные B4-D01..D06; они внесены в design doc, ждём подтверждения перед migration99/runtime.
 
 ## Где мы
 
@@ -33,7 +33,10 @@
 - Task: audit existing consumption/return/scrap/write-off mechanisms; present movement model, financial invariants, lock order, test matrix. Do NOT start migration99 or runtime B4 code before Vera approves the design.
 - Branch created/pushed: `wip/fin-b4-consumption-returns` from accepted `938bec62` (no new commits).
 - Design submitted for approval: `fin-b4-wip/lev-fin-b4-wip-audit-and-design-20261224.md` and README. It audits B3 register, warehouse valuation, existing CostEvent/CostRecognition, production lifecycle; proposes extended movement kinds/operation header/source-lot original-cost allocation, invariants, lock order, WCR-01..26 matrix and decision questions.
-- Next: send B4 design to Vera and wait for APPROVE; only then migration99/runtime.
+- Vera design review: `fin-b4-wip/vera-design-review-conditional-approve-20261224.md` — architecture accepted with mandatory clarifications B4-D01..D06 and WCR-27..37; implementation allowed after revised design includes them.
+- Revised design already incorporates: separate WIP_RETURN; mandatory source lot/FIFO; unallocated production costs allowed without act (no auto-select act); cost/location rules; SCRAP/WRITE_OFF mandatory reason/approver; manual recordCost forbidden for automatic sources with DB 1:1 integrity; fresh auth + all financial commands claimed before domain locks + deterministic lot lock order.
+- Evidence commit `57dd3812` contains initial design; next evidence commit records conditional approval + revised design. Runtime `wip/fin-b4-consumption-returns` still at accepted `938bec62` with NO B4 code/migration99.
+- Next: send revised-design confirmation note to Vera and wait for implementation GO; only then start B4.1 migration99.
 
 ## FIN‑B.2 — что закрыто и где evidence
 

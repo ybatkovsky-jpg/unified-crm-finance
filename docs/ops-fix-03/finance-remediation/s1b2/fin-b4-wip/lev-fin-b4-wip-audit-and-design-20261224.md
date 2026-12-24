@@ -1,6 +1,6 @@
 # FIN-B.4 — consumption, returns, scrap and write-off (audit + proposed design, no code)
 
-**Stage:** DESIGN ONLY — awaiting Vera approval. No migration99, runtime B4 code, schema or UI changes have been made.
+**Stage:** DESIGN REVISED per Vera's conditional approval; awaiting confirmation. No migration99, runtime B4 code, schema or UI changes have been made.
 **Design branch:** `wip/fin-b4-consumption-returns`, created from accepted FIN-B.3 candidate `938bec62cfc6f6209778b41a6580a053fab6f404` (tag `candidate/fin-b3-20261224`).
 **Accepted foundation:** migrations 1–98; `WorkshopWipMovement` ISSUE_TO_WORKSHOP as built in FIN-B.3.
 
@@ -14,6 +14,7 @@
 - All corrections through new movements; never modify historical records.
 - B4 covers the material lifecycle after transfer to WIP. B5 act-based COGS/release stays separate.
 - Do not start migration99/runtime before design approval. Main/fix/merge/deploy/production/UAT08 remain HOLD.
+- Vera's `DESIGN REVIEW / CONDITIONAL APPROVE` and mandatory B4-D01..D06 clarifications are recorded in `vera-design-review-conditional-approve-20261224.md` and incorporated below. Implementation is allowed only after the revised design is confirmed.
 
 ## 2. As-is audit
 
@@ -75,8 +76,8 @@ Migration99 would be a forward migration; migration97/98 remain untouched.
 - Add an append-only operation header `WorkshopWipOperation` (recommended) or equivalent immutable grouping columns. Minimal fields: `id`, `kind`, `productionId`, `projectId`, `allocationId?`, `reason?`, `approvedBy?`, `actorId`, `idempotencyKey @unique`, `requestHash`, `businessDate`, `periodKey`, `createdAt`. Movement rows reference `operationId`; one logical operation may create several lot-slice rows. The operation is the idempotency/replay unit.
 - Add `costEventId String? @unique` on movement rows only for cost-bearing kinds (CONSUMPTION/SCRAP/WRITE_OFF, one event per movement row). Return/ISSUE have NULL. `CostEvent.sourceId` points to the operation/movement natural id; `CostEvent` stays immutable.
 - For SCRAP and WRITE_OFF require non-empty `reason` and `approvedBy` (User FK, distinct from actor recommended). SHOP consumption may have optional reason but requires attribution.
-- For CONSUMPTION/SCRAP/WRITE_OFF require `allocationId` (AcceptanceAllocation of the same project) on the operation and resulting CostEvent. Return requires no allocation/cost event.
-- Add `InventoryValuationKind.WIP_RETURN` (recommended) rather than disguising returns as purchase RECEIPT. Its sign is positive quantity/value; existing B1 moving-average math applies with the explicit original-lot value. If Vera prefers no new inventory enum, reuse `RECEIPT` plus unique WIP link, but reporting must still separate it.
+- For CONSUMPTION/SCRAP/WRITE_OFF, `allocationId` is optional. If supplied it must be an AcceptanceAllocation of the same project; the operation must not auto-select an act. If no unambiguous allocation exists, record the actual material consumption with an unallocated financial-WIP cost recognition. Return requires no allocation/cost event.
+- Add `InventoryValuationKind.WIP_RETURN` (approved). Its sign is positive quantity/value; existing B1 moving-average math applies with the explicit original-lot value. Return must enforce deferred bidirectional integrity at COMMIT among the return WIP movement, WarehouseTransaction IN and WIP_RETURN ledger, and must not create a purchase receipt/payable or CostEvent.
 
 ### 3.3 Cost-allocation rule for a lot
 
@@ -99,14 +100,15 @@ Every outflow carries both quantity and value; quantity-only consumption/return/
 1. **Asset conservation:** ISSUE moves the same Q/V inventory→WIP. RETURN moves exactly the same Q/V WIP→inventory at the original source-lot cost. No revaluation from later warehouse receipts.
 2. **No overspend:** for every production/item and every source lot, remaining quantity ≥0 and remaining value ≥0 at every COMMIT. Quantity 0 implies value 0. Positive remaining quantity with zero value is allowed only for zero-cost lots (never value loss before depletion).
 3. **Original cost basis:** outflow value comes only from the source ISSUE layer formula above; caller cannot enter an arbitrary value.
-4. **Actual consumption only:** only an explicit CONSUMPTION command recognizes `MATERIAL_CONSUMPTION`; warehouse issue/reserve/release/stage completion do not. Consumption posts `CostEvent` + `CostRecognition(location='WIP')` for unsigned allocation; if the target allocation is already signed, existing policy may post COGS (to be confirmed by Vera). No COGS for draft acts.
+4. **Actual consumption only:** only an explicit CONSUMPTION command recognizes `MATERIAL_CONSUMPTION`; warehouse issue/reserve/release/stage completion do not. With a supplied allocation: draft act → financial WIP; signed act → COGS only if the operation belongs to that act and is posted in an open period. If there is no unambiguous allocation, do not auto-select an act: record unallocated financial-WIP production cost (CostEvent/CostRecognition) even when no act exists yet. No premature COGS. Subsequent allocation is completed in B5.
 5. **Return has no P&L:** RETURN creates no CostEvent/CostRecognition/COGS. It creates a WarehouseTransaction IN at explicit original-cost value and an inventory valuation ledger `WIP_RETURN` (or approved receipt trace), both linked to the return movement; value added to inventory equals WIP value removed.
 6. **Scrap/write-off separate:** SCRAP uses sourceType/costClass SCRAP with reason+approver. WRITE_OFF uses distinct new sourceType/costClass, reason+approver. Neither is represented as consumption or return, and neither creates a warehouse stock-in.
 7. **No history rewrites:** WIP rows remain append-only (UPDATE/DELETE/TRUNCATE blocked by B3 triggers). Corrections must be new compensating movements, never changes to a posted ISSUE/return/cost/warehouse record. B4 does not implement arbitrary correction; if a reversal kind is needed it must be separately approved and linked to the original.
 8. **Period:** every operation/movement/cost/inventory ledger uses the open financial period and is atomic. Closed period rolls back all effects.
-9. **Attribution:** operation allocation must belong to the same project; production/project/BOM/item must match the source lot. Cross-project or wrong-production outflow rejected.
+9. **Attribution:** a supplied allocation must belong to the same project; production/project/BOM/item must match the source lot. Cross-project or wrong-production outflow rejected. An unallocated operation is explicit (`allocationId=NULL`, WIP location), never an automatic act choice.
 10. **Cancellation:** B4 outflows use the existing Production row lock. A fully consumed/returned/scrapped production has zero material WIP and may then be cancelled; cancel-first makes any later B4 outflow fail because production is cancelled. No deadlock/overrun in either order.
 11. **Idempotency:** one operation key+requestHash yields one operation, its movement rows and at most one cost/warehouse result; same key changed payload is rejected; concurrent same key never duplicates.
+12. **Double-recognition DB protection:** manual `recordCost` is closed for automatic material source types (`MATERIAL_CONSUMPTION`, `SCRAP`, new WRITE_OFF source). For non-zero CONSUMPTION/SCRAP/WRITE_OFF there is a DB-enforced 1:1 link WorkshopWipMovement↔CostEvent (unique movement.costEventId plus deferred COMMIT check that the event has its matching movement and amount). Zero-value outflow has no CostEvent but still has its quantity movement.
 
 ## 5. Proposed transaction and lock order
 
@@ -114,12 +116,12 @@ Reuse the canonical FIN-A/B1/B3 order; do not introduce another balance lock.
 
 1. Fresh session/actor authorization (session/DB role and live object access; replay never bypasses it).
 2. `lockFinancialWriter` shared financial-period/writer advisory (F3 shared).
-3. Claim the idempotency command (`WorkshopWipOperation` unique key; cost-bearing path also creates the existing `FinancialCommand`; return path claims its inventory receipt command) before business-row locks. Verify requestHash on replay before returning prior result.
+3. **Before any domain locks**, claim the idempotency command: `WorkshopWipOperation` unique key; cost-bearing path also creates its existing `FinancialCommand`; return path claims its WIP_RETURN inventory command. Verify requestHash on replay before returning prior result. Do not call the current recordCost service ordering (it locks Project before claiming its command); use a B4 posting helper with command-first ordering and verify compatibility against recordCost in concurrency tests.
 4. **Production row `FOR UPDATE`** — the canonical serialization point for ISSUE, B4 outflows and cancellation. Re-read production status/deletedAt after lock; cancelled/deleted production cannot receive new outflow. Check permissions against fresh roles.
 5. BOM row then Project row in the existing `lockProductionRow` → `lockBomRows`/`lockProjectRow` order.
-6. Read source lot(s) and sum prior outflows now that Production is locked; compute remaining lot quantity/value and reject overdraw.
+6. Select source lots in deterministic order `(createdAt,id)` (FIFO default; explicit lot allowed); read them and sum prior outflows now that Production is locked; compute remaining lot quantity/value and reject overdraw. Any lot row locks follow the same sorted order.
 7. RETURN only: lock `WarehouseItem FOR UPDATE`, then `InventoryValuation FOR UPDATE` (same order as warehouse issue); write `WarehouseTransaction(type='in')`, `InventoryValuationLedger(kind='WIP_RETURN')`, update InventoryValuation using explicit return value/qty, and link the movement. No CostEvent.
-8. CONSUMPTION/SCRAP/WRITE_OFF: use existing allocation/act/finance-cost posting path for the CostEvent/CostRecognition (same Project lock already held; lock only additional allocation/obligation rows in existing order), with COGS only for signed allocation policy. Zero-value lot outflows still reduce WIP quantity but do not create a zero-amount CostEvent.
+8. CONSUMPTION/SCRAP/WRITE_OFF: insert CostEvent/CostRecognition through a B4 posting helper using the existing finance-cost tables/constraints (same Project lock already held; lock any additional allocation/obligation rows in existing order). With no allocation supplied, post explicit unallocated WIP (allocationId NULL); never choose an act. With supplied allocation apply draft→WIP / signed→COGS policy. Zero-value lot outflows reduce WIP quantity without a zero-amount CostEvent.
 9. Insert `WorkshopWipMovement` outflow rows per source lot + operation result, then COMMIT. DB deferred checks validate nonnegative balance, exact links and value/quantity consistency.
 
 Concurrency notes:
@@ -130,14 +132,15 @@ Concurrency notes:
 - Cancellation and every B4 outflow both acquire Production `FOR UPDATE`; winner semantics are deterministic and must be tested in both orders.
 - Period close and financial write serialization keep the existing shared F3 advisory ordering.
 
-## 6. Open decisions requested from Vera
+## 6. Vera's conditional-approval decisions (incorporated)
 
-1. Approve extending the existing single `WorkshopWipMovement` register with new kinds (positive magnitudes; sign by kind) and an append-only operation header, versus separate outflow tables.
-2. Approve source-lot attribution: explicit source lot per movement slice and FIFO only when a command spans multiple lots; source-lot formula above with residual on full depletion.
-3. Approve `InventoryValuationKind.WIP_RETURN` (recommended) or allow reuse of `RECEIPT` with WIP link.
-4. Approve B4 consumption/scrap/write-off integration with existing `CostEvent`/`CostRecognition`: WIP for unsigned act; COGS only when the allocation act is already signed (existing posting policy). Confirm whether Vera wants a stricter "never COGS in B4" rule; current recommendation follows the approved P4 posting matrix.
-5. Approve closing the manual `recordCost` bypass for automatic material source types (`MATERIAL_CONSUMPTION`, `SCRAP`, new `WORKSHOP_WRITE_OFF`) or require a B4 movement link/source type so arbitrary manual entries cannot double count.
-6. Confirm separate SCRAP vs WRITE_OFF cost classes/source types and reason+approval requirements; confirm zero-cost WIP outflows produce quantity movement only and no zero-amount CostEvent.
+1. Extend the single `WorkshopWipMovement` register and add the `WorkshopWipOperation` header — APPROVED.
+2. Source-lot attribution is mandatory; FIFO by default; explicit source lot allowed; original-lot remaining-value formula and full-depletion residual — APPROVED (B4-D01).
+3. Separate `InventoryValuationKind.WIP_RETURN` with deferred three-way return movement / WarehouseTransaction IN / valuation ledger integrity — APPROVED (B4-D02).
+4. COGS for a supplied signed allocation is CONDITIONALLY APPROVED under the existing open-period/own-act rules; no unambiguous allocation must be allowed as unallocated production cost; no automatic act selection; absence of an act must not block actual consumption; later allocation belongs to B5 (B4-D03).
+5. SCRAP and WRITE_OFF are separate categories with mandatory reason and authorized approver; CONSUMPTION needs no extra per-operation approval; cost-vs-loss allocation of excess losses waits for FIN-D (B4-D04).
+6. Manual `recordCost` for automatic material sources is forbidden; non-zero cost-bearing movement↔CostEvent is 1:1 enforced by DB too; zero-value quantity-only movement allowed (B4-D05).
+7. Lock order adds fresh authorization, all financial commands claimed before domain locks, checked against recordCost for hidden reverse order, deterministic lot ordering (B4-D06).
 
 ## 7. Proposed test matrix (after design approval)
 
@@ -169,6 +172,17 @@ Concurrency notes:
 | WCR-24 | Multiple outflows in one transaction exact totals; failure at WIP/cost/warehouse stage rolls back all effects atomically. |
 | WCR-25 | Filled upgrade 98→99 preserves all B3 WIP rows and existing invariants; fresh99 and filled upgrade both pass. |
 | WCR-26 | Full regression FIN-A, FIN-B.1, FIN-B.2, FIN-B.3 (WIP-01..21), FIN-R01, Vitest, tsc, Next build; zero new COGS for unsigned consumption. |
+| WCR-27 | Concurrent CONSUMPTION and RETURN of one source lot: Production lock serializes; one wins per quantity/value, no overdraw, both outcomes tested. |
+| WCR-28 | Source-lot exhaustion with odd residual kopecks: final outflow takes exact remaining value; zero quantity implies zero value; no leak. |
+| WCR-29 | RETURN after warehouse average price changed: restored stock receives original lot cost, not current average; inventory moving average recomputed with explicit return value. |
+| WCR-30 | CONSUMPTION without a created act: allowed as explicit unallocated financial WIP (allocationId NULL); no auto-selected act; later distribution left to B5. |
+| WCR-31 | Manual recordCost with automatic material source (`MATERIAL_CONSUMPTION`/`SCRAP`/WRITE_OFF) rejected at API and DB cannot bypass with an unlinked CostEvent. |
+| WCR-32 | Replay after revoked session/object access rejected before disclosing result; counts unchanged. |
+| WCR-33 | Injected CostEvent/CostRecognition failure rolls back WIP outflow, operation, cost rows and FinancialCommand. |
+| WCR-34 | Injected WIP_RETURN valuation/ledger failure rolls back WIP decrease, WarehouseTransaction IN, stock and ledger atomically. |
+| WCR-35 | Zero material WIP balance with positive financial WIP: balance zero allows cancellation, financial WIP remains and is not consumed/written off by cancel. |
+| WCR-36 | Signing act after consumption releases financial WIP to COGS exactly once; repeated signing/release replay does not double-recognize. |
+| WCR-37 | Filled database upgrade 98→99 preserves all existing WorkshopWipMovement rows, triggers/source checks and accepts new movement kinds; B3 WIP-01..21 still pass. |
 
 ## 8. Boundaries
 
