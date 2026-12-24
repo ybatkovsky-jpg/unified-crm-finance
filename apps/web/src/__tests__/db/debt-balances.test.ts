@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { receivableBalance, supplierBalance } from '@/lib/finance/debt-balance'
 
-const {db,session}=vi.hoisted(()=>({db:{project:{findMany:vi.fn()},invoice:{findMany:vi.fn()},designerBonus:{findMany:vi.fn()},performerLiability:{findMany:vi.fn()},user:{findMany:vi.fn()}},session:{getSession:vi.fn()}}))
+const {db,session}=vi.hoisted(()=>({db:{project:{findMany:vi.fn()},invoice:{findMany:vi.fn()},financeCreditMovement:{groupBy:vi.fn()},designerBonus:{findMany:vi.fn()},performerLiability:{findMany:vi.fn()},user:{findMany:vi.fn()}},session:{getSession:vi.fn()}}))
 vi.mock('@/lib/db/prisma',()=>({prisma:db}))
 vi.mock('@/lib/auth/session',()=>session)
 import { debts } from '@/lib/db/debts'
@@ -20,6 +20,7 @@ beforeEach(()=>{
  vi.resetAllMocks()
  db.project.findMany.mockResolvedValue([])
  db.invoice.findMany.mockResolvedValue([])
+ db.financeCreditMovement.groupBy.mockResolvedValue([])
  db.designerBonus.findMany.mockResolvedValue([])
  db.performerLiability.findMany.mockResolvedValue([])
  db.user.findMany.mockResolvedValue([])

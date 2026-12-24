@@ -109,8 +109,10 @@ export class DebtsRepository {
       },
     });
 
+    const offsetRows = await prisma.financeCreditMovement.groupBy({ by: ['targetInvoiceId'], where: { targetInvoiceId: { in: unpaidInvoices.map(i => i.id) }, targetType: 'INVOICE', kind: 'OFFSET' }, _sum: { amountKopecks: true } });
+    const offsetByInvoice = new Map(offsetRows.map(r => [r.targetInvoiceId, r._sum.amountKopecks ?? 0n]));
     const invoiceBalances = unpaidInvoices.map(inv => {
-      const balance = supplierBalance(inv);
+      const balance = supplierBalance({ ...inv, offsetKopecks: offsetByInvoice.get(inv.id) ?? 0n });
       return {
         type: 'supplier' as const,
         counterpartyName: inv.Counterparty?.name ?? 'Поставщик',

@@ -18,9 +18,12 @@ export function receivableBalance(contractAmount: unknown, receipts: readonly { 
  * paidAt is evidence of a declared state, not an additional payment. Inconsistent
  * legacy markers are already blockers in financial-preflight; expose them explicitly.
  */
-export function supplierBalance(invoice: { totalAmount: unknown; status?: string; paidAt?: Date | null; Transaction: readonly { amount: unknown }[] }) {
+export function supplierBalance(invoice: { totalAmount: unknown; status?: string; paidAt?: Date | null; Transaction: readonly { amount: unknown }[]; offsetKopecks?: bigint }) {
   const total = nonNegativeKopecks(invoice.totalAmount)
   const paid = sumKopecks(invoice.Transaction, row => nonNegativeKopecks(row.amount))
-  const outstanding = invoice.status === 'cancelled' ? 0n : positiveBalance(total - paid)
-  return { total, paid, outstanding, paymentMarkerMismatch: invoice.status !== 'cancelled' && ((!!invoice.paidAt || invoice.status === 'paid') && paid !== total || total > 0n && paid === total && !invoice.paidAt || paid > total) }
+  const offset = invoice.offsetKopecks ?? 0n
+  if (offset < 0n) throw new Error('Invalid negative supplier offset')
+  const settled = paid + offset
+  const outstanding = invoice.status === 'cancelled' ? 0n : positiveBalance(total - settled)
+  return { total, paid, appliedOffsets: offset, outstanding, paymentMarkerMismatch: invoice.status !== 'cancelled' && ((!!invoice.paidAt || invoice.status === 'paid') && settled !== total || total > 0n && settled === total && !invoice.paidAt || settled > total) }
 }
