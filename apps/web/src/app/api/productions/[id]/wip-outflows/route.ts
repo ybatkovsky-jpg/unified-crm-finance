@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
 import { requireSectionWrite } from '@/lib/auth/permissions'
-import { productionActionScope } from '@/lib/auth/production-actions'
+import { permitsProductionAction, productionActionScope } from '@/lib/auth/production-actions'
 import { AccessError, freshProductionActor, productionError } from '@/lib/db/production-lifecycle'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { ValidationError } from '@/lib/db/errors'
@@ -41,6 +41,9 @@ export async function POST(request: NextRequest, { params }: Params) {
       const access = requireSectionWrite(live, 'procurement')
       if (access) throw new AccessError(access.status)
       if (productionActionScope(live.roleCodes, 'issue') === 'none') throw new AccessError(403)
+      const production = await tx.production.findFirst({ where: { id: productionId, deletedAt: null }, select: { projectId: true } })
+      const project = production ? await tx.project.findFirst({ where: { id: production.projectId, deletedAt: null }, select: { managerId: true } }) : null
+      if (!production || !project || !permitsProductionAction(live, 'issue', { managerId: project.managerId })) throw new AccessError(404)
     }
     const quantityMicros = BigInt(microsNumber)
     const result = kind === 'RETURN_TO_WAREHOUSE'
