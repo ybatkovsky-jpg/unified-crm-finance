@@ -1,0 +1,16 @@
+{
+  "productBaseline": "8ee594e24806a0d0c9d14b86549a198bc5f23fb3",
+  "generatedAt": "2026-12-24T11:29:16.551Z",
+  "total": 1,
+  "passed": 0,
+  "failed": 1,
+  "results": [
+    {
+      "script": "fin-b5-release-db-verify.ts",
+      "status": "FAIL",
+      "detail": "psql failed (2): psql: ������: ������������ � ������� \"localhost\" (127.0.0.1), ����� 5432 �� �������: FATAL:  role \"crm_no_such_runner_user\" does not exist",
+      "durationMs": 1532,
+      "log": "fin-b6-01-fin-b5-release-db-verify.log"
+    }
+  ]
+}

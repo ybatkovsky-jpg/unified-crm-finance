@@ -2,7 +2,8 @@
 
 Status: **FIN-B.6 executed; awaiting Vera final technical review.**
 Product fixed at `8ee594e24806a0d0c9d14b86549a198bc5f23fb3` — unchanged during B5.2/B6; no product migration was added.
-Latest test harness: `d2562128139ff3a37401255652cf79687f630c7e`.
+Latest test harness: **`cf7534fc630cd65406b616c9cefc54a198214b3d`** (hardened runner, harness-only).
+Canonical 14/14 result was produced by runner version `d2562128…`; hardening changed only runner DB guards/flags and did not change product, test bodies, or the executed financial results.
 Previous B5 verdict evidence: `c3dc907ea2b481cc7985ee9e022c257812a8d71f`.
 
 ## 1. Unified regression result
@@ -12,14 +13,16 @@ Canonical isolated-PG runner: `apps/web/scripts/fin-b6-finance-regression.mjs` a
 Command from `apps/web` (after `npx prisma generate`):
 
 ``` powershell
+$env:FIN_B6_DATABASE_URL = '<local disposable test PostgreSQL admin URL>'
 node scripts/fin-b6-finance-regression.mjs --out <evidence-directory>
 ```
 
-- Reads local `apps/web/.env` into child processes; never prints DATABASE_URL/password.
+- Requires explicit **`FIN_B6_DATABASE_URL`** for the disposable test server. It never falls back to normal `DATABASE_URL`; normal `DATABASE_URL` may be unset/invalid without affecting the runner. Local `.env` still supplies app secrets (for example AUTH_SECRET) and never printed.
 - Refuses non-local PostgreSQL host.
 - Creates a separate disposable database `unified_crm_fin_b6_<utc>_<n>` for every script.
 - Applies **all fresh migrations via `prisma migrate deploy`**, runs exactly one script, stores stdout/stderr, then drops that DB `WITH (FORCE)` even on failure.
 - Uses repository-local Node/Prisma/tsx CLI JS with `windowsHide` and no shell interpolation.
+- Drops a database **only if `CREATE DATABASE` succeeded in the current iteration**. A failed CREATE never triggers DROP.
 - Outputs per-script log and machine-readable `logs/fin-b6-summary.json`.
 
 **Result on product8ee594e2: `FIN_B6_DB SUMMARY pass=14 fail=0 total=14`.**
@@ -74,3 +77,15 @@ All ten are conditionally declared as `it.runIf(process.env.ORG_CONTROL_TEST_DB 
 5. For HTTP smoke, use a separate disposable DB + seeded Next server as documented in the B4/B5 evidence (`scripts/fin-b3-cancel-http-smoke.ts`); do not point it at production.
 
 No product code was edited after product8ee594e2. FIN-B.6 is testing/docs-only.
+
+## 6. Harness hardening guard verification (after Vera review)
+
+Runner `cf7534fc…` was verified with isolated guard runs:
+
+1. **No FIN_B6_DATABASE_URL**: process exits1 with explicit “FIN_B6_DATABASE_URL is required … normal DATABASE_URL is never used”; no DB created. Log `hardening/missing-env.log`.
+2. **Failed CREATE DATABASE**: runner pointed to local URL with nonexistent role; summary total1 failed1 with PostgreSQL role error. `hardening/create-failed-summary.json` and log confirm **no `cleanup failed`/DROP attempt** after failed CREATE (`created=false`).
+3. **Positive path with normal DATABASE_URL deliberately invalid**: explicit FIN_B6_DATABASE_URL valid; `--only fin-b1-inventory-valuation-db-verify.ts` PASS, total1 passed1 failed0, all `unified_crm_fin_b6_%` databases count0. Logs `hardening/positive-b1.log`, summary.
+4. **B5 runner recheck**: `--only fin-b5-release-db-verify.ts` PASS after hardening, total1 passed1, guard DB cleaned. `hardening/positive-b5.log`, summary.
+5. `--only` selects exactly one registered script; default with no flag remains the canonical 14. No full finance regression repeat was needed after harness-only change (Vera instruction).
+
+Operational observation: one first heavy B5 guard attempt on the loaded host hit the existing 5s Prisma interactive-transaction timeout in `projectPayments.recordPayment` during G08 fixture setup; immediate rerun passed in20s and the canonical14/14 run also passed. No product change or reproducible defect established; this is recorded for transparency as a host-load sensitivity risk, not a FIN-B.6 failure.

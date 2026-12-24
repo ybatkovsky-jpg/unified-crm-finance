@@ -1,0 +1,16 @@
+{
+  "productBaseline": "8ee594e24806a0d0c9d14b86549a198bc5f23fb3",
+  "generatedAt": "2026-12-24T11:31:40.172Z",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "script": "fin-b5-release-db-verify.ts",
+      "status": "PASS",
+      "detail": "FIN-B.5.2 act release/oracle exit0",
+      "durationMs": 20123,
+      "log": "fin-b6-01-fin-b5-release-db-verify.log"
+    }
+  ]
+}

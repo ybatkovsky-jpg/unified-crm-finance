@@ -1,0 +1,16 @@
+{
+  "productBaseline": "8ee594e24806a0d0c9d14b86549a198bc5f23fb3",
+  "generatedAt": "2026-12-24T11:31:06.146Z",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "script": "fin-b1-inventory-valuation-db-verify.ts",
+      "status": "PASS",
+      "detail": "FIN-B.1 valuation exit0",
+      "durationMs": 17037,
+      "log": "fin-b6-01-fin-b1-inventory-valuation-db-verify.log"
+    }
+  ]
+}

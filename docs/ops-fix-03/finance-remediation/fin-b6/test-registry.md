@@ -1,6 +1,6 @@
 # Unified finance test registry (FIN-A + FIN-B.1–B.5)
 
-Product baseline `8ee594e2…`; canonical runner harness `d2562128…`.
+Product baseline `8ee594e2…`; canonical result runner harness `d2562128…`; hardened runner-only follow-up `cf7534fc…` (no product/test-body changes).
 
 ## A. Canonical isolated-PostgreSQL gate — 14 scripts, all PASS
 

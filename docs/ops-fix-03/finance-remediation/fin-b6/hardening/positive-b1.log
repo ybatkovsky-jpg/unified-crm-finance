@@ -1,0 +1,3 @@
+FIN-B.6 finance regression: 1 isolated PostgreSQL databases, output=D:\CLAUDE\Project\acl-recovery-unified-crm\b6-guard-positive2
+[PASS] fin-b1-inventory-valuation-db-verify (17037ms) FIN-B.1 valuation exit0
+FIN_B6_DB SUMMARY pass=1 fail=0 total=1
