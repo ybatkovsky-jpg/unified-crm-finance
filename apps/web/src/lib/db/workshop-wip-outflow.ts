@@ -28,7 +28,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
   if (input.quantityMicros <= 0n) throw new ValidationError('Количество возврата должно быть положительным.')
   const bd = input.businessDate ?? new Date()
   const period = vladivostokBusinessPeriod(bd)
-  const requestHash = createHash('sha256').update(JSON.stringify({
+  let requestHash = createHash('sha256').update(JSON.stringify({
     kind: 'WORKSHOP_WIP_RETURN', productionId: input.productionId, sourceIssueMovementId: input.sourceIssueMovementId,
     quantityMicros: input.quantityMicros.toString(), businessDate: period.businessDate.toISOString().slice(0, 10), reason: input.reason ?? null,
   })).digest('hex')
@@ -37,6 +37,13 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     await input.authorize?.(tx)
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (replay) {
+      if (!input.businessDate) {
+        const replayDate = vladivostokBusinessPeriod(replay.businessDate).businessDate.toISOString().slice(0, 10)
+        requestHash = createHash('sha256').update(JSON.stringify({
+          kind: 'WORKSHOP_WIP_RETURN', productionId: input.productionId, sourceIssueMovementId: input.sourceIssueMovementId,
+          quantityMicros: input.quantityMicros.toString(), businessDate: replayDate, reason: input.reason ?? null,
+        })).digest('hex')
+      }
       if (replay.kind !== 'RETURN_TO_WAREHOUSE' || replay.requestHash !== requestHash || replay.actorId !== input.actorId
         || replay.productionId !== input.productionId) throw new ConflictError('Ключ возврата уже использован с другими параметрами.')
       const movement = await tx.workshopWipMovement.findFirstOrThrow({ where: { operationId: replay.id } })
@@ -106,7 +113,7 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
   if (input.quantityMicros <= 0n) throw new ValidationError('Количество должно быть положительным.')
   if ((input.kind === 'SCRAP' || input.kind === 'WRITE_OFF') && (!input.reason?.trim() || !input.approvedBy)) throw new ValidationError('Для брака/списания требуются причина и утвердивший сотрудник.')
   const bd = input.businessDate ?? new Date(), period = vladivostokBusinessPeriod(bd), now = new Date()
-  const requestHash = createHash('sha256').update(JSON.stringify({
+  let requestHash = createHash('sha256').update(JSON.stringify({
     kind: input.kind, productionId: input.productionId, sourceIssueMovementId: input.sourceIssueMovementId,
     quantityMicros: input.quantityMicros.toString(), allocationId: input.allocationId ?? null, reason: input.reason ?? null,
     approvedBy: input.approvedBy ?? null, businessDate: period.businessDate.toISOString().slice(0, 10),
@@ -116,6 +123,14 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     await input.authorize?.(tx)
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (replay) {
+      if (!input.businessDate) {
+        const replayDate = vladivostokBusinessPeriod(replay.businessDate).businessDate.toISOString().slice(0, 10)
+        requestHash = createHash('sha256').update(JSON.stringify({
+          kind: input.kind, productionId: input.productionId, sourceIssueMovementId: input.sourceIssueMovementId,
+          quantityMicros: input.quantityMicros.toString(), allocationId: input.allocationId ?? null, reason: input.reason ?? null,
+          approvedBy: input.approvedBy ?? null, businessDate: replayDate,
+        })).digest('hex')
+      }
       if (replay.kind !== input.kind || replay.requestHash !== requestHash || replay.actorId !== input.actorId || replay.productionId !== input.productionId) throw new ConflictError('Ключ операции уже использован с другими параметрами.')
       const movements = await tx.workshopWipMovement.findMany({ where: { operationId: replay.id }, orderBy: { id: 'asc' } })
       if (!movements.length) throw new ConflictError('Результат операции не найден.')
