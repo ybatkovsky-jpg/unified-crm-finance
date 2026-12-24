@@ -1108,6 +1108,33 @@ async function main() {
   assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: nd.lot.id } })).remainingQuantityMicros === 90n * M, 'FINAL-T09 next-day replay does not decrement lot again')
   console.log('FINALT09_NEXT_DAY_REPLAY_PRESERVES_ORIGINAL_DATE_AND_RESULT_PASS')
 
+  // FINAL-T12: failure on the second FIFO slice rolls back the already-processed first slice and all operation/cost rows.
+  const t12mat = await addMaterial('b4-final-t12', 2, 1, 10_000)
+  const t12prod = await addProduction('b4-final-t12', { allocations: [{ part: t12mat, qty: 2 }] })
+  await reserve(t12prod.id, t12mat, 1)
+  await issue(t12prod.id, t12mat, 1, `${RUN}-b4-t12-issue-0001`)
+  await root.$transaction(tx => warehouse.applyTransaction(t12mat.stockId, { type: 'in', quantity: 1, notes: 'T12 second-lot receipt' }, tx as any, undefined, undefined, undefined, {
+    actorId: actor.id, idempotencyKey: `${RUN}-b4-t12-receipt-0001`, valuation: { valueKopecks: 5_000n, businessDate: now },
+  }))
+  await reserve(t12prod.id, t12mat, 1)
+  await issue(t12prod.id, t12mat, 1, `${RUN}-b4-t12-issue-0002`)
+  const t12lots = await root.workshopWipLot.findMany({ where: { sourceIssueMovement: { productionId: t12prod.id } }, orderBy: { sourceIssueMovement: { createdAt: 'asc' } } })
+  assert(t12lots.length === 2 && t12lots.some(l => l.remainingValueKopecks === 10_000n) && t12lots.some(l => l.remainingValueKopecks === 5_000n), 'T12 fixture has two lots at10000 and5000')
+  const t12key = `${RUN}-b4-final-t12-consume-both`
+  await root.$executeRawUnsafe(`CREATE FUNCTION public._b4_inject_second_lot_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."amountKopecks" = 5000 THEN RAISE EXCEPTION 'INJECT_SECOND_LOT_FAIL'; END IF; RETURN NEW; END $$`)
+  await root.$executeRawUnsafe(`CREATE TRIGGER "_b4_inject_second_lot_fail" BEFORE INSERT ON "CostEvent" FOR EACH ROW EXECUTE FUNCTION public._b4_inject_second_lot_fail()`)
+  let t12err = ''
+  try { await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: t12prod.id, warehouseItemId: t12mat.stockId, quantityMicros: 2n * M, actorId: actor.id, idempotencyKey: t12key, businessDate: now }) } catch (error) { t12err = errText(error) }
+  await root.$executeRawUnsafe('DROP TRIGGER IF EXISTS "_b4_inject_second_lot_fail" ON "CostEvent"')
+  await root.$executeRawUnsafe('DROP FUNCTION IF EXISTS public._b4_inject_second_lot_fail()')
+  assert(t12err.includes('INJECT_SECOND_LOT_FAIL'), `T12 second-slice injected failure fired (${t12err})`)
+  const t12After = await root.workshopWipLot.findMany({ where: { sourceIssueMovement: { productionId: t12prod.id } } })
+  const t12IssueMoves = await root.workshopWipMovement.count({ where: { productionId: t12prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const t12AllMoves = await root.workshopWipMovement.count({ where: { productionId: t12prod.id } })
+  assert(t12After.length === 2 && t12After.some(l => l.remainingQuantityMicros === M && l.remainingValueKopecks === 10_000n) && t12After.some(l => l.remainingQuantityMicros === M && l.remainingValueKopecks === 5_000n) && t12IssueMoves === 2 && t12AllMoves === 2, 'T12 failure on second slice rolls back first slice and both lots remain intact')
+  assert(await root.costEvent.count({ where: { commandKey: `workshop-wip:${t12key}` } }) === 0 && await root.financialCommand.count({ where: { idempotencyKey: `workshop-wip:${t12key}` } }) === 0 && await root.workshopWipOperation.count({ where: { idempotencyKey: t12key } }) === 0, 'T12 second-slice failure leaves no CostEvent/command/operation')
+  console.log('FINALT12_SECOND_LOT_FAILURE_ROLLS_BACK_FIRST_LOT_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
