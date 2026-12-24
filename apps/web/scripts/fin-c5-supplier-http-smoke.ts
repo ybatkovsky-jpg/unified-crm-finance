@@ -19,6 +19,9 @@ async function main(){
   await root.invoice.create({data:{id:invoice,number:`C54H-INV-${RUN}`,projectId:project,supplierId:`${RUN}-supplier`,totalAmount:'180000.00',status:'approved',updatedAt:now}})
   const approvedInvoice=await root.invoice.findUniqueOrThrow({where:{id:invoice}})
   await root.approvalRequest.create({data:{id:`${RUN}-approval`,type:'payment',entityId:invoice,status:'approved',amount:'180000.00',paymentFingerprint:await currentPaymentFingerprint(root as any,approvedInvoice),requestedBy:admin.id,decidedBy:admin.id,decidedAt:now}})
+  const noKeyPartial=await call(`/api/invoices/${invoice}/pay`,{amount:1000,description:'C54 RT01 partial without key'},cookie)
+  assert(noKeyPartial.status===400&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===0,'RT01 partial direct payment without input key denied before rows')
+  console.log('C54_RT01_PARTIAL_PAYMENT_REQUIRES_INPUT_KEY_PASS')
   const advancePath='/api/finance-supplier-advances',advKey=`${RUN}-advance-http-key`,advBody={projectId:project,counterpartyId:`${RUN}-supplier`,amount:50000,idempotencyKey:advKey,description:'C54 HTTP advance'}
   assert((await call(advancePath,advBody)).status===401,'advance anonymous401')
   const email=`${RUN}-sk@local`,pass='Temp-c54-sk-123!',sk=`${RUN}-sk`,role=await root.role.findUniqueOrThrow({where:{code:'storekeeper'}})

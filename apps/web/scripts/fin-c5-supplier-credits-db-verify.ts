@@ -55,6 +55,12 @@ async function main(){
   let c2=await root.financeCredit.findUniqueOrThrow({where:{id:adv2.creditId}})
   assert(wrongSupplier.length>0&&wrongApproved.length>0&&c2.remainingKopecks===1_000_000n&&await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})===0, 'T05/T06 wrong supplier and non-approved invoice offsets denied no credit decrease')
   console.log('C54_T05_T06_SCOPE_AND_APPROVAL_GUARDS_PASS')
+  // RT03 stale supplier fingerprint must block offset.
+  await root.counterparty.update({where:{id:`${RUN}-supplier`},data:{name:'C54 supplier changed after approval'}})
+  let staleFingerprint='';try{await financeSupplierCredits.offsetSupplierCreditToInvoice(adv2.creditId,{invoiceId:invoice,amount:1000,idempotencyKey:`${RUN}-stale-fingerprint-key`},actorId)}catch(e){staleFingerprint=String(e)}
+  assert(staleFingerprint.length>0&&(await root.financeCredit.findUniqueOrThrow({where:{id:adv2.creditId}})).remainingKopecks===1_000_000n&&await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})===0,'RT03 stale approval fingerprint blocks offset no credit change')
+  await root.counterparty.update({where:{id:`${RUN}-supplier`},data:{name:'C54 supplier'}})
+  console.log('C54_RT03_STALE_FINGERPRINT_OFFSET_DENIED_PASS')
   // T08 closed period: neither advance nor offset may create partial credit/movement.
   const period=vladivostokBusinessPeriod(now).periodKey, closed=await periodCloses.close({period,note:'C54 T08 closed period'},actorId)
   const txBeforeClosed=await root.transaction.count({where:{projectId:project}}),movBeforeClosed=await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})
