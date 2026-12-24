@@ -41,12 +41,12 @@ async function main() {
   const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
   )
-  assert(migrationCount[0].count === 101, 'fresh migration count is 101')
+  assert(migrationCount[0].count === 102, 'fresh migration count is 102')
   const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
   )
   assert(tableCount[0].count === 1, 'WorkshopWipMovement table exists')
-  console.log('WIP01_SCHEMA_FRESH_APPLY_101_PASS')
+  console.log('WIP01_SCHEMA_FRESH_APPLY_102_PASS')
 
   async function addMaterial(tag: string, plannedQty: number, openingQty: number, openingValueKopecks: number, opening = true) {
     const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3W-${RUN}-${tag}`, name = `B3 WIP material ${RUN} ${tag}`
@@ -1075,6 +1075,19 @@ async function main() {
   const mixLot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: mix.lot.id } })
   assert(mixLot.remainingQuantityMicros === 40n * M && (await root.warehouseItem.findUniqueOrThrow({ where: { id: mix.mat.stockId } })).quantity === 30 && await root.workshopWipMovement.count({ where: { productionId: mix.prod.id, kind: 'CONSUMPTION' } }) === 1 && await root.workshopWipMovement.count({ where: { productionId: mix.prod.id, kind: 'RETURN_TO_WAREHOUSE' } }) === 1, 'WCR-16 concurrent mixed outflow leaves lot40, stock30, one movement per kind')
   console.log('WCR16_CONCURRENT_MIXED_OUTFLOW_SAME_PRODUCTION_RECONCILES_PASS')
+
+  // FINAL-T13: runtime role cannot spoof internal token and mutate WorkshopWipLot.
+  const guardProbe = await newHundredLot('b4-final-t13-runtime')
+  let runtimeSpoofErr = ''
+  try {
+    await root.$transaction(async tx => {
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE crm_finance_runtime`)
+      await tx.$executeRawUnsafe(`SELECT set_config('app.workshop_wip_internal','b4-lot-internal-6f1c9d0a3e2b4c7f',true)`)
+      await tx.$executeRawUnsafe(`UPDATE "WorkshopWipLot" SET "remainingQuantityMicros"="remainingQuantityMicros"-1 WHERE "sourceIssueMovementId"='${guardProbe.lot.id}'`)
+    })
+  } catch (error) { runtimeSpoofErr = errText(error) }
+  assert(runtimeSpoofErr.toLowerCase().includes('permission denied') && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: guardProbe.lot.id } })).remainingQuantityMicros === 100n * M, `FINAL-T13 runtime token spoof still denied by PostgreSQL privilege and lot unchanged (${runtimeSpoofErr})`)
+  console.log('FINALT13_RUNTIME_TOKEN_SPOOF_DENIED_BY_PRIVILEGE_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
