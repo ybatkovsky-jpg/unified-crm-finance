@@ -2,6 +2,8 @@
 import { PrismaClient } from '@prisma/client'
 import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { periodCloses } from '@/lib/db/period-closes'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 const root=new PrismaClient(), RUN=process.env.C54_RUN_ID||`c54-${Date.now()}`, now=new Date(), actorId=`${RUN}-admin`
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(`C54_ASSERT: ${m}`)}
 async function main(){
@@ -46,6 +48,16 @@ async function main(){
   let c2=await root.financeCredit.findUniqueOrThrow({where:{id:adv2.creditId}})
   assert(wrongSupplier.length>0&&wrongApproved.length>0&&c2.remainingKopecks===1_000_000n&&await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})===0, 'T05/T06 wrong supplier and non-approved invoice offsets denied no credit decrease')
   console.log('C54_T05_T06_SCOPE_AND_APPROVAL_GUARDS_PASS')
+  // T08 closed period: neither advance nor offset may create partial credit/movement.
+  const period=vladivostokBusinessPeriod(now).periodKey, closed=await periodCloses.close({period,note:'C54 T08 closed period'},actorId)
+  const txBeforeClosed=await root.transaction.count({where:{projectId:project}}),movBeforeClosed=await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})
+  let closedAdvance='',closedOffset=''
+  try{await financeSupplierCredits.createAdvance({projectId:project,counterpartyId:`${RUN}-supplier`,amount:1234,idempotencyKey:`${RUN}-closed-advance-key`},actorId)}catch(e){closedAdvance=String(e)}
+  try{await financeSupplierCredits.offsetSupplierCreditToInvoice(adv2.creditId,{invoiceId:invoice,amount:1000,idempotencyKey:`${RUN}-closed-offset-key`},actorId)}catch(e){closedOffset=String(e)}
+  c2=await root.financeCredit.findUniqueOrThrow({where:{id:adv2.creditId}})
+  assert(closedAdvance.length>0&&closedOffset.length>0&&await root.transaction.count({where:{projectId:project}})===txBeforeClosed&&await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})===movBeforeClosed&&c2.remainingKopecks===1_000_000n,'T08 closed period advance/offset rejected full rollback credit/movement unchanged')
+  await periodCloses.reopen(closed.period.id,{reason:'C54 T08 cleanup'},actorId)
+  console.log('C54_T08_CLOSED_PERIOD_ATOMIC_ROLLBACK_PASS')
   console.log('FIN_C54_DB_PARTIAL PASS')
 }
 main().catch(e=>{console.error('FIN_C54 FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
