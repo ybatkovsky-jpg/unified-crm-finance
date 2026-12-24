@@ -6,7 +6,7 @@ import { lockProductionRow } from './production-lifecycle'
 import { lockBomRows } from './bom-guard'
 import { lockProjectRow } from './project-open'
 import { postInventoryWipReturn } from './inventory-valuation'
-import { calculateWorkshopWipOutflowValue } from '../finance/workshop-wip-cost'
+import { allocateWorkshopWipFifo, calculateWorkshopWipOutflowValue } from '../finance/workshop-wip-cost'
 import { vladivostokBusinessPeriod } from '../finance/business-date'
 
 type Tx = Prisma.TransactionClient
@@ -97,7 +97,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
 export interface ConsumeWorkshopWipInput {
   kind: 'CONSUMPTION' | 'SCRAP' | 'WRITE_OFF'
   productionId: string
-  sourceIssueMovementId: string
+  sourceIssueMovementId?: string
   quantityMicros: bigint
   actorId: string
   idempotencyKey: string
@@ -136,68 +136,89 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
       const movements = await tx.workshopWipMovement.findMany({ where: { operationId: replay.id }, orderBy: { id: 'asc' } })
       if (!movements.length) throw new ConflictError('Результат операции не найден.')
       const movement = movements[0]
-      const recognition = movement.costEventId ? await tx.costRecognition.findFirst({ where: { costEventId: movement.costEventId }, select: { id: true, location: true } }) : null
+      const recognitions = await tx.costRecognition.findMany({ where: { costEventId: { in: movements.map(m => m.costEventId).filter((id): id is string => !!id) } }, orderBy: { id: 'asc' }, select: { id: true, location: true, costEventId: true } })
+      const recognition = recognitions.find(r => r.costEventId === movement.costEventId)
       return {
         replayed: true, operationId: replay.id, movementId: movement.id, costEventId: movement.costEventId,
         costRecognitionId: recognition?.id ?? null, location: recognition?.location ?? null,
+        recognitionIds: recognitions.map(r => r.id),
         movements: movements.map(m => ({ movementId: m.id, sourceIssueMovementId: m.sourceIssueMovementId, quantityMicros: m.quantityMicros, valueKopecks: m.valueKopecks })),
         quantityMicros: movements.reduce((s, m) => s + m.quantityMicros, 0n), valueKopecks: movements.reduce((s, m) => s + m.valueKopecks, 0n),
       }
     }
-    const source = await tx.workshopWipMovement.findUnique({ where: { id: input.sourceIssueMovementId } })
-    if (!source || source.kind !== 'ISSUE_TO_WORKSHOP' || source.productionId !== input.productionId) throw new NotFoundError('Исходная партия НЗП не найдена.')
+    const explicit = input.sourceIssueMovementId ? await tx.workshopWipMovement.findUnique({ where: { id: input.sourceIssueMovementId } }) : null
+    if (input.sourceIssueMovementId && (!explicit || explicit.kind !== 'ISSUE_TO_WORKSHOP' || explicit.productionId !== input.productionId)) throw new NotFoundError('Исходная партия НЗП не найдена.')
+    const sources = explicit ? [explicit] : await tx.workshopWipMovement.findMany({ where: { productionId: input.productionId, kind: 'ISSUE_TO_WORKSHOP' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    if (!sources.length) throw new NotFoundError('Партии НЗП производства не найдены.')
+    const projectId = sources[0].projectId
+    if (sources.some(s => s.projectId !== projectId)) throw new ConflictError('Партии НЗП относятся к разным проектам.')
+    const partRows = await tx.bOMItem.findMany({ where: { id: { in: [...new Set(sources.map(s => s.bomItemId))] } }, select: { id: true, bomId: true } })
+    if (partRows.length !== new Set(sources.map(s => s.bomItemId)).size) throw new NotFoundError('Строка спецификации не найдена.')
     let location: 'WIP' | 'COGS' = 'WIP'
-    const part = await tx.bOMItem.findUnique({ where: { id: source.bomItemId }, select: { bomId: true } })
-    if (!part) throw new NotFoundError('Строка спецификации не найдена.')
-    const operationId = randomUUID(), movementId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
+    const operationId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
     await lockProductionRow(tx, input.productionId)
-    await lockBomRows(tx, part.bomId)
-    await lockProjectRow(tx, source.projectId)
+    for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    await lockProjectRow(tx, projectId)
     if (input.allocationId) {
-      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId: source.projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
+      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
       if (!allocation) throw new NotFoundError('Распределение затрат не найдено.')
       if (allocation.acceptanceAct.status === 'signed') location = 'COGS'
       else if (allocation.acceptanceAct.status !== 'draft') throw new ConflictError('Недопустимый статус акта для затрат.')
     }
-    const lot = await tx.workshopWipLot.findUnique({ where: { sourceIssueMovementId: source.id } })
-    if (!lot || input.quantityMicros > lot.remainingQuantityMicros) throw new ConflictError('Недостаточно доступного НЗП.')
-    const valueKopecks = calculateWorkshopWipOutflowValue(lot.remainingQuantityMicros, lot.remainingValueKopecks, input.quantityMicros)
+    const lotRows = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
+    const byId = new Map(sources.map(s => [s.id, s])), lotById = new Map(lotRows.map(l => [l.sourceIssueMovementId, l]))
+    const orderedLots = sources.map(s => lotById.get(s.id)).filter(l => l && l.remainingQuantityMicros > 0n).map(l => l!)
+    const allocationResult = allocateWorkshopWipFifo(orderedLots, input.quantityMicros)
+    const slices = allocationResult.slices.map((slice, index) => {
+      const source = byId.get(slice.sourceIssueMovementId)!
+      const part = partRows.find(p => p.id === source.bomItemId)!
+      return { source, part, lot: slice, movementId: randomUUID(), index }
+    })
+    const valueKopecks = allocationResult.totalValueKopecks
     const sourceType = input.kind === 'CONSUMPTION' ? 'MATERIAL_CONSUMPTION' : input.kind === 'SCRAP' ? 'SCRAP' : 'WORKSHOP_WRITE_OFF'
     const costClass = input.kind === 'CONSUMPTION' ? 'MATERIALS' : input.kind === 'SCRAP' ? 'SCRAP' : 'WRITE_OFF'
-    let costEventId: string | null = null, recognitionId: string | null = null
+    const costRows: { costEventId: string; recognitionId: string; recognition: any; movementId: string; index: number }[] = []
     if (valueKopecks > 0n) {
       await tx.financialCommand.create({ data: {
         idempotencyKey: commandKey, commandType: 'WORKSHOP_WIP_OUTFLOW', actorId: input.actorId, scopeKind: 'PROJECT',
-        scopeId: input.allocationId ?? source.projectId, projectId: source.projectId, requestHash,
-      } })
-      const event = await tx.costEvent.create({ data: {
-        id: randomUUID(), projectId: source.projectId, allocationId: input.allocationId ?? null, costClass,
-        sourceType, sourceId: movementId, sourceRevision: 1, amountKopecks: valueKopecks, entryType: 'ORIGINAL',
-        occurredAt: now, businessDate: period.businessDate, periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:event`,
-      } })
-      costEventId = event.id
-      const recognition = await tx.costRecognition.create({ data: {
-        id: randomUUID(), costEventId: event.id, projectId: source.projectId, allocationId: input.allocationId ?? null,
-        costClass, location, amountKopecks: valueKopecks, entryType: 'ORIGINAL', businessDate: period.businessDate,
-        periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:recognition`,
-      } })
-      recognitionId = recognition.id
-      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: {
-        status: 'POSTED', completedAt: now, resultKind: 'COST_RECOGNITION', resultId: recognition.id,
-        resultJson: { costEventId: event.id, costRecognitionIds: [recognition.id], location },
+        scopeId: input.allocationId ?? projectId, projectId, requestHash,
       } })
     }
     await tx.workshopWipOperation.create({ data: {
-      id: operationId, kind: input.kind, productionId: input.productionId, projectId: source.projectId,
+      id: operationId, kind: input.kind, productionId: input.productionId, projectId,
       allocationId: input.allocationId ?? null, reason: input.reason ?? null, approvedBy: input.approvedBy ?? null,
       actorId: input.actorId, idempotencyKey: input.idempotencyKey, requestHash, businessDate: period.businessDate, periodKey: period.periodKey,
     } })
-    const movement = await tx.workshopWipMovement.create({ data: {
-      id: movementId, kind: input.kind, warehouseTransactionId: null, inventoryValuationLedgerId: null,
-      operationId, sourceIssueMovementId: source.id, costEventId, warehouseItemId: source.warehouseItemId,
-      productionId: input.productionId, projectId: source.projectId, bomItemId: source.bomItemId,
-      quantityMicros: input.quantityMicros, valueKopecks, businessDate: period.businessDate, periodKey: period.periodKey, createdBy: input.actorId,
+    for (const slice of slices) {
+      let costEventId: string | null = null
+      if (slice.lot.valueKopecks > 0n) {
+        const event = await tx.costEvent.create({ data: {
+          id: randomUUID(), projectId, allocationId: input.allocationId ?? null, costClass,
+          sourceType, sourceId: slice.movementId, sourceRevision: 1, amountKopecks: slice.lot.valueKopecks, entryType: 'ORIGINAL',
+          occurredAt: now, businessDate: period.businessDate, periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:event:${slice.index}`,
+        } })
+        costEventId = event.id
+        const recognition = await tx.costRecognition.create({ data: {
+          id: randomUUID(), costEventId: event.id, projectId, allocationId: input.allocationId ?? null,
+          costClass, location, amountKopecks: slice.lot.valueKopecks, entryType: 'ORIGINAL', businessDate: period.businessDate,
+          periodKey: period.periodKey, commandKey, entryKey: `${commandKey}:recognition:${slice.index}`,
+        } })
+        costRows.push({ costEventId: event.id, recognitionId: recognition.id, recognition, movementId: slice.movementId, index: slice.index })
+      }
+      await tx.workshopWipMovement.create({ data: {
+        id: slice.movementId, kind: input.kind, warehouseTransactionId: null, inventoryValuationLedgerId: null,
+        operationId, sourceIssueMovementId: slice.source.id, costEventId, warehouseItemId: slice.source.warehouseItemId,
+        productionId: input.productionId, projectId, bomItemId: slice.source.bomItemId,
+        quantityMicros: slice.lot.quantityMicros, valueKopecks: slice.lot.valueKopecks, businessDate: period.businessDate,
+        periodKey: period.periodKey, createdBy: input.actorId,
+      } })
+    }
+    if (valueKopecks > 0n) await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: {
+      status: 'POSTED', completedAt: now, resultKind: 'COST_RECOGNITION', resultId: costRows[0].recognitionId,
+      resultJson: { costEventId: costRows[0].costEventId, costRecognitionIds: costRows.map(c => c.recognitionId), location },
     } })
-    return { replayed: false, operationId, movementId: movement.id, costEventId, costRecognitionId: recognitionId, quantityMicros: input.quantityMicros, valueKopecks, location }
+    const byMovement = new Map(costRows.map(c => [c.movementId, c]))
+    const movements = slices.map(s => ({ movementId: s.movementId, sourceIssueMovementId: s.source.id, quantityMicros: s.lot.quantityMicros, valueKopecks: s.lot.valueKopecks, costEventId: byMovement.get(s.movementId)?.costEventId ?? null, costRecognitionId: byMovement.get(s.movementId)?.recognitionId ?? null }))
+    return { replayed: false, operationId, movementId: slices[0].movementId, costEventId: costRows[0]?.costEventId ?? null, costRecognitionId: costRows[0]?.recognitionId ?? null, recognitionIds: costRows.map(c => c.recognitionId), movements, quantityMicros: input.quantityMicros, valueKopecks, location }
   }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
 }

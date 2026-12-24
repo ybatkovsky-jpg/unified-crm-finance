@@ -793,6 +793,20 @@ async function main() {
   assert(!b44scrap.replayed && b44scrap.valueKopecks === 0n && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })).remainingQuantityMicros === 45n * M, 'B4.4 zero-cost scrap reduces quantity without zero-amount CostEvent')
   console.log('B44_CONSUMPTION_WIP_AND_SCRAP_SERVICE_PASS')
 
+  // B4 FINAL-07: default FIFO across two source lots in one operation.
+  const fifoMat = await addMaterial('b4-fifo', 4, 4, 400_000)
+  const fifoProd = await addProduction('b4-fifo', { allocations: [{ part: fifoMat, qty: 4 }] })
+  await reserve(fifoProd.id, fifoMat, 4)
+  await issue(fifoProd.id, fifoMat, 1, `${RUN}-b4-fifo-issue-0001`)
+  await issue(fifoProd.id, fifoMat, 1, `${RUN}-b4-fifo-issue-0002`)
+  const fifoKey = `${RUN}-b4-fifo-consume-0001`
+  const fifoResult = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: fifoProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: fifoKey, businessDate: now })
+  assert(fifoResult.movements.length === 2 && fifoResult.valueKopecks === 150_000n && fifoResult.movements[0].quantityMicros === M && fifoResult.movements[0].valueKopecks === 100_000n && fifoResult.movements[1].quantityMicros === 500_000n && fifoResult.movements[1].valueKopecks === 50_000n, 'B4.7 default FIFO consumes first lot fully then half of second at original costs')
+  assert((fifoResult.movements as any[]).every(m => !!m.costEventId), 'B4.7 FIFO operation creates per-slice CostEvents')
+  const fifoReplay = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: fifoProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: fifoKey, businessDate: now })
+  assert(fifoReplay.replayed && fifoReplay.movements.length === 2 && fifoReplay.recognitionIds.length === 2 && fifoReplay.valueKopecks === 150_000n, 'B4.7 FIFO replay returns all movements and recognitions')
+  console.log('B47_FIFO_MULTILOT_SERVICE_AND_REPLAY_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }

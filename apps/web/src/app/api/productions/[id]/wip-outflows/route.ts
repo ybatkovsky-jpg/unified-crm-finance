@@ -23,7 +23,8 @@ export async function POST(request: NextRequest, { params }: Params) {
     const b = body as Record<string, unknown>
     if (typeof b.kind !== 'string' || !KINDS.includes(b.kind as OutflowKind)) throw new ValidationError('Некорректный вид движения НЗП.')
     const kind = b.kind as OutflowKind
-    if (typeof b.sourceIssueMovementId !== 'string' || !b.sourceIssueMovementId) throw new ValidationError('Укажите исходную партию НЗП.')
+    if (kind === 'RETURN_TO_WAREHOUSE' && (typeof b.sourceIssueMovementId !== 'string' || !b.sourceIssueMovementId)) throw new ValidationError('Укажите исходную партию НЗП.')
+    if (b.sourceIssueMovementId !== undefined && (typeof b.sourceIssueMovementId !== 'string' || !b.sourceIssueMovementId)) throw new ValidationError('Некорректная исходная партия НЗП.')
     if (typeof b.quantity !== 'number' || !Number.isFinite(b.quantity) || b.quantity <= 0) throw new ValidationError('Укажите положительное количество.')
     const microsNumber = Math.round(b.quantity * 1_000_000)
     if (!Number.isSafeInteger(microsNumber) || microsNumber / 1_000_000 !== b.quantity) throw new ValidationError('Количество имеет точность выше 1e-6.')
@@ -47,9 +48,9 @@ export async function POST(request: NextRequest, { params }: Params) {
     }
     const quantityMicros = BigInt(microsNumber)
     const result = kind === 'RETURN_TO_WAREHOUSE'
-      ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize })
+      ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId as string, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize })
       : await consumeWorkshopWip({
-        kind, productionId, sourceIssueMovementId: b.sourceIssueMovementId, quantityMicros, actorId: session.id, idempotencyKey,
+        kind, productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey,
         reason: b.reason as string | undefined, approvedBy: kind === 'SCRAP' || kind === 'WRITE_OFF' ? session.id : undefined,
         allocationId: b.allocationId as string | null | undefined, authorize,
       })
