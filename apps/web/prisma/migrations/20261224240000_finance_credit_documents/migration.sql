@@ -65,7 +65,7 @@ BEGIN
   IF cash.source<>expected_source OR cash."externalId" IS DISTINCT FROM NEW."commandKey" THEN RAISE EXCEPTION 'FIN_CASH_DOCUMENT_SOURCE'; END IF;
   IF (NEW.kind IN ('CLIENT_RECEIPT','SUPPLIER_REFUND') AND cash.type<>'income') OR (NEW.kind IN ('CLIENT_REFUND','SUPPLIER_ADVANCE') AND cash.type<>'expense') THEN RAISE EXCEPTION 'FIN_CASH_DOCUMENT_DIRECTION'; END IF;
   IF round(cash.amount*100)::bigint<>NEW."amountKopecks" OR cash."projectId" IS DISTINCT FROM NEW."projectId" OR cash."counterpartyId" IS DISTINCT FROM NEW."counterpartyId" THEN RAISE EXCEPTION 'FIN_CASH_DOCUMENT_IDENTITY'; END IF;
-  IF cash.date + interval '10 hours' <> NEW."businessDate"::timestamp OR to_char(cash.date + interval '10 hours','YYYY-MM')<>NEW."periodKey" THEN RAISE EXCEPTION 'FIN_CASH_DOCUMENT_PERIOD'; END IF;
+  IF (cash.date + interval '10 hours')::date <> NEW."businessDate" OR to_char(cash.date + interval '10 hours','YYYY-MM')<>NEW."periodKey" THEN RAISE EXCEPTION 'FIN_CASH_DOCUMENT_PERIOD'; END IF;
   IF NEW.kind='SUPPLIER_ADVANCE' AND EXISTS(SELECT 1 FROM "FinanceCredit" c WHERE c."sourceCashDocumentId"=NEW.id AND c.kind<>'SUPPLIER_ADVANCE') THEN RAISE EXCEPTION 'FIN_CASH_DOCUMENT_KIND'; END IF;
   RETURN NEW;
 END $$;
