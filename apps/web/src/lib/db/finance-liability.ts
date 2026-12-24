@@ -5,6 +5,9 @@ import type { Prisma } from '@prisma/client'
 import { lockFinancialWriter } from './financial-lock-order'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
+import { canRecordFinance } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
 
 /** Explicit admin configuration: active expense Category.id used for performer payouts. */
 export const PERFORMER_PAYOUT_CATEGORY_SETTING = 'finance.performerPayoutCategoryId'
@@ -36,19 +39,6 @@ function settlementKopecks(value: unknown): bigint {
   return BigInt(text)
 }
 
-async function authorizePerformerPayout(tx: Prisma.TransactionClient, actorId: string, projectId: string) {
-  const user = await tx.user.findUnique({
-    where: { id: actorId },
-    select: { isActive: true, deletedAt: true, UserRole: { select: { Role: { select: { code: true } } } } },
-  })
-  const roles = user?.UserRole.map(r => r.Role.code) ?? []
-  if (!user || !user.isActive || user.deletedAt || !roles.some(r => ['admin', 'director', 'accountant'].includes(r))) {
-    throw new FinanceForbiddenError('Недостаточно актуальных финансовых полномочий для выплаты исполнителю.')
-  }
-  const project = await tx.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { id: true } })
-  if (!project) throw new FinanceForbiddenError('Нет доступа к обязательству исполнителя.')
-}
-
 /** Shared by generic settlement and designer markPaid; caller owns the transaction. */
 export async function settlePerformerLiabilityInTx(tx: Prisma.TransactionClient, liabilityId: string, requestKey: string, rawInput: unknown, actor: { id: string }, syncBonus = true) {
   if (!requestKey || requestKey.length > 200) throw new ValidationError('Укажите корректный ключ идемпотентности.')
@@ -67,26 +57,37 @@ export async function settlePerformerLiabilityInTx(tx: Prisma.TransactionClient,
   const requestHash = createHash('sha256').update(JSON.stringify({
     liabilityId, amountKopecks: amountKopecks.toString(), payoutEventId, actorId: actor.id,
   })).digest('hex')
-    // Preserve approved order: F3 financial advisory → Project → domain liability row → command/cash/ledger.
-    const reference = await tx.performerLiability.findUnique({
-      where: { id: liabilityId }, select: { costEvent: { select: { projectId: true, project: { select: { deletedAt: true } } } } },
-    })
-    if (!reference || reference.costEvent.project.deletedAt) throw new NotFoundError('Обязательство исполнителя не найдено.')
-    await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${reference.costEvent.projectId} FOR UPDATE`
+    // Approved order: U0 user-admin advisory → U1 fresh User FOR UPDATE → F3 financial advisory
+    // → C4 FinancialCommand claim → Project/liability domain locks → command result/cash/ledger.
+    const freshActor = await lockFreshActorForUpdate(tx, actor.id)
+    if (!freshActor || !canRecordFinance(freshActor)) throw new FinanceForbiddenError('Недостаточно актуальных финансовых полномочий для выплаты исполнителю.')
+    await lockFinancialWriter(tx)
+    const reference = await tx.performerLiability.findUnique({ where: { id: liabilityId }, select: { costEvent: { select: { projectId: true } } } })
+    if (!reference) throw new NotFoundError('Обязательство исполнителя не найдено.')
+    const payoutProjectId = reference.costEvent.projectId
+    let previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+    if (previous) {
+      if (previous.commandType !== 'PERFORMER_SETTLEMENT' || previous.actorId !== actor.id || previous.projectId !== payoutProjectId || previous.requestHash !== requestHash || previous.status !== 'POSTED') {
+        throw new ConflictError('Ключ идемпотентности уже использован с другим содержимым расчёта.')
+      }
+    } else {
+      await tx.financialCommand.create({
+        data: {
+          idempotencyKey: commandKey, commandType: 'PERFORMER_SETTLEMENT', actorId: actor.id,
+          scopeKind: 'PROJECT', scopeId: payoutProjectId, projectId: payoutProjectId, requestHash,
+        },
+      })
+    }
+    const projectRows = await tx.$queryRaw<Array<{ id: string; managerId: string | null; deletedAt: Date | null }>>`SELECT id, "managerId", "deletedAt" FROM "Project" WHERE id=${payoutProjectId} FOR UPDATE`
+    const project = projectRows[0]
+    if (!project || project.deletedAt) throw new NotFoundError('Обязательство исполнителя не найдено.')
+    if (!canViewAllProjects(freshActor.roleCodes) && project.managerId !== freshActor.id) throw new FinanceForbiddenError('Нет доступа к обязательству исполнителя.')
     await tx.$queryRaw`SELECT id FROM "PerformerLiability" WHERE id=${liabilityId} FOR UPDATE`
     const liability = await tx.performerLiability.findUnique({
       where: { id: liabilityId }, include: { costEvent: { select: { projectId: true, sourceType: true, sourceId: true } } },
     })
     if (!liability) throw new NotFoundError('Обязательство исполнителя не найдено.')
-    // Fresh DB permissions and object scope are checked inside the transaction before replay/result.
-    await authorizePerformerPayout(tx, actor.id, liability.costEvent.projectId)
-    const previous = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
-    if (previous) {
-      if (previous.commandType !== 'PERFORMER_SETTLEMENT' || previous.actorId !== actor.id || previous.requestHash !== requestHash || previous.status !== 'POSTED') {
-        throw new ConflictError('Ключ идемпотентности уже использован с другим содержимым расчёта.')
-      }
-      return { replayed: true, data: previous.resultJson as Record<string, unknown> }
-    }
+    if (previous) return { replayed: true, data: previous.resultJson as Record<string, unknown> }
     if (liability.status === 'SETTLED' || liability.outstandingKopecks === 0n) throw new ConflictError('Обязательство уже полностью погашено.')
     if (amountKopecks > liability.outstandingKopecks) throw new ConflictError('Сумма расчёта превышает остаток обязательства.')
     const categorySetting = await tx.setting.findUnique({ where: { key: PERFORMER_PAYOUT_CATEGORY_SETTING }, select: { value: true } })
@@ -99,17 +100,11 @@ export async function settlePerformerLiabilityInTx(tx: Prisma.TransactionClient,
     const nextStatus = nextOutstanding === 0n ? 'SETTLED' : 'PARTIAL'
     const ledgerId = randomUUID()
     const sequence = await tx.performerLiabilityLedger.count({ where: { liabilityId } })
-    await tx.financialCommand.create({
-      data: {
-        idempotencyKey: commandKey, commandType: 'PERFORMER_SETTLEMENT', actorId: actor.id,
-        scopeKind: 'PROJECT', scopeId: liability.costEvent.projectId, projectId: liability.costEvent.projectId, requestHash,
-      },
-    })
     const cashTransactionId = randomUUID()
     await tx.transaction.create({
       data: {
         id: cashTransactionId, projectId: liability.costEvent.projectId, categoryId: category.id, createdBy: actor.id,
-        date: now, amount: (Number(amountKopecks) / 100).toFixed(2), type: 'expense', status: 'confirmed',
+        date: now, amount: `${(amountKopecks / 100n).toString()}.${(amountKopecks % 100n).toString().padStart(2, '0')}`, type: 'expense', status: 'confirmed',
         source: 'performer_payout', externalId: commandKey, description: `Выплата исполнителю по обязательству ${liabilityId}`,
         updatedAt: now,
       },

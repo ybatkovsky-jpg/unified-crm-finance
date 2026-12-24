@@ -35,7 +35,7 @@ async function seed() {
 }
 async function verify() {
   const migrations = await root.$queryRaw<Array<{ count: bigint }>>`SELECT count(*)::bigint AS count FROM "_prisma_migrations" WHERE rolled_back_at IS NULL AND finished_at IS NOT NULL`
-  assert(Number(migrations[0].count) === 104, `migration count104 got ${migrations[0].count}`)
+  assert(Number(migrations[0].count) === 105, `migration count105 got ${migrations[0].count}`)
   const legacy = await root.performerLiabilityLedger.findUniqueOrThrow({ where: { id: `${RUN}-legacy-ledger` } })
   const liability = await root.performerLiability.findUniqueOrThrow({ where: { id: `${RUN}-liability` } })
   assert(legacy.kind === 'SETTLE' && legacy.amountKopecks === -10_000n && legacy.cashTransactionId === null && legacy.payoutEventId === 'legacy-bank-ref-001', 'historical SETTLE survives104 unchanged with null cash link')

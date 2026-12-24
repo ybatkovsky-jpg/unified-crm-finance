@@ -19,7 +19,9 @@ import { fromKopecks, sumKopecks, toKopecks } from '@/lib/finance/money';
 import { nonNegativeKopecks } from '@/lib/finance/debt-balance';
 import { hasFullAcceptanceCoverage } from './acceptance-coverage';
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
-import { settlePerformerLiabilityInTx } from './finance-liability';
+import { settlePerformerLiabilityInTx, FinanceForbiddenError } from './finance-liability';
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
+import { canRecordFinance } from '@/lib/auth/permissions';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
@@ -208,8 +210,12 @@ export class DesignerBonusRepository {
   /** Record an actual bonus payout declaration; no bank transfer is performed. */
   async markPaid(id:string,overrideUnmet=false,actorId?:string,reason?:string):Promise<DesignerBonus>{
     if(overrideUnmet&&!reason?.trim())throw new ValidationError('Укажите причину досрочной выплаты.');
+    if(!actorId)throw new ValidationError('Укажите исполнителя для проведения бонуса.');
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
+      // U0 user-admin advisory → U1 fresh actor row; replay is never authorized from stale session roles.
+      const freshActor=await lockFreshActorForUpdate(tx,actorId);
+      if(!freshActor||!canRecordFinance(freshActor))throw new FinanceForbiddenError('Недостаточно актуальных финансовых полномочий для выплаты исполнителю.');
     await lockFinancialWriter(tx)
       const initial=await tx.designerBonus.findUnique({where:{id},select:{projectId:true}});
       if(!initial)throw new NotFoundError('Бонус не найден.');
