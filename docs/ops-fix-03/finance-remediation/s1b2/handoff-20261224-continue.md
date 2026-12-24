@@ -37,7 +37,8 @@
 - Revised design already incorporates: separate WIP_RETURN; mandatory source lot/FIFO; unallocated production costs allowed without act (no auto-select act); cost/location rules; SCRAP/WRITE_OFF mandatory reason/approver; manual recordCost forbidden for automatic sources with DB 1:1 integrity; fresh auth + all financial commands claimed before domain locks + deterministic lot lock order.
 - Evidence commit `57dd3812` contains initial design; next evidence commit records conditional approval + revised design. Runtime `wip/fin-b4-consumption-returns` still at accepted `938bec62` with NO B4 code/migration99.
 - Revised design accepted: `fin-b4-wip/vera-final-design-approve-54f11aae.md` — FIN-B.4 FINAL DESIGN APPROVE / IMPLEMENTATION GO; all B4-D01..D06 and WCR01..37 approved. Vera explicitly: «Все шесть обязательных уточнений приняты. Разрешаю реализацию FIN-B.4, начиная с migration99.»
-- Next: implement B4.1 migration99/schema/DB invariants on branch `wip/fin-b4-consumption-returns`; after successful B4.1 present exact SHA/diff, prisma validate/generate, fresh PG99, filled upgrade98→99, existing ISSUE preservation, negative integrity tests, tsc + full Vitest. Then continue B4.2–B4.6 without new architecture approval unless model changes.
+- B4.1 implemented at runtime `93744c45a8a67379ebef441aa7052407e78aa2ea`: migration99 `20261224160000_workshop_wip_consumption_returns_foundation`; checkpoint report `fin-b4-wip/lev-fin-b4-1-migration99-report-93744c45.md`; logs suffix `93744c45`. Fresh99 + B3 WIP baseline + B4 negative constraints PASS; filled upgrade98→99 PASS; prisma validate/generate, tsc and full Vitest 1713 pass.
+- Next: report B4.1 checkpoint to Vera, then continue B4.2–B4.6 without new architecture approval unless financial model changes. No push yet at time of this note update.
 
 ## FIN‑B.2 — что закрыто и где evidence
 
