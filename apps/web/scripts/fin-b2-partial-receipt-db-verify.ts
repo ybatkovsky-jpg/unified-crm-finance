@@ -54,6 +54,13 @@ async function main(){
  await root.purchaseRequestItem.create({data:{id:legacyItem,requestId:reqId,bomItemId:legacyPart,quantity:5,price:20,itemStatus:'ordered',receiptAccountingStatus:'LEGACY'}})
  await root.warehouseTransaction.create({data:{id:legacyTr,warehouseItemId:stockId,purchaseRequestItemId:legacyItem,type:'in',quantity:1,notes:'historical legacy receipt'}})
  let legacyErr='';try{await receivePurchaseItemPartial(legacyItem,{requestKey:`${RUN}-legacy-0001`,quantityMicros:M,valueKopecks:20_000n},actor)}catch(e){legacyErr=String((e as any)?.message||e)};assert(legacyErr.includes('LEGACY-позиция'),'PRC20 legacy item with prior receipt rejected')
+ // New stock card: auto OPENING0/0 then valued RECEIPT atomically.
+ const newPart=`${RUN}-new-part`,newItem=`${RUN}-new-item`,newArt=`NEW-${RUN}`
+ await root.bOMItem.create({data:{id:newPart,bomId,rowNumber:3,name:`PRC new material ${RUN}`,article:newArt,quantity:10,unit:'шт',price:5,isFromWarehouse:true,updatedAt:now}})
+ await root.purchaseRequestItem.create({data:{id:newItem,requestId:reqId,bomItemId:newPart,quantity:10,price:5,itemStatus:'ordered'}})
+ await receivePurchaseItemPartial(newItem,{requestKey:`${RUN}-newstock-0001`,quantityMicros:10n*M,valueKopecks:50_000n},actor)
+ const newStock=await root.warehouseItem.findFirstOrThrow({where:{article:newArt}});const nv=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:newStock.id},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
+ assert(newStock.quantity===10&&nv.status==='ACTIVE'&&nv.quantityMicros===10n*M&&nv.valueKopecks===50_000n&&nv.ledgerRows.length===2&&nv.ledgerRows[0].kind==='OPENING'&&nv.ledgerRows[0].quantityDeltaMicros===0n&&nv.ledgerRows[1].kind==='RECEIPT','new stock auto OPENING0/0 plus RECEIPT')
  console.log(JSON.stringify({run:RUN,receipts:rs.map(r=>({q:r.quantityMicros.toString(),v:r.valueKopecks.toString(),source:r.sourceKind})),itemStatus:item.itemStatus,receivedQuantityMicros:item.receivedQuantityMicros.toString(),receivedValueKopecks:item.receivedValueKopecks.toString(),stockQuantityMicros:v.quantityMicros.toString(),stockValueKopecks:v.valueKopecks.toString(),replayed:replay.replayed}))
  console.log('FIN_B2_PARTIAL_DIRECT PASS')
 }
