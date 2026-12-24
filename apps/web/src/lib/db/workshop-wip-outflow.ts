@@ -117,8 +117,16 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (replay) {
       if (replay.kind !== input.kind || replay.requestHash !== requestHash || replay.actorId !== input.actorId || replay.productionId !== input.productionId) throw new ConflictError('Ключ операции уже использован с другими параметрами.')
-      const movement = await tx.workshopWipMovement.findFirstOrThrow({ where: { operationId: replay.id } })
-      return { replayed: true, operationId: replay.id, movementId: movement.id, costEventId: movement.costEventId, quantityMicros: movement.quantityMicros, valueKopecks: movement.valueKopecks }
+      const movements = await tx.workshopWipMovement.findMany({ where: { operationId: replay.id }, orderBy: { id: 'asc' } })
+      if (!movements.length) throw new ConflictError('Результат операции не найден.')
+      const movement = movements[0]
+      const recognition = movement.costEventId ? await tx.costRecognition.findFirst({ where: { costEventId: movement.costEventId }, select: { id: true, location: true } }) : null
+      return {
+        replayed: true, operationId: replay.id, movementId: movement.id, costEventId: movement.costEventId,
+        costRecognitionId: recognition?.id ?? null, location: recognition?.location ?? null,
+        movements: movements.map(m => ({ movementId: m.id, sourceIssueMovementId: m.sourceIssueMovementId, quantityMicros: m.quantityMicros, valueKopecks: m.valueKopecks })),
+        quantityMicros: movements.reduce((s, m) => s + m.quantityMicros, 0n), valueKopecks: movements.reduce((s, m) => s + m.valueKopecks, 0n),
+      }
     }
     const source = await tx.workshopWipMovement.findUnique({ where: { id: input.sourceIssueMovementId } })
     if (!source || source.kind !== 'ISSUE_TO_WORKSHOP' || source.productionId !== input.productionId) throw new NotFoundError('Исходная партия НЗП не найдена.')
