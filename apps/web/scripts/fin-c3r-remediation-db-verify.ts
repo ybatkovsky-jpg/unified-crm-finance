@@ -8,6 +8,8 @@ import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { designerBonuses } from '@/lib/db/designer-bonus'
+import { randomUUID } from 'node:crypto'
 
 const root = new PrismaClient(), RUN = process.env.C3R_RUN_ID || `c3r-${Date.now()}`, now = new Date()
 const actor: any = { id: `${RUN}-admin`, email: `${RUN}@admin.invalid`, name: 'C3R admin', roleCodes: ['admin'], isActive: true }
@@ -101,6 +103,29 @@ async function main() {
   // R-T06 exact decimal conversion at boundaries.
   assert(kopecksToDecimalString(1n) === '0.01' && kopecksToDecimalString(99n) === '0.99' && kopecksToDecimalString(100n) === '1.00' && kopecksToDecimalString(100000000000000n) === '1000000000000.00' && kopecksToDecimalString(999999999999999n) === '9999999999999.99', 'R-T06 exact DECIMAL(15,2) boundaries without Number')
   console.log('C3R_T06_EXACT_KOPECKS_DECIMAL_BOUNDARIES_PASS')
+
+  // R02 follow-up: generic full settlement makes bonus paid; markPaid early paid return still needs fresh authority.
+  await settlePerformerLiability(p5.liabilityId, key('immutable-race-final'), { amountKopecks: '1500000' }, actor)
+  let earlyErr: any = null
+  try { await designerBonuses.markPaid(`${p5.id}-bonus`, false, limited.id) } catch (e) { earlyErr = e }
+  assert(earlyErr instanceof FinanceForbiddenError, `R02 markPaid already-paid early return still authorized from fresh DB roles (${er(earlyErr)})`)
+  const earlyOk = await designerBonuses.markPaid(`${p5.id}-bonus`, false, actor.id)
+  assert(earlyOk.status === 'paid', 'R02 authorized early already-paid return remains idempotent')
+  console.log('C3R_R02_MARKPAID_EARLY_PAID_FRESH_OBJECT_AUTH_PASS')
+
+  // R06 managed two-session: session A holds row lock while session B attempts UPDATE; B waits.
+  // Update-first on an unlinked payout is impossible by R04 (direct unlinked payout rejected at COMMIT);
+  // any committed performer_payout is already linked and immutable. Thus both orderings are covered.
+  let acquired!: () => void, release!: () => void
+  const acquiredP = new Promise<void>(r => { acquired = r }), gateP = new Promise<void>(r => { release = r })
+  const hold = root.$transaction(async tx => { await tx.$queryRaw`SELECT id FROM "Transaction" WHERE id=${cash5} FOR UPDATE`; acquired(); await gateP }, { timeout: 15000 })
+  await acquiredP
+  const contender = root.transaction.update({ where: { id: cash5 }, data: { amount: '9999.99' } })
+  await new Promise(r => setTimeout(r, 250)); release()
+  const [held, contenderResult] = await Promise.allSettled([hold, contender])
+  const finalCash = await root.transaction.findUniqueOrThrow({ where: { id: cash5 } })
+  assert(held.status === 'fulfilled' && contenderResult.status === 'rejected' && er((contenderResult as PromiseRejectedResult).reason).includes('FIN_PERFORMER_PAYOUT_CASH_IMMUTABLE') && finalCash.amount.toString() === '10000' && (await root.performerLiabilityLedger.findFirstOrThrow({ where: { cashTransactionId: cash5 } })).amountKopecks === -1_000_000n, 'R06 two-session: contender waits on row lock, then immutable guard rejects; cash/SETTLE consistent')
+  console.log('C3R_R06_TWO_SESSION_LOCK_WAIT_THEN_IMMUTABLE_DENY_PASS')
   console.log('FIN_C3R_DB PASS')
 }
 main().catch(e => { console.error('FIN_C3R_DB FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

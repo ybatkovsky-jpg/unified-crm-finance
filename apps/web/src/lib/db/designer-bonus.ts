@@ -22,6 +22,7 @@ import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
 import { settlePerformerLiabilityInTx, FinanceForbiddenError } from './finance-liability';
 import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
 import { canRecordFinance } from '@/lib/auth/permissions';
+import { canViewAllProjects } from '@/lib/auth/roles';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
@@ -219,7 +220,12 @@ export class DesignerBonusRepository {
     await lockFinancialWriter(tx)
       const initial=await tx.designerBonus.findUnique({where:{id},select:{projectId:true}});
       if(!initial)throw new NotFoundError('Бонус не найден.');
-      const project=await lockProject(tx,initial.projectId);
+      // Preview only: no Project row lock before the settlement C4 claim. Settlement
+      // itself locks Project after claiming its FinancialCommand. Object access is
+      // still checked from fresh DB roles before any early return for an already paid bonus.
+      const project=await tx.project.findUnique({where:{id:initial.projectId},select:{managerId:true,contractAmount:true,deletedAt:true}});
+      if(!project||project.deletedAt)throw new NotFoundError('Бонус не найден.');
+      if(!canViewAllProjects(freshActor.roleCodes)&&project.managerId!==freshActor.id)throw new FinanceForbiddenError('Нет доступа к бонусу проекта.');
       const bonus=await tx.designerBonus.findUnique({where:{id}});
       if(!bonus)throw new NotFoundError('Бонус не найден.');
       if(bonus.status==='paid')return bonus;
