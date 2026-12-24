@@ -1,0 +1,433 @@
+$ npx prisma migrate deploy
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224112046_13", schema "public" at "localhost:5432"
+
+103 migrations found in prisma/migrations
+
+Applying migration `20260628114415_init_postgres`
+Applying migration `20260629062541_add_dealhistory_relations`
+Applying migration `20260629073934_crm_deal_sources`
+Applying migration `20260629075519_crm_deal_project_relation`
+Applying migration `20260629082426_crm_invoice_pr_link`
+Applying migration `20260629084627_phase6_production_logistics_install`
+Applying migration `20260629101627_add_bom_material_and_pr_item_status`
+Applying migration `20260629104855_phase7_acceptance_closure_warranty`
+Applying migration `20260629114853_phase8_finance_payments`
+Applying migration `20260629125318_accounting_budget_nullable`
+Applying migration `20260629135416_platform_task_lineage`
+Applying migration `20260629221138_org_platform`
+Applying migration `20260630093755_notification_dedupe_key`
+Applying migration `20260630125343_contact_company_self_ref`
+Applying migration `20260701131719_deal_contacts_passport_object_address`
+Applying migration `20260707180000_add_deletedat_indexes_deal_contract_counterparty`
+Applying migration `20260708120000_reconcile_schema_drop_unused`
+Applying migration `20260906040552_add_commercial_offer`
+Applying migration `20260906055643_add_production_type`
+Applying migration `20261212010000_project_production_orders`
+Applying migration `20261212020000_production_mail`
+Applying migration `20261214010000_warehouse_issue_cost`
+Applying migration `20261215010000_payment_approval_fingerprint`
+Applying migration `20261216010000_financial_retention`
+Applying migration `20261216020000_counterparty_payment_audit`
+Applying migration `20261216030000_cashflow_integrity`
+Applying migration `20261216040000_category_integrity`
+Applying migration `20261216050000_financial_evidence_integrity`
+Applying migration `20261216060000_transaction_audit`
+Applying migration `20261216070000_period_close`
+Applying migration `20261216080000_order_number_sequence`
+Applying migration `20261216090000_offer_sequences`
+Applying migration `20261216100000_deal_number_sequence`
+Applying migration `20261216110000_purchase_receipt_trace`
+Applying migration `20261216120000_warehouse_reservations`
+Applying migration `20261216130000_bom_mutation_guard`
+Applying migration `20261216140000_purchase_mail_trace`
+Applying migration `20261216150000_delivery_receipt_trace`
+Applying migration `20261216160000_task_occurrence_identity`
+Applying migration `20261216170000_notification_unread_identity`
+Applying migration `20261216180000_task_successor_identity`
+Applying migration `20261216190000_production_issue_trace`
+Applying migration `20261218090000_deal_attachments_funnel_tasks`
+Applying migration `20261218120000_task_schedule_google_calendar`
+Applying migration `20261219190000_learning_center`
+Applying migration `20261219223000_learning_reminder_offsets`
+Applying migration `20261220120000_function_duties`
+Applying migration `20261220150000_org_task_template_details`
+Applying migration `20261220190000_org_task_control`
+Applying migration `20261221100000_org_projects`
+Applying migration `20261221120000_org_project_subtasks`
+Applying migration `20261221120100_org_project_subtask_no_self`
+Applying migration `20261221130000_org_project_dependencies`
+Applying migration `20261221140000_org_project_collaboration`
+Applying migration `20261221150000_org_process_manual`
+Applying migration `20261221150100_org_process_step_fks`
+Applying migration `20261221160000_org_process_graph`
+Applying migration `20261221170000_org_graph_runtime`
+Applying migration `20261221170100_org_graph_runtime_relations`
+Applying migration `20261221170200_org_graph_triggers`
+Applying migration `20261221180000_org_week_plan`
+Applying migration `20261221190000_learning_retirement`
+Applying migration `20261221200000_org_installation_kpi`
+Applying migration `20261222090000_org_tree_templates`
+Applying migration `20261222091000_org_wait`
+Applying migration `20261222092000_procurement_integrity`
+Applying migration `20261222093000_procurement_price_finite_check`
+Applying migration `20261222100000_warehouse_integrity`
+Applying migration `20261222101000_warehouse_reservation_request_set_null`
+Applying migration `20261222102000_warehouse_reservation_request_history_link`
+Applying migration `20261222120000_production_creation_integrity`
+Applying migration `20261222121000_production_outbox_fencing`
+Applying migration `20261223090000_production_history`
+Applying migration `20261223095000_production_history_cancel_action`
+Applying migration `20261223100000_production_cancellation`
+Applying migration `20261223110000_production_reservation_ownership`
+Applying migration `20261223111000_production_reservation_movement_shape`
+Applying migration `20261223120000_partner_material_confirmation`
+Applying migration `20261223121000_production_material_allocation`
+Applying migration `20261223122000_production_allocation_lifecycle`
+Applying migration `20261223123000_production_allocation_history`
+Applying migration `20261223130000_finance_core_foundation`
+Applying migration `20261223140000_acceptance_act_cardinality`
+Applying migration `20261223150000_acceptance_act_creation_identity`
+Applying migration `20261223213000_operational_cost_allocation`
+Applying migration `20261223220000_performer_liability`
+Applying migration `20261223230000_performer_liability_hardening`
+Applying migration `20261223233000_performer_liability_trigger_fix`
+Applying migration `20261223236000_finance_outbox`
+Applying migration `20261223239000_designer_bonus_qualification`
+Applying migration `20261224010000_inventory_valuation_foundation`
+Applying migration `20261224011000_inventory_valuation_hardening`
+Applying migration `20261224012000_inventory_valuation_physical_guard`
+Applying migration `20261224013000_inventory_valuation_physical_reconcile_fix`
+Applying migration `20261224120000_purchase_partial_receipt_foundation`
+Applying migration `20261224123000_inventory_opening_zero_fix`
+Applying migration `20261224140000_workshop_wip_movement_foundation`
+Applying migration `20261224150000_workshop_wip_source_integrity`
+Applying migration `20261224160000_workshop_wip_consumption_returns_foundation`
+Applying migration `20261224170000_workshop_wip_lot_serialization_and_openings`
+Applying migration `20261224180000_workshop_wip_lot_hardened_guard`
+Applying migration `20261224190000_workshop_wip_lot_privilege_guard`
+Applying migration `20261224200000_workshop_wip_guard_search_path_and_schema`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20260628114415_init_postgres/
+    └─ migration.sql
+  └─ 20260629062541_add_dealhistory_relations/
+    └─ migration.sql
+  └─ 20260629073934_crm_deal_sources/
+    └─ migration.sql
+  └─ 20260629075519_crm_deal_project_relation/
+    └─ migration.sql
+  └─ 20260629082426_crm_invoice_pr_link/
+    └─ migration.sql
+  └─ 20260629084627_phase6_production_logistics_install/
+    └─ migration.sql
+  └─ 20260629101627_add_bom_material_and_pr_item_status/
+    └─ migration.sql
+  └─ 20260629104855_phase7_acceptance_closure_warranty/
+    └─ migration.sql
+  └─ 20260629114853_phase8_finance_payments/
+    └─ migration.sql
+  └─ 20260629125318_accounting_budget_nullable/
+    └─ migration.sql
+  └─ 20260629135416_platform_task_lineage/
+    └─ migration.sql
+  └─ 20260629221138_org_platform/
+    └─ migration.sql
+  └─ 20260630093755_notification_dedupe_key/
+    └─ migration.sql
+  └─ 20260630125343_contact_company_self_ref/
+    └─ migration.sql
+  └─ 20260701131719_deal_contacts_passport_object_address/
+    └─ migration.sql
+  └─ 20260707180000_add_deletedat_indexes_deal_contract_counterparty/
+    └─ migration.sql
+  └─ 20260708120000_reconcile_schema_drop_unused/
+    └─ migration.sql
+  └─ 20260906040552_add_commercial_offer/
+    └─ migration.sql
+  └─ 20260906055643_add_production_type/
+    └─ migration.sql
+  └─ 20261212010000_project_production_orders/
+    └─ migration.sql
+  └─ 20261212020000_production_mail/
+    └─ migration.sql
+  └─ 20261214010000_warehouse_issue_cost/
+    └─ migration.sql
+  └─ 20261215010000_payment_approval_fingerprint/
+    └─ migration.sql
+  └─ 20261216010000_financial_retention/
+    └─ migration.sql
+  └─ 20261216020000_counterparty_payment_audit/
+    └─ migration.sql
+  └─ 20261216030000_cashflow_integrity/
+    └─ migration.sql
+  └─ 20261216040000_category_integrity/
+    └─ migration.sql
+  └─ 20261216050000_financial_evidence_integrity/
+    └─ migration.sql
+  └─ 20261216060000_transaction_audit/
+    └─ migration.sql
+  └─ 20261216070000_period_close/
+    └─ migration.sql
+  └─ 20261216080000_order_number_sequence/
+    └─ migration.sql
+  └─ 20261216090000_offer_sequences/
+    └─ migration.sql
+  └─ 20261216100000_deal_number_sequence/
+    └─ migration.sql
+  └─ 20261216110000_purchase_receipt_trace/
+    └─ migration.sql
+  └─ 20261216120000_warehouse_reservations/
+    └─ migration.sql
+  └─ 20261216130000_bom_mutation_guard/
+    └─ migration.sql
+  └─ 20261216140000_purchase_mail_trace/
+    └─ migration.sql
+  └─ 20261216150000_delivery_receipt_trace/
+    └─ migration.sql
+  └─ 20261216160000_task_occurrence_identity/
+    └─ migration.sql
+  └─ 20261216170000_notification_unread_identity/
+    └─ migration.sql
+  └─ 20261216180000_task_successor_identity/
+    └─ migration.sql
+  └─ 20261216190000_production_issue_trace/
+    └─ migration.sql
+  └─ 20261218090000_deal_attachments_funnel_tasks/
+    └─ migration.sql
+  └─ 20261218120000_task_schedule_google_calendar/
+    └─ migration.sql
+  └─ 20261219190000_learning_center/
+    └─ migration.sql
+  └─ 20261219223000_learning_reminder_offsets/
+    └─ migration.sql
+  └─ 20261220120000_function_duties/
+    └─ migration.sql
+  └─ 20261220150000_org_task_template_details/
+    └─ migration.sql
+  └─ 20261220190000_org_task_control/
+    └─ migration.sql
+  └─ 20261221100000_org_projects/
+    └─ migration.sql
+  └─ 20261221120000_org_project_subtasks/
+    └─ migration.sql
+  └─ 20261221120100_org_project_subtask_no_self/
+    └─ migration.sql
+  └─ 20261221130000_org_project_dependencies/
+    └─ migration.sql
+  └─ 20261221140000_org_project_collaboration/
+    └─ migration.sql
+  └─ 20261221150000_org_process_manual/
+    └─ migration.sql
+  └─ 20261221150100_org_process_step_fks/
+    └─ migration.sql
+  └─ 20261221160000_org_process_graph/
+    └─ migration.sql
+  └─ 20261221170000_org_graph_runtime/
+    └─ migration.sql
+  └─ 20261221170100_org_graph_runtime_relations/
+    └─ migration.sql
+  └─ 20261221170200_org_graph_triggers/
+    └─ migration.sql
+  └─ 20261221180000_org_week_plan/
+    └─ migration.sql
+  └─ 20261221190000_learning_retirement/
+    └─ migration.sql
+  └─ 20261221200000_org_installation_kpi/
+    └─ migration.sql
+  └─ 20261222090000_org_tree_templates/
+    └─ migration.sql
+  └─ 20261222091000_org_wait/
+    └─ migration.sql
+  └─ 20261222092000_procurement_integrity/
+    └─ migration.sql
+  └─ 20261222093000_procurement_price_finite_check/
+    └─ migration.sql
+  └─ 20261222100000_warehouse_integrity/
+    └─ migration.sql
+  └─ 20261222101000_warehouse_reservation_request_set_null/
+    └─ migration.sql
+  └─ 20261222102000_warehouse_reservation_request_history_link/
+    └─ migration.sql
+  └─ 20261222120000_production_creation_integrity/
+    └─ migration.sql
+  └─ 20261222121000_production_outbox_fencing/
+    └─ migration.sql
+  └─ 20261223090000_production_history/
+    └─ migration.sql
+  └─ 20261223095000_production_history_cancel_action/
+    └─ migration.sql
+  └─ 20261223100000_production_cancellation/
+    └─ migration.sql
+  └─ 20261223110000_production_reservation_ownership/
+    └─ migration.sql
+  └─ 20261223111000_production_reservation_movement_shape/
+    └─ migration.sql
+  └─ 20261223120000_partner_material_confirmation/
+    └─ migration.sql
+  └─ 20261223121000_production_material_allocation/
+    └─ migration.sql
+  └─ 20261223122000_production_allocation_lifecycle/
+    └─ migration.sql
+  └─ 20261223123000_production_allocation_history/
+    └─ migration.sql
+  └─ 20261223130000_finance_core_foundation/
+    └─ migration.sql
+  └─ 20261223140000_acceptance_act_cardinality/
+    └─ migration.sql
+  └─ 20261223150000_acceptance_act_creation_identity/
+    └─ migration.sql
+  └─ 20261223213000_operational_cost_allocation/
+    └─ migration.sql
+  └─ 20261223220000_performer_liability/
+    └─ migration.sql
+  └─ 20261223230000_performer_liability_hardening/
+    └─ migration.sql
+  └─ 20261223233000_performer_liability_trigger_fix/
+    └─ migration.sql
+  └─ 20261223236000_finance_outbox/
+    └─ migration.sql
+  └─ 20261223239000_designer_bonus_qualification/
+    └─ migration.sql
+  └─ 20261224010000_inventory_valuation_foundation/
+    └─ migration.sql
+  └─ 20261224011000_inventory_valuation_hardening/
+    └─ migration.sql
+  └─ 20261224012000_inventory_valuation_physical_guard/
+    └─ migration.sql
+  └─ 20261224013000_inventory_valuation_physical_reconcile_fix/
+    └─ migration.sql
+  └─ 20261224120000_purchase_partial_receipt_foundation/
+    └─ migration.sql
+  └─ 20261224123000_inventory_opening_zero_fix/
+    └─ migration.sql
+  └─ 20261224140000_workshop_wip_movement_foundation/
+    └─ migration.sql
+  └─ 20261224150000_workshop_wip_source_integrity/
+    └─ migration.sql
+  └─ 20261224160000_workshop_wip_consumption_returns_foundation/
+    └─ migration.sql
+  └─ 20261224170000_workshop_wip_lot_serialization_and_openings/
+    └─ migration.sql
+  └─ 20261224180000_workshop_wip_lot_hardened_guard/
+    └─ migration.sql
+  └─ 20261224190000_workshop_wip_lot_privilege_guard/
+    └─ migration.sql
+  └─ 20261224200000_workshop_wip_guard_search_path_and_schema/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+
+$ npx tsx scripts/fin-b3-wip-db-verify.ts
+WIP01_SCHEMA_FRESH_APPLY_103_PASS
+WIP01_VALUED_ISSUE_TRANSFER_TO_WIP_PASS
+WIP02_MULTIPLE_TRANSFERS_ACCUMULATE_PASS
+WIP03_WEIGHTED_AVERAGE_CHANGE_BETWEEN_TRANSFERS_PASS
+WIP09_IDENTICAL_REPLAY_ONE_WIP_PASS
+WIP09_CHANGED_PAYLOAD_REJECTED_EXTRA_PASS
+WIP11_WIP_WRITE_FAILURE_FULL_ROLLBACK_PASS
+WIP05_RESERVE_RELEASE_NO_WIP_PASS
+WIP06_GENERIC_OUT_WITHOUT_PRODUCTION_NO_WIP_PASS
+WIP04_FULL_DEPLETION_RESIDUAL_PASS
+WIP18_ZERO_COST_TRANSFER_INCREASES_QUANTITY_PASS
+WIP01_INSUFFICIENT_STOCK_REJECT_ATOMIC_PASS
+WIP02_MULTI_PRODUCTION_SHARED_STOCK_PASS
+WIP10_CONCURRENT_REPLAY_ONE_WIP_PASS
+WIP15_JOURNAL_UPDATE_DELETE_TRUNCATE_REJECT_PASS
+WIP12_FORGED_ISSUE_LEDGER_MISMATCH_REJECT_PASS
+WIP07_PARTNER_MATERIALS_AND_INVALID_PRODUCTION_NO_WIP_PASS
+WIP08_UNINITIALIZED_VALUATION_FAIL_CLOSED_PASS
+WIP13_ISSUE_WITHOUT_REQUIRED_WIP_COMMIT_REJECTED_PASS
+WIP21_TWO_TRANSFERS_ONE_TRANSACTION_PASS
+EXTRA_STAGE_COMPLETION_DOES_NOT_WRITE_OFF_WIP_PASS
+WIP14_CLOSED_PERIOD_ROLLBACK_AND_REOPEN_PASS
+WIP20_NO_COSTEVENT_OR_COGS_PASS
+EXTRA_WIP_EQUALS_ISSUE_LEDGER_RECONCILIATION_PASS
+B401_VALID_ZERO_COST_CONSUMPTION_DB_SHAPE_PASS
+B401_NEGATIVE_DB_INTEGRITY_CONSTRAINTS_PASS
+B401_OPERATION_MOVEMENT_DATE_ACTOR_CONSISTENCY_PASS
+B401_ROUNDING_3_UNITS_1_KOPECK_COUNTEREXAMPLE_PASS
+b4-conc-rc: one fulfilled / one rejected; remaining 30 units
+B401_CONCURRENT_EXHAUSTION_READ_COMMITTED_PASS
+b4-conc-rr: both rejected by accepted READ COMMITTED-only financial guard; remaining 100 units
+B401_CONCURRENT_EXHAUSTION_REPEATABLE_READ_PASS
+DB9904_RETURN_PHYSICAL_QUANTITY_MISMATCH_REJECTED_PASS
+DB9906_COSTEVENT_SOURCE_SUBSTITUTION_REJECTED_PASS
+B41_FINAL01_TWO_CONSUMPTIONS_ONE_LOT_ONE_TX_PASS
+B41_FINAL01_LOT_DIRECT_UPDATE_DELETE_TRUNCATE_REJECTED_PASS
+B41_FINAL01_ISSUE_AND_CONSUMPTION_ONE_TX_PASS
+B41_FINAL01_CONSUMPTION_AND_RETURN_ONE_TX_PASS
+B43_RETURN_SERVICE_AND_REPLAY_PASS
+B44_CONSUMPTION_WIP_AND_SCRAP_SERVICE_PASS
+B47_FIFO_MULTILOT_SERVICE_AND_REPLAY_PASS
+B47_FIFO_MULTILOT_RETURN_AND_REPLAY_PASS
+B46_CONCURRENT_SAME_KEY_SINGLE_OPERATION_PASS
+prisma:error 
+Invalid `prisma.financialCommand.create()` invocation:
+
+
+Unique constraint failed on the fields: (`idempotencyKey`)
+B4REVIEW05_CONCURRENT_FULL_DEPLETION_REPLAY_PASS
+B4REVIEW05_CONCURRENT_DIFFERENT_KEY_NO_OVERDRAW_PASS
+B4REVIEW07_TRIGGER_DEPTH_BYPASS_REJECTED_PASS
+WCR10_POSITIVE_SCRAP_CLASS_AND_WIP_PASS
+WCR11_POSITIVE_WRITEOFF_DISTINCT_CLASS_PASS
+WCR09_RETURN_ABOVE_REMAINING_ATOMIC_REJECT_PASS
+WCR31_MANUAL_AUTOMATIC_MATERIAL_COST_REJECTED_PASS
+WCR27_CONCURRENT_CONSUMPTION_RETURN_CONSUMPTION_WINS_PASS
+WCR27_CONCURRENT_CONSUMPTION_RETURN_RETURN_WINS_PASS
+prisma:error 
+Invalid `prisma.workshopWipOperation.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+WCR18_CLOSED_PERIOD_B4_ROLLBACK_AND_REOPEN_PASS
+WCR05_WCR29_RETURN_USES_ORIGINAL_LOT_AFTER_AVERAGE_CHANGE_PASS
+WCR28_ODD_RESIDUAL_SERVICE_EXHAUSTION_PASS
+prisma:error 
+Invalid `prisma.costEvent.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "INJECT_COST_FAIL", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+WCR33_INJECTED_COSTEVENT_FAILURE_ATOMIC_ROLLBACK_PASS
+prisma:error 
+Invalid `tx.inventoryValuationLedger.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\inventory-valuation.ts:158:37
+
+  155 const after=applyInventoryReceipt({quantityMicros:v.quantityMicros,valueKopecks:v.valueKopecks,receiptMicros:q,receiptValueKopecks:value})
+  156 if(after.quantityMicros!==micros(item.quantity,'warehouse quantity',true))throw new ConflictError('Количество после возврата не совпадает со складским остатком.')
+  157 const last=await tx.inventoryValuationLedger.findFirst({where:{valuationId:v.id},orderBy:{sequence:'desc'},select:{sequence:true}});const now=new Date(),ledgerId=randomUUID()
+→ 158 await tx.inventoryValuationLedger.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "INJECT_RETURN_FAIL", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+WCR34_INJECTED_WIP_RETURN_FAILURE_ATOMIC_ROLLBACK_PASS
+WCR02_SIGNED_ACT_CONSUMPTION_COGS_PASS
+WCR12_WCR36_DRAFT_CONSUMPTION_THEN_SIGN_RELEASES_WIP_TO_COGS_ONCE_PASS
+WCR17_TWO_PRODUCTIONS_SHARED_WAREHOUSE_ITEM_RETURN_SERIALIZATION_PASS
+WCR16_CONCURRENT_MIXED_OUTFLOW_SAME_PRODUCTION_RECONCILES_PASS
+FINALT13_RUNTIME_TOKEN_SPOOF_DENIED_BY_PRIVILEGE_PASS
+FINALT09_NEXT_DAY_REPLAY_PRESERVES_ORIGINAL_DATE_AND_RESULT_PASS
+prisma:error 
+Invalid `prisma.costEvent.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "INJECT_SECOND_LOT_FAIL", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+FINALT12_SECOND_LOT_FAILURE_ROLLS_BACK_FIRST_LOT_PASS
+FINALT02_CONCURRENT_PURCHASE_RECEIPT_AND_WIP_RETURN_PASS
+WCR-T03_CONCURRENT_CONSUME_SIGN_ORDER_A_PASS recognitions=3
+WCR-T03_CONCURRENT_CONSUME_SIGN_ORDER_B recognitions=1
+FINALT03_CONCURRENT_CONSUMPTION_ACT_SIGN_BOTH_ORDERS_PASS
+T14_23A_23B_FORGED_RETURN_WRONG_WAREHOUSE_AND_BOM_REJECTED_NO_CHANGE_PASS
+B5_2_G01_MULTI_SLICE_CONSUMPTION_SIGN_RELEASE_PASS
+B5_2_G02_UNALLOCATED_WIP_REMAINS_WIP_PASS
+B5_2_G04_ALLOCATED_SCRAP_WRITEOFF_CLASS_PRESERVED_RELEASED_PASS
+{"run":"fin-b3-wip-db-verify_20261224112046","wipRows":96,"wipValueKopecks":"5779906"}
+FIN_B3_WIP_DB PASS
+
+[PASS] fin-b3-wip-db-verify exit=0 duration_ms=32249
