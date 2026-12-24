@@ -94,14 +94,17 @@ export async function postWorkshopWipIssue(tx: Tx, input: WorkshopWipIssueInput)
 
 /** Derived WIP balance for one production; there is no mutable balance row. */
 export async function getProductionWipBalance(tx: Tx, productionId: string) {
-  const aggregate = await tx.workshopWipMovement.aggregate({
+  const rows = await tx.workshopWipMovement.findMany({
     where: { productionId },
-    _sum: { quantityMicros: true, valueKopecks: true },
+    select: { kind: true, quantityMicros: true, valueKopecks: true },
   })
-  return {
-    quantityMicros: aggregate._sum.quantityMicros ?? 0n,
-    valueKopecks: aggregate._sum.valueKopecks ?? 0n,
+  let quantityMicros = 0n, valueKopecks = 0n
+  for (const row of rows) {
+    const sign = row.kind === 'ISSUE_TO_WORKSHOP' ? 1n : -1n
+    quantityMicros += sign * row.quantityMicros
+    valueKopecks += sign * row.valueKopecks
   }
+  return { quantityMicros, valueKopecks }
 }
 
 export async function hasPositiveProductionWip(tx: Tx, productionId: string) {

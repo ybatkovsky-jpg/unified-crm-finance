@@ -728,6 +728,7 @@ model Project {
   financeCostRecognitions CostRecognition[]
   financeCommands      FinancialCommand[]
   workshopWipMovements WorkshopWipMovement[] @relation("WorkshopWipProject")
+  workshopWipOperations WorkshopWipOperation[] @relation("WorkshopWipOperationProject")
 
   @@index([contractId])
   @@index([dealId])
@@ -891,6 +892,7 @@ model Production {
   ProductionMail   ProductionMail[]
   WarehouseTransaction WarehouseTransaction[]
   workshopWipMovements WorkshopWipMovement[] @relation("WorkshopWipProduction")
+  workshopWipOperations WorkshopWipOperation[] @relation("WorkshopWipOperationProduction")
 
   @@index([status])
   @@index([deletedAt])
@@ -1538,6 +1540,8 @@ model User {
   financeCommands                                   FinancialCommand[]
   purchaseItemReceipts                              PurchaseItemReceipt[] @relation("PurchaseItemReceiptActor")
   workshopWipMovements                              WorkshopWipMovement[] @relation("WorkshopWipActor")
+  workshopWipOperationsActor                        WorkshopWipOperation[] @relation("WorkshopWipOperationActor")
+  workshopWipOperationsApproved                     WorkshopWipOperation[] @relation("WorkshopWipOperationApprover")
 
   @@index([deletedAt])
   @@index([isActive])
@@ -2243,6 +2247,7 @@ enum FinanceCostClass {
   CLAIM_WORK
   WARRANTY
   SCRAP
+  WRITE_OFF
   OTHER_APPROVED
 }
 
@@ -2254,6 +2259,7 @@ enum FinanceCostSourceType {
   DIRECT_LABOR_TIME
   CLAIM_COST
   SCRAP
+  WORKSHOP_WRITE_OFF
   OTHER_APPROVED
 }
 
@@ -2300,6 +2306,7 @@ model AcceptanceAllocation {
   costRecognitions    CostRecognition[]
   deliveryCostAllocations Delivery[]          @relation("DeliveryCostAllocation")
   installationCostAllocations Installation[]  @relation("InstallationCostAllocation")
+  workshopWipOperations WorkshopWipOperation[] @relation("WorkshopWipOperationAllocation")
 
   @@unique([acceptanceActId, obligationId])
   @@index([obligationId])
@@ -2358,6 +2365,7 @@ model CostEvent {
   reversalOf       CostEvent?            @relation("CostEventReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   reversal         CostEvent?            @relation("CostEventReversal")
   costRecognitions CostRecognition[]
+  workshopWipMovement WorkshopWipMovement? @relation("WorkshopWipCostEvent")
   performerLiability PerformerLiability?
   performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCost")
 
@@ -2494,6 +2502,7 @@ enum InventoryValuationKind {
   OPENING
   RECEIPT
   ISSUE
+  WIP_RETURN
 }
 
 /// FIN-B.1 current moving-average pool for one existing warehouse stock card.
@@ -2539,15 +2548,49 @@ model InventoryValuationLedger {
 
 enum WorkshopMovementKind {
   ISSUE_TO_WORKSHOP
+  CONSUMPTION
+  RETURN_TO_WAREHOUSE
+  SCRAP
+  WRITE_OFF
+}
+
+/// FIN-B.4 append-only idempotency/grouping header for workshop WIP outflows.
+model WorkshopWipOperation {
+  id             String              @id
+  kind           WorkshopMovementKind
+  productionId   String
+  projectId      String
+  allocationId   String?
+  reason         String?
+  approvedBy     String?
+  actorId        String
+  idempotencyKey String              @unique
+  requestHash    String
+  businessDate   DateTime            @db.Date
+  periodKey      String              @db.Char(7)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  production     Production          @relation("WorkshopWipOperationProduction", fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project             @relation("WorkshopWipOperationProject", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation     AcceptanceAllocation? @relation("WorkshopWipOperationAllocation", fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approver       User?               @relation("WorkshopWipOperationApprover", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor          User                @relation("WorkshopWipOperationActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movements      WorkshopWipMovement[] @relation("WorkshopWipMovementOperation")
+
+  @@index([productionId, kind])
+  @@index([projectId, periodKey])
+  @@index([allocationId])
 }
 
 /// FIN-B.3 append-only valued transfer of inventory into production WIP.
-/// One movement per valued production issue; balances are derived by SUM.
+/// FIN-B.4 adds original-lot outflows; balances are derived by SUM.
 model WorkshopWipMovement {
   id                         String                    @id
   kind                       WorkshopMovementKind      @default(ISSUE_TO_WORKSHOP)
-  warehouseTransactionId     String                    @unique
-  inventoryValuationLedgerId String                    @unique
+  warehouseTransactionId     String?                   @unique
+  inventoryValuationLedgerId String?                   @unique
+  operationId                String?
+  sourceIssueMovementId      String?
+  costEventId                String?                   @unique
   warehouseItemId            String
   productionId               String
   projectId                  String
@@ -2558,8 +2601,12 @@ model WorkshopWipMovement {
   periodKey                  String                    @db.Char(7)
   createdBy                  String
   createdAt                  DateTime                  @default(now()) @db.Timestamptz(6)
-  warehouseTransaction       WarehouseTransaction      @relation("WorkshopWipWarehouseTransaction", fields: [warehouseTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  valuationLedger            InventoryValuationLedger  @relation("WorkshopWipValuationLedger", fields: [inventoryValuationLedgerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseTransaction       WarehouseTransaction?     @relation("WorkshopWipWarehouseTransaction", fields: [warehouseTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  valuationLedger            InventoryValuationLedger? @relation("WorkshopWipValuationLedger", fields: [inventoryValuationLedgerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operation                  WorkshopWipOperation?     @relation("WorkshopWipMovementOperation", fields: [operationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceIssueMovement        WorkshopWipMovement?      @relation("WorkshopWipSourceIssue", fields: [sourceIssueMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceOutflows             WorkshopWipMovement[]     @relation("WorkshopWipSourceIssue")
+  costEvent                  CostEvent?                @relation("WorkshopWipCostEvent", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   warehouseItem              WarehouseItem             @relation("WorkshopWipWarehouseItem", fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   production                 Production                @relation("WorkshopWipProduction", fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   project                    Project                   @relation("WorkshopWipProject", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -2568,6 +2615,8 @@ model WorkshopWipMovement {
 
   @@index([productionId, warehouseItemId])
   @@index([projectId, periodKey])
+  @@index([operationId])
+  @@index([sourceIssueMovementId])
 }
 
 enum PurchaseReceiptAccountingStatus {

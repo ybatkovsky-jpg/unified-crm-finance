@@ -36,12 +36,12 @@ async function main() {
   const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
   )
-  assert(migrationCount[0].count === 98, 'fresh migration count is 98')
+  assert(migrationCount[0].count === 99, 'fresh migration count is 99')
   const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
   )
   assert(tableCount[0].count === 1, 'WorkshopWipMovement table exists')
-  console.log('WIP01_SCHEMA_FRESH_APPLY_98_PASS')
+  console.log('WIP01_SCHEMA_FRESH_APPLY_99_PASS')
 
   async function addMaterial(tag: string, plannedQty: number, openingQty: number, openingValueKopecks: number, opening = true) {
     const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3W-${RUN}-${tag}`, name = `B3 WIP material ${RUN} ${tag}`
@@ -319,7 +319,7 @@ async function main() {
   let forgedSourceErr = ''
   try {
     await root.$transaction(tx => postWorkshopWipIssue(tx as any, {
-      warehouseTransactionId: trA1.id, inventoryValuationLedgerId: secondWipA.inventoryValuationLedgerId, actorId: actor.id,
+      warehouseTransactionId: trA1.id, inventoryValuationLedgerId: secondWipA.inventoryValuationLedgerId!, actorId: actor.id,
     }))
   } catch (error) { forgedSourceErr = errText(error) }
   assert(forgedSourceErr.includes('ISSUE того же складского движения'), 'service rejects a WIP source using another transaction ledger')
@@ -452,6 +452,72 @@ async function main() {
   const allWip = await root.workshopWipMovement.findMany({ select: { warehouseTransactionId: true } })
   assert(allWip.length === productionOuts.length && totalIssueQty === totalWipQty && totalIssueValue === totalWipValue, 'global WIP total equals ISSUE ledger total and has no orphan rows')
   console.log('EXTRA_WIP_EQUALS_ISSUE_LEDGER_RECONCILIATION_PASS')
+
+  // FIN-B.4.1 migration99: verify new DB shapes and negative integrity constraints without B4 service code.
+  const b4opId = `${RUN}-b4-valid-consuming-op`, b4movId = `${RUN}-b4-valid-consuming-mov`
+  await root.$transaction(async tx => {
+    await tx.workshopWipOperation.create({ data: {
+      id: b4opId, kind: 'CONSUMPTION', productionId: prodD.id, projectId, allocationId: null,
+      actorId: actor.id, idempotencyKey: `${RUN}-b4-valid-consume-key`, requestHash: 'b4-valid-consume-hash',
+      businessDate: rowD.businessDate, periodKey: rowD.periodKey,
+    } })
+    await tx.workshopWipMovement.create({ data: {
+      id: b4movId, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null,
+      operationId: b4opId, sourceIssueMovementId: rowD.id, costEventId: null,
+      warehouseItemId: matD.stockId, productionId: prodD.id, projectId, bomItemId: matD.partId,
+      quantityMicros: 400_000n, valueKopecks: 0n, businessDate: rowD.businessDate, periodKey: rowD.periodKey, createdBy: actor.id,
+    } })
+  })
+  const zeroAfterConsume = await root.$transaction(tx => getProductionWipBalance(tx as any, prodD.id))
+  assert(zeroAfterConsume.quantityMicros === 600_000n && zeroAfterConsume.valueKopecks === 0n, 'valid zero-cost CONSUMPTION reduces WIP quantity only')
+  console.log('B401_VALID_ZERO_COST_CONSUMPTION_DB_SHAPE_PASS')
+
+  async function attemptB4(tag: string, kind: any, opExtra: Record<string, unknown>, movExtra: Record<string, unknown>) {
+    const opId = `${RUN}-b4-${tag}-op`
+    let err = ''
+    try {
+      await root.$transaction(async tx => {
+        await tx.workshopWipOperation.create({ data: {
+          id: opId, kind, productionId: prodA.id, projectId, allocationId: null, actorId: actor.id,
+          idempotencyKey: `${RUN}-b4-${tag}-key`, requestHash: `hash-${tag}`,
+          businessDate: rowsA2[0].businessDate, periodKey: rowsA2[0].periodKey, ...opExtra,
+        } as any })
+        await tx.workshopWipMovement.create({ data: {
+          id: `${RUN}-b4-${tag}-mov`, kind, warehouseTransactionId: null, inventoryValuationLedgerId: null,
+          operationId: opId, sourceIssueMovementId: rowsA2[0].id, costEventId: null,
+          warehouseItemId: matA.stockId, productionId: prodA.id, projectId, bomItemId: matA.partId,
+          quantityMicros: M, valueKopecks: 0n, businessDate: rowsA2[0].businessDate, periodKey: rowsA2[0].periodKey,
+          createdBy: actor.id, ...movExtra,
+        } as any })
+      })
+    } catch (error) { err = errText(error) }
+    return err
+  }
+  const b4overflow = await attemptB4('overflow', 'CONSUMPTION', {}, { quantityMicros: 4_000_000n })
+  assert(b4overflow.includes('FIN_WORKSHOP_WIP_OVERFLOW'), 'overdraw source lot rejected')
+  const b4wrongValue = await attemptB4('wrongvalue', 'CONSUMPTION', {}, { quantityMicros: M, valueKopecks: 0n })
+  assert(b4wrongValue.includes('FIN_WORKSHOP_WIP_OUTFLOW_VALUE_MISMATCH'), 'arbitrary outflow value rejected')
+  const b4wrongSource = await attemptB4('wrongsource', 'CONSUMPTION', {}, { sourceIssueMovementId: rowD.id })
+  assert(b4wrongSource.includes('FIN_WORKSHOP_WIP_SOURCE_ISSUE_MISMATCH'), 'outflow from another production/item lot rejected')
+  const b4kindMismatch = await attemptB4('kindmismatch', 'CONSUMPTION', {}, { kind: 'SCRAP' })
+  assert(b4kindMismatch.includes('FIN_WORKSHOP_WIP_OPERATION_MISMATCH'), 'movement kind must match operation kind')
+  const b4scrapNoApproval = await attemptB4('scrap-no-approval', 'SCRAP', {}, {})
+  assert(b4scrapNoApproval.length > 0, 'SCRAP without reason/approvedBy rejected')
+  const b4returnMissingLinks = await attemptB4('return-missing-links', 'RETURN_TO_WAREHOUSE', {}, {})
+  assert(b4returnMissingLinks.length > 0, 'RETURN without warehouse IN and WIP_RETURN ledger rejected')
+  let b4operationAloneErr = ''
+  try {
+    await root.$transaction(tx => tx.workshopWipOperation.create({ data: {
+      id: `${RUN}-b4-no-movement-op`, kind: 'CONSUMPTION', productionId: prodA.id, projectId, actorId: actor.id,
+      idempotencyKey: `${RUN}-b4-no-movement-key`, requestHash: 'no-movement', businessDate: rowsA2[0].businessDate, periodKey: rowsA2[0].periodKey,
+    } }))
+  } catch (error) { b4operationAloneErr = errText(error) }
+  assert(b4operationAloneErr.includes('FIN_WORKSHOP_OPERATION_MOVEMENT_REQUIRED'), 'operation without movement rejected at COMMIT')
+  let b4operationImmutableErr = ''
+  try { await root.workshopWipOperation.update({ where: { id: b4opId }, data: { reason: 'rewrite attempt' } }) } catch (error) { b4operationImmutableErr = errText(error) }
+  assert(b4operationImmutableErr.includes('FIN_WORKSHOP_WIP_OPERATION_IMMUTABLE'), 'operation UPDATE rejected')
+  assert(await root.workshopWipMovement.findUnique({ where: { id: b4movId } }) !== null, 'valid B4 outflow row persists')
+  console.log('B401_NEGATIVE_DB_INTEGRITY_CONSTRAINTS_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
