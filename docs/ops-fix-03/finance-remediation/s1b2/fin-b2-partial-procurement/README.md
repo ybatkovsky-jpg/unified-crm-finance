@@ -7,3 +7,6 @@ Not done: DELIVERY/invoice integration and double receipt protection; multi-line
 
 ## Rounds170-174 interim Vera review fixes, new card opening, regression
 - Runtime e7c6dba5 fixed P0-01 replay auth, P0-02 procurement advisory, P0-03 attribution context, P0-04 historical delivery conflict, P0-05 strict quantity. Runtime11d1f039 new empty stock auto initialize OPENING0; test6ac3ea64 confirms ledger OPENING0+RECEIPT and physical/valuation10 units50000к. Runtime partial still WIP: prepare/post refactor for valuation preclaim before domain locks not implemented; P0-06 functional but command ordering debt remains. FullVitest141 files1710 pass; build0. No delivery/API real test/PRC15/18/21.
+
+## Round176-179 preclaim before domain locks for existing active stock
+- Runtime b5b02c7d: warehouse accepts valuation preclaim + deterministic warehouseValuedTransactionId; purchase service pre-reads existing active stock and preclaims valuation RECEIPT before domain locks, verifies scope after locks. RealPG fresh96 full suite PASS. Full Vitest1710 pass, build0, tsc0. NEW-CARD path still initializes OPENING/claims after domain locks; full prepare/post and DELIVERY/PRC15/18/21 pending.
