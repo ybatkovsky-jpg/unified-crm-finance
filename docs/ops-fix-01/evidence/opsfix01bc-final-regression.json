@@ -1,0 +1,327 @@
+{
+  "finishedAt": "2026-12-21T17:18:01+1000",
+  "elapsedSec": 11.8,
+  "pass": 30,
+  "fail": 0,
+  "total": 30,
+  "results": [
+    {
+      "id": "PR-FIX-01",
+      "name": "Первичная заявка по locked BOM 100",
+      "ok": true,
+      "detail": "HTTP201 id=aafc32ad-8a4e-40b3-9e86-09ff2e6e2339; counts={'requests': 1, 'items': 1, 'reservations': 0}; demand/reserved/remaining=100/100/0; requestIds=1",
+      "evidence": {
+        "requestId": "aafc32ad-8a4e-40b3-9e86-09ff2e6e2339",
+        "counts": {
+          "requests": 1,
+          "items": 1,
+          "reservations": 0
+        }
+      }
+    },
+    {
+      "id": "PR-FIX-02",
+      "name": "Последовательный дубль без нового ключа",
+      "ok": true,
+      "detail": "new key HTTP409; counts {'requests': 1, 'items': 1, 'reservations': 0}->{'requests': 1, 'items': 1, 'reservations': 0}; reserved=100",
+      "evidence": {
+        "body": "{\"error\":\"Conflict\",\"message\":\"Недостаточно нераспределённой потребности по позиции «PFI01 Материал 1717495124»: доступно 0, запрошено 100.\"}"
+      }
+    },
+    {
+      "id": "PR-FIX-03",
+      "name": "Два конкурентных запроса по 100",
+      "ok": true,
+      "detail": "HTTP codes=[201, 409]; counts={'requests': 1, 'items': 1, 'reservations': 0}; reserved=100, over=False",
+      "evidence": {
+        "responses": [
+          [
+            409,
+            "{\"error\":\"Conflict\",\"message\":\"Недостаточно нераспределённой потребности по позиции «PFI03 Материал 1717495124»: доступно 0, запрошено 100.\"}"
+          ],
+          [
+            201,
+            "{\"data\":{\"id\":\"b015c839-60f0-454e-8ab2-c1c1b62e0910\",\"number\":\"PR-2026-A3AD4E20\",\"projectId\":\"0d287ca1-f0ef-4348-9bb2-e80961c8cc05\",\"supplierId\":\"93a6f943-c3de-4f52-aafd-bd8a30fe9828\",\"status\":\"draft\",\"emailTo\":null,\"ema"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "PR-FIX-04",
+      "name": "Десять конкурентных запросов по 100",
+      "ok": true,
+      "detail": "codes201=1 codes409=9 other=[]; counts={'requests': 1, 'items': 1, 'reservations': 0}; reserved=100",
+      "evidence": {
+        "codes": [
+          201,
+          409,
+          409,
+          409,
+          409,
+          409,
+          409,
+          409,
+          409,
+          409
+        ]
+      }
+    },
+    {
+      "id": "PR-FIX-05",
+      "name": "Частичная закупка 40+40+20 и разные поставщики",
+      "ok": true,
+      "detail": "HTTP=[201, 201, 201, 409]; counts={'requests': 3, 'items': 3, 'reservations': 0}; reserved=100",
+      "evidence": {
+        "suppliers": [
+          "93a6f943-c3de-4f52-aafd-bd8a30fe9828",
+          "98355bc3-9933-4db8-bb05-ba1f03133904"
+        ],
+        "overResponse": "{\"error\":\"Conflict\",\"message\":\"Недостаточно нераспределённой потребности по позиции «PFI05 Материал 1717495124»: доступно 0, запрошено 1.\"}"
+      }
+    },
+    {
+      "id": "PR-FIX-06",
+      "name": "Превышение остатка create и addItem",
+      "ok": true,
+      "detail": "HTTP over(create)=409,409; addItem=409; counts {'requests': 2, 'items': 3, 'reservations': 0}->{'requests': 2, 'items': 3, 'reservations': 0}; A res/rem=61/39; B res/rem=60/40",
+      "evidence": {
+        "messages": [
+          "{\"error\":\"Conflict\",\"message\":\"Недостаточно нераспределённой потребности по позиции «PFI06 A 1717495124»: доступно 39, запрошено 40.01.\"}",
+          "{\"error\":\"Conflict\",\"message\":\"Недостаточно нераспределённой потребности по позиции «PFI06 B 1717495124»: доступно 40, запрошено 41.\"}"
+        ]
+      }
+    },
+    {
+      "id": "PR-FIX-07",
+      "name": "Отмена освобождает ordered-остаток; BOM остаётся locked",
+      "ok": true,
+      "detail": "cancel=200; after cancel reserved/rem=0/100; new100=201; extra1=409; unlock=409",
+      "evidence": {
+        "cancelledRequestId": "328dfe59-9dcd-46e1-a77c-055859a459bf"
+      }
+    },
+    {
+      "id": "PR-FIX-08",
+      "name": "Изменение количества в черновике с контролем остатка",
+      "ok": true,
+      "detail": "over101=409; stored after reject=40.0; 70->200 reserved=70; 20->200 reserved=20 remaining=80; zero=400",
+      "evidence": {
+        "itemId": "e9c7a10c-1fd0-42e5-a0fe-c01418298e78"
+      }
+    },
+    {
+      "id": "PR-FIX-09",
+      "name": "Ошибка внутри транзакции — полный rollback",
+      "ok": true,
+      "detail": "HTTP=409; counts={'requests': 0, 'items': 0, 'reservations': 0}; idem rows=0; reserved/rem=0/10",
+      "evidence": {
+        "key": "ROLLBACK-48de603b11a2a6f6440f",
+        "message": "{\"error\":\"Conflict\",\"message\":\"Материал или проект резерва не совпадает.\"}"
+      }
+    },
+    {
+      "id": "PR-FIX-10",
+      "name": "Запрещённые роли не создают записи",
+      "ok": true,
+      "detail": "installer=403; manager-b foreign=404; counts unchanged=True; reserved=0",
+      "evidence": {
+        "responses": [
+          "{\"error\":\"Forbidden\"}",
+          "{\"error\":\"Not found\",\"message\":\"Закупка или спецификация не найдена.\"}"
+        ]
+      }
+    },
+    {
+      "id": "PR-FIX-11",
+      "name": "Исторические дубли: read-only детектор",
+      "ok": true,
+      "detail": "overAllocated=True; demand/reserved/remaining=1/4/-3; requestIds=4; DB unchanged=True",
+      "evidence": {
+        "item": {
+          "id": "f0d13369-3dbe-4640-b83b-16167e3dce43",
+          "name": "УАТ-06 Полигон повторной заявки",
+          "demand": 1,
+          "received": 0,
+          "reserved": 4,
+          "remaining": -3,
+          "requestIds": [
+            "00e8c597-1f06-412b-9203-17520da3c5e2",
+            "a2380678-65b9-483d-92a6-8fd0cba52b1d",
+            "ac1d808c-fb9a-4497-9b1b-76f5227d3cbf",
+            "fa8ab1db-2f98-49ee-a312-a539f141e894"
+          ]
+        }
+      }
+    },
+    {
+      "id": "PR-FIX-12",
+      "name": "Идемпотентный повтор, конфликт payload и concurrent same-key",
+      "ok": true,
+      "detail": "first=201 id=433b8f21-7a2a-4801-9976-3d1a74780463; replay=201 same=True; changedPayload=409; newKeyAtZero=409; counts={'requests': 1, 'items': 1, 'reservations': 0}; concurrent=[201, 201]; concurrentCounts={'requests': 1, 'items': 1, 'reservations': 0}; replayAfter=201 id=479a38d2-2cda-4518-acbf-9d0bd89cde81",
+      "evidence": {
+        "persistKey": "IDEMP12-391233ebcd939f8305ec"
+      }
+    },
+    {
+      "id": "REG-23",
+      "name": "Конкурентное создание и отмена заявки",
+      "ok": true,
+      "detail": "create=409; cancel=200; final reserved=0; expected=0; over=False"
+    },
+    {
+      "id": "REG-24",
+      "name": "Конкурентное создание и приёмка материалов",
+      "ok": true,
+      "detail": "create=409; receive=200; itemStatus=received; demand received/rem=100/0; warehouse in=1; body={\"data\":{\"id\":\"2e544287-c9d3-4414-829a-1f78f57f9b9d\",\"requestId\":\"ef53e7b4-f65d-4311-8630-e381e32da8d2\",\"bomItemId\":\"387e911e-4937-44f3-84c0-678ed7b20cef\",\"quan",
+      "evidence": {
+        "itemId": "2e544287-c9d3-4414-829a-1f78f57f9b9d"
+      }
+    },
+    {
+      "id": "REG-25",
+      "name": "Конкурентное создание и удаление заявки",
+      "ok": true,
+      "detail": "create=409; delete=200; reserved=0; expected=0; deleted=True"
+    },
+    {
+      "id": "REG-26",
+      "name": "Добавление позиции одновременно с отменой",
+      "ok": true,
+      "detail": "add=201; cancel=200; rows after=2; reserved=[0, 0]; status=cancelled"
+    },
+    {
+      "id": "REG-27",
+      "name": "Прямая приёмка одновременно с приёмкой через поставку",
+      "ok": true,
+      "detail": "approve accountant=403, director=200, invoice=approved; direct=409; delivery=200; itemStatus=received; requestStatus=closed; warehouseTx=[RealDictRow({'type': 'in', 'quantity': 50.0, 'hasdelivery': True, 'purchaseRequestItemId': 'ef110a64-54d4-46f4-a013-241aa9d52023'})]; received/rem=50/0",
+      "evidence": {
+        "invoiceId": "182e5276-e7a1-4ff6-9824-02028155b77c",
+        "deliveryId": "56d5ae0c-1dd6-4a73-92f1-9eb3858946f1",
+        "directBody": "{\"error\":\"Conflict\",\"message\":\"This item has already been received\"}"
+      }
+    },
+    {
+      "id": "REG-28",
+      "name": "Повтор ключа после физического удаления заявки",
+      "ok": true,
+      "detail": "create201 id=bf16901e-844a-4c6d-9539-142bb807d497; delete=200; counts after delete={'requests': 0, 'items': 0, 'reservations': 0}; replay=410; idempotency row preserved=True; reserved/rem=0/100",
+      "evidence": {
+        "response": "{\"error\":\"Gone\",\"message\":\"Запрос с этим ключом уже выполнен, но исходная закупочная заявка удалена.\"}",
+        "deletedId": "bf16901e-844a-4c6d-9539-142bb807d497"
+      }
+    },
+    {
+      "id": "REG-29",
+      "name": "Повтор ключа после отзыва полномочий",
+      "ok": true,
+      "detail": "manager-a create=201; revoke manager API=200; post-revoke request GET=404; replay POST=404; snapshot leak=False; counts={'requests': 1, 'items': 1, 'reservations': 0}",
+      "evidence": {
+        "response": "{\"error\":\"Not found\",\"message\":\"Закупка или спецификация не найдена.\"}"
+      }
+    },
+    {
+      "id": "REG-30",
+      "name": "Уменьшение исторического превышения без потери полученного количества",
+      "ok": true,
+      "detail": "before 0/4/-3; after receive 1/3/-3; after reduce 1/2.5/-2.5; warehouse in stays 1->1; increase back=409",
+      "evidence": {
+        "receivedItem": "4605b961-e8e0-4790-b763-60f8a886e9dd",
+        "reducedItem": "6f4fb66c-0e3e-4e76-b7db-fe3d385f57c8",
+        "after": {
+          "id": "f0d13369-3dbe-4640-b83b-16167e3dce43",
+          "name": "УАТ-06 Полигон повторной заявки",
+          "demand": 1,
+          "received": 1,
+          "reserved": 2.5,
+          "remaining": -2.5,
+          "requestIds": [
+            "00e8c597-1f06-412b-9203-17520da3c5e2",
+            "a2380678-65b9-483d-92a6-8fd0cba52b1d",
+            "ac1d808c-fb9a-4497-9b1b-76f5227d3cbf",
+            "fa8ab1db-2f98-49ee-a312-a539f141e894"
+          ]
+        }
+      }
+    },
+    {
+      "id": "BOM-FIX-01",
+      "name": "Создание BOM со своим файлом",
+      "ok": true,
+      "detail": "HTTP201 bom=104fd1b1-ae49-4a4f-9f93-9a5dee53abed; sourceFileId matches own file=True; FileEntity uploader unchanged"
+    },
+    {
+      "id": "BOM-FIX-02",
+      "name": "Создание BOM с чужим файлом",
+      "ok": true,
+      "detail": "HTTP=404; BOM count 0->0; manager-b file GET=200; manager-a file GET=403",
+      "evidence": {
+        "message": "{\"error\":\"Not found\",\"message\":\"Файл не найден.\"}"
+      }
+    },
+    {
+      "id": "BOM-FIX-03",
+      "name": "Изменение BOM на чужой файл",
+      "ok": true,
+      "detail": "own attach=200; foreign PATCH=404; link stays own=True; updatedAt unchanged=True"
+    },
+    {
+      "id": "BOM-FIX-04",
+      "name": "Несуществующий файл",
+      "ok": true,
+      "detail": "create=404, BOM count=0; update=404; updatedAt unchanged=True; sourceFileId null"
+    },
+    {
+      "id": "BOM-FIX-05",
+      "name": "Файл отсутствует в запросе — штатное поведение",
+      "ok": true,
+      "detail": "create=201 sourceFileId=None; metadata PATCH=200 sourceFileId unchanged null"
+    },
+    {
+      "id": "BOM-FIX-06",
+      "name": "Удаление привязки файла; locked BOM не изменяется",
+      "ok": true,
+      "detail": "clear editable=200 -> null; FileEntity preserved=True; reattach=200; lock=200; clear locked=409; updatedAt unchanged=True"
+    },
+    {
+      "id": "BOM-FIX-07",
+      "name": "Привязка руководителем: только свой файл; admin — любой существующий",
+      "ok": true,
+      "detail": "director own=200; director foreign=404; stays director own=True; admin foreign-existing=200",
+      "evidence": {
+        "responses": [
+          "{\"data\":{\"id\":\"d9e5c968-f662-4afc-999e-b7d46b19875c\",\"projectId\":\"c366604e-844a-4f7d-ab17-6f0d4cf4ff59\",\"sourceFileId\":\"1269b89a-b25b-41dc-b3f6-e6b14eaeef45\",\"s",
+          "{\"error\":\"Not found\",\"message\":\"Файл не найден.\"}",
+          "{\"data\":{\"id\":\"caf36b8d-00e2-4ee6-9c3c-a2d233ea48a9\",\"projectId\":\"666f704c-042d-4c56-ab95-3332b6d97251\",\"sourceFileId\":\"e36694f3-ca9e-4384-8031-9fd0ce7bf814\",\"s"
+        ]
+      }
+    },
+    {
+      "id": "BOM-FIX-08",
+      "name": "Конкурентное изменение: attach BOM vs DELETE файла",
+      "ok": true,
+      "detail": "attach=404; delete=200; final sourceFileId=null; FileEntity exists=False; no dangling=True",
+      "evidence": {
+        "attachBody": "{\"error\":\"Not found\",\"message\":\"Файл не найден.\"}",
+        "deleteBody": "{\"data\":{\"id\":\"65e83afb-5b78-4b11-9eb8-c17bb36b052b\",\"fileName\":\"opsfix01b-race-file.txt\",\"storageKey\":\"bom/opsfix01b-1717495124/1797837480790-2758afe0-7392-4d87-957e-9074cc8a25dc-"
+      }
+    },
+    {
+      "id": "BOM-FIX-09",
+      "name": "Запрещённые операции не меняют БД",
+      "ok": true,
+      "detail": "foreign project create=404, BOM count=0; supply PATCH=404; DB unchanged=True",
+      "evidence": {
+        "response": "{\"error\":\"Not found\",\"message\":\"Файл не найден.\"}"
+      }
+    },
+    {
+      "id": "BOM-FIX-10",
+      "name": "Скачивание связанного файла: файловые полномочия",
+      "ok": true,
+      "detail": "metadata owner/admin=200/200; others mb/supply/accountant=403/403/403; download owner/admin=200/200; download mb=404",
+      "evidence": {
+        "fileId": "fcfde4a7-2efd-42e7-a28d-bf96d4ab035f"
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "requestId": "200bccd9-d20c-4737-aabc-e77f0c5ae5b8",
+  "sendHTTP": 200,
+  "statusAfterSend": "sent",
+  "closedWithoutReasonHTTP": 400,
+  "statusAfterRejectedClose": "sent",
+  "auditRowsBeforeReason": 0,
+  "closedWithReasonHTTP": 200,
+  "statusAfterClose": "closed",
+  "audit": {
+    "id": "64914b53-d5b7-47a6-bb35-a7c43389fc3c",
+    "action": "partial_close",
+    "metadata": {
+      "reason": "POLICY-05: остаток закупки закрыт для регрессии",
+      "unreceived": [
+        {
+          "id": "5b5edc62-3a98-4535-9e06-01065909c76d",
+          "name": "PFI05 Материал 1717495124",
+          "quantity": 40,
+          "itemStatus": "ordered"
+        }
+      ]
+    },
+    "userId": "94b20383-61fa-4667-a574-92925301a229"
+  },
+  "demandBeforeReserved": 100,
+  "demandAfterReserved": 60,
+  "releasedOrderedQuantity": 40.0,
+  "closedItems": [
+    {
+      "quantity": 40.0,
+      "itemStatus": "ordered"
+    }
+  ]
+}

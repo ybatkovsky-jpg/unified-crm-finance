@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "requestsBefore": 1,
+  "requestsAfter": 1,
+  "responses": [
+    {
+      "quantity": 4e-07,
+      "price": 1,
+      "http": 400,
+      "message": "Количество позиции закупки допускает не более шести знаков после запятой."
+    },
+    {
+      "quantity": 1e-15,
+      "price": 1,
+      "http": 400,
+      "message": "Количество позиции закупки допускает не более шести знаков после запятой."
+    },
+    {
+      "quantity": 1,
+      "price": "NaN",
+      "http": 400,
+      "message": "Некорректная позиция закупки."
+    }
+  ],
+  "dbCheck": {
+    "NaN": "CheckViolation: new row for relation \"PurchaseRequestItem\" violates check constraint \"PurchaseRequestItem_price_nonnegative_finite_check\"",
+    "Infinity": "NumericValueOutOfRange: numeric field overflow"
+  },
+  "constraint": "CHECK (((price >= (0)::numeric) AND (price <> 'NaN'::numeric) AND (price < 'Infinity'::numeric)))"
+}
