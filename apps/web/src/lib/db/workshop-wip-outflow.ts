@@ -152,7 +152,7 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     quantityMicros: input.quantityMicros.toString(), allocationId: input.allocationId ?? null, reason: input.reason ?? null,
     approvedBy: input.approvedBy ?? null, businessDate: period.businessDate.toISOString().slice(0, 10),
   })).digest('hex')
-  return prisma.$transaction(async extended => {
+  try { return await prisma.$transaction(async extended => {
     const tx = extended as unknown as Tx
     await input.authorize?.(tx)
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
@@ -187,17 +187,7 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     if (sources.some(s => s.projectId !== projectId)) throw new ConflictError('Партии НЗП относятся к разным проектам.')
     const partRows = await tx.bOMItem.findMany({ where: { id: { in: [...new Set(sources.map(s => s.bomItemId))] } }, select: { id: true, bomId: true } })
     if (partRows.length !== new Set(sources.map(s => s.bomItemId)).size) throw new NotFoundError('Строка спецификации не найдена.')
-    let location: 'WIP' | 'COGS' = 'WIP'
     const operationId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
-    await lockProductionRow(tx, input.productionId)
-    for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
-    await lockProjectRow(tx, projectId)
-    if (input.allocationId) {
-      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
-      if (!allocation) throw new NotFoundError('Распределение затрат не найдено.')
-      if (allocation.acceptanceAct.status === 'signed') location = 'COGS'
-      else if (allocation.acceptanceAct.status !== 'draft') throw new ConflictError('Недопустимый статус акта для затрат.')
-    }
     const lotRows = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
     const byId = new Map(sources.map(s => [s.id, s])), lotById = new Map(lotRows.map(l => [l.sourceIssueMovementId, l]))
     const orderedLots = sources.map(s => lotById.get(s.id)).filter(l => l && l.remainingQuantityMicros > 0n).map(l => l!)
@@ -208,9 +198,8 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
       return { source, part, lot: slice, movementId: randomUUID(), index }
     })
     const valueKopecks = allocationResult.totalValueKopecks
-    const sourceType = input.kind === 'CONSUMPTION' ? 'MATERIAL_CONSUMPTION' : input.kind === 'SCRAP' ? 'SCRAP' : 'WORKSHOP_WRITE_OFF'
-    const costClass = input.kind === 'CONSUMPTION' ? 'MATERIALS' : input.kind === 'SCRAP' ? 'SCRAP' : 'WRITE_OFF'
-    const costRows: { costEventId: string; recognitionId: string; recognition: any; movementId: string; index: number }[] = []
+    // U1/F3: claim operation and optional CostEvent financial command before domain locks.
+    await lockFinancialWriter(tx)
     if (valueKopecks > 0n) {
       await tx.financialCommand.create({ data: {
         idempotencyKey: commandKey, commandType: 'WORKSHOP_WIP_OUTFLOW', actorId: input.actorId, scopeKind: 'PROJECT',
@@ -222,6 +211,23 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
       allocationId: input.allocationId ?? null, reason: input.reason ?? null, approvedBy: input.approvedBy ?? null,
       actorId: input.actorId, idempotencyKey: input.idempotencyKey, requestHash, businessDate: period.businessDate, periodKey: period.periodKey,
     } })
+    await lockProductionRow(tx, input.productionId)
+    for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    await lockProjectRow(tx, projectId)
+    const lockedLots = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
+    const lockedById = new Map(lockedLots.map(l => [l.sourceIssueMovementId, l]))
+    const lockedAlloc = allocateWorkshopWipFifo(sources.map(s => lockedById.get(s.id)).filter(l => l && l.remainingQuantityMicros > 0n).map(l => l!), input.quantityMicros)
+    if (JSON.stringify(lockedAlloc.slices.map(s => [s.sourceIssueMovementId, s.quantityMicros.toString(), s.valueKopecks.toString()])) !== JSON.stringify(slices.map(s => [s.source.id, s.lot.quantityMicros.toString(), s.lot.valueKopecks.toString()]))) throw new ConflictError('Остатки НЗП изменились во время операции; повторите операцию.')
+    let location: 'WIP' | 'COGS' = 'WIP'
+    if (input.allocationId) {
+      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
+      if (!allocation) throw new NotFoundError('Распределение затрат не найдено.')
+      if (allocation.acceptanceAct.status === 'signed') location = 'COGS'
+      else if (allocation.acceptanceAct.status !== 'draft') throw new ConflictError('Недопустимый статус акта для затрат.')
+    }
+    const sourceType = input.kind === 'CONSUMPTION' ? 'MATERIAL_CONSUMPTION' : input.kind === 'SCRAP' ? 'SCRAP' : 'WORKSHOP_WRITE_OFF'
+    const costClass = input.kind === 'CONSUMPTION' ? 'MATERIALS' : input.kind === 'SCRAP' ? 'SCRAP' : 'WRITE_OFF'
+    const costRows: { costEventId: string; recognitionId: string; recognition: any; movementId: string; index: number }[] = []
     for (const slice of slices) {
       let costEventId: string | null = null
       if (slice.lot.valueKopecks > 0n) {
@@ -253,5 +259,9 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     const byMovement = new Map(costRows.map(c => [c.movementId, c]))
     const movements = slices.map(s => ({ movementId: s.movementId, sourceIssueMovementId: s.source.id, quantityMicros: s.lot.quantityMicros, valueKopecks: s.lot.valueKopecks, costEventId: byMovement.get(s.movementId)?.costEventId ?? null, costRecognitionId: byMovement.get(s.movementId)?.recognitionId ?? null }))
     return { replayed: false, operationId, movementId: slices[0].movementId, costEventId: costRows[0]?.costEventId ?? null, costRecognitionId: costRows[0]?.recognitionId ?? null, recognitionIds: costRows.map(c => c.recognitionId), movements, quantityMicros: input.quantityMicros, valueKopecks, location }
-  }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
+  }, { isolationLevel: 'ReadCommitted', timeout: 20000 }) } catch (error) {
+    const e = error as any, target = Array.isArray(e?.meta?.target) ? e.meta.target.join(',') : String(e?.meta?.target ?? '')
+    if (e?.code === 'P2002' && target.includes('idempotencyKey')) return consumeWorkshopWip(input)
+    throw error
+  }
 }
