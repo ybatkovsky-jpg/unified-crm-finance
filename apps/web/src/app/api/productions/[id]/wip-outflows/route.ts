@@ -34,6 +34,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (!idempotencyKey || !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) throw new ValidationError('Некорректный ключ идемпотентности.')
     if (b.reason !== undefined && typeof b.reason !== 'string') throw new ValidationError('Некорректная причина.')
     if (b.approvedBy !== undefined && b.approvedBy !== null && typeof b.approvedBy !== 'string') throw new ValidationError('Некорректный утвердивший.')
+    if (b.approvedBy !== undefined && b.approvedBy !== null && b.approvedBy !== session.id) throw new ValidationError('Утвердивший назначается сервером; чужой идентификатор запрещён.')
     if (b.allocationId !== undefined && b.allocationId !== null && typeof b.allocationId !== 'string') throw new ValidationError('Некорректное распределение.')
     const authorize = async (tx: any) => {
       const live = await freshProductionActor(tx, session.id)
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize })
       : await consumeWorkshopWip({
         kind, productionId, sourceIssueMovementId: b.sourceIssueMovementId, quantityMicros, actorId: session.id, idempotencyKey,
-        reason: b.reason as string | undefined, approvedBy: b.approvedBy as string | undefined,
+        reason: b.reason as string | undefined, approvedBy: kind === 'SCRAP' || kind === 'WRITE_OFF' ? session.id : undefined,
         allocationId: b.allocationId as string | null | undefined, authorize,
       })
     const data = JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'bigint' ? value.toString() : value))
