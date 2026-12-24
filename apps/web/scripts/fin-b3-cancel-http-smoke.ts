@@ -7,6 +7,7 @@ import { warehouse } from '@/lib/db/warehouse'
 import { hashPassword } from '@/lib/auth/password'
 import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
+import { projectPayments } from '@/lib/db/project-payments'
 
 const root = new PrismaClient(process.env.HTTP_SMOKE_ADMIN_DATABASE_URL ? { datasources: { db: { url: process.env.HTTP_SMOKE_ADMIN_DATABASE_URL } } } : undefined)
 const baseUrl = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3187').replace(/\/$/, '')
@@ -363,6 +364,50 @@ async function main() {
     && valuationAfterFinal01.valueKopecks === snapshotFinal01.valuation.valueKopecks
     && await wipCount(prodF) === 1, 'FINAL-01 rejected replay leaves valuation and original WIP unchanged')
   console.log('FINAL01_REPLAY_AFTER_PROJECT_ACCESS_REVOKED_REJECTED_NO_DB_CHANGE_PASS')
+  // FIN-C.4 R05: real session/object-scope checks for new read-only receivable position endpoint.
+  const c4Path = `${baseUrl}/api/projects/${projectId}/finance/receivable-position`
+  const c4Admin = await fetch(c4Path, { headers: { cookie } }), c4AdminBody: any = await readJson(c4Admin)
+  assert(c4Admin.status === 200 && c4AdminBody.data?.positionKind === 'CURRENT' && c4AdminBody.data?.earnedOverdueKopecks === null && typeof c4AdminBody.data?.contractualOverdueKopecks === 'string', `C4-R05 admin reads CURRENT receivable position; earned overdue null (status=${c4Admin.status} body=${JSON.stringify(c4AdminBody).slice(0, 500)})`)
+  const c4Anon = await fetch(c4Path); assert(c4Anon.status === 401, `C4-R05 anonymous denied401 (${c4Anon.status})`)
+  await root.user.update({ where: { id: skId }, data: { isActive: true } })
+  const c4Forbidden = await fetch(c4Path, { headers: { cookie: skCookie } }); assert(c4Forbidden.status === 403, `C4-R05 storekeeper forbidden403 (${c4Forbidden.status})`)
+  await root.user.update({ where: { id: skId }, data: { isActive: false } })
+  const mgrEmail = `${RUN}-c4-mgr@local`, mgrPass = 'Temp-c4-manager-123!', mgrId = `${RUN}-c4-manager`
+  const mgrRole = await root.role.findUniqueOrThrow({ where: { code: 'manager_designer' } })
+  await root.user.create({ data: { id: mgrId, email: mgrEmail, name: 'C4 manager', passwordHash: await hashPassword(mgrPass), updatedAt: now } })
+  await root.userRole.create({ data: { userId: mgrId, roleId: mgrRole.id } })
+  const mgrLogin = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: mgrEmail, password: mgrPass }) })
+  assert(mgrLogin.status === 200, 'C4-R05 limited manager login succeeds')
+  const mgrCookie = sessionCookie(mgrLogin.headers), originalManager = (await root.project.findUniqueOrThrow({ where: { id: projectId } })).managerId
+  try {
+    const foreign = await fetch(c4Path, { headers: { cookie: mgrCookie } }); assert(foreign.status === 404, `C4-R05 limited manager foreign project hidden404 (${foreign.status})`)
+    await root.project.update({ where: { id: projectId }, data: { managerId: mgrId } })
+    const own = await fetch(c4Path, { headers: { cookie: mgrCookie } }), ownBody: any = await readJson(own)
+    assert(own.status === 200 && ownBody.data?.projectId === projectId && ownBody.data?.positionKind === 'CURRENT', `C4-R05 limited manager own project readable200 (${own.status})`)
+  } finally { await root.project.update({ where: { id: projectId }, data: { managerId: originalManager } }) }
+  console.log('C4_R05_REAL_HTTP_ADMIN_ALLOWED_FOREIGN_FORBIDDEN_ANONYMOUS_PASS')
+
+  // C4-R05 deferred FIN-C.3 markPaid HTTP: admin PATCH pays remaining bonus through shared cash-linked settlement.
+  const hc = `${RUN}-c4-httpmark`, hcContact = `${hc}-contact`, hcContract = `${hc}-contract`
+  await root.contact.create({ data: { id: hcContact, type: 'company', companyName: 'C4 markPaid HTTP', updatedAt: now } })
+  await root.contract.create({ data: { id: hcContract, number: `C4H-${RUN}`, contactId: hcContact, title: 'C4 markPaid HTTP', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: hc, externalNumber: `C4H-${RUN}`, name: 'C4 markPaid HTTP', contractId: hcContract, contactId: hcContact, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
+  const hcAct = await acceptanceActs.create(hc, {}, actor), hcOb = await financeRecognition.createObligation(hc, { code: `OB-${hc}`, amountKopecks: '10000000' }, actor)
+  await financeRecognition.createAllocation(hc, { acceptanceActId: hcAct.data.id, obligationId: hcOb.id, amountKopecks: '10000000' }, actor)
+  await acceptanceActs.sign(hcAct.data.id, {}, actor)
+  const hcBonus = `${hc}-bonus`, hcStage = `${hc}-stage`, hcCat = `${hc}-payout-cat`
+  await root.category.create({ data: { id: hcCat, name: 'C4 markPaid HTTP payout', type: 'expense', updatedAt: now } })
+  await root.setting.upsert({ where: { key: 'finance.performerPayoutCategoryId' }, update: { value: hcCat }, create: { id: `${RUN}-c4-payout-setting`, key: 'finance.performerPayoutCategoryId', value: hcCat } })
+  await root.designerBonus.create({ data: { id: hcBonus, projectId: hc, designerId: actor.id, percent: 0.05, amount: '5000.00', status: 'pending', updatedAt: now } })
+  await root.projectPayment.create({ data: { id: hcStage, projectId: hc, paymentType: 'prepayment', plannedPercent: 1, plannedAmount: '100000.00', receivedAmount: '0.00', status: 'planned', updatedAt: now } })
+  await projectPayments.recordPayment(hcStage, { amount: 100000, paymentMethod: 'bank', description: 'C4 markPaid HTTP earn/full payment' }, actor.id)
+  const hcBefore = await root.performerLiability.findFirstOrThrow({ where: { costEvent: { projectId: hc, sourceType: 'DESIGNER_BONUS_EARNED' } } })
+  assert(hcBefore.outstandingKopecks === 500000n, 'C4 HTTP markPaid fixture earned OPEN5000')
+  const hcResp = await fetch(`${baseUrl}/api/designer-bonuses/${hcBonus}/mark-paid`, { method: 'PATCH', headers: { 'content-type': 'application/json', cookie }, body: '{}' })
+  assert(hcResp.status === 200, `C4-R05 real HTTP markPaid succeeds (${hcResp.status})`)
+  const hcLedger = await root.performerLiabilityLedger.findMany({ where: { liabilityId: hcBefore.id, kind: 'SETTLE' } }), hcCash = await root.transaction.findMany({ where: { projectId: hc, source: 'performer_payout' } })
+  assert(hcLedger.length === 1 && !!hcLedger[0].cashTransactionId && hcCash.length === 1 && hcCash[0].id === hcLedger[0].cashTransactionId && hcCash[0].amount.toString() === '5000' && (await root.designerBonus.findUniqueOrThrow({ where: { id: hcBonus } })).status === 'paid' && await root.costEvent.count({ where: { projectId: hc, sourceType: 'DESIGNER_BONUS_EARNED' } }) === 1, 'C4 HTTP markPaid one linked cash5000, one accrual, bonus paid')
+  console.log('C4_R05_REAL_HTTP_MARKPAID_CASH_LINKED_ONCE_PASS')
   console.log('FIN_B3_CANCEL_HTTP PASS')
 }
 

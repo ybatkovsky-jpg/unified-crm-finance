@@ -13,7 +13,7 @@ const position = (revenue: number, receivedStages: bigint[]) => projectReceivabl
   receipts: receivedStages.map(amountKopecks => ({ amountKopecks })),
   stages: stages.map((s, i) => ({ ...s, receivedKopecks: receivedStages[i] ?? 0n })),
 })
-const view = (p: ReturnType<typeof position>) => [p.contractRemainderKopecks, p.recognizedRevenueKopecks, p.receivedKopecks, p.clientAdvanceKopecks, p.receivableKopecks, p.overdueKopecks, p.futureScheduledKopecks]
+const view = (p: ReturnType<typeof position>) => [p.contractRemainderKopecks, p.recognizedRevenueKopecks, p.receivedKopecks, p.clientAdvanceKopecks, p.receivableKopecks, p.contractualOverdueKopecks, p.futureScheduledKopecks]
 
 describe('FIN-C.4 project receivable position', () => {
   it('T01 advance before act: received200k is client advance, no earned receivable', () => {
@@ -32,12 +32,20 @@ describe('FIN-C.4 project receivable position', () => {
   it('T05 overdue only explicit past due: first stage overdue, future stage separate', () => {
     const p = projectReceivablePosition({ contractKopecks: k(500_000_00), asOf, revenues: [], receipts: [],
       stages: [{ id: 'past', paymentType: 'advance', status: 'planned', plannedKopecks: k(200_000_00), receivedKopecks: 0n, dueDate: new Date('2026-12-20T00:00:00Z') }, { ...stages[1] }] })
-    expect([p.overdueKopecks, p.futureScheduledKopecks, p.undatedOutstandingKopecks]).toEqual([k(200_000_00), k(300_000_00), 0n])
+    expect([p.contractualOverdueKopecks, p.futureScheduledKopecks, p.undatedOutstandingKopecks]).toEqual([k(200_000_00), k(300_000_00), 0n])
   })
   it('T06 missing due date is never overdue', () => {
     const p = projectReceivablePosition({ contractKopecks: k(100_000_00), asOf, revenues: [], receipts: [],
       stages: [{ id: 'unknown', paymentType: 'other', status: 'planned', plannedKopecks: k(100_000_00), receivedKopecks: 0n, dueDate: null }] })
-    expect([p.overdueKopecks, p.undatedOutstandingKopecks, p.futureScheduledKopecks]).toEqual([0n, k(100_000_00), 0n])
+    expect([p.contractualOverdueKopecks, p.undatedOutstandingKopecks, p.futureScheduledKopecks]).toEqual([0n, k(100_000_00), 0n])
+  })
+  it('R-T03 Vladivostok calendar: yesterday overdue, today dueToday, tomorrow future', () => {
+    const mk = (id: string, day: string, amount: bigint) => ({ id, paymentType: 'other', status: 'planned', plannedKopecks: amount, receivedKopecks: 0n, dueDate: new Date(day) })
+    const p = projectReceivablePosition({ contractKopecks: k(300_000_00), asOf, revenues: [], receipts: [],
+      stages: [mk('yesterday', '2026-12-23T00:00:00Z', k(100_000_00)), mk('today', '2026-12-24T00:00:00Z', k(100_000_00)), mk('tomorrow', '2026-12-25T00:00:00Z', k(100_000_00))] })
+    expect(p.schedule.map(s => s.bucket)).toEqual(['overdue', 'dueToday', 'future'])
+    expect([p.contractualOverdueKopecks, p.dueTodayKopecks, p.futureScheduledKopecks]).toEqual([k(100_000_00), k(100_000_00), k(100_000_00)])
+    expect(p.earnedOverdueKopecks).toBeNull()
   })
   it('T07 revenue reversal nets recognized revenue and restores zero receivable/advance split', () => {
     const p = projectReceivablePosition({ contractKopecks: k(500_000_00), asOf, receipts: [{ amountKopecks: k(200_000_00) }],
@@ -53,7 +61,7 @@ describe('FIN-C.4 project receivable position', () => {
     expect(p.overpaymentKopecks).toBe(0n)
     expect(p.anomalies).toContain('PAYMENT_SCHEDULE_MISMATCH')
     expect(p.anomalies).toContain('STAGE_OVERPAID')
-    expect(p.overdueKopecks).toBe(0n)
+    expect(p.contractualOverdueKopecks).toBe(0n)
   })
   it('historical overpayment/anomaly flags do not mutate inputs or auto-correct', () => {
     const input = { contractKopecks: k(100_000_00), asOf, revenues: [{ amountKopecks: k(120_000_00) }], receipts: [{ amountKopecks: k(110_000_00) }], stages: [] }
