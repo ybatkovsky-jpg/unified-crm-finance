@@ -38,7 +38,7 @@
 - Evidence commit `57dd3812` contains initial design; next evidence commit records conditional approval + revised design. Runtime `wip/fin-b4-consumption-returns` still at accepted `938bec62` with NO B4 code/migration99.
 - Revised design accepted: `fin-b4-wip/vera-final-design-approve-54f11aae.md` — FIN-B.4 FINAL DESIGN APPROVE / IMPLEMENTATION GO; all B4-D01..D06 and WCR01..37 approved. Vera explicitly: «Все шесть обязательных уточнений приняты. Разрешаю реализацию FIN-B.4, начиная с migration99.»
 - B4.1 implemented at runtime `93744c45a8a67379ebef441aa7052407e78aa2ea`: migration99 `20261224160000_workshop_wip_consumption_returns_foundation`; checkpoint report `fin-b4-wip/lev-fin-b4-1-migration99-report-93744c45.md`; logs suffix `93744c45`. Fresh99 + B3 WIP baseline + B4 negative constraints PASS; filled upgrade98→99 PASS; prisma validate/generate, tsc and full Vitest 1713 pass.
-- Next: report B4.1 checkpoint to Vera, then continue B4.2–B4.6 without new architecture approval unless financial model changes. No push yet at time of this note update.
+- B4.1 checkpoint submitted; Vera returned **CHECKPOINT REVIEW / HOLD on `93744c45`**: `fin-b4-wip/vera-b4-1-checkpoint-review-hold-93744c45.md` lists P0-01..06 and DB99-01..09. Must fix migration99 concurrency serialization (incl REPEATABLE READ), remove rounding/depletion conflict, check physical return quantity, enforce operation/movement date-period-actor and CostEvent source link, test historical material CostEvents & OPENING 0/0 regression before B4.2+ service work.
 
 ## FIN‑B.2 — что закрыто и где evidence
 
