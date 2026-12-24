@@ -89,9 +89,13 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     if(previous){
       if(previous.requestHash!==requestHash||previous.actorId!==actor.id||previous.commandType!=='PURCHASE_ITEM_RECEIPT'||previous.scopeKind!=='GLOBAL'||previous.scopeId!==id)throw new ConflictError('Ключ приёмки уже использован с другими параметрами.')
       if(previous.status!=='POSTED'||!previous.resultJson)throw new ConflictError('Приёмка ещё выполняется.')
+      const replayRef=await tx.purchaseRequestItem.findUnique({where:{id},select:{PurchaseRequest:{select:{Project:{select:{managerId:true}}}}}})
+      if(!replayRef)throw new NotFoundError('PurchaseRequestItem not found')
+      if(!canModify(actor,replayRef.PurchaseRequest.Project.managerId===actor.id))throw new ReceiptForbiddenError()
       return {...(previous.resultJson as any),replayed:true}
     }
     await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'PURCHASE_ITEM_RECEIPT',actorId:actor.id,scopeKind:'GLOBAL',scopeId:id,requestHash,createdAt:at}})
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
     const ref=await tx.purchaseRequestItem.findUnique({where:{id},select:{requestId:true,PurchaseRequest:{select:{projectId:true}}}})
     if(!ref)throw new NotFoundError('PurchaseRequestItem not found')
     await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId)
@@ -107,9 +111,14 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     if(item.receiptAccountingStatus!=='ACTIVE'&&(await tx.warehouseTransaction.findFirst({where:{purchaseRequestItemId:id},select:{id:true}}))){
       throw new ConflictError('LEGACY-позиция уже имеет исторические поступления и не открывается для частичной приёмки.')
     }
+    const unrelatedDelivery=await tx.warehouseTransaction.findFirst({where:{type:'in',projectId,bomItemId:item.bomItemId,deliveryId:{not:null},purchaseRequestItemId:null},select:{id:true}})
+    if(unrelatedDelivery)throw new ConflictError('Обнаружен исторический несвязанный приход по этой позиции; требуется сверка.')
     const invoice=await tx.invoice.findFirst({where:{OR:[{purchaseRequestId:item.requestId},{purchaseRequestId:null,projectId,supplierId:item.PurchaseRequest.supplierId,InvoiceItem:{some:{bomItemId:item.bomItemId}}}]},select:{id:true}})
     if(invoice)throw new ConflictError('Приёмка выполняется по поставке/счёту. DIRECT для этой позиции запрещён.')
-    const orderedMicros=BigInt(Math.round(item.quantity*1_000_000)),newQty=item.receivedQuantityMicros+quantityMicros,newValue=item.receivedValueKopecks+valueKopecks
+    const scaledOrdered=item.quantity*1_000_000,orderedNumber=Math.round(scaledOrdered)
+    if(!Number.isSafeInteger(orderedNumber)||orderedNumber/1_000_000!==item.quantity)throw new ValidationError('Некорректное заказанное количество для стоимостной приёмки.')
+    if(quantityMicros>BigInt(Number.MAX_SAFE_INTEGER))throw new ValidationError('Количество приёмки вне безопасного диапазона.')
+    const orderedMicros=BigInt(orderedNumber),newQty=item.receivedQuantityMicros+quantityMicros,newValue=item.receivedValueKopecks+valueKopecks
     if(newQty>orderedMicros||newQty>9223372036854775807n||newValue>9223372036854775807n)throw new ConflictError('Приёмка превышает заказанное количество.')
     const matches=await tx.warehouseItem.findMany({where:{OR:[{name:part.name},...(part.article?[{article:part.article}]:[])]},orderBy:{id:'asc'},take:2})
     if(matches.length>1)throw new ConflictError('Неоднозначная складская карточка: уточните наименование и артикул.')
@@ -118,7 +127,7 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     if(!stock)stock=await warehouse.create({name:part.name,article:part.article,category:part.category,unit:part.unit},tx)
     const classification=await tx.inventoryValuation.findUnique({where:{warehouseItemId:stock.id},select:{status:true}})
     if(classification?.status==='ACTIVE'){
-      const applied=await warehouse.applyTransaction(stock.id,{type:'in',quantity:microsToQuantity(Number(quantityMicros)),bomItemId:item.bomItemId,notes:`Частичная приёмка по PR ${item.PurchaseRequest.number}`},tx,at,undefined,undefined,{actorId:actor.id,idempotencyKey:requestKey,valuation:{entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at}})
+      const applied=await warehouse.applyTransaction(stock.id,{type:'in',quantity:microsToQuantity(Number(quantityMicros)),bomItemId:item.bomItemId,notes:`Частичная приёмка по PR ${item.PurchaseRequest.number}`},tx,at,{projectId,unitCost:null,purchaseRequestItemId:id},undefined,{actorId:actor.id,idempotencyKey:requestKey,valuation:{entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at}})
       const ledger=await tx.inventoryValuationLedger.findUnique({where:{warehouseTransactionId:applied.transaction.id}})
       if(!ledger)throw new ConflictError('Складское движение не получило стоимость.')
       const receiptId=`purchase-item-receipt:${requestKey}`,status=newQty===orderedMicros?'received':'partial'
