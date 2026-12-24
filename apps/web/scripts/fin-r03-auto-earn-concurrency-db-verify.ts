@@ -10,6 +10,8 @@ const actor: any = { id: `${RUN}-admin`, email: `${RUN}@invalid`, name: 'Auto ea
 async function main() {
   const p = `${RUN}-project`, ctc = `${RUN}-contact`, cid = `${p}-contract`, cat = `${RUN}-income-cat`, stage = `${p}-stage`, bonusId = `${p}-bonus`
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Auto earn admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
   await root.contact.create({ data: { id: ctc, type: 'company', companyName: 'Auto earn customer', updatedAt: now } })
   await root.category.create({ data: { id: cat, name: 'Auto earn income', type: 'income', updatedAt: now } })
   await root.contract.create({ data: { id: cid, number: `NUM-${RUN}`, contactId: ctc, title: 'Auto earn concurrency', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
