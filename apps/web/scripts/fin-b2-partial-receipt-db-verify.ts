@@ -1,0 +1,34 @@
+import { PrismaClient } from '@prisma/client'
+import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
+import { receivePurchaseItemPartial } from '@/lib/db/purchase-receipt'
+import { disconnectPrisma } from '@/lib/db/prisma'
+const root=new PrismaClient();const RUN=process.env.PRCRUN||`prc-${Date.now()}`;const now=new Date();const M=1_000_000n
+function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(m)}
+async function main(){
+ const actor:any={id:`${RUN}-actor`,email:`${RUN}@invalid`,name:'PRC verify',roleCodes:['admin'],isActive:true}
+ const ctc=`${RUN}-customer`,cid=`${RUN}-contract`,projectId=`${RUN}-project`,supplierId=`${RUN}-supplier`,bomId=`${RUN}-bom`,partId=`${RUN}-part`,reqId=`${RUN}-pr`,itemId=`${RUN}-item`,stockId=`${RUN}-stock`
+ await root.user.create({data:{id:actor.id,email:actor.email,name:actor.name,passwordHash:'not-login',updatedAt:now}})
+ await root.contact.create({data:{id:ctc,type:'company',companyName:'PRC customer',updatedAt:now}})
+ await root.contract.create({data:{id:cid,number:`NUM-${RUN}`,contactId:ctc,title:'PRC',amount:'100000.00',status:'signed',signedAt:now,updatedAt:now}})
+ await root.project.create({data:{id:projectId,externalNumber:`EXT-${RUN}`,name:'PRC verify',contractId:cid,contactId:ctc,contractAmount:'100000.00',managerId:actor.id,updatedAt:now}})
+ await root.counterparty.create({data:{id:supplierId,name:'PRC supplier',type:'supplier',updatedAt:now}})
+ await root.bOM.create({data:{id:bomId,projectId,status:'draft',updatedAt:now}})
+ await root.bOMItem.create({data:{id:partId,bomId,rowNumber:1,name:`PRC material ${RUN}`,article:`ART-${RUN}`,quantity:100,unit:'шт',price:20,isFromWarehouse:true,updatedAt:now}})
+ await root.purchaseRequest.create({data:{id:reqId,number:`PRC-${RUN}`,projectId,supplierId,status:'sent',updatedAt:now}})
+ await root.purchaseRequestItem.create({data:{id:itemId,requestId:reqId,bomItemId:partId,quantity:100,price:20,itemStatus:'ordered',availableQty:0}})
+ await root.warehouseItem.create({data:{id:stockId,name:`PRC material ${RUN}`,article:`ART-${RUN}`,unit:'шт',quantity:0,reservedQty:0,availableQty:0,updatedAt:now}})
+ await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:stockId,actorId:actor.id,entryKey:`${RUN}-opening-00001`,quantityMicros:0n,valueKopecks:0n}))
+ const a=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor)
+ assert(a.itemStatus==='partial'&&a.remainingQuantityMicros==='60000000'&&a.receivedValueKopecks==='2080000','PRC01 first40 partial remaining60 actual2,080,000')
+ const replay=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor);assert(replay.replayed===true,'PRC07 replay')
+ let over='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-over-0001`,quantityMicros:70n*M,valueKopecks:1n},actor)}catch(e){over=String((e as any)?.message||e)};assert(over.includes('превышает'),'PRC04 over-receipt rejected')
+ const b=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-b-0001`,quantityMicros:35n*M,valueKopecks:1_890_000n},actor);assert(b.itemStatus==='partial'&&b.remainingQuantityMicros==='25000000'&&b.receivedValueKopecks==='3970000','PRC02 second35 partial remaining25')
+ const c=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-c-0001`,quantityMicros:25n*M,valueKopecks:1_230_000n},actor);assert(c.itemStatus==='received'&&c.remainingQuantityMicros==='0'&&c.receivedValueKopecks==='5200000','PRC03 final25 received actual5,200,000')
+ const item=await root.purchaseRequestItem.findUniqueOrThrow({where:{id:itemId}});const v=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:stockId},include:{ledgerRows:true}});const rs=await root.purchaseItemReceipt.findMany({where:{purchaseRequestItemId:itemId},orderBy:{createdAt:'asc'}})
+ assert(item.itemStatus==='received'&&item.receivedQuantityMicros===100n*M&&item.receivedValueKopecks===5_200_000n&&item.receiptAccountingStatus==='ACTIVE','cumulative item100/5,200,000 ACTIVE received')
+ assert(v.quantityMicros===100n*M&&v.valueKopecks===5_200_000n&&v.ledgerRows.length===4,'stock valuation100 units5,200,000 with opening+3 receipts')
+ assert(rs.length===3&&rs.reduce((s,r)=>s+r.valueKopecks,0n)===5_200_000n,'three immutable receipt rows sum actual')
+ console.log(JSON.stringify({run:RUN,receipts:rs.map(r=>({q:r.quantityMicros.toString(),v:r.valueKopecks.toString(),source:r.sourceKind})),itemStatus:item.itemStatus,receivedQuantityMicros:item.receivedQuantityMicros.toString(),receivedValueKopecks:item.receivedValueKopecks.toString(),stockQuantityMicros:v.quantityMicros.toString(),stockValueKopecks:v.valueKopecks.toString(),replayed:replay.replayed}))
+ console.log('FIN_B2_PARTIAL_DIRECT PASS')
+}
+main().catch(e=>{console.error('FIN_B2_PARTIAL_DIRECT FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
