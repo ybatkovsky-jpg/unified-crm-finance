@@ -6,7 +6,7 @@ vi.mock('@/lib/auth/user-mutation',()=>({lockUserAdministration:m.lock,hasLiveLe
 import {cancelProduction} from '@/lib/db/production-cancellation'
 const input={productionId:'p',actorId:'a',command:{reason:'reason',idempotencyKey:'cancel-test-000001'}}
 const record={...input.command,productionId:'p',actorId:'a',previousStatus:'active',createdAt:new Date()}
-const tx={$queryRaw:vi.fn(),productionCancellation:{findUnique:vi.fn(),create:vi.fn()},production:{update:vi.fn()}}
+const tx={$queryRaw:vi.fn(),productionCancellation:{findUnique:vi.fn(),create:vi.fn()},production:{update:vi.fn()},workshopWipMovement:{aggregate:vi.fn()}}
 const deps={lockFinancialWriter:vi.fn(),setHistoryContext:vi.fn(),enqueueOutbox:vi.fn(),processOutbox:vi.fn()}
 beforeEach(()=>{
  vi.resetAllMocks()
@@ -16,6 +16,7 @@ beforeEach(()=>{
  tx.$queryRaw.mockResolvedValueOnce([{one:1}]).mockResolvedValueOnce([{id:'p',projectId:'j',status:'active',deletedAt:null}]).mockResolvedValueOnce([{id:'j',status:'active',deletedAt:null}])
  tx.productionCancellation.findUnique.mockResolvedValue(null)
  tx.productionCancellation.create.mockResolvedValue(record)
+ tx.workshopWipMovement.aggregate.mockResolvedValue({_sum:{quantityMicros:0n,valueKopecks:0n}})
  deps.enqueueOutbox.mockResolvedValue('event')
 })
 describe('cancelProduction orchestration',()=>{
@@ -51,11 +52,17 @@ describe('cancelProduction orchestration',()=>{
   const spy=vi.spyOn(console,'error').mockImplementation(()=>{})
   try{await expect(cancelProduction(input,deps)).resolves.toMatchObject({status:'cancelled'})}finally{spy.mockRestore()}
  })
- it('replays without new writes',async()=>{
+  it('replays without new writes',async()=>{
   tx.$queryRaw.mockReset().mockResolvedValueOnce([]).mockResolvedValueOnce([{id:'p',projectId:'j',status:'cancelled',deletedAt:null}]).mockResolvedValueOnce([{id:'j',status:'completed',deletedAt:null}])
   tx.productionCancellation.findUnique.mockResolvedValueOnce(record)
   await expect(cancelProduction(input,deps)).resolves.toMatchObject({replayed:true})
   expect(tx.production.update).not.toHaveBeenCalled()
   expect(deps.enqueueOutbox).not.toHaveBeenCalled()
- })
+  })
+  it('rejects cancellation while the production has positive WIP',async()=>{
+   tx.workshopWipMovement.aggregate.mockResolvedValue({_sum:{quantityMicros:1_000_000n,valueKopecks:0n}})
+   await expect(cancelProduction(input,deps)).rejects.toMatchObject({statusCode:409,message:expect.stringContaining('НЗП')})
+   expect(tx.productionCancellation.create).not.toHaveBeenCalled()
+   expect(tx.production.update).not.toHaveBeenCalled()
+  })
 })

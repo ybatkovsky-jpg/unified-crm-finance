@@ -1,0 +1,463 @@
+import { PrismaClient } from '@prisma/client'
+import { createHash, randomUUID } from 'node:crypto'
+import { warehouse } from '@/lib/db/warehouse'
+import { initializeInventoryValuation, postInventoryIssue, preclaimInventoryMovement } from '@/lib/db/inventory-valuation'
+import { disconnectPrisma } from '@/lib/db/prisma'
+import { periodCloses } from '@/lib/db/period-closes'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { getProductionWipBalance, postWorkshopWipIssue } from '@/lib/db/workshop-wip'
+import { lockProductionRow } from '@/lib/db/production-lifecycle'
+import { lockBomRows } from '@/lib/db/bom-guard'
+import { lockProjectRow } from '@/lib/db/project-open'
+import { ConflictError } from '@/lib/db/errors'
+import { productionContext } from '@/lib/db/production-history'
+
+const root = new PrismaClient()
+const RUN = process.env.PRCRUN || `b3-${Date.now()}`
+const now = new Date()
+const M = 1_000_000n
+function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`FIN_B3_ASSERT: ${m}`) }
+function micros(value: number) { return BigInt(Math.round(value * 1_000_000)) }
+function errText(error: unknown) { return String((error as { message?: string })?.message || error) }
+
+async function main() {
+  const actor: any = { id: `${RUN}-actor`, email: `${RUN}@invalid`, name: 'FIN-B3 WIP verify', roleCodes: ['admin'], isActive: true }
+  await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
+  const contactId = `${RUN}-contact`, contractId = `${RUN}-contract`, projectId = `${RUN}-project`, supplierId = `${RUN}-supplier`, bomId = `${RUN}-bom`
+  await root.contact.create({ data: { id: contactId, type: 'company', companyName: 'B3 WIP customer', updatedAt: now } })
+  await root.contract.create({ data: { id: contractId, number: `B3-${RUN}`, contactId, title: 'B3 WIP', amount: '1000000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: projectId, externalNumber: `B3-${RUN}`, name: 'B3 WIP verify', contractId, contactId, contractAmount: '1000000.00', managerId: actor.id, updatedAt: now } })
+  await root.counterparty.create({ data: { id: supplierId, name: 'B3 WIP partner', type: 'supplier', updatedAt: now } })
+  await root.bOM.create({ data: { id: bomId, projectId, status: 'draft', updatedAt: now } })
+  let rowNumber = 0
+
+  const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
+    `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+  )
+  assert(migrationCount[0].count === 97, 'fresh migration count is 97')
+  const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
+    `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
+  )
+  assert(tableCount[0].count === 1, 'WorkshopWipMovement table exists')
+  console.log('WIP01_SCHEMA_FRESH_APPLY_97_PASS')
+
+  async function addMaterial(tag: string, plannedQty: number, openingQty: number, openingValueKopecks: number, opening = true) {
+    const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3W-${RUN}-${tag}`, name = `B3 WIP material ${RUN} ${tag}`
+    await root.bOMItem.create({ data: { id: partId, bomId, rowNumber: ++rowNumber, name, article, quantity: plannedQty, unit: 'шт', price: 999, isFromWarehouse: true, updatedAt: now } })
+    await root.warehouseItem.create({ data: { id: stockId, name, article, unit: 'шт', quantity: openingQty, reservedQty: 0, availableQty: openingQty, updatedAt: now } })
+    if (opening) {
+      await root.$transaction(tx => initializeInventoryValuation(tx as any, {
+        warehouseItemId: stockId, actorId: actor.id, entryKey: `${RUN}-${tag}-opening`, quantityMicros: micros(openingQty), valueKopecks: BigInt(openingValueKopecks), businessDate: now,
+      }))
+    }
+    return { partId, stockId, article, name, plannedQty }
+  }
+  async function addProduction(tag: string, props: { status?: string; materialMode?: string; materialsReceivedAt?: Date | null; allocations?: Array<{ part: { partId: string }; qty: number }> }) {
+    const id = `${RUN}-${tag}-prod`
+    const finalStatus = props.status ?? 'active'
+    const hasAllocations = (props.allocations ?? []).length > 0
+    await root.$transaction(async tx => {
+      await productionContext(tx as any, actor.id, 'create')
+      await tx.production.create({ data: {
+        id, projectId, title: `B3 WIP ${tag}`, partnerId: supplierId,
+        status: hasAllocations ? 'planning' : finalStatus, materialMode: props.materialMode ?? 'our_materials',
+        materialsReceivedAt: props.materialsReceivedAt === undefined ? now : props.materialsReceivedAt, progress: 0, updatedAt: now,
+      } })
+      for (const allocation of props.allocations ?? []) {
+        await tx.productionMaterialAllocation.create({ data: {
+          productionId: id, bomItemId: allocation.part.partId, quantityMicros: micros(allocation.qty), createdBy: actor.id, updatedBy: actor.id,
+        } })
+      }
+      if (hasAllocations && finalStatus !== 'planning') {
+        await productionContext(tx as any, actor.id, 'update')
+        await tx.production.update({ where: { id }, data: { status: finalStatus, updatedAt: now } })
+      }
+    })
+    return { id }
+  }
+  async function reserve(prodId: string, item: { partId: string; stockId: string }, qty: number) {
+    const reservationId = randomUUID()
+    await root.$transaction(async tx => {
+      await tx.warehouseReservation.create({ data: {
+        id: reservationId, warehouseItemId: item.stockId, bomItemId: item.partId, projectId, productionId: prodId,
+        source: 'production', quantity: qty, remaining: 0, createdBy: actor.id, reason: 'WIP test reservation',
+      } })
+      await warehouse.applyTransaction(item.stockId, { type: 'reserve', quantity: qty, bomItemId: item.partId, reservationId, notes: 'WIP test reservation' }, tx as any)
+      await tx.warehouseReservation.update({ where: { id: reservationId }, data: { remaining: qty } })
+    }, { isolationLevel: 'ReadCommitted', timeout: 20000, maxWait: 10000 })
+    return reservationId
+  }
+  async function issueInTx(tx: any, prodId: string, item: { partId: string; stockId: string }, qty: number, key: string) {
+    return warehouse.applyTransaction(
+      item.stockId,
+      { type: 'out', quantity: qty, bomItemId: item.partId, productionId: prodId, notes: `WIP valued issue ${key}` },
+      tx as any, undefined, undefined, undefined, {
+        actorId: actor.id, idempotencyKey: key,
+        authorizeObject: async authTx => {
+          const part = await authTx.bOMItem.findUnique({ where: { id: item.partId }, select: { bomId: true, BOM: { select: { projectId: true } } } })
+          if (!part) throw new ConflictError('Строка спецификации не найдена.')
+          await lockProductionRow(authTx, prodId)
+          await lockBomRows(authTx, part.bomId)
+          await lockProjectRow(authTx, part.BOM.projectId)
+          const production = await authTx.production.findFirst({ where: { id: prodId, projectId: part.BOM.projectId, deletedAt: null }, select: { id: true } })
+          if (!production) throw new ConflictError('Наряд не найден.')
+        },
+      },
+    )
+  }
+  async function issue(prodId: string, item: { partId: string; stockId: string }, qty: number, key: string) {
+    return root.$transaction(tx => issueInTx(tx, prodId, item, qty, key), { isolationLevel: 'ReadCommitted', timeout: 20000, maxWait: 10000 })
+  }
+  async function valuation(stockId: string) {
+    return root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: stockId }, include: { ledgerRows: { orderBy: { sequence: 'asc' } } } })
+  }
+  async function wipRows(prodId: string) {
+    return root.workshopWipMovement.findMany({ where: { productionId: prodId }, orderBy: { createdAt: 'asc' } })
+  }
+
+  // WIP-03/04/07/08: valued active-stock production issue, second issue, replay and changed payload.
+  const matA = await addMaterial('a', 10, 10, 1_000_000)
+  const prodA = await addProduction('a', { allocations: [{ part: matA, qty: 10 }] })
+  await reserve(prodA.id, matA, 5)
+  assert(await wipRows(prodA.id).then(rows => rows.length) === 0, 'reserve/release path does not create WIP')
+  const keyA1 = `${RUN}-A-issue-0001`, keyA2 = `${RUN}-A-issue-0002`
+  const issueA1 = await issue(prodA.id, matA, 3, keyA1)
+  const trA1 = await root.warehouseTransaction.findUniqueOrThrow({ where: { id: issueA1.transaction.id } })
+  const ledgerA1 = await root.inventoryValuationLedger.findUniqueOrThrow({ where: { warehouseTransactionId: trA1.id } })
+  const valA1 = await valuation(matA.stockId)
+  const rowsA1 = await wipRows(prodA.id)
+  assert(rowsA1.length === 1, 'one WIP row per valued production issue')
+  const wipA1 = rowsA1[0]
+  assert(trA1.type === 'out' && trA1.productionId === prodA.id && trA1.projectId === projectId && trA1.bomItemId === matA.partId, 'out trace links production/project/BOM')
+  assert(ledgerA1.kind === 'ISSUE' && ledgerA1.quantityDeltaMicros === -3n * M && ledgerA1.valueDeltaKopecks === -300_000n, 'ISSUE ledger carries -3 units / -300,000 kopecks')
+  assert(wipA1.kind === 'ISSUE_TO_WORKSHOP' && wipA1.warehouseTransactionId === trA1.id && wipA1.inventoryValuationLedgerId === ledgerA1.id, 'WIP links the exact out and ISSUE ledger')
+  assert(wipA1.warehouseItemId === matA.stockId && wipA1.productionId === prodA.id && wipA1.projectId === projectId && wipA1.bomItemId === matA.partId, 'WIP snapshot fields match source')
+  assert(wipA1.quantityMicros === 3n * M && wipA1.valueKopecks === 300_000n && wipA1.businessDate.getTime() === ledgerA1.businessDate.getTime() && wipA1.periodKey === ledgerA1.periodKey, 'WIP quantity/value/date equal actual ISSUE')
+  assert(wipA1.valueKopecks !== BigInt(Math.round(Number(trA1.unitCost) * 100)) * 3n, 'WIP value is moving-average, not BOM planned unitCost')
+  assert(valA1.quantityMicros === 7n * M && valA1.valueKopecks === 700_000n && valA1.ledgerRows.length === 2, 'inventory valuation decreases to 7 units / 700,000 kopecks')
+  assert(await root.costEvent.count({ where: { projectId } }) === 0 && await root.costRecognition.count({ where: { projectId } }) === 0, 'B3 issue creates no CostEvent/CostRecognition/COGS')
+  console.log('WIP01_VALUED_ISSUE_TRANSFER_TO_WIP_PASS')
+
+  await issue(prodA.id, matA, 2, keyA2)
+  const valA2 = await valuation(matA.stockId), rowsA2 = await wipRows(prodA.id)
+  const balA2 = await root.$transaction(tx => getProductionWipBalance(tx as any, prodA.id))
+  assert(rowsA2.length === 2 && balA2.quantityMicros === 5n * M && balA2.valueKopecks === 500_000n, 'second issue accumulates WIP qty/value')
+  assert(rowsA2.reduce((s, r) => s + r.quantityMicros, 0n) === 5n * M && rowsA2.reduce((s, r) => s + r.valueKopecks, 0n) === 500_000n, 'derived WIP balance equals sum of rows')
+  assert(valA2.quantityMicros === 5n * M && valA2.valueKopecks === 500_000n, 'second inventory issue leaves 5 units / 500,000')
+  console.log('WIP02_MULTIPLE_TRANSFERS_ACCUMULATE_PASS')
+
+  // WIP-03: moving-average cost changes between two transfers; each transfer uses its own actual cost.
+  const matW = await addMaterial('w', 10, 10, 1_000_000)
+  const prodW = await addProduction('w', { allocations: [{ part: matW, qty: 10 }] })
+  await reserve(prodW.id, matW, 6)
+  await issue(prodW.id, matW, 4, `${RUN}-W-avg-first-0001`)
+  const wipW1 = (await wipRows(prodW.id))[0]
+  assert(wipW1.quantityMicros === 4n * M && wipW1.valueKopecks === 400_000n, 'first transfer before receipt uses average 100,000 per unit')
+  const receiptW = `${RUN}-W-AVG-receipt-0001`
+  await root.$transaction(tx => warehouse.applyTransaction(matW.stockId, { type: 'in', quantity: 4, notes: 'WIP03 average cost change receipt' }, tx as any, undefined, undefined, undefined, {
+    actorId: actor.id, idempotencyKey: receiptW, valuation: { valueKopecks: 800_000n, businessDate: now },
+  }))
+  await issue(prodW.id, matW, 2, `${RUN}-W-avg-second-0001`)
+  const wipW2 = (await wipRows(prodW.id)).find(row => row.warehouseTransactionId !== wipW1.warehouseTransactionId)!
+  const valW = await valuation(matW.stockId)
+  assert(wipW2.quantityMicros === 2n * M && wipW2.valueKopecks === 280_000n, 'second transfer after valuation receipt uses new actual average 140,000 per unit')
+  assert((await wipRows(prodW.id)).reduce((s, r) => s + r.valueKopecks, 0n) === 680_000n && valW.quantityMicros === 8n * M && valW.valueKopecks === 1_120_000n, 'changed-average transfers preserve exact WIP and inventory totals')
+  console.log('WIP03_WEIGHTED_AVERAGE_CHANGE_BETWEEN_TRANSFERS_PASS')
+
+  const replayA = await issue(prodA.id, matA, 3, keyA1)
+  assert(replayA.transaction.id === trA1.id && (await wipRows(prodA.id)).length === 2, 'same-key replay returns prior transaction and adds no WIP')
+  const directReplay = await root.$transaction(tx => postWorkshopWipIssue(tx as any, { warehouseTransactionId: trA1.id, inventoryValuationLedgerId: ledgerA1.id, actorId: actor.id }))
+  assert(directReplay.replayed === true && (await wipRows(prodA.id)).length === 2, 'direct WIP post replay is idempotent')
+  console.log('WIP09_IDENTICAL_REPLAY_ONE_WIP_PASS')
+
+  const beforeChanged = { wip: rowsA2, val: valA2 }
+  let changedErr = ''
+  try { await issue(prodA.id, matA, 1, keyA1) } catch (error) { changedErr = errText(error) }
+  assert(changedErr.length > 0, 'changed payload under same warehouse key is rejected')
+  const valA3 = await valuation(matA.stockId)
+  assert((await wipRows(prodA.id)).length === 2 && valA3.quantityMicros === beforeChanged.val.quantityMicros && valA3.valueKopecks === beforeChanged.val.valueKopecks, 'changed replay leaves stock/WIP unchanged')
+  console.log('WIP09_CHANGED_PAYLOAD_REJECTED_EXTRA_PASS')
+
+  // WIP-11: a failure while writing WIP rolls back stock, reservation release, valuation and command.
+  const matF = await addMaterial('f', 3, 3, 300_000)
+  const prodF = await addProduction('f', { allocations: [{ part: matF, qty: 3 }] })
+  const resF = await reserve(prodF.id, matF, 2)
+  const failFn = `tmp_b3_fail_wip_${RUN.replace(/[^A-Za-z0-9_]/g, '_')}`.slice(0, 50)
+  const prodFLiteral = prodF.id.replaceAll("'", "''")
+  await root.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION "${failFn}"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."productionId" = '${prodFLiteral}' THEN RAISE EXCEPTION 'FIN_B3_TEST_WIP_WRITE_FAILURE'; END IF; RETURN NEW; END; $$`)
+  await root.$executeRawUnsafe(`CREATE TRIGGER "${failFn}_trg" BEFORE INSERT ON "WorkshopWipMovement" FOR EACH ROW EXECUTE FUNCTION "${failFn}"()`)
+  const keyF = `${RUN}-F-wip-write-fail-0001`
+  let failWipErr = ''
+  try { await issue(prodF.id, matF, 1, keyF) } catch (error) { failWipErr = errText(error) }
+  await root.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${failFn}_trg" ON "WorkshopWipMovement"`)
+  await root.$executeRawUnsafe(`DROP FUNCTION IF EXISTS "${failFn}"()`)
+  assert(failWipErr.includes('FIN_B3_TEST_WIP_WRITE_FAILURE'), 'injected WIP insert failure reaches the caller')
+  const stockF = await root.warehouseItem.findUniqueOrThrow({ where: { id: matF.stockId } })
+  const reservationF = await root.warehouseReservation.findUniqueOrThrow({ where: { id: resF } })
+  const valF = await valuation(matF.stockId)
+  assert(stockF.quantity === 3 && stockF.reservedQty === 2 && stockF.availableQty === 1 && reservationF.remaining === 2, 'WIP write failure rolls back stock and consumed reservation')
+  assert(valF.quantityMicros === 3n * M && valF.valueKopecks === 300_000n && valF.ledgerRows.length === 1, 'WIP write failure rolls back ISSUE valuation and ledger')
+  assert(await root.warehouseTransaction.count({ where: { productionId: prodF.id, type: { in: ['out', 'release'] } } }) === 0, 'WIP write failure leaves no release/out transaction')
+  assert(await root.workshopWipMovement.count({ where: { productionId: prodF.id } }) === 0 && await root.financialCommand.count({ where: { idempotencyKey: `inventory-valuation:ISSUE:${keyF}` } }) === 0, 'WIP write failure leaves no WIP row or valuation command')
+  assert(await root.warehouseOperationIdempotency.count({ where: { actorId: actor.id, idempotencyKey: keyF } }) === 0, 'WIP write failure rolls back warehouse idempotency claim')
+  console.log('WIP11_WIP_WRITE_FAILURE_FULL_ROLLBACK_PASS')
+
+  // WIP-05: independent reserve -> release and generic out without productionId do not create WIP.
+  const matB = await addMaterial('b', 10, 10, 500_000)
+  const prodB = await addProduction('b', { allocations: [{ part: matB, qty: 10 }] })
+  const resB = await reserve(prodB.id, matB, 2)
+  const wipBeforeRelease = await root.workshopWipMovement.count()
+  const valBeforeRelease = await valuation(matB.stockId)
+  await root.$transaction(async tx => {
+    await warehouse.applyTransaction(matB.stockId, { type: 'release', quantity: 2, bomItemId: matB.partId, reservationId: resB, notes: 'explicit release test' }, tx as any)
+  })
+  assert(await root.workshopWipMovement.count() === wipBeforeRelease, 'reserve/release rows create no WIP')
+  assert((await root.warehouseReservation.findUniqueOrThrow({ where: { id: resB } })).remaining === 0, 'released reservation is consumed')
+  assert((await valuation(matB.stockId)).quantityMicros === valBeforeRelease.quantityMicros && (await valuation(matB.stockId)).valueKopecks === valBeforeRelease.valueKopecks, 'release changes no valuation')
+  const genericKey = `${RUN}-B-generic-out-0001`
+  await root.$transaction(async tx => {
+    await warehouse.applyTransaction(matB.stockId, { type: 'out', quantity: 1, bomItemId: matB.partId, notes: 'generic project out without production' }, tx as any, undefined, undefined, undefined, {
+      actorId: actor.id, idempotencyKey: genericKey,
+      authorizeObject: async authTx => {
+        const part = await authTx.bOMItem.findUnique({ where: { id: matB.partId }, select: { bomId: true, BOM: { select: { projectId: true } } } })
+        if (!part) throw new ConflictError('Строка спецификации не найдена.')
+        await lockBomRows(authTx, part.bomId)
+        await lockProjectRow(authTx, part.BOM.projectId)
+      },
+    })
+  })
+  assert(await root.workshopWipMovement.count() === wipBeforeRelease, 'generic out without productionId creates no WIP')
+  assert((await valuation(matB.stockId)).ledgerRows.some(r => r.kind === 'ISSUE'), 'generic out still has its inventory ISSUE ledger')
+  console.log('WIP05_RESERVE_RELEASE_NO_WIP_PASS')
+  console.log('WIP06_GENERIC_OUT_WITHOUT_PRODUCTION_NO_WIP_PASS')
+
+  // WIP-06: fractional moving-average and full depletion, plus zero-cost stock.
+  const matC = await addMaterial('c', 3, 3, 100)
+  const prodC = await addProduction('c', { allocations: [{ part: matC, qty: 3 }] })
+  await reserve(prodC.id, matC, 3)
+  const expectedC = [33n, 34n, 33n]
+  for (let i = 0; i < 3; i++) await issue(prodC.id, matC, 1, `${RUN}-C-fractional-000${i + 1}`)
+  const rowsC = await wipRows(prodC.id)
+  assert(rowsC.length === 3 && rowsC.every((r, i) => r.quantityMicros === M && r.valueKopecks === expectedC[i]), 'fractional issues move WIP values 33,34,33 kopecks')
+  assert(rowsC.reduce((s, r) => s + r.valueKopecks, 0n) === 100n, 'full depletion WIP residual sums exactly to opening value')
+  const valC = await valuation(matC.stockId)
+  assert(valC.quantityMicros === 0n && valC.valueKopecks === 0n && valC.ledgerRows.at(-1)?.kind === 'ISSUE', 'full depletion leaves zero inventory qty/value')
+  const matD = await addMaterial('d', 2, 2, 0)
+  const prodD = await addProduction('d', { allocations: [{ part: matD, qty: 2 }] })
+  await reserve(prodD.id, matD, 1)
+  await issue(prodD.id, matD, 1, `${RUN}-D-zero-cost-0001`)
+  const rowD = (await wipRows(prodD.id))[0]
+  assert(rowD && rowD.quantityMicros === M && rowD.valueKopecks === 0n, 'zero-cost valued issue transfers quantity with zero value')
+  console.log('WIP04_FULL_DEPLETION_RESIDUAL_PASS')
+  console.log('WIP18_ZERO_COST_TRANSFER_INCREASES_QUANTITY_PASS')
+
+  // WIP-09: insufficient own stock/reserve fails atomically without WIP.
+  const matE = await addMaterial('e', 5, 1, 10_000)
+  const prodE = await addProduction('e', { allocations: [{ part: matE, qty: 5 }] })
+  await reserve(prodE.id, matE, 1)
+  const wipBeforeFail = await root.workshopWipMovement.count(), valBeforeFail = await valuation(matE.stockId)
+  let insufficientErr = ''
+  try { await issue(prodE.id, matE, 2, `${RUN}-E-insufficient-0001`) } catch (error) { insufficientErr = errText(error) }
+  assert(insufficientErr.length > 0, 'over-reserve/insufficient stock issue rejected')
+  const wipAfterFail = await root.workshopWipMovement.count(), valAfterFail = await valuation(matE.stockId)
+  assert(wipAfterFail === wipBeforeFail && valAfterFail.quantityMicros === valBeforeFail.quantityMicros && valAfterFail.valueKopecks === valBeforeFail.valueKopecks && (await root.warehouseItem.findUniqueOrThrow({ where: { id: matE.stockId } })).quantity === 1, 'failed issue leaves stock/valuation/WIP untouched')
+  console.log('WIP01_INSUFFICIENT_STOCK_REJECT_ATOMIC_PASS')
+
+  // WIP-15: shared stock across two productions allocates exact issue cost to each WIP.
+  const matM = await addMaterial('m', 10, 10, 1_000_000)
+  const prodM1 = await addProduction('m1', { allocations: [{ part: matM, qty: 3 }] })
+  const prodM2 = await addProduction('m2', { allocations: [{ part: matM, qty: 3 }] })
+  await reserve(prodM1.id, matM, 3); await reserve(prodM2.id, matM, 3)
+  await issue(prodM1.id, matM, 2, `${RUN}-M-first-issue-0001`)
+  await issue(prodM2.id, matM, 3, `${RUN}-M-second-issue-0001`)
+  const wm1 = (await wipRows(prodM1.id))[0], wm2 = (await wipRows(prodM2.id))[0]
+  const vm = await valuation(matM.stockId)
+  assert(wm1.quantityMicros === 2n * M && wm1.valueKopecks === 200_000n, 'first production receives its exact issue cost 200,000')
+  assert(wm2.quantityMicros === 3n * M && wm2.valueKopecks === 300_000n, 'second production receives its exact issue cost 300,000')
+  assert(vm.quantityMicros === 5n * M && vm.valueKopecks === 500_000n && wm1.valueKopecks + wm2.valueKopecks === 500_000n, 'WIP total equals valuation decrease across productions')
+  console.log('WIP02_MULTI_PRODUCTION_SHARED_STOCK_PASS')
+
+  // WIP-10: concurrent same-key issue and concurrent different-key over-allocation are serialized.
+  const matG = await addMaterial('g', 10, 10, 1_000_000)
+  const prodG = await addProduction('g', { allocations: [{ part: matG, qty: 10 }] })
+  await reserve(prodG.id, matG, 5)
+  const sameKey = `${RUN}-G-concurrent-same-0001`
+  const concSame = await Promise.allSettled([
+    issue(prodG.id, matG, 2, sameKey),
+    issue(prodG.id, matG, 2, sameKey),
+  ])
+  assert(concSame.every(x => x.status === 'fulfilled'), 'concurrent same-key production issue both settle fulfilled')
+  const gRowsSame = await wipRows(prodG.id)
+  assert(gRowsSame.length === 1 && gRowsSame[0].quantityMicros === 2n * M && gRowsSame[0].valueKopecks === 200_000n, 'concurrent same-key creates one WIP row / one cost')
+  const sameIds = concSame.map(x => x.status === 'fulfilled' ? x.value.transaction.id : '')
+  assert(sameIds[0] === sameIds[1], 'concurrent same-key returns the same warehouse transaction')
+  const concDifferent = await Promise.allSettled([
+    issue(prodG.id, matG, 3, `${RUN}-G-concurrent-diff-A001`),
+    issue(prodG.id, matG, 3, `${RUN}-G-concurrent-diff-B001`),
+  ])
+  assert(concDifferent.filter(x => x.status === 'fulfilled').length === 1 && concDifferent.filter(x => x.status === 'rejected').length === 1, 'two concurrent 3-unit issues cannot both exceed the 5-unit reserve')
+  const gRowsAfter = await wipRows(prodG.id)
+  assert(gRowsAfter.length === 2 && gRowsAfter.reduce((s, r) => s + r.quantityMicros, 0n) === 5n * M, 'concurrency leaves exactly one additional WIP issue and 5-unit total')
+  const valG = await valuation(matG.stockId)
+  assert(valG.quantityMicros === 5n * M && gRowsAfter.reduce((s, r) => s + r.valueKopecks, 0n) === 500_000n, 'concurrent WIP and remaining valuation reconcile')
+  console.log('WIP10_CONCURRENT_REPLAY_ONE_WIP_PASS')
+
+  // WIP-11: append-only WIP journal rejects UPDATE/DELETE/TRUNCATE.
+  const someWip = rowsA1[0]
+  let wipUpdateErr = '', wipDeleteErr = '', wipTruncateErr = ''
+  try { await root.workshopWipMovement.update({ where: { id: someWip.id }, data: { valueKopecks: 1n } }) } catch (error) { wipUpdateErr = errText(error) }
+  try { await root.workshopWipMovement.delete({ where: { id: someWip.id } }) } catch (error) { wipDeleteErr = errText(error) }
+  try { await root.$executeRawUnsafe('TRUNCATE TABLE "WorkshopWipMovement"') } catch (error) { wipTruncateErr = errText(error) }
+  assert(wipUpdateErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE') && wipDeleteErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE') && wipTruncateErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE'), 'WIP UPDATE/DELETE/TRUNCATE are rejected')
+  assert(await root.workshopWipMovement.findUnique({ where: { id: someWip.id } }) !== null, 'rejected mutations leave the WIP row intact')
+  console.log('WIP15_JOURNAL_UPDATE_DELETE_TRUNCATE_REJECT_PASS')
+
+  // WIP-12: a forged or mismatched ISSUE/WIP source pairing is rejected by service and DB validation.
+  const secondWipA = rowsA2[1]
+  let forgedSourceErr = ''
+  try {
+    await root.$transaction(tx => postWorkshopWipIssue(tx as any, {
+      warehouseTransactionId: trA1.id, inventoryValuationLedgerId: secondWipA.inventoryValuationLedgerId, actorId: actor.id,
+    }))
+  } catch (error) { forgedSourceErr = errText(error) }
+  assert(forgedSourceErr.includes('ISSUE того же складского движения'), 'service rejects a WIP source using another transaction ledger')
+  const forgedId = `${RUN}-forged-wip-row`
+  let forgedDbErr = ''
+  try {
+    await root.$executeRawUnsafe(`INSERT INTO "WorkshopWipMovement" ("id","kind","warehouseTransactionId","inventoryValuationLedgerId","warehouseItemId","productionId","projectId","bomItemId","quantityMicros","valueKopecks","businessDate","periodKey","createdBy") VALUES ('${forgedId}','ISSUE_TO_WORKSHOP','${trA1.id}','${ledgerA1.id}','${matA.stockId}','${prodA.id}','${projectId}','${matA.partId}',${3n * M},1,'${ledgerA1.businessDate.toISOString().slice(0, 10)}','${ledgerA1.periodKey}','${actor.id}')`)
+  } catch (error) { forgedDbErr = errText(error) }
+  assert(forgedDbErr.includes('FIN_WORKSHOP_WIP_VALUE_MISMATCH'), 'DB validation rejects WIP with forged value vs ISSUE ledger')
+  assert(await root.workshopWipMovement.findUnique({ where: { id: forgedId } }) === null, 'forged WIP row is not persisted')
+  console.log('WIP12_FORGED_ISSUE_LEDGER_MISMATCH_REJECT_PASS')
+
+  // WIP-13/14: invalid production states and uninitialized valuation fail closed with no WIP.
+  const matNeg = await addMaterial('neg', 10, 10, 100_000)
+  const wipNegBefore = await root.workshopWipMovement.count(), valNegBefore = await valuation(matNeg.stockId)
+  const invalidCases: Array<[string, { status: string; materialMode: string; materialsReceivedAt: Date | null }, string]> = [
+    ['partner', { status: 'active', materialMode: 'partner_materials', materialsReceivedAt: now }, 'не готов'],
+    ['planning', { status: 'planning', materialMode: 'our_materials', materialsReceivedAt: now }, 'не готов'],
+    ['notreceived', { status: 'active', materialMode: 'our_materials', materialsReceivedAt: null }, 'не готов'],
+    ['noalloc', { status: 'active', materialMode: 'our_materials', materialsReceivedAt: now }, 'распределен'],
+  ]
+  for (const [tag, props, expected] of invalidCases) {
+    const p = await addProduction(`neg-${tag}`, props)
+    const key = `${RUN}-NEG-${tag}-issue-0001`
+    let e = ''
+    try { await issue(p.id, matNeg, 1, key) } catch (error) { e = errText(error) }
+    assert(e.includes(expected), `invalid production case ${tag} rejected with ${expected} (${e})`)
+    assert(await root.warehouseTransaction.count({ where: { id: `warehouse:${createHash('sha256').update(`${actor.id}:${key}`).digest('hex').slice(0, 40)}` } }) === 0, `invalid case ${tag} creates no warehouse out`)
+  }
+  assert(await root.workshopWipMovement.count() === wipNegBefore && (await valuation(matNeg.stockId)).valueKopecks === valNegBefore.valueKopecks, 'invalid production cases create no WIP or valuation movement')
+  console.log('WIP07_PARTNER_MATERIALS_AND_INVALID_PRODUCTION_NO_WIP_PASS')
+
+  const matU = await addMaterial('uninit', 5, 5, 0, false)
+  const prodU = await addProduction('uninit', { allocations: [{ part: matU, qty: 2 }] })
+  await reserve(prodU.id, matU, 2)
+  const stockUBefore = await root.warehouseItem.findUniqueOrThrow({ where: { id: matU.stockId } })
+  const wipUBefore = await root.workshopWipMovement.count()
+  let uninitErr = ''
+  try { await issue(prodU.id, matU, 1, `${RUN}-UNINIT-issue-0001`) } catch (error) { uninitErr = errText(error) }
+  assert(uninitErr.includes('активируйте стоимостной учёт'), 'uninitialized valuation production issue is rejected fail-closed')
+  const stockUAfter = await root.warehouseItem.findUniqueOrThrow({ where: { id: matU.stockId } })
+  assert(stockUAfter.quantity === stockUBefore.quantity && stockUAfter.reservedQty === stockUBefore.reservedQty && await root.inventoryValuation.findUnique({ where: { warehouseItemId: matU.stockId } }) === null && await root.workshopWipMovement.count() === wipUBefore, 'uninitialized rejection leaves stock/valuation/WIP unchanged')
+  console.log('WIP08_UNINITIALIZED_VALUATION_FAIL_CLOSED_PASS')
+
+  // WIP-13: a valued production ISSUE cannot commit without its mandatory WIP row (deferred DB check).
+  const matJ = await addMaterial('j', 2, 2, 200_000)
+  const prodJ = await addProduction('j', { allocations: [{ part: matJ, qty: 2 }] })
+  const noWipTrId = `${RUN}-J-no-wip-transaction`
+  const noWipEntry = `${RUN}-J-no-wip-entry`
+  let noWipCommitErr = ''
+  try {
+    await root.$transaction(async tx => {
+      await tx.warehouseItem.update({ where: { id: matJ.stockId }, data: { quantity: 1, availableQty: 1, updatedAt: now } })
+      const pre = await preclaimInventoryMovement(tx as any, { kind: 'ISSUE', warehouseItemId: matJ.stockId, warehouseTransactionId: noWipTrId, actorId: actor.id, entryKey: noWipEntry, businessDate: now })
+      await tx.warehouseTransaction.create({ data: { id: noWipTrId, warehouseItemId: matJ.stockId, bomItemId: matJ.partId, projectId, productionId: prodJ.id, type: 'out', quantity: 1, unitCost: 999, notes: 'deliberate ISSUE without WIP' } })
+      await postInventoryIssue(tx as any, { warehouseItemId: matJ.stockId, warehouseTransactionId: noWipTrId, actorId: actor.id, entryKey: noWipEntry, businessDate: now, preclaim: pre })
+      // deliberately no postWorkshopWipIssue: COMMIT must be rejected by the deferred WIP trigger.
+    })
+  } catch (error) { noWipCommitErr = errText(error) }
+  assert(noWipCommitErr.includes('FIN_WORKSHOP_WIP_REQUIRED'), `ISSUE without WIP fails at COMMIT (${noWipCommitErr})`)
+  const stockJ = await root.warehouseItem.findUniqueOrThrow({ where: { id: matJ.stockId } })
+  const valJ = await valuation(matJ.stockId)
+  assert(stockJ.quantity === 2 && valJ.quantityMicros === 2n * M && valJ.valueKopecks === 200_000n && valJ.ledgerRows.length === 1, 'deferred WIP failure rolls back physical stock and valuation')
+  assert(await root.warehouseTransaction.findUnique({ where: { id: noWipTrId } }) === null && await root.workshopWipMovement.count({ where: { productionId: prodJ.id } }) === 0, 'deferred WIP failure leaves no out transaction or WIP row')
+  assert(await root.financialCommand.count({ where: { idempotencyKey: `inventory-valuation:ISSUE:${noWipEntry}` } }) === 0, 'deferred WIP failure rolls back ISSUE command')
+  console.log('WIP13_ISSUE_WITHOUT_REQUIRED_WIP_COMMIT_REJECTED_PASS')
+
+  // WIP-21: two transfers in one transaction commit together with exact totals.
+  const matI = await addMaterial('i', 2, 2, 200_000)
+  const prodI = await addProduction('i', { allocations: [{ part: matI, qty: 2 }] })
+  await reserve(prodI.id, matI, 2)
+  await root.$transaction(async tx => {
+    await issueInTx(tx, prodI.id, matI, 1, `${RUN}-I-two-in-one-tx-0001`)
+    await issueInTx(tx, prodI.id, matI, 1, `${RUN}-I-two-in-one-tx-0002`)
+  }, { isolationLevel: 'ReadCommitted', timeout: 20000, maxWait: 10000 })
+  const rowsI = await wipRows(prodI.id)
+  assert(rowsI.length === 2 && rowsI.every(row => row.quantityMicros === M && row.valueKopecks === 100_000n), 'two transfers in one transaction each create exact WIP row')
+  const valI = await valuation(matI.stockId)
+  assert(valI.quantityMicros === 0n && valI.valueKopecks === 0n && rowsI.reduce((s, r) => s + r.valueKopecks, 0n) === 200_000n, 'two-in-one-tx WIP and depleted inventory reconcile exactly')
+  console.log('WIP21_TWO_TRANSFERS_ONE_TRANSACTION_PASS')
+
+  // WIP-18: completing a production stage alone never writes off or changes WIP.
+  const stageId = randomUUID()
+  await root.$transaction(async tx => {
+    await productionContext(tx as any, actor.id, 'stage-add')
+    await tx.productionStage.create({ data: { id: stageId, productionId: prodA.id, code: 'CUSTOM_WIP_STAGE', name: 'WIP stage', order: 99, status: 'pending', updatedAt: now } })
+  })
+  const wipBeforeStage = await getProductionWipBalance(root as any, prodA.id)
+  await root.$transaction(async tx => {
+    await productionContext(tx as any, actor.id, 'stage-update')
+    await tx.productionStage.update({ where: { id: stageId }, data: { status: 'completed', completedAt: now, updatedAt: now } })
+  })
+  const wipAfterStage = await getProductionWipBalance(root as any, prodA.id)
+  assert(wipAfterStage.quantityMicros === wipBeforeStage.quantityMicros && wipAfterStage.valueKopecks === wipBeforeStage.valueKopecks && (await wipRows(prodA.id)).length === 2, 'stage completion alone does not write off WIP')
+  console.log('EXTRA_STAGE_COMPLETION_DOES_NOT_WRITE_OFF_WIP_PASS')
+
+  // WIP-12: closed period rolls back ISSUE and WIP, then reopen retry succeeds.
+  const matH = await addMaterial('h', 2, 2, 200_000)
+  const prodH = await addProduction('h', { allocations: [{ part: matH, qty: 2 }] })
+  await reserve(prodH.id, matH, 1)
+  const periodBefore = vladivostokBusinessPeriod(now).periodKey
+  const closed = await periodCloses.close({ period: periodBefore, note: 'FIN-B3 WIP closed-period verification' }, actor.id)
+  const valHBefore = await valuation(matH.stockId), wipHBefore = await root.workshopWipMovement.count()
+  let closedPeriodErr = ''
+  try { await issue(prodH.id, matH, 1, `${RUN}-H-closed-period-0001`) } catch (error) { closedPeriodErr = errText(error) }
+  assert(closedPeriodErr.length > 0, 'closed period rejects valued production issue')
+  const valHClosed = await valuation(matH.stockId)
+  assert(valHClosed.quantityMicros === valHBefore.quantityMicros && valHClosed.valueKopecks === valHBefore.valueKopecks && valHClosed.ledgerRows.length === valHBefore.ledgerRows.length && await root.workshopWipMovement.count() === wipHBefore, 'closed period leaves valuation/WIP unchanged')
+  await periodCloses.reopen(closed.period.id, { reason: 'FIN-B3 retry after closed-period rollback' }, actor.id)
+  await issue(prodH.id, matH, 1, `${RUN}-H-closed-period-0001`)
+  const rowH = (await wipRows(prodH.id))[0]
+  assert(rowH?.quantityMicros === M && rowH.valueKopecks === 100_000n, 'reopened period posts WIP once at actual cost')
+  console.log('WIP14_CLOSED_PERIOD_ROLLBACK_AND_REOPEN_PASS')
+
+  // WIP-20: B3 transfer-to-WIP creates no project CostEvent, CostRecognition or COGS.
+  assert(await root.costEvent.count({ where: { projectId } }) === 0 && await root.costRecognition.count({ where: { projectId } }) === 0, 'B3 creates no CostEvent/CostRecognition/COGS')
+  console.log('WIP20_NO_COSTEVENT_OR_COGS_PASS')
+
+  // Extra invariant: every valued production out has exactly one equal WIP row (no orphan rows).
+  const productionOuts = await root.warehouseTransaction.findMany({ where: { type: 'out', productionId: { not: null } }, select: { id: true } })
+  let totalIssueQty = 0n, totalIssueValue = 0n, totalWipQty = 0n, totalWipValue = 0n
+  for (const out of productionOuts) {
+    const ledger = await root.inventoryValuationLedger.findUnique({ where: { warehouseTransactionId: out.id }, select: { kind: true, quantityDeltaMicros: true, valueDeltaKopecks: true } })
+    assert(ledger?.kind === 'ISSUE', `every production out ${out.id} has an ISSUE ledger`)
+    const wip = await root.workshopWipMovement.findUnique({ where: { warehouseTransactionId: out.id } })
+    assert(wip && wip.quantityMicros === -ledger.quantityDeltaMicros && wip.valueKopecks === -ledger.valueDeltaKopecks, `every production out ${out.id} has one equal WIP row`)
+    totalIssueQty += -ledger.quantityDeltaMicros; totalIssueValue += -ledger.valueDeltaKopecks
+    totalWipQty += wip.quantityMicros; totalWipValue += wip.valueKopecks
+  }
+  const allWip = await root.workshopWipMovement.findMany({ select: { warehouseTransactionId: true } })
+  assert(allWip.length === productionOuts.length && totalIssueQty === totalWipQty && totalIssueValue === totalWipValue, 'global WIP total equals ISSUE ledger total and has no orphan rows')
+  console.log('EXTRA_WIP_EQUALS_ISSUE_LEDGER_RECONCILIATION_PASS')
+
+  console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
+  console.log('FIN_B3_WIP_DB PASS')
+}
+
+main().catch(error => { console.error('FIN_B3_WIP_DB FAIL', error?.stack || error); process.exitCode = 1 }).finally(async () => {
+  try { await root.$disconnect() } catch {}
+  try { await disconnectPrisma() } catch {}
+})

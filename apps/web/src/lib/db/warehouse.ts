@@ -18,6 +18,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { lockBom, lockBomRows } from './bom-guard';
 import { postInventoryIssue, postInventoryReceipt, preclaimInventoryMovement } from './inventory-valuation';
+import { postWorkshopWipIssue } from './workshop-wip';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -291,6 +292,7 @@ export class WarehouseRepository {
     })).digest('hex') : null;
 
     if(input.productionId&&(input.type!=='out'||!input.bomItemId))throw new ValidationError('Наряд допустим только при списании по спецификации.');
+    if(input.type==='out'&&input.productionId&&!context?.actorId)throw new ValidationError('Для передачи в производство требуется исполнитель.');
     if ((receipt || deliveryReceipt) && (input.type !== 'in' || !input.bomItemId || !existingTx || (receipt && deliveryReceipt))) {
       throw new ValidationError('Некорректная трассировка прихода.');
     }
@@ -307,7 +309,16 @@ export class WarehouseRepository {
         const entryKey=context.valuation?.entryKey??context.idempotencyKey??`warehouse:${transactionId}`;
         if(input.type==='in'&&context.valuation?.valueKopecks===undefined)throw new ValidationError('Для прихода активного стоимостного учёта укажите подтверждённую стоимость.');
         valuationPreclaim=await preclaimInventoryMovement(tx,{kind:input.type==='in'?'RECEIPT':'ISSUE',warehouseItemId:itemId,warehouseTransactionId:transactionId,actorId:context.actorId,entryKey,valueKopecks:input.type==='in'?context.valuation?.valueKopecks:undefined,businessDate:context.valuation?.businessDate??effectiveDate});
-        if(valuationPreclaim.replay){const prior=await tx.warehouseTransaction.findUnique({where:{id:String(valuationPreclaim.result?.warehouseTransactionId)}});const current=await tx.warehouseItem.findUnique({where:{id:itemId}});if(prior&&current)return {item:current,transaction:prior};throw new ConflictError('Повтор стоимостной складской команды не найден.');}
+        if(valuationPreclaim.replay){
+          const prior=await tx.warehouseTransaction.findUnique({where:{id:String(valuationPreclaim.result?.warehouseTransactionId)}});
+          const current=await tx.warehouseItem.findUnique({where:{id:itemId}});
+          if(!prior||!current)throw new ConflictError('Повтор стоимостной складской команды не найден.');
+          if(context?.idempotencyKey){
+            const record=await tx.warehouseOperationIdempotency.findUnique({where:{actorId_operation_idempotencyKey:{actorId:context.actorId!,operation:WAREHOUSE_OPERATION,idempotencyKey:context.idempotencyKey}}});
+            if(!record||record.requestHash!==requestHash||record.transactionId!==prior.id)throw new ConflictError('Ключ идемпотентности уже использован с другим содержимым операции.');
+          }
+          return {item:current,transaction:prior};
+        }
       }
       if(valuationPreclaim&&(!activeValuation||(input.type!=='in'&&input.type!=='out')))throw new ConflictError('Предзаявленная стоимостная команда не соответствует операции.');
       await context?.authorizeObject?.(tx);
@@ -323,6 +334,7 @@ export class WarehouseRepository {
         return { item, transaction };
       };
       const earlyReplay = await readReplay(); if (earlyReplay) return earlyReplay;
+      if(input.type==='out'&&input.productionId&&!activeValuation)throw new ConflictError('Для передачи в производство активируйте стоимостной учёт складской позиции (B1 OPENING).');
       // Serialize all BOM-linked issues across stock cards on the same
       // BOM lock used by obligation triggers; recheck write authorization
       // inside the transaction. Production lock precedes project lock.
@@ -481,7 +493,10 @@ export class WarehouseRepository {
       });
       if(valuationPreclaim){
         if(input.type==='in')await postInventoryReceipt(tx,{warehouseItemId:itemId,warehouseTransactionId:transaction.id,actorId:context!.actorId,entryKey:context!.valuation?.entryKey??context!.idempotencyKey??`warehouse:${transactionId}`,valueKopecks:context!.valuation!.valueKopecks!,businessDate:context!.valuation?.businessDate??effectiveDate,preclaim:valuationPreclaim});
-        else await postInventoryIssue(tx,{warehouseItemId:itemId,warehouseTransactionId:transaction.id,actorId:context!.actorId,entryKey:context!.valuation?.entryKey??context!.idempotencyKey??`warehouse:${transactionId}`,businessDate:context!.valuation?.businessDate??effectiveDate,preclaim:valuationPreclaim});
+        else {
+          const issue=await postInventoryIssue(tx,{warehouseItemId:itemId,warehouseTransactionId:transaction.id,actorId:context!.actorId,entryKey:context!.valuation?.entryKey??context!.idempotencyKey??`warehouse:${transactionId}`,businessDate:context!.valuation?.businessDate??effectiveDate,preclaim:valuationPreclaim});
+          if(input.productionId)await postWorkshopWipIssue(tx,{warehouseTransactionId:transaction.id,inventoryValuationLedgerId:issue.ledgerId,actorId:context!.actorId});
+        }
       }
       if (context?.idempotencyKey) {
         await tx.warehouseOperationIdempotency.create({ data: {

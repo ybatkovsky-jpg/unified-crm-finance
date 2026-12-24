@@ -3,6 +3,7 @@ import { prisma } from './prisma'
 import { freshProductionActor } from './production-lifecycle'
 import { productionActionScope } from '@/lib/auth/production-actions'
 import { assertCancellableProductionStatus, assertCancellationReplay, ProductionCancellationError, type ProductionCancellationCommand } from './production-cancellation-policy'
+import { hasPositiveProductionWip } from './workshop-wip'
 
 type Tx = Prisma.TransactionClient
 export interface CancelProductionInput {
@@ -78,6 +79,7 @@ async function cancelTx(tx: Tx, input: CancelProductionInput, deps: ProductionCa
   const used = await tx.productionCancellation.findUnique({where:{actorId_idempotencyKey:{actorId,idempotencyKey:command.idempotencyKey}}})
   if (used) throw new ProductionCancellationError(409,'Ключ отмены уже использован.')
   if (project.status === 'completed') throw new ProductionCancellationError(409,'Нельзя отменить наряд закрытого заказа.')
+  if (await hasPositiveProductionWip(tx, productionId)) throw new ProductionCancellationError(409,'Нельзя отменить наряд с положительным НЗП: сначала оформите возврат или списание материалов.')
   assertCancellableProductionStatus(production.status)
   const context = { productionId, projectId: production.projectId, actorId, operation: 'cancel' as const }
   await deps.setHistoryContext(tx, context)

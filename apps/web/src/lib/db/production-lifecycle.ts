@@ -18,6 +18,7 @@ import {productionActionScope,permitsProductionAction,productionPatchRequiredAct
 import {requireSectionWrite} from '@/lib/auth/permissions'
 import {NextResponse} from 'next/server'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
+import { hasPositiveProductionWip } from './workshop-wip'
 
 export class AccessError extends Error {constructor(public status:number){super(status===401?'Войдите в систему.':'Наряд вам недоступен.')}}
 export function productionActor(actor:SessionUser|null):SessionUser{
@@ -187,8 +188,9 @@ export async function deleteProduction(id:string,actor:SessionUser){
    {assigneeId:{not:null}},{notes:{not:null}},{delayReason:{not:null}},{customReason:{not:null}},{expectedCompletionDate:{not:null}}
  ]},select:{id:true}})||await tx.productionMail.findFirst({where:{productionId:id},select:{id:true}}))
    throw new ConflictError('По наряду уже есть история.')
- if(await tx.warehouseReservation.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть история резервирования.')
- if(await tx.warehouseTransaction.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть складские списания.')
+  if(await tx.warehouseReservation.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть история резервирования.')
+  if(await tx.warehouseTransaction.findFirst({where:{productionId:id},select:{id:true}}))throw new ConflictError('По наряду есть складские списания.')
+  if(await hasPositiveProductionWip(tx,id))throw new ConflictError('По наряду есть положительный НЗП; удаление недоступно.')
  await productionContext(tx,actor.id,'delete')
  return tx.production.update({where:{id},data:{deletedAt:new Date()}})
  })

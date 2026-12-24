@@ -1,0 +1,181 @@
+import { PrismaClient } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
+import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
+import { disconnectPrisma } from '@/lib/db/prisma'
+import { productionContext } from '@/lib/db/production-history'
+import { warehouse } from '@/lib/db/warehouse'
+
+const root = new PrismaClient()
+const baseUrl = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3187').replace(/\/$/, '')
+const RUN = process.env.HTTP_SMOKE_RUN || `b3c-${Date.now()}`
+const now = new Date()
+const M = 1_000_000n
+function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`B3_CANCEL_HTTP_ASSERT: ${m}`) }
+async function readJson(response: Response) {
+  const text = await response.text()
+  try { return JSON.parse(text) } catch { return { raw: text.slice(0, 500) } }
+}
+function sessionCookie(headers: Headers) {
+  const raw = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie?.() ?? [headers.get('set-cookie') || '']
+  const cookie = raw.flatMap(value => value.split(/,(?=\s*pro_session=)/)).find(value => value.trim().startsWith('pro_session='))
+  assert(cookie, 'login returns pro_session cookie')
+  return cookie.split(';')[0].trim()
+}
+
+async function main() {
+  const admin = await root.user.findUniqueOrThrow({
+    where: { email: 'admin@local' },
+    include: { UserRole: { select: { Role: { select: { code: true } } } } },
+  })
+  assert(admin.UserRole.some(row => row.Role.code === 'admin'), 'seeded admin has admin DB role')
+  const actor: any = { id: admin.id, email: admin.email, name: admin.name, roleCodes: ['admin'], isActive: true }
+  const login = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'admin@local', password: 'admin123' }),
+  })
+  assert(login.status === 200, `real HTTP login succeeds (${login.status})`)
+  const cookie = sessionCookie(login.headers)
+  console.log('B3_CANCEL_HTTP_LOGIN_OK')
+
+  const contactId = `${RUN}-contact`, contractId = `${RUN}-contract`, projectId = `${RUN}-project`
+  await root.contact.create({ data: { id: contactId, type: 'company', companyName: 'B3 cancel customer', updatedAt: now } })
+  await root.contract.create({ data: { id: contractId, number: `B3C-${RUN}`, contactId, title: 'B3 cancel', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: projectId, externalNumber: `B3C-${RUN}`, name: 'B3 cancel verify', contractId, contactId, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
+  const bomId = `${RUN}-bom`
+  await root.bOM.create({ data: { id: bomId, projectId, status: 'draft', updatedAt: now } })
+  let rowNumber = 0
+  async function addMaterial(tag: string, openingValueKopecks = 400_000n) {
+    const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3C-${RUN}-${tag}`.slice(0, 80), name = `B3 cancel material ${RUN} ${tag}`.slice(0, 120)
+    await root.bOMItem.create({ data: { id: partId, bomId, rowNumber: ++rowNumber, name, article, quantity: 4, unit: 'шт', price: 999, isFromWarehouse: true, updatedAt: now } })
+    await root.warehouseItem.create({ data: { id: stockId, name, article, unit: 'шт', quantity: 4, reservedQty: 0, availableQty: 4, updatedAt: now } })
+    await root.$transaction(tx => initializeInventoryValuation(tx as any, { warehouseItemId: stockId, actorId: actor.id, entryKey: `${RUN}-${tag}-opening`, quantityMicros: 4n * M, valueKopecks: openingValueKopecks, businessDate: now }))
+    return { partId, stockId }
+  }
+  async function addProduction(tag: string, item?: { partId: string }) {
+    const id = `${RUN}-${tag}-prod`
+    await root.$transaction(async tx => {
+      await productionContext(tx as any, actor.id, 'create')
+      await tx.production.create({ data: { id, projectId, title: `B3 cancel ${tag}`, status: item ? 'planning' : 'active', materialMode: 'our_materials', materialsReceivedAt: now, progress: 0, updatedAt: now } })
+      if (item) {
+        await tx.productionMaterialAllocation.create({ data: { productionId: id, bomItemId: item.partId, quantityMicros: 4n * M, createdBy: actor.id, updatedBy: actor.id } })
+        await productionContext(tx as any, actor.id, 'update')
+        await tx.production.update({ where: { id }, data: { status: 'active', updatedAt: now } })
+      }
+    })
+    return id
+  }
+  async function reserve(prodId: string, item: { partId: string; stockId: string }, qty: number) {
+    const reservationId = randomUUID()
+    await root.$transaction(async tx => {
+      await tx.warehouseReservation.create({ data: { id: reservationId, warehouseItemId: item.stockId, bomItemId: item.partId, projectId, productionId: prodId, source: 'production', quantity: qty, remaining: 0, createdBy: actor.id, reason: 'B3 cancel smoke reserve' } })
+      await warehouse.applyTransaction(item.stockId, { type: 'reserve', quantity: qty, bomItemId: item.partId, reservationId, notes: 'B3 cancel smoke reserve' }, tx as any)
+      await tx.warehouseReservation.update({ where: { id: reservationId }, data: { remaining: qty } })
+    })
+    return reservationId
+  }
+  async function issueHttp(prodId: string, item: { partId: string; stockId: string }, qty: number, key: string) {
+    const response = await fetch(`${baseUrl}/api/warehouse/${item.stockId}/transactions`, {
+      method: 'POST', headers: { 'content-type': 'application/json', cookie, 'idempotency-key': key },
+      body: JSON.stringify({ type: 'out', quantity: qty, bomItemId: item.partId, productionId: prodId, notes: 'B3 cancel HTTP issue' }),
+    })
+    return { response, body: await readJson(response) }
+  }
+  async function cancelHttp(prodId: string, key: string) {
+    const response = await fetch(`${baseUrl}/api/productions/${prodId}/cancel`, {
+      method: 'POST', headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ reason: 'FIN-B3 cancel smoke', idempotencyKey: key }),
+    })
+    return { response, body: await readJson(response) }
+  }
+  async function wipCount(prodId: string) {
+    return root.workshopWipMovement.count({ where: { productionId: prodId } })
+  }
+
+  // WIP-16/17 order transfer -> cancel: positive WIP blocks cancellation.
+  const matA = await addMaterial('a')
+  const prodA = await addProduction('a', matA)
+  await reserve(prodA, matA, 2)
+  // Use a production reservation without input.reservationId; warehouse links it by productionId/bomItemId and consumes own reservation rows.
+  const issueA = await issueHttp(prodA, matA, 1, `${RUN}-A-issue-0001`)
+  assert(issueA.response.status === 201 && await wipCount(prodA) === 1, `HTTP issue creates WIP (${issueA.response.status})`)
+  const cancelA = await cancelHttp(prodA, `${RUN}-A-cancel-0001`)
+  assert(cancelA.response.status === 409 && String(cancelA.body?.message || '').includes('НЗП'), 'HTTP cancel with positive WIP is rejected')
+  assert((await root.production.findUniqueOrThrow({ where: { id: prodA } })).status === 'active' && await wipCount(prodA) === 1, 'blocked cancel leaves production active and WIP intact')
+  console.log('WIP16_POSITIVE_WIP_CANCEL_BLOCKED_PASS')
+  console.log('WIP17_TRANSFER_THEN_CANCEL_PASS')
+
+  // WIP-16 zero WIP cancel allowed.
+  const prodZero = await addProduction('zero')
+  const cancelZero = await cancelHttp(prodZero, `${RUN}-zero-cancel-0001`)
+  assert(cancelZero.response.status === 200 && cancelZero.body?.status === 'cancelled' && await wipCount(prodZero) === 0, 'HTTP cancel with zero WIP is allowed')
+  console.log('WIP16_ZERO_WIP_CANCEL_ALLOWED_PASS')
+
+  // WIP-16 zero-value WIP with positive quantity must still block cancellation.
+  const matE = await addMaterial('e', 0n)
+  const prodE = await addProduction('e', matE)
+  await reserve(prodE, matE, 2)
+  const issueE = await issueHttp(prodE, matE, 1, `${RUN}-E-zero-value-issue-0001`)
+  assert(issueE.response.status === 201 && await wipCount(prodE) === 1, 'HTTP zero-value material issue creates WIP with positive quantity')
+  const wipE = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: prodE } })
+  assert(wipE.quantityMicros === M && wipE.valueKopecks === 0n, 'zero-value WIP has positive quantity and zero value')
+  const cancelE = await cancelHttp(prodE, `${RUN}-E-zero-value-cancel-0001`)
+  assert(cancelE.response.status === 409 && String(cancelE.body?.message || '').includes('НЗП'), 'HTTP cancel is blocked by zero-value WIP when quantity is positive')
+  assert((await root.production.findUniqueOrThrow({ where: { id: prodE } })).status === 'active' && await wipCount(prodE) === 1, 'blocked zero-value WIP cancel leaves production active and WIP intact')
+  console.log('WIP16_ZERO_VALUE_POSITIVE_QTY_CANCEL_BLOCKED_PASS')
+
+  // WIP-17 order cancel -> transfer: cancelled production can never receive WIP.
+  const matB = await addMaterial('b')
+  const prodB = await addProduction('b', matB)
+  await reserve(prodB, matB, 2)
+  const cancelB = await cancelHttp(prodB, `${RUN}-B-cancel-0001`)
+  assert(cancelB.response.status === 200, `zero-WIP production cancels before transfer (${cancelB.response.status})`)
+  const valBBefore = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: matB.stockId } })
+  const issueAfterCancel = await issueHttp(prodB, matB, 1, `${RUN}-B-issue-0001`)
+  assert(issueAfterCancel.response.status >= 400 && issueAfterCancel.response.status !== 500, `transfer after cancel is rejected with domain error (${issueAfterCancel.response.status})`)
+  const valBAfter = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: matB.stockId } })
+  assert(valBAfter.quantityMicros === valBBefore.quantityMicros && valBAfter.valueKopecks === valBBefore.valueKopecks && await wipCount(prodB) === 0, 'transfer after cancel leaves valuation/WIP unchanged')
+  console.log('WIP17_CANCEL_THEN_TRANSFER_PASS')
+
+  // True concurrent cancel + transfer: exactly one side wins; WIP and production status stay consistent.
+  const matC = await addMaterial('c')
+  const prodC = await addProduction('c', matC)
+  await reserve(prodC, matC, 2)
+  const [issueRace, cancelRace] = await Promise.all([
+    issueHttp(prodC, matC, 1, `${RUN}-C-issue-0001`),
+    cancelHttp(prodC, `${RUN}-C-cancel-0001`),
+  ])
+  const issueOk = issueRace.response.status === 201, cancelOk = cancelRace.response.status === 200
+  assert(issueOk !== cancelOk, `concurrent race has exactly one winner: issue=${issueRace.response.status}, cancel=${cancelRace.response.status}`)
+  const prodCAfter = await root.production.findUniqueOrThrow({ where: { id: prodC } })
+  if (issueOk) {
+    assert(prodCAfter.status === 'active' && await wipCount(prodC) === 1 && cancelRace.response.status === 409, 'issue wins race: active production with one WIP row, cancel rejected')
+  } else {
+    assert(prodCAfter.status === 'cancelled' && await wipCount(prodC) === 0 && issueRace.response.status >= 400, 'cancel wins race: cancelled production with no WIP, issue rejected')
+  }
+  console.log(JSON.stringify({ raceWinner: issueOk ? 'transfer' : 'cancel', issueStatus: issueRace.response.status, cancelStatus: cancelRace.response.status }))
+  console.log('WIP17_CONCURRENT_RACE_SAFE_PASS')
+
+  // Second concurrent race with cancel already in flight first: exercise the opposite Production-lock winner.
+  const matD = await addMaterial('d')
+  const prodD = await addProduction('d', matD)
+  await reserve(prodD, matD, 2)
+  const cancelRaceD = cancelHttp(prodD, `${RUN}-D-cancel-0001`)
+  await new Promise(resolve => setTimeout(resolve, 40))
+  const issueRaceD = issueHttp(prodD, matD, 1, `${RUN}-D-issue-0001`)
+  const [cancelD, issueD] = await Promise.all([cancelRaceD, issueRaceD])
+  const issueOkD = issueD.response.status === 201, cancelOkD = cancelD.response.status === 200
+  assert(issueOkD !== cancelOkD, `second concurrent race has exactly one winner: issue=${issueD.response.status}, cancel=${cancelD.response.status}`)
+  const prodDAfter = await root.production.findUniqueOrThrow({ where: { id: prodD } })
+  if (issueOkD) {
+    assert(prodDAfter.status === 'active' && await wipCount(prodD) === 1 && cancelD.response.status === 409, 'second race issue winner: active production with one WIP row, cancel rejected')
+  } else {
+    assert(prodDAfter.status === 'cancelled' && await wipCount(prodD) === 0 && issueD.response.status >= 400, 'second race cancel winner: cancelled production with no WIP, issue rejected')
+  }
+  console.log(JSON.stringify({ secondRaceWinner: issueOkD ? 'transfer' : 'cancel', issueStatus: issueD.response.status, cancelStatus: cancelD.response.status }))
+  console.log('WIP17_CONCURRENT_CANCEL_FIRST_RACE_SAFE_PASS')
+  console.log('FIN_B3_CANCEL_HTTP PASS')
+}
+
+main().catch(error => { console.error('FIN_B3_CANCEL_HTTP FAIL', error?.stack || error); process.exitCode = 1 }).finally(async () => {
+  try { await root.$disconnect() } catch {}
+  try { await disconnectPrisma() } catch {}
+})
