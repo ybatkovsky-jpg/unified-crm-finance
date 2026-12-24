@@ -90,7 +90,7 @@ async function before() {
 
 async function after() {
   const snapshot = JSON.parse(readFileSync(snapshotFile, 'utf8')) as { run: string; ids: Record<string, string>; issue: { wtId: string; ledgerId: string; wipId: string }; counts: Record<string, string> }
-  assert(await migrationCount() === 102, 'upgrade must end with exactly 102 applied migrations')
+  assert(await migrationCount() === 103, 'upgrade must end with exactly 103 applied migrations')
   const counts = await tableCounts()
   for (const [table, beforeCount] of Object.entries(snapshot.counts)) {
     if (table === '_prisma_migrations') continue
@@ -117,7 +117,7 @@ async function after() {
   assert(valuationErr.includes('FIN_INVENTORY_VALUATION_IDENTITY_IMMUTABLE'), `post-upgrade valuation identity update rejected (${valuationErr})`)
   const afterWip = await root.workshopWipMovement.findUniqueOrThrow({ where: { id: snapshot.issue.wipId } })
   assert(afterWip.quantityMicros === M && afterWip.valueKopecks === 100_000n, 'rejected post-upgrade mutations leave existing ISSUE row unchanged')
-  console.log(JSON.stringify({ phase: 'after', migrations: 102, preservedTables: Object.keys(snapshot.counts).length - 1, existingIssueRows: counts.WorkshopWipMovement, operationRows: counts.WorkshopWipOperation }))
+  console.log(JSON.stringify({ phase: 'after', migrations: 103, preservedTables: Object.keys(snapshot.counts).length - 1, existingIssueRows: counts.WorkshopWipMovement, operationRows: counts.WorkshopWipOperation }))
   console.log('B4_UPGRADE_98_100_EXISTING_ISSUE_PRESERVED_PASS')
   console.log('FIN_B4_UPGRADE_98_100 PASS')
 }
