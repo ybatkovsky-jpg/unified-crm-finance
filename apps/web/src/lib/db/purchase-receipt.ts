@@ -129,5 +129,5 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
       return result
     }
     throw new ConflictError('Для частичной приёмки активируйте стоимостной учёт складской позиции (B1 OPENING).')
-  },{isolationLevel:'ReadCommitted'})
+  },{isolationLevel:'ReadCommitted',timeout:20000,maxWait:10000})
 }
