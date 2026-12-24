@@ -4,6 +4,7 @@ import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { productionContext } from '@/lib/db/production-history'
 import { warehouse } from '@/lib/db/warehouse'
+import { hashPassword } from '@/lib/auth/password'
 
 const root = new PrismaClient(process.env.HTTP_SMOKE_ADMIN_DATABASE_URL ? { datasources: { db: { url: process.env.HTTP_SMOKE_ADMIN_DATABASE_URL } } } : undefined)
 const baseUrl = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3187').replace(/\/$/, '')
@@ -275,6 +276,37 @@ async function main() {
   const negCount = await root.workshopWipOperation.count({ where: { idempotencyKey: { in: [`${RUN}-WCR20-unknown-prod`, `${RUN}-WCR20-wrong-source`, `${RUN}-WCR20-wrong-material`, `${RUN}-WCR20-forged-approver`] } } })
   assert(negCount === 0, 'WCR-20 rejected requests create no WIP operation')
   console.log('WCR20_REAL_HTTP_UNKNOWN_PRODUCTION_WRONG_SOURCE_MATERIAL_APPROVEDBY_REJECTED_PASS')
+
+  // T07/WCR20: storekeeper may issue/consume but cannot approve SCRAP/WRITE_OFF (no canRecordFinance).
+  const skEmail = `${RUN}-storekeeper@local`, skPass = 'Temp-storekeeper-123!'
+  const skRole = await root.role.findUniqueOrThrow({ where: { code: 'storekeeper' } })
+  const skId = `${RUN}-storekeeper`
+  await root.user.create({ data: { id: skId, email: skEmail, name: 'WIP storekeeper', passwordHash: await hashPassword(skPass), updatedAt: now } })
+  await root.userRole.create({ data: { userId: skId, roleId: skRole.id } })
+  const skLogin = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: skEmail, password: skPass }) })
+  assert(skLogin.status === 200, 'T07 storekeeper login succeeds')
+  const skCookie = sessionCookie(skLogin.headers)
+  const skPost = (body: any, key: string) => fetch(`${baseUrl}/api/productions/${b4prod}/wip-outflows`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: skCookie, 'idempotency-key': key }, body: JSON.stringify(body) })
+  const skConsume = await skPost({ kind: 'CONSUMPTION', sourceIssueMovementId: b4wip.id, quantity: 0.05 }, `${RUN}-T07-storekeeper-consume-0001`)
+  assert(skConsume.status === 200, `T07 storekeeper ordinary consumption allowed (${skConsume.status})`)
+  for (const kind of ['SCRAP', 'WRITE_OFF']) {
+    const denied = await skPost({ kind, sourceIssueMovementId: b4wip.id, quantity: 0.01, reason: 'T07 should be denied', approvedBy: skId }, `${RUN}-T07-storekeeper-${kind}-0001`)
+    assert(denied.status === 403, `T07 storekeeper ${kind} denied without finance authority (${denied.status})`)
+  }
+  const t07OpCount = await root.workshopWipOperation.count({ where: { actorId: skId, kind: { in: ['SCRAP', 'WRITE_OFF'] } } })
+  assert(t07OpCount === 0, 'T07 denied storekeeper scrap/write-off creates no operation')
+  console.log('T07_STOREKEEPER_CONSUMPTION_ALLOWED_SCRAP_WRITEOFF_DENIED_PASS')
+
+  // T05/WCR32: replay after revoking the actor access is rejected without register changes.
+  const t05CountsBefore = { operations: await root.workshopWipOperation.count(), movements: await root.workshopWipMovement.count(), commands: await root.financialCommand.count(), costs: await root.costEvent.count() }
+  const t05lotBefore = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: b4wip.id } })
+  await root.user.update({ where: { id: skId }, data: { isActive: false } })
+  const t05Replay = await skPost({ kind: 'CONSUMPTION', sourceIssueMovementId: b4wip.id, quantity: 0.05 }, `${RUN}-T07-storekeeper-consume-0001`)
+  assert(t05Replay.status === 401 || t05Replay.status === 403, `T05 revoked actor replay rejected (${t05Replay.status})`)
+  const t05CountsAfter = { operations: await root.workshopWipOperation.count(), movements: await root.workshopWipMovement.count(), commands: await root.financialCommand.count(), costs: await root.costEvent.count() }
+  const t05lotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: b4wip.id } })
+  assert(JSON.stringify(t05CountsAfter) === JSON.stringify(t05CountsBefore) && t05lotAfter.remainingQuantityMicros === t05lotBefore.remainingQuantityMicros && t05lotAfter.remainingValueKopecks === t05lotBefore.remainingValueKopecks, 'T05 revoked replay leaves operation/movement/command/cost counts and lot unchanged')
+  console.log('T05_WCR32_B4_REPLAY_AFTER_ACCESS_REVOKED_REJECTED_NO_REGISTER_CHANGE_PASS')
 
   // FINAL-01: valuation-preclaim replay must not bypass live object authorization.
   const matF = await addMaterial('f')
