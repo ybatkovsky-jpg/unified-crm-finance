@@ -1,9 +1,9 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224155144_14", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224160032_14", schema "public" at "localhost:5432"
 
-108 migrations found in prisma/migrations
+109 migrations found in prisma/migrations
 
 Applying migration `20260628114415_init_postgres`
 Applying migration `20260629062541_add_dealhistory_relations`
@@ -113,6 +113,7 @@ Applying migration `20261224230000_performer_payout_reverse_and_race_guard`
 Applying migration `20261224240000_finance_credit_documents`
 Applying migration `20261224250000_finance_credit_integrity_hardening`
 Applying migration `20261224260000_finance_credit_lock_and_command_identity`
+Applying migration `20261224270000_cashflow_plan_offsets`
 
 The following migration(s) have been applied:
 
@@ -333,11 +334,13 @@ migrations/
     └─ migration.sql
   └─ 20261224260000_finance_credit_lock_and_command_identity/
     └─ migration.sql
+  └─ 20261224270000_cashflow_plan_offsets/
+    └─ migration.sql
       
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-b5-release-db-verify.ts
-B5_2_DB_VERIFY START run=b6b5-20261224155144
+B5_2_DB_VERIFY START run=b6b5-20261224160032
 B5_2_G03_MULTIPLE_ALLOCATIONS_RELEASE_OWN_COSTS_PASS
 B5_2_G05_REPEAT_SIGN_NO_DUPLICATE_RECOGNITION_PASS
 B5_2_G09_FULLY_REVERSED_PRE_SIGN_WIP_RELEASES_NOTHING_PASS
@@ -356,4 +359,4 @@ B5_2_G06_CLOSED_PERIOD_FULL_ROLLBACK_REOPEN_SIGN_ONCE_PASS
 B5_2_G08_CONTROL_ORACLE_REVENUE500000_COST240000_GROSS260000_MARGIN52_PAYMENT_NO_RECOST_PASS
 FIN_B5_2_DB PASS
 
-[PASS] fin-b5-release-db-verify exit=0 duration_ms=12700
+[PASS] fin-b5-release-db-verify exit=0 duration_ms=18718

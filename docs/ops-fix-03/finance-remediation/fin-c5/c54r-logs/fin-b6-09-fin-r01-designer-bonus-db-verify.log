@@ -1,9 +1,9 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224155144_9", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224160032_9", schema "public" at "localhost:5432"
 
-108 migrations found in prisma/migrations
+109 migrations found in prisma/migrations
 
 Applying migration `20260628114415_init_postgres`
 Applying migration `20260629062541_add_dealhistory_relations`
@@ -113,6 +113,7 @@ Applying migration `20261224230000_performer_payout_reverse_and_race_guard`
 Applying migration `20261224240000_finance_credit_documents`
 Applying migration `20261224250000_finance_credit_integrity_hardening`
 Applying migration `20261224260000_finance_credit_lock_and_command_identity`
+Applying migration `20261224270000_cashflow_plan_offsets`
 
 The following migration(s) have been applied:
 
@@ -333,11 +334,13 @@ migrations/
     └─ migration.sql
   └─ 20261224260000_finance_credit_lock_and_command_identity/
     └─ migration.sql
+  └─ 20261224270000_cashflow_plan_offsets/
+    └─ migration.sql
       
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-r01-designer-bonus-db-verify.ts
-BONUS_DB_VERIFY START run=b6bonus-20261224155144
+BONUS_DB_VERIFY START run=b6bonus-20261224160032
 BONUS_PASS BONUS-00 payment after fully signed coverage automatically earns OPEN liability without settlement :: recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only; qualification frozen amount/performer/date/proof, UPDATE rejected
 BONUS_PASS BONUS-00b signed final act with full payment already received automatically earns OPEN liability :: acceptanceActs.sign hook auto-earned after coverage met: pending bonus, COGS5000, OPEN outstanding5000 ACCRUE only
 BONUS_PASS BONUS-00c earned right survives revenue reversal/refund evidence and markPaid only settles it (EARN-02) :: after earned: revenue reversed, income soft-deleted; markPaid still settles OPEN obligation without new expense
@@ -346,7 +349,7 @@ BONUS_PASS BONUS-00e earned bonus in multi-allocation project is direct project 
 BONUS_PASS BONUS-00f transactional outbox rows from auto hooks are drained to PROCESSED :: rows=2 PROCESSED; sign and payment topics present
 BONUS_PASS BONUS-00g failed outbox item stays PENDING with attempts/lastError and succeeds on retry :: failure kept task PENDING attempts1 lastError; corrected payload retried PROCESSED attempts2
 BONUS_PASS BONUS-00h qualification freezes bonus; manual earn works after revenue reversal/refund before accrual :: qualification froze amount(upsert60 rejected); unposted qualification blocked period close; after reversal+soft-deleted income manual earn accrued frozen5000 at qualifiedAt; then period close succeeded and reopened for remaining tests
-BONUS_PASS BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout :: event=a9d93991 COGS10000; pending; liability OPEN outstanding10000; ledger ACCRUE+10000 only
+BONUS_PASS BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout :: event=8d18013d COGS10000; pending; liability OPEN outstanding10000; ledger ACCRUE+10000 only
 BONUS_PASS BONUS-01b markPaid after earn settles OPEN liability without second expense :: event still1 COGS10000; liability SETTLED0; ledger ACCRUE+10000/SETTLE−10000; settlement command POSTED
 BONUS_PASS BONUS-02 repeat markPaid idempotent no duplicate cost :: cost events remain1
 BONUS_PASS BONUS-03 FREEZE-04: revenue reversal does NOT auto reverse designer bonus cost/WIP :: revenue0; bonus COGS10000 retained; WIP0
@@ -358,8 +361,8 @@ BONUS_PASS BONUS-08 hardened ledger rejects UPDATE and DELETE at database level 
 BONUS_PASS BONUS-09 same external settlement key on a different liability is independent (FINAL-03) :: same requestKey used on second liability settles5000 outstanding5000 without touching first
 BONUS_DB_VERIFY SUMMARY pass=18 fail=0
 [finance] designer bonus outbox item failed {
-  id: 'b6bonus-20261224155144-outbox-retry-test',
+  id: 'b6bonus-20261224160032-outbox-retry-test',
   message: 'Invalid designer-bonus outbox payload'
 }
 
-[PASS] fin-r01-designer-bonus-db-verify exit=0 duration_ms=9441
+[PASS] fin-r01-designer-bonus-db-verify exit=0 duration_ms=13784

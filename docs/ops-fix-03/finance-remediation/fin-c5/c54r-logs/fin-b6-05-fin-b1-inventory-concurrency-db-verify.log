@@ -1,9 +1,9 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224155144_5", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224160032_5", schema "public" at "localhost:5432"
 
-108 migrations found in prisma/migrations
+109 migrations found in prisma/migrations
 
 Applying migration `20260628114415_init_postgres`
 Applying migration `20260629062541_add_dealhistory_relations`
@@ -113,6 +113,7 @@ Applying migration `20261224230000_performer_payout_reverse_and_race_guard`
 Applying migration `20261224240000_finance_credit_documents`
 Applying migration `20261224250000_finance_credit_integrity_hardening`
 Applying migration `20261224260000_finance_credit_lock_and_command_identity`
+Applying migration `20261224270000_cashflow_plan_offsets`
 
 The following migration(s) have been applied:
 
@@ -333,6 +334,8 @@ migrations/
     └─ migration.sql
   └─ 20261224260000_finance_credit_lock_and_command_identity/
     └─ migration.sql
+  └─ 20261224270000_cashflow_plan_offsets/
+    └─ migration.sql
       
 All migrations have been successfully applied.
 
@@ -346,8 +349,8 @@ D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\inventory-valuation.ts
   18   if(previous){if(previous.requestHash!==requestHash||previous.actorId!==actorId||previous.commandType!==`INVENTORY_${kind}`||previous.scopeKind!=='GLOBAL'||previous.scopeId!==itemId)throw new ConflictError('Ключ идемпотентности уже использован с другими параметрами складской оценки.');if(previous.status!=='POSTED')throw new ConflictError('Складская оценка ещё выполняется.');return {key,replay:true,result:previous.resultJson as any}}
 → 19   await tx.financialCommand.create(
 Unique constraint failed on the fields: (`idempotencyKey`)
-{"run":"invconc-1798127547314","receiptsFulfilled":2,"quantityMicros":"80000000","valueKopecks":"5333333","concurrentIssuesFulfilled":1,"rejected":1,"reserveValuationUnchanged":true,"mixedFinalQuantityMicros":"70000000","mixedFinalValueKopecks":"5333333","sameKeyConcurrentFulfilled":2,"sameKeyFinalQuantity":"80000000","sameKeyFinalValue":"6333333","ledgerRows":7,"inProgress":0}
+{"run":"invconc-1798128095376","receiptsFulfilled":2,"quantityMicros":"80000000","valueKopecks":"5333333","concurrentIssuesFulfilled":1,"rejected":1,"reserveValuationUnchanged":true,"mixedFinalQuantityMicros":"70000000","mixedFinalValueKopecks":"5133333","sameKeyConcurrentFulfilled":2,"sameKeyFinalQuantity":"80000000","sameKeyFinalValue":"6133333","ledgerRows":7,"inProgress":0}
 FIN_B1_INV_CONCURRENCY PASS
 EXPECTED_ONE_REJECT Insufficient available stock: have 80, need 100
 
-[PASS] fin-b1-inventory-concurrency-db-verify exit=0 duration_ms=8029
+[PASS] fin-b1-inventory-concurrency-db-verify exit=0 duration_ms=14110

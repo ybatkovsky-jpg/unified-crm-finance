@@ -1,9 +1,9 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224155144_13", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224160032_13", schema "public" at "localhost:5432"
 
-108 migrations found in prisma/migrations
+109 migrations found in prisma/migrations
 
 Applying migration `20260628114415_init_postgres`
 Applying migration `20260629062541_add_dealhistory_relations`
@@ -113,6 +113,7 @@ Applying migration `20261224230000_performer_payout_reverse_and_race_guard`
 Applying migration `20261224240000_finance_credit_documents`
 Applying migration `20261224250000_finance_credit_integrity_hardening`
 Applying migration `20261224260000_finance_credit_lock_and_command_identity`
+Applying migration `20261224270000_cashflow_plan_offsets`
 
 The following migration(s) have been applied:
 
@@ -333,6 +334,8 @@ migrations/
     └─ migration.sql
   └─ 20261224260000_finance_credit_lock_and_command_identity/
     └─ migration.sql
+  └─ 20261224270000_cashflow_plan_offsets/
+    └─ migration.sql
       
 All migrations have been successfully applied.
 
@@ -442,7 +445,7 @@ T14_23A_23B_FORGED_RETURN_WRONG_WAREHOUSE_AND_BOM_REJECTED_NO_CHANGE_PASS
 B5_2_G01_MULTI_SLICE_CONSUMPTION_SIGN_RELEASE_PASS
 B5_2_G02_UNALLOCATED_WIP_REMAINS_WIP_PASS
 B5_2_G04_ALLOCATED_SCRAP_WRITEOFF_CLASS_PRESERVED_RELEASED_PASS
-{"run":"fin-b3-wip-db-verify_20261224155144","wipRows":96,"wipValueKopecks":"5779906"}
+{"run":"fin-b3-wip-db-verify_20261224160032","wipRows":96,"wipValueKopecks":"5779906"}
 FIN_B3_WIP_DB PASS
 
-[PASS] fin-b3-wip-db-verify exit=0 duration_ms=18096
+[PASS] fin-b3-wip-db-verify exit=0 duration_ms=25633

@@ -1,9 +1,9 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224155144_1", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224160032_1", schema "public" at "localhost:5432"
 
-108 migrations found in prisma/migrations
+109 migrations found in prisma/migrations
 
 Applying migration `20260628114415_init_postgres`
 Applying migration `20260629062541_add_dealhistory_relations`
@@ -113,6 +113,7 @@ Applying migration `20261224230000_performer_payout_reverse_and_race_guard`
 Applying migration `20261224240000_finance_credit_documents`
 Applying migration `20261224250000_finance_credit_integrity_hardening`
 Applying migration `20261224260000_finance_credit_lock_and_command_identity`
+Applying migration `20261224270000_cashflow_plan_offsets`
 
 The following migration(s) have been applied:
 
@@ -333,11 +334,13 @@ migrations/
     └─ migration.sql
   └─ 20261224260000_finance_credit_lock_and_command_identity/
     └─ migration.sql
+  └─ 20261224270000_cashflow_plan_offsets/
+    └─ migration.sql
       
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-a-lock-matrix-db-verify.ts
-{"run":"lock-1798127511833","lock05Fulfilled":2,"lock05Outstanding":"6000","lock05LedgerKinds":["ACCRUE","SETTLE"],"lock06Fulfilled":1,"lock06Rejected":1,"lock06Outstanding":"0","lock06Status":"SETTLED","lock06LedgerAmounts":["10000","-4000","-6000"],"inProgress":0}
+{"run":"lock-1798128042413","lock05Fulfilled":2,"lock05Outstanding":"6000","lock05LedgerKinds":["ACCRUE","SETTLE"],"lock06Fulfilled":1,"lock06Rejected":1,"lock06Outstanding":"0","lock06Status":"SETTLED","lock06LedgerAmounts":["10000","-4000","-6000"],"inProgress":0}
 FIN_A_LOCK_MATRIX_01_02_03_04_05_06_10 PASS
 
-[PASS] fin-a-lock-matrix-db-verify exit=0 duration_ms=9430
+[PASS] fin-a-lock-matrix-db-verify exit=0 duration_ms=12592
