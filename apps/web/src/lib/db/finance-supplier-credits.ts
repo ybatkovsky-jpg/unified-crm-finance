@@ -1,0 +1,94 @@
+import { randomUUID } from 'node:crypto'
+import { prisma } from './prisma'
+import { lockFinancialWriter } from './financial-lock-order'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
+import { canRecordFinance } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
+import { FinanceForbiddenError } from './finance-liability'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { NotFoundError, ValidationError, ConflictError } from './errors'
+
+type AdvanceInput = { projectId: string; counterpartyId: string; amount: number; idempotencyKey: string; date?: string | Date; description?: string; categoryId?: string }
+type InvoiceOffsetInput = { invoiceId: string; amount: number; idempotencyKey: string; description?: string }
+function kopeck(value: number) { const k = Math.round(value * 100); if (!Number.isFinite(value) || k <= 0 || Math.abs(value - k / 100) > 0.000001) throw new ValidationError('Некорректная сумма операции.'); return k }
+async function scopeFresh(tx: any, actorId: string) {
+  const fresh = await lockFreshActorForUpdate(tx, actorId)
+  if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.')
+  return fresh
+}
+
+/** FIN-C.5.4 supplier advance: one expense cash Transaction + document + credit for full amount. */
+export class FinanceSupplierCreditRepository {
+  async createAdvance(input: AdvanceInput, actorId: string) {
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
+    const amount = kopeck(input.amount), now = new Date(), date = input.date ? new Date(input.date) : now
+    if (!Number.isFinite(date.getTime())) throw new ValidationError('Некорректная дата.')
+    const commandKey = `supplier-advance:${input.projectId}:${input.idempotencyKey}`, requestHash = `supplier-advance:${input.projectId}:${input.counterpartyId}:${amount}:${input.date ? date.toISOString() : 'SERVER_NOW'}:${input.description ?? ''}:${input.categoryId ?? ''}`
+    return prisma.$transaction(async extended => {
+      const tx = extended as any, fresh = await scopeFresh(tx, actorId)
+      await lockFinancialWriter(tx)
+      const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+      if (prior) {
+        if (prior.commandType !== 'SUPPLIER_ADVANCE' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
+        if (!canViewAllProjects(fresh.roleCodes) && !await tx.project.findFirst({ where: { id: prior.projectId ?? '', managerId: fresh.id, deletedAt: null }, select: { id: true } })) throw new FinanceForbiddenError('Проект вне области доступа.')
+        const saved = await tx.transaction.findUniqueOrThrow({ where: { id: prior.resultId! } }), doc = await tx.financeCashDocument.findUniqueOrThrow({ where: { transactionId: saved.id } }), credit = await tx.financeCredit.findUniqueOrThrow({ where: { sourceCashDocumentId: doc.id } })
+        return { replay: true, transactionId: saved.id, cashDocumentId: doc.id, creditId: credit.id, remainingKopecks: credit.remainingKopecks.toString() }
+      }
+      await tx.financialCommand.create({ data: { idempotencyKey: commandKey, commandType: 'SUPPLIER_ADVANCE', actorId: fresh.id, scopeKind: 'PROJECT', scopeId: input.projectId, projectId: input.projectId, requestHash } })
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Project" WHERE id=${input.projectId} AND "deletedAt" IS NULL FOR UPDATE`
+      if (!rows.length) throw new NotFoundError('Проект не найден.')
+      if (!canViewAllProjects(fresh.roleCodes) && !await tx.project.findFirst({ where: { id: input.projectId, managerId: fresh.id }, select: { id: true } })) throw new FinanceForbiddenError('Проект вне области доступа.')
+      const supplier = await tx.counterparty.findFirst({ where: { id: input.counterpartyId, deletedAt: null }, select: { id: true } })
+      if (!supplier) throw new NotFoundError('Поставщик не найден.')
+      const category = await tx.category.findFirst({ where: { type: 'expense', isActive: true, ...(input.categoryId ? { id: input.categoryId } : {}) }, orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true } })
+      if (!category) throw new ConflictError('Нет активной расходной категории.')
+      const transactionId = randomUUID(), docId = randomUUID(), creditId = randomUUID(), period = vladivostokBusinessPeriod(date)
+      await tx.transaction.create({ data: { id: transactionId, projectId: input.projectId, counterpartyId: input.counterpartyId, categoryId: category.id, createdBy: fresh.id, date, amount: input.amount, type: 'expense', status: 'confirmed', source: 'supplier_advance', externalId: commandKey, description: input.description ?? 'Аванс поставщику', updatedAt: now } })
+      await tx.financeCashDocument.create({ data: { id: docId, transactionId, kind: 'SUPPLIER_ADVANCE', projectId: input.projectId, counterpartyId: input.counterpartyId, amountKopecks: BigInt(amount), currency: 'RUB', businessDate: period.businessDate, periodKey: period.periodKey, commandKey, createdBy: fresh.id } })
+      await tx.financeCredit.create({ data: { id: creditId, kind: 'SUPPLIER_ADVANCE', projectId: input.projectId, counterpartyId: input.counterpartyId, originalKopecks: BigInt(amount), remainingKopecks: BigInt(amount), status: 'OPEN', sourceCashDocumentId: docId, commandKey, createdBy: fresh.id, updatedAt: now } })
+      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: { status: 'POSTED', completedAt: now, resultKind: 'SUPPLIER_ADVANCE', resultId: transactionId, resultJson: { transactionId, cashDocumentId: docId, creditId, remainingKopecks: amount } } })
+      return { replay: false, transactionId, cashDocumentId: docId, creditId, remainingKopecks: String(amount) }
+    })
+  }
+
+  /** FIN-C.5.4 non-cash supplier advance offset into an approved invoice of same project+supplier. */
+  async offsetSupplierCreditToInvoice(creditId: string, input: InvoiceOffsetInput, actorId: string) {
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
+    const amount = kopeck(input.amount), now = new Date(), period = vladivostokBusinessPeriod(now), commandKey = `supplier-credit-offset:${creditId}:${input.idempotencyKey}`, requestHash = `supplier-credit-offset:${creditId}:${input.invoiceId}:${amount}:${input.description ?? ''}`
+    const preview = await prisma.financeCredit.findUnique({ where: { id: creditId }, select: { projectId: true } })
+    if (!preview) throw new NotFoundError('Кредит не найден.')
+    return prisma.$transaction(async extended => {
+      const tx = extended as any, fresh = await scopeFresh(tx, actorId)
+      await lockFinancialWriter(tx)
+      const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+      if (prior) {
+        if (prior.commandType !== 'FINANCE_CREDIT_OFFSET' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
+        if (!canViewAllProjects(fresh.roleCodes) && !await tx.project.findFirst({ where: { id: prior.projectId ?? '', managerId: fresh.id, deletedAt: null }, select: { id: true } })) throw new FinanceForbiddenError('Проект вне области доступа.')
+        const saved = await tx.financeCreditMovement.findFirstOrThrow({ where: { commandKey } })
+        return { replay: true, movementId: saved.id, creditId, invoiceId: input.invoiceId, amountKopecks: saved.amountKopecks.toString(), creditRemainingKopecks: String((prior.resultJson as any)?.creditRemainingKopecks ?? '') }
+      }
+      await tx.financialCommand.create({ data: { idempotencyKey: commandKey, commandType: 'FINANCE_CREDIT_OFFSET', actorId: fresh.id, scopeKind: 'PROJECT', scopeId: preview.projectId, projectId: preview.projectId, requestHash } })
+      // P8 Project → Invoice → FinanceCredit (same target-first order as DB guard).
+      await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE`
+      if (!canViewAllProjects(fresh.roleCodes) && !await tx.project.findFirst({ where: { id: preview.projectId, managerId: fresh.id }, select: { id: true } })) throw new FinanceForbiddenError('Проект вне области доступа.')
+      const invoice = await tx.invoice.findUnique({ where: { id: input.invoiceId } })
+      if (!invoice || invoice.projectId !== preview.projectId) throw new FinanceForbiddenError('Счёт другого проекта или поставщика.')
+      if (invoice.status !== 'approved') throw new ConflictError('Счёт не утверждён.')
+      const credit = await tx.financeCredit.findUniqueOrThrow({ where: { id: creditId } })
+      if (credit.kind !== 'SUPPLIER_ADVANCE' || credit.projectId !== invoice.projectId || credit.counterpartyId !== invoice.supplierId) throw new FinanceForbiddenError('Счёт другого проекта или поставщика.')
+      if (credit.status === 'CLOSED' || credit.remainingKopecks < BigInt(amount)) throw new ConflictError('Недостаточно доступного аванса.')
+      const direct = await tx.transaction.aggregate({ where: { invoiceId: invoice.id, type: 'expense', status: 'confirmed', deletedAt: null }, _sum: { amount: true } })
+      const offsets = await tx.financeCreditMovement.aggregate({ where: { targetInvoiceId: invoice.id, targetType: 'INVOICE', kind: 'OFFSET' }, _sum: { amountKopecks: true } })
+      const total = BigInt(Math.round(Number(invoice.totalAmount) * 100)), paid = BigInt(Math.round(Number(direct._sum.amount ?? 0) * 100)), used = BigInt(offsets._sum.amountKopecks ?? 0n), outstanding = total - paid - used
+      if (outstanding < BigInt(amount) || outstanding <= 0n) throw new ConflictError('Сумма превышает остаток счёта.')
+      const movementId = randomUUID()
+      await tx.financeCreditMovement.create({ data: { id: movementId, creditId, kind: 'OFFSET', amountKopecks: BigInt(amount), targetType: 'INVOICE', targetInvoiceId: invoice.id, businessDate: period.businessDate, periodKey: period.periodKey, commandKey, createdBy: fresh.id } })
+      const remaining = credit.remainingKopecks - BigInt(amount)
+      await tx.financeCredit.update({ where: { id: creditId }, data: { remainingKopecks: remaining, status: remaining === 0n ? 'CLOSED' : 'PARTIAL', updatedAt: now } })
+      if (outstanding === BigInt(amount)) await tx.invoice.update({ where: { id: invoice.id }, data: { paidAt: now } })
+      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: { status: 'POSTED', completedAt: now, resultKind: 'FINANCE_CREDIT_OFFSET', resultId: movementId, resultJson: { movementId, creditId, invoiceId: invoice.id, amountKopecks: amount, creditRemainingKopecks: remaining.toString() } } })
+      return { replay: false, movementId, creditId, invoiceId: invoice.id, amountKopecks: String(amount), creditRemainingKopecks: remaining.toString() }
+    })
+  }
+}
+export const financeSupplierCredits = new FinanceSupplierCreditRepository()
