@@ -976,6 +976,43 @@ async function main() {
   assert(r28Last.valueKopecks === 0n && r28Last.costEventId === null && r28Last.movementId !== r28First.movementId && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: r28Lot.id } })).remainingQuantityMicros === 0n, 'WCR-28 final zero-value consumption exhausts Q1/V0 without zero-amount CostEvent')
   console.log('WCR28_ODD_RESIDUAL_SERVICE_EXHAUSTION_PASS')
 
+  // WCR-33: injected CostEvent failure rolls back every B4 effect.
+  const inj1Mat = await addMaterial('b4-wcr33', 1, 1, 100_000)
+  const inj1Prod = await addProduction('b4-wcr33', { allocations: [{ part: inj1Mat, qty: 1 }] })
+  await reserve(inj1Prod.id, inj1Mat, 1)
+  await issue(inj1Prod.id, inj1Mat, 1, `${RUN}-b4-wcr33-issue-0001`)
+  const inj1Lot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: inj1Prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  await root.$executeRawUnsafe(`CREATE FUNCTION public._b4_inject_cost_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."sourceType"::text = 'SCRAP' THEN RAISE EXCEPTION 'INJECT_COST_FAIL'; END IF; RETURN NEW; END $$`)
+  await root.$executeRawUnsafe(`CREATE TRIGGER "_b4_inject_cost_fail" BEFORE INSERT ON "CostEvent" FOR EACH ROW EXECUTE FUNCTION public._b4_inject_cost_fail()`)
+  const inj1Key = `${RUN}-b4-wcr33-scrap`
+  let inj1Err = ''
+  try { await consumeWorkshopWip({ kind: 'SCRAP', productionId: inj1Prod.id, sourceIssueMovementId: inj1Lot.id, quantityMicros: 400_000n, actorId: actor.id, approvedBy: actor.id, reason: 'WCR-33 injected cost failure', idempotencyKey: inj1Key, businessDate: now }) } catch (error) { inj1Err = errText(error) }
+  await root.$executeRawUnsafe('DROP TRIGGER IF EXISTS "_b4_inject_cost_fail" ON "CostEvent"')
+  await root.$executeRawUnsafe('DROP FUNCTION IF EXISTS public._b4_inject_cost_fail()')
+  assert(inj1Err.includes('INJECT_COST_FAIL'), `WCR-33 injected CostEvent trigger fired (${inj1Err})`)
+  const inj1LotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: inj1Lot.id } })
+  assert(inj1LotAfter.remainingQuantityMicros === M && inj1LotAfter.remainingValueKopecks === 100_000n && await root.workshopWipMovement.count({ where: { productionId: inj1Prod.id } }) === 1 && await root.financialCommand.count({ where: { idempotencyKey: `workshop-wip:${inj1Key}` } }) === 0 && await root.costEvent.count({ where: { commandKey: `workshop-wip:${inj1Key}` } }) === 0, 'WCR-33 injected CostEvent failure rolls back lot, operation, movement, cost rows and FinancialCommand')
+  console.log('WCR33_INJECTED_COSTEVENT_FAILURE_ATOMIC_ROLLBACK_PASS')
+
+  // WCR-34: injected WIP_RETURN ledger failure rolls back warehouse and WIP changes.
+  const inj2Mat = await addMaterial('b4-wcr34', 1, 1, 100_000)
+  const inj2Prod = await addProduction('b4-wcr34', { allocations: [{ part: inj2Mat, qty: 1 }] })
+  await reserve(inj2Prod.id, inj2Mat, 1)
+  await issue(inj2Prod.id, inj2Mat, 1, `${RUN}-b4-wcr34-issue-0001`)
+  const inj2Lot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: inj2Prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  await root.$executeRawUnsafe(`CREATE FUNCTION public._b4_inject_return_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."kind"::text = 'WIP_RETURN' THEN RAISE EXCEPTION 'INJECT_RETURN_FAIL'; END IF; RETURN NEW; END $$`)
+  await root.$executeRawUnsafe(`CREATE TRIGGER "_b4_inject_return_fail" BEFORE INSERT ON "InventoryValuationLedger" FOR EACH ROW EXECUTE FUNCTION public._b4_inject_return_fail()`)
+  const inj2Key = `${RUN}-b4-wcr34-return`
+  let inj2Err = ''
+  try { await returnWorkshopWipToWarehouse({ productionId: inj2Prod.id, sourceIssueMovementId: inj2Lot.id, quantityMicros: M, actorId: actor.id, idempotencyKey: inj2Key, businessDate: now, reason: 'WCR-34 injected return failure' }) } catch (error) { inj2Err = errText(error) }
+  await root.$executeRawUnsafe('DROP TRIGGER IF EXISTS "_b4_inject_return_fail" ON "InventoryValuationLedger"')
+  await root.$executeRawUnsafe('DROP FUNCTION IF EXISTS public._b4_inject_return_fail()')
+  assert(inj2Err.includes('INJECT_RETURN_FAIL'), `WCR-34 injected WIP_RETURN ledger trigger fired (${inj2Err})`)
+  const inj2LotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: inj2Lot.id } })
+  const inj2Val = await valuation(inj2Mat.stockId)
+  assert(inj2LotAfter.remainingQuantityMicros === M && inj2LotAfter.remainingValueKopecks === 100_000n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: inj2Mat.stockId } })).quantity === 0 && inj2Val.quantityMicros === 0n && inj2Val.valueKopecks === 0n && await root.workshopWipMovement.count({ where: { productionId: inj2Prod.id } }) === 1 && await root.warehouseTransaction.count({ where: { productionId: inj2Prod.id, type: 'in' } }) === 0 && await root.financialCommand.count({ where: { idempotencyKey: `workshop-wip:${inj2Key}` } }) === 0, 'WCR-34 injected return valuation failure rolls back WIP decrease, warehouse IN, stock, ledger and FinancialCommand')
+  console.log('WCR34_INJECTED_WIP_RETURN_FAILURE_ATOMIC_ROLLBACK_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
