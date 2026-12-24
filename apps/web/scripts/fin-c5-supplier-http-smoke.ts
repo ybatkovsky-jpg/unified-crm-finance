@@ -60,8 +60,15 @@ async function main(){
   const race=await Promise.all([call(`/api/invoices/${invoice2}/pay`,{amount:60000,idempotencyKey:`${RUN}-race-direct-key`},cookie),call(offsetPath2,{invoiceId:invoice2,amount:60000,idempotencyKey:`${RUN}-race-offset-key`},cookie)])
   const directCount=await root.transaction.count({where:{invoiceId:invoice2,source:'invoice_payment'}}),offAgg=await root.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice2},_sum:{amountKopecks:true}}),c2=await root.financeCredit.findUniqueOrThrow({where:{id:credit2}}),inv2After=await root.invoice.findUniqueOrThrow({where:{id:invoice2}})
   const covered=(directCount?60_000_00:0)+(Number(offAgg._sum.amountKopecks??0n))
-  assert(race.filter(r=>r.status===200).length===1&&covered===60_000_00&&inv2After.paidAt===null&&((directCount===1&&c2.remainingKopecks===10_000_000n)||(directCount===0&&c2.remainingKopecks===4_000_000n)),`T04 concurrent direct/offset exactly one wins, coverage60k not120k statuses=${race.map(r=>r.status).join('/')}`)
+  assert(race.filter(r=>r.status===200||r.status===201).length===1&&covered===60_000_00&&inv2After.paidAt===null&&((directCount===1&&c2.remainingKopecks===10_000_000n)||(directCount===0&&c2.remainingKopecks===4_000_000n)),`T04 concurrent direct/offset exactly one wins, coverage60k not120k statuses=${race.map(r=>r.status).join('/')}`)
   console.log(`C54_T04_HTTP_CONCURRENT_DIRECT_OFFSET_NO_OVERCOVER_PASS winner=${directCount?'direct':'offset'}`)
+  // RT02 revoke admin role after login/command: even replay must be checked against fresh DB roles.
+  const adminRoles=await root.userRole.findMany({where:{userId:admin.id}})
+  await root.userRole.deleteMany({where:{userId:admin.id}})
+  const revoked=await call('/api/finance-supplier-advances',advBody,cookie)
+  assert((revoked.status===401||revoked.status===403)&&await root.transaction.count({where:{projectId:project,source:'supplier_advance'}})===2,`RT02 revoked role replay denied401/403 no new advance got${revoked.status}`)
+  for(const r of adminRoles)await root.userRole.create({data:{userId:admin.id,roleId:r.roleId}})
+  console.log('C54_RT02_REVOKED_ROLE_REPLAY_DENIED_PASS')
   console.log('FIN_C54_HTTP PASS')
 }
 main().catch(e=>{console.error('FIN_C54_HTTP FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
