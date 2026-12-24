@@ -1,0 +1,12 @@
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:178:46
+
+  175 if(amount<remainder&&!externalId)throw new ValidationError('Для частичной оплаты нужен уникальный ключ запроса.');
+  176 const category=await tx.category.findFirst({where:{type:'income',isActive:true},orderBy:[{order:'asc'},{id:'asc'}],select:{id:true}});
+  177 if(!category)throw new ConflictError('Нет активной доходной категории.');
+→ 178 const transaction=await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+{"run":"lock07-1798091375574","period":"2026-12","paymentFulfilled":false,"closeFulfilled":true,"closeRejectedMessage":null,"paymentRejectedMessage":"Финансовый период 2026-12 закрыт. Переоткройте его с причиной или оформите корректировку в открытом периоде.","periodClosed":true,"qualificationExists":false,"bonusCostEvents":0,"pendingOutbox":0,"inProgress":0}
+FIN_A_LOCK_07 PASS

@@ -1,0 +1,32 @@
+COST_DB_VERIFY START run=cost-1798091438991
+COST_PASS COST-00 manual DESIGNER_BONUS cost blocked before earning/payment policy path ::  Затраты на бонус дизайнеру проводятся отдельным событием после приёмки и полной оплаты.
+COST_PASS COST-00b rejected bonus leaves no CostEvent/command :: events0; commands0
+prisma:error transaction failed to commit
+COST_FAIL COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command ::  Error in connector: Error querying the database: ERROR: FIN_WORKSHOP_WIP_COST_EVENT_LINK_REQUIRED
+prisma:error transaction failed to commit
+COST_FAIL COST-02 same idempotency key/hash replays same event, changed hash rejected ::  Error in connector: Error querying the database: ERROR: FIN_WORKSHOP_WIP_COST_EVENT_LINK_REQUIRED
+COST_FAIL COST-03 sign acceptance act posts revenue; subsequent cost on signed act posts COGS not WIP ::  ASSERT: pre-act WIP original + WIP release + COGS release
+prisma:error transaction failed to commit
+COST_FAIL COST-04 duplicate original source with new key rejected by natural uniqueness ::  Error in connector: Error querying the database: ERROR: FIN_WORKSHOP_WIP_COST_EVENT_LINK_REQUIRED
+COST_FAIL COST-05 after rejected duplicates database has exactly two events/recognitions ::  ASSERT: events2
+COST_FAIL COST-06 reverse direct COGS cost atomically, replay same key, changed payload rejected ::  Событие затрат не найдено.
+COST_FAIL COST-07 reversing cost already released via revenue is rejected ::  Событие затрат не найдено.
+COST_FAIL COST-08 reversing revenue reverses released COGS and restores WIP, history preserved ::  ASSERT: released material cost returned to WIP: got 0
+COST_FAIL COST-09 after revenue reversal original cost event is reversible; all balances unwind to zero ::  Событие затрат не найдено.
+COST_PASS COST-10 unambiguous single-allocation operational hook posts INSTALLATION COGS once, idempotent :: event=d9b6bf81 COGS1500000; replay same id
+COST_PASS COST-11 real DELIVERY delivered transition posts its cost to COGS on single-allocation project :: delivery=cost-1798091 status delivered; COGS250000; result COGS1750000
+COST_PASS COST-12 real INSTALLATION planned→advance_paid→started→completed posts its cost to COGS :: installation=cost-1798091 full status chain completed; COGS50000; result COGS1800000
+COST_PASS COST-13 explicit costAllocationId routes operational cost in multi-allocation project to chosen draft allocation WIP :: explicitAllocation=599ae13e chosen among2; WIP100000; COGS0
+COST_PASS COST-14 delivered cost and attribution are frozen against rewrite :: rewrite of posted cost/allocation rejected; stored values unchanged
+COST_PASS COST-15 multi-allocation delivery without explicit attribution fails loudly and rolls back status :: delivered transition rejected before commit; no silent cost loss
+COST_DB_VERIFY SUMMARY pass=8 fail=9
+FAILURES:
+ - COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command ::  Error in connector: Error querying the database: ERROR: FIN_WORKSHOP_WIP_COST_EVENT_LINK_REQUIRED
+ - COST-02 same idempotency key/hash replays same event, changed hash rejected ::  Error in connector: Error querying the database: ERROR: FIN_WORKSHOP_WIP_COST_EVENT_LINK_REQUIRED
+ - COST-03 sign acceptance act posts revenue; subsequent cost on signed act posts COGS not WIP ::  ASSERT: pre-act WIP original + WIP release + COGS release
+ - COST-04 duplicate original source with new key rejected by natural uniqueness ::  Error in connector: Error querying the database: ERROR: FIN_WORKSHOP_WIP_COST_EVENT_LINK_REQUIRED
+ - COST-05 after rejected duplicates database has exactly two events/recognitions ::  ASSERT: events2
+ - COST-06 reverse direct COGS cost atomically, replay same key, changed payload rejected ::  Событие затрат не найдено.
+ - COST-07 reversing cost already released via revenue is rejected ::  Событие затрат не найдено.
+ - COST-08 reversing revenue reverses released COGS and restores WIP, history preserved ::  ASSERT: released material cost returned to WIP: got 0
+ - COST-09 after revenue reversal original cost event is reversible; all balances unwind to zero ::  Событие затрат не найдено.
