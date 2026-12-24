@@ -8,6 +8,7 @@ import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { isDeepStrictEqual } from 'node:util'
 import { getProductionWipBalance, postWorkshopWipIssue } from '@/lib/db/workshop-wip'
 import { consumeWorkshopWip, returnWorkshopWipToWarehouse } from '@/lib/db/workshop-wip-outflow'
+import { financeCost } from '@/lib/db/finance-cost'
 import { lockProductionRow } from '@/lib/db/production-lifecycle'
 import { lockBomRows } from '@/lib/db/bom-guard'
 import { lockProjectRow } from '@/lib/db/project-open'
@@ -894,6 +895,13 @@ async function main() {
   const wcAfterReturn = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: wcLot.id } })
   assert(wcAfterReturn.remainingQuantityMicros === wcBeforeReturn.remainingQuantityMicros && wcAfterReturn.remainingValueKopecks === wcBeforeReturn.remainingValueKopecks && await root.warehouseTransaction.count({ where: { productionId: wcProd.id, type: 'in' } }) === wcStockBefore, 'WCR-09 rejected over-return leaves WIP/stock unchanged')
   console.log('WCR09_RETURN_ABOVE_REMAINING_ATOMIC_REJECT_PASS')
+
+  const wcr31Errors: string[] = []
+  for (const st of ['MATERIAL_CONSUMPTION', 'SCRAP', 'WORKSHOP_WRITE_OFF']) {
+    try { await financeCost.recordCost(projectId, `${RUN}-b4-wcr31-${st}-key`, { allocationId: `${RUN}-b4-wcr31-allocation`, costClass: 'MATERIALS', sourceType: st, sourceId: `${RUN}-b4-wcr31-${st}-source`, amountKopecks: '100' }, actor) } catch (error) { wcr31Errors.push(errText(error)) }
+  }
+  assert(wcr31Errors.length === 3 && wcr31Errors.every(e => e.length > 0), `WCR-31 manual automatic-material cost rejected for all automatic sources (${wcr31Errors.join(' | ')})`)
+  console.log('WCR31_MANUAL_AUTOMATIC_MATERIAL_COST_REJECTED_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
