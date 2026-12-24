@@ -73,7 +73,7 @@ async function before() {
 
 async function after() {
   const snapshot = JSON.parse(readFileSync(snapshotFile, 'utf8')) as { run: string; ids: Record<string, string>; counts: Record<string, string> }
-  assert(await migrationCount() === 97, 'upgrade must end with exactly 97 applied migrations')
+  assert(await migrationCount() === 98, 'upgrade must end with exactly 98 applied migrations (migration97 + source-integrity migration98)')
   const counts = await tableCounts()
   for (const [table, beforeCount] of Object.entries(snapshot.counts)) {
     if (table === '_prisma_migrations') continue
@@ -86,7 +86,7 @@ async function after() {
   assert(historicalOut?.type === 'out' && historicalOut.productionId === snapshot.ids.production && historicalOut.quantity === 1, 'historical production out is preserved untouched')
   assert(historicalLedger?.kind === 'ISSUE' && historicalLedger.quantityDeltaMicros === -1_000_000n && historicalLedger.valueDeltaKopecks === -33n, 'historical ISSUE ledger is preserved untouched')
   assert(await root.workshopWipMovement.count() === 0, 'historical production out is NOT backfilled into WIP')
-  console.log(JSON.stringify({ phase: 'after', migrations: 97, preservedTables: Object.keys(snapshot.counts).length - 1, wipRows: 0, historicalIssuePreserved: true }))
+  console.log(JSON.stringify({ phase: 'after', migrations: 98, preservedTables: Object.keys(snapshot.counts).length - 1, wipRows: 0, historicalIssuePreserved: true }))
   console.log('WIP19_FILLED_UPGRADE_96_97_HISTORY_PRESERVED_NO_BACKFILL_PASS')
   console.log('FIN_B3_UPGRADE_96_97 PASS')
 }

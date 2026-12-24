@@ -172,6 +172,38 @@ async function main() {
   }
   console.log(JSON.stringify({ secondRaceWinner: issueOkD ? 'transfer' : 'cancel', issueStatus: issueD.response.status, cancelStatus: cancelD.response.status }))
   console.log('WIP17_CONCURRENT_CANCEL_FIRST_RACE_SAFE_PASS')
+
+  // FINAL-01: valuation-preclaim replay must not bypass live object authorization.
+  const matF = await addMaterial('f')
+  const prodF = await addProduction('f', matF)
+  await reserve(prodF, matF, 2)
+  const keyFinal01 = `${RUN}-F-FINAL01-replay-0001`
+  const issueF = await issueHttp(prodF, matF, 1, keyFinal01)
+  assert(issueF.response.status === 201 && await wipCount(prodF) === 1, 'FINAL-01 initial issue succeeds and creates WIP')
+  const snapshotFinal01 = {
+    wip: await root.workshopWipMovement.count(),
+    warehouseTransactions: await root.warehouseTransaction.count(),
+    valuationLedgers: await root.inventoryValuationLedger.count(),
+    commands: await root.financialCommand.count(),
+    idempotency: await root.warehouseOperationIdempotency.count(),
+    valuation: await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: matF.stockId } }),
+  }
+  await root.$transaction(async tx => {
+    await productionContext(tx as any, actor.id, 'delete')
+    await tx.production.update({ where: { id: prodF }, data: { deletedAt: new Date(), updatedAt: new Date() } })
+  })
+  const replayF = await issueHttp(prodF, matF, 1, keyFinal01)
+  assert(replayF.response.status >= 400 && replayF.response.status !== 500, `FINAL-01 replay after project access loss is rejected with domain error (${replayF.response.status})`)
+  const valuationAfterFinal01 = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: matF.stockId } })
+  assert(await root.workshopWipMovement.count() === snapshotFinal01.wip
+    && await root.warehouseTransaction.count() === snapshotFinal01.warehouseTransactions
+    && await root.inventoryValuationLedger.count() === snapshotFinal01.valuationLedgers
+    && await root.financialCommand.count() === snapshotFinal01.commands
+    && await root.warehouseOperationIdempotency.count() === snapshotFinal01.idempotency, 'FINAL-01 rejected replay leaves every database count unchanged')
+  assert(valuationAfterFinal01.quantityMicros === snapshotFinal01.valuation.quantityMicros
+    && valuationAfterFinal01.valueKopecks === snapshotFinal01.valuation.valueKopecks
+    && await wipCount(prodF) === 1, 'FINAL-01 rejected replay leaves valuation and original WIP unchanged')
+  console.log('FINAL01_REPLAY_AFTER_PROJECT_ACCESS_REVOKED_REJECTED_NO_DB_CHANGE_PASS')
   console.log('FIN_B3_CANCEL_HTTP PASS')
 }
 

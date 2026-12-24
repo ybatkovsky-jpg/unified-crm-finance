@@ -310,6 +310,8 @@ export class WarehouseRepository {
         if(input.type==='in'&&context.valuation?.valueKopecks===undefined)throw new ValidationError('Для прихода активного стоимостного учёта укажите подтверждённую стоимость.');
         valuationPreclaim=await preclaimInventoryMovement(tx,{kind:input.type==='in'?'RECEIPT':'ISSUE',warehouseItemId:itemId,warehouseTransactionId:transactionId,actorId:context.actorId,entryKey,valueKopecks:input.type==='in'?context.valuation?.valueKopecks:undefined,businessDate:context.valuation?.businessDate??effectiveDate});
         if(valuationPreclaim.replay){
+          // Replay is not an authorization bypass: recheck live object access before returning the prior movement.
+          await context?.authorizeObject?.(tx);
           const prior=await tx.warehouseTransaction.findUnique({where:{id:String(valuationPreclaim.result?.warehouseTransactionId)}});
           const current=await tx.warehouseItem.findUnique({where:{id:itemId}});
           if(!prior||!current)throw new ConflictError('Повтор стоимостной складской команды не найден.');
