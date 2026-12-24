@@ -903,22 +903,28 @@ async function main() {
   assert(wcr31Errors.length === 3 && wcr31Errors.every(e => e.length > 0), `WCR-31 manual automatic-material cost rejected for all automatic sources (${wcr31Errors.join(' | ')})`)
   console.log('WCR31_MANUAL_AUTOMATIC_MATERIAL_COST_REJECTED_PASS')
 
-  const raceCr = async (firstKind: 'CONSUMPTION' | 'RETURN') => {
-    const rr = await newHundredLot(`b4-race-cr-${firstKind.toLowerCase()}`)
+  const raceCr = async (firstKind: 'CONSUMPTION' | 'RETURN', attempt: number) => {
+    const rr = await newHundredLot(`b4-race-cr-${firstKind.toLowerCase()}-${attempt}`)
     const call = (kind: 'CONSUMPTION' | 'RETURN') => kind === 'CONSUMPTION'
-      ? consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rr.prod.id, sourceIssueMovementId: rr.lot.id, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-racecr-${firstKind}-${kind}` })
-      : returnWorkshopWipToWarehouse({ productionId: rr.prod.id, sourceIssueMovementId: rr.lot.id, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-racecr-${firstKind}-${kind}`, reason: 'WCR-27 race return' })
+      ? consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rr.prod.id, sourceIssueMovementId: rr.lot.id, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-racecr-${attempt}-${firstKind}-${kind}` })
+      : returnWorkshopWipToWarehouse({ productionId: rr.prod.id, sourceIssueMovementId: rr.lot.id, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-racecr-${attempt}-${firstKind}-${kind}`, reason: 'WCR-27 race return' })
     const other: 'CONSUMPTION' | 'RETURN' = firstKind === 'CONSUMPTION' ? 'RETURN' : 'CONSUMPTION'
-    const p1 = call(firstKind); const p2 = call(other)
-    const results = await Promise.allSettled([p1, p2])
-    return { rr, results }
+    const p1 = call(firstKind); await new Promise(r => setTimeout(r, 10)); const p2 = call(other)
+    const results = await Promise.allSettled([p1, p2]); const fulfilled = results.find(r => r.status === 'fulfilled') as PromiseFulfilledResult<any>
+    const winnerKind = fulfilled && 'recognitionIds' in fulfilled.value ? 'CONSUMPTION' : 'RETURN'
+    return { rr, results, winnerKind }
   }
-  const raceC = await raceCr('CONSUMPTION')
-  assert(raceC.results[0].status === 'fulfilled' && raceC.results[1].status === 'rejected' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: raceC.rr.lot.id } })).remainingQuantityMicros === 0n, 'WCR-27 CONSUMPTION-first vs RETURN: one wins atomically, lot zero, no overdraw')
-  console.log('WCR27_CONCURRENT_CONSUMPTION_RETURN_CONSUME_WINS_PASS')
-  const raceR = await raceCr('RETURN')
-  assert(raceR.results[0].status === 'fulfilled' && raceR.results[1].status === 'rejected' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: raceR.rr.lot.id } })).remainingQuantityMicros === 0n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: raceR.rr.mat.stockId } })).quantity === 100, 'WCR-27 RETURN-first vs CONSUMPTION: return wins atomically, stock restored, consumption rejected, lot zero')
-  console.log('WCR27_CONCURRENT_CONSUMPTION_RETURN_RETURN_WINS_PASS')
+  const raceWinners = new Set<string>()
+  for (let attempt = 0; attempt < 6 && raceWinners.size < 2; attempt++) {
+    const race = await raceCr(attempt % 2 === 0 ? 'CONSUMPTION' : 'RETURN', attempt)
+    const ok = race.results.filter(r => r.status === 'fulfilled').length === 1 && race.results.filter(r => r.status === 'rejected').length === 1
+    assert(ok && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: race.rr.lot.id } })).remainingQuantityMicros === 0n, 'WCR-27 concurrent consumption/return: exactly one winner, lot zero, no overdraw')
+    const stock = (await root.warehouseItem.findUniqueOrThrow({ where: { id: race.rr.mat.stockId } })).quantity
+    assert(race.winnerKind === 'RETURN' ? stock === 100 : stock === 0, `WCR-27 winner ${race.winnerKind} leaves consistent stock ${stock}`)
+    raceWinners.add(race.winnerKind)
+    console.log(`WCR27_CONCURRENT_CONSUMPTION_RETURN_${race.winnerKind}_WINS_PASS`)
+  }
+  assert(raceWinners.size === 2, `WCR-27 both winner kinds observed (${[...raceWinners].join(',')})`)
 
   const clMat = await addMaterial('b4-wcr18-closed', 1, 1, 100_000)
   const clProd = await addProduction('b4-wcr18-closed', { allocations: [{ part: clMat, qty: 1 }] })
@@ -957,6 +963,18 @@ async function main() {
   assert(avRet.valueKopecks === 100_000n && avLedger.kind === 'WIP_RETURN' && avLedger.valueDeltaKopecks === 100_000n, 'WCR-05/29 return restores original issue-lot cost100000, not current average150000')
   assert(avAfterReturn.quantityMicros === 3n * M && avAfterReturn.valueKopecks === 400_000n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: avMat.stockId } })).quantity === 3, 'WCR-29 stock/valuation after explicit original-cost return is exact 3 units/400000')
   console.log('WCR05_WCR29_RETURN_USES_ORIGINAL_LOT_AFTER_AVERAGE_CHANGE_PASS')
+
+  const r28Mat = await addMaterial('b4-wcr28', 3, 3, 1)
+  const r28Prod = await addProduction('b4-wcr28', { allocations: [{ part: r28Mat, qty: 3 }] })
+  await reserve(r28Prod.id, r28Mat, 3)
+  await issue(r28Prod.id, r28Mat, 3, `${RUN}-b4-wcr28-issue-0001`)
+  const r28Lot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: r28Prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const r28First = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: r28Prod.id, sourceIssueMovementId: r28Lot.id, quantityMicros: 2n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr28-consume-1` })
+  const r28LotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: r28Lot.id } })
+  assert(r28First.valueKopecks === 1n && r28First.costEventId !== null && r28LotAfter.remainingQuantityMicros === M && r28LotAfter.remainingValueKopecks === 0n, 'WCR-28 3units/1kopeck partial service consumption takes round-half-up value1, leaves Q1/V0')
+  const r28Last = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: r28Prod.id, sourceIssueMovementId: r28Lot.id, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr28-consume-2` })
+  assert(r28Last.valueKopecks === 0n && r28Last.costEventId === null && r28Last.movementId !== r28First.movementId && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: r28Lot.id } })).remainingQuantityMicros === 0n, 'WCR-28 final zero-value consumption exhausts Q1/V0 without zero-amount CostEvent')
+  console.log('WCR28_ODD_RESIDUAL_SERVICE_EXHAUSTION_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
