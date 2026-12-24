@@ -1,0 +1,298 @@
+{
+  "sha": "56e309ab4033d5f29890f4560f63308117534ee0",
+  "report": [
+    {
+      "role": "ADMIN",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "ADMIN",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "ADMIN",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_D",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_D",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_D",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_M",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_M",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_M",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_M2",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_M2",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_M2",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_T",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_T",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_T",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_S",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_S",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_S",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_W",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 0
+    },
+    {
+      "role": "OPS03E_W",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 0
+    },
+    {
+      "role": "OPS03E_W",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 0
+    },
+    {
+      "role": "OPS03E_I",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_I",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_I",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 1
+    },
+    {
+      "role": "OPS03E_B",
+      "width": 360,
+      "status": "PASS",
+      "productionRequests": 0
+    },
+    {
+      "role": "OPS03E_B",
+      "width": 768,
+      "status": "PASS",
+      "productionRequests": 0
+    },
+    {
+      "role": "OPS03E_B",
+      "width": 1440,
+      "status": "PASS",
+      "productionRequests": 0
+    },
+    {
+      "case": "manager-dates-persisted",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "manager-foreign-navigation",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "manager-dates-persisted",
+      "width": 768,
+      "status": "PASS"
+    },
+    {
+      "case": "manager-foreign-navigation",
+      "width": 768,
+      "status": "PASS"
+    },
+    {
+      "case": "manager-dates-persisted",
+      "width": 1440,
+      "status": "PASS"
+    },
+    {
+      "case": "manager-foreign-navigation",
+      "width": 1440,
+      "status": "PASS"
+    },
+    {
+      "case": "revoked-manager-visible-denial",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "revoked-manager-visible-denial",
+      "width": 768,
+      "status": "PASS"
+    },
+    {
+      "case": "revoked-manager-visible-denial",
+      "width": 1440,
+      "status": "PASS"
+    },
+    {
+      "case": "combined-manager-technologist",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "combined-manager-technologist",
+      "width": 768,
+      "status": "PASS"
+    },
+    {
+      "case": "combined-manager-technologist",
+      "width": 1440,
+      "status": "PASS"
+    },
+    {
+      "case": "partner-mail-controls",
+      "role": "ADMIN",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "partner-mail-controls",
+      "role": "OPS03E_D",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "partner-mail-controls",
+      "role": "OPS03E_M",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "partner-mail-controls",
+      "role": "OPS03E_T",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "partner-mail-controls",
+      "role": "OPS03E_S",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "warehouse-addressed-reserve-issue-denial",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "partner-confirmation-persisted",
+      "width": 768,
+      "status": "PASS"
+    },
+    {
+      "case": "delete-dialog-keyboard-focus",
+      "width": 360,
+      "status": "PASS"
+    },
+    {
+      "case": "mail-ui-send-persisted",
+      "status": "PASS"
+    },
+    {
+      "case": "mail-ui-sync-persisted",
+      "status": "PASS"
+    },
+    {
+      "case": "mail-ui-attach-reload",
+      "status": "PASS"
+    },
+    {
+      "case": "partner-confirmation-denial",
+      "role": "manager_designer",
+      "status": "PASS"
+    },
+    {
+      "case": "partner-confirmation-denial",
+      "role": "technologist",
+      "status": "PASS"
+    },
+    {
+      "case": "technologist-assigned-stage-execution",
+      "status": "PASS"
+    }
+  ]
+}

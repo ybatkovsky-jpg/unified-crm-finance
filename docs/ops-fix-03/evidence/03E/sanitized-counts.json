@@ -1,0 +1,34 @@
+{
+  "before_pristine_D8": {
+    "User": 11,
+    "Role": 8,
+    "Project": 3,
+    "BOM": 3,
+    "BOMItem": 9,
+    "Counterparty": 5,
+    "WarehouseItem": 0,
+    "WarehouseReservation": 0,
+    "WarehouseTransaction": 0,
+    "Production": 23,
+    "ProductionMaterialAllocation": 0,
+    "ProductionMaterialAllocationHistory": 0,
+    "ProductionMail": 5,
+    "ProductionMailAttachment": 4
+  },
+  "after_E4_live": {
+    "User": 20,
+    "Role": 8,
+    "Project": 6,
+    "BOM": 6,
+    "BOMItem": 12,
+    "Counterparty": 6,
+    "WarehouseItem": 3,
+    "WarehouseReservation": 9,
+    "WarehouseTransaction": 21,
+    "Production": 35,
+    "ProductionMaterialAllocation": 10,
+    "ProductionMaterialAllocationHistory": 12,
+    "ProductionMail": 8,
+    "ProductionMailAttachment": 6
+  }
+}

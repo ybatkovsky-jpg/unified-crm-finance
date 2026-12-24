@@ -1,0 +1,5 @@
+﻿# Initial E3 Chrome role/viewport matrix (read-only)
+
+Verification checkout 91bf1ce4e5eab15e2df56dfd07931691773b6fb6; clean D8 clone seeded with guarded seed, exact candidate Next build exit0, health200. python scripts/opsfix03e-chrome.py exit0: E3_CHROME_ROLE_VIEWPORT_MATRIX_PASS 27. report.json records sha matching checkout and27 PASS. 27 PNG for nine single-role accounts ×360/768/1440. Matrix creates synthetic productions/admin assigns stages, then only GETs during read-only role checks. No JS errors or horizontal overflow; denied roles see no production section/requests. Owner visually spot-checked OPS03E_T-360.png. Server stopped.
+
+Vera recorded initial matrix ACCEPTED in runbook update7dd8c312. Full E3/E remain HOLD: positive UI mutations/readback, actual stale-role/session denial with unchanged state and visible feedback, foreign navigation/network scope, combined roles, warehouse addressed controls, mail/partner surfaces, keyboard/focus, final exact-SHA regression/build/container CI remain.
