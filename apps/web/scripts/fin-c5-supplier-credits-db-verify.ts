@@ -39,6 +39,10 @@ async function main(){
   assert(c.remainingKopecks===2_000_000n&&c.status==='PARTIAL'&&inv.paidAt===null&&await root.transaction.count({where:{projectId:project}})===1&&await root.costEvent.count({where:{projectId:project}})===0,'T02 first offset30000 credit20000 invoice debt150000 no cash/cost')
   let plan=await root.cashFlowPayment.findUniqueOrThrow({where:{id:planId}});assert(plan.amount.toString()==='150000'&&plan.status==='planned','RT05 partial offset reduces planned cash expense to remaining150000')
   console.log('C54_RT05_PARTIAL_OFFSET_REDUCES_PLANNED_EXPENSE_PASS')
+  let tamper='';try{await root.cashFlowPayment.update({where:{id:planId},data:{status:'paid',amount:'180000.00'}})}catch(e){tamper=String(e)}
+  plan=await root.cashFlowPayment.findUniqueOrThrow({where:{id:planId}})
+  assert(tamper.length>0&&plan.status==='planned'&&plan.amount.toString()==='150000','RT13 direct DML cannot mark plan paid or bypass actual+offset outstanding invariant')
+  console.log('C54_RT13_DIRECT_PLAN_DML_GUARD_PASS')
   await financeSupplierCredits.offsetSupplierCreditToInvoice(credit.id,{invoiceId:invoice,amount:20000,idempotencyKey:`${RUN}-offset-20k-key`},actorId)
   c=await root.financeCredit.findUniqueOrThrow({where:{id:credit.id}});inv=await root.invoice.findUniqueOrThrow({where:{id:invoice}})
   const offsets=await root.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice},_sum:{amountKopecks:true}})
