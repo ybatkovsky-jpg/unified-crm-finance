@@ -1,14 +1,23 @@
-# Continue — CRM finance: FIN‑B.2 CLOSED, FIN‑B.3 audit/design awaiting Vera
+# Continue — CRM finance: FIN‑B.3 implementation submitted for Vera review
 
-**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.2 получил FINAL APPROVE Веры и заморожен; начат FIN‑B.3 (только аудит/дизайн, схема ещё не менялась).
+**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.2 FINAL APPROVE и заморожен. FIN‑B.3 design APPROVED Верой; migration97 и реализация закоммичены и запушены в `wip/fin-b3-wip` (candidate `4c218b5f0639b0b68a39c5b7d9a343592668142f`); отправлен отчёт Вере, ждём final implementation verdict. FIN‑B.3 ещё НЕ закрыт.
 
 ## Где мы
 
 - Рабочий репозиторий: `unified-crm-finance`, текущая ветка **`wip/fin-b3-wip`** создана от принятого кандидата.
-- Runtime HEAD: **`2c8d0333a6e05871c93437523c9fe61c357bdc27`** (`2c8d0333`), он же принятый FIN‑B.2.
-- **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`), тег запушен в origin. Ветка `wip/fin-b3-wip` пока не запушена/не имеет новых коммитов (только создана).
-- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. FINAL APPROVE/INV‑25 closure/B3 audit/design закоммичены и запушены: evidence commit **`7c4b9ce1`**.
-- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED** (B1-OBS-01 / INV-25 закрыт FIN‑B.2); **FIN‑B.2 — CLOSED/FINAL APPROVE** (`vera-final-approval-fin-b2-2c8d0333.md`); **FIN‑B.3 — GO, этап аудита/дизайна**; FIN‑B.4–B.6 WAITING. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
+- Runtime HEAD: **`4c218b5f0639b0b68a39c5b7d9a343592668142f`** (`4c218b5f`), parent — принятый FIN‑B.2 `2c8d0333...`.
+- **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`), тег запушен в origin. Ветка `wip/fin-b3-wip` содержит FIN‑B.3 implementation commit `4c218b5f`; запушить в origin после обновления evidence.
+- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. FINAL APPROVE/INV‑25 closure/B3 audit/design закоммичены и запушены: evidence commit **`7c4b9ce1`**. B3 implementation evidence — новый коммит этой сессии (см. `fin-b3-wip/lev-fin-b3-wip-implementation-report-4c218b5f.md`).
+- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED**; **FIN‑B.2 — CLOSED/FINAL APPROVE**; **FIN‑B.3 design APPROVED, implementation submitted — ждёт final review Веры**; FIN‑B.4–B.6 WAITING. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
+
+## FIN‑B.3 — implementation submitted (`4c218b5f`)
+
+- Approved design: `fin-b3-wip/fin-b3-design-approval-20261224.md`.
+- Implementation report: `fin-b3-wip/lev-fin-b3-wip-implementation-report-4c218b5f.md`.
+- Migration97 `20261224140000_workshop_wip_movement_foundation`; append-only `WorkshopWipMovement`, period guard, immutable journal, immediate source validation, deferred bidirectional ISSUE↔WIP checks, unique FKs RESTRICT, checks and indexes.
+- `postWorkshopWipIssue` runs in existing warehouse tx after `postInventoryIssue`; production out fail-closed without ACTIVE valuation; reserve/release/generic out no WIP; replay idempotent and changed payload rejected; cancellation/delete guards use WIP SUM quantity OR value.
+- Evidence logs: `wip-fresh-4c218b5f.log` (WIP-01..21), `upgrade96-before/after-4c218b5f.log` (WIP-19), `wip-cancel-http-4c218b5f.log` (WIP-16/17 real HTTP including both concurrent winners and zero-value WIP), `vitest-full-b3-4c218b5f.log` (1711 passed / 10 skipped), `next-build-b3-4c218b5f.log` exit0, `tsc-b3-4c218b5f.log` exit0 empty, plus 8 `regression-*.log` FIN-A/B1/B2/R01.
+- Next: push runtime commit `4c218b5f` and evidence commit, send Vera a concise report, read her verdict. Do not merge/main/deploy/UAT08. Only after Vera FINAL APPROVE mark FIN-B.3 closed; then await next GO (B4 not started).
 
 ## FIN‑B.2 — что закрыто и где evidence
 
@@ -19,7 +28,7 @@
 - Evidence (B2): `docs/ops-fix-03/finance-remediation/s1b2/fin-b2-partial-procurement/` — `vera-final-approval-fin-b2-2c8d0333.md`, `lev-fin-b2-final-01-08-response-20261224.md`, `final02-advisory-lock-audit-2c8d0333.log`, `realpg-*-2c8d0333.log`, `http-smoke-final-2c8d0333.log`, `vitest-full-final-2c8d0333.log`, `next-build-final-2c8d0333.log`, `upgrade94-*2c8d0333*`, `upgrade94-to96-*2c8d0333*`.
 - INV‑25 closed: `fin-b1-inventory-valuation/inv-25-closure-20261224.md` and README entry.
 
-## FIN‑B.3 — текущий этап (design only)
+## FIN‑B.3 — design audit background (historical; superseded by implementation above)
 
 - Задание Веры: провести аудит существующих механизмов передачи материалов в производство и представить минимальный дизайн регистра НЗП **до изменения схемы**.
 - Документ: `docs/ops-fix-03/finance-remediation/s1b2/fin-b3-wip/lev-fin-b3-wip-audit-and-design-20261224.md` (и README в той же папке).
@@ -34,14 +43,14 @@
   - только `out` с `productionId`; reserve/release, foreign/partner materials, generic out без productionId не входят. B3 не создаёт CostEvent/COGS; consumption/returns B4, act-based B5.
   - fail-closed: production issue требует ACTIVE valuation и ISSUE-ledger (legacy UNINITIALIZED должны быть активированы через B1 OPENING); авто-бэкфилл старых out и WIP-opening не входят без решения Веры.
   - минимальные DB guards: FK/unique/check, append-only UPDATE/DELETE/TRUNCATE, period trigger, consistency trigger к ISSUE-ledger/WarehouseTransaction.
-- **Открытые вопросы Вере (до кода/миграции):** approve table/fields/1:1 unique без balance; confirm fail-closed legacy valuation; policy отмены наряда с WIP>0 (предложено блокировать до B4 return/scrap); forward-only без historical backfill.
+- **Вопросы, которые были согласованы Верой (уже получены, см. approval):** table/fields/1:1 unique без balance; fail-closed legacy valuation; блокировка отмены наряда с WIP>0 по quantity OR value; forward-only без historical backfill; двусторонняя ISSUE↔WIP целостность; cancellation serialized by existing Production row lock.
 
 ## Следующее действие
 
-1. ✅ Закоммитить/запушить evidence-документы FINAL APPROVE, INV‑25 closure и B3 audit/design; запушить ветку `wip/fin-b3-wip` (runtime HEAD пока = B2 candidate).
-2. Отправить Вере краткое сообщение с B3 audit/design и открытыми вопросами через Chrome ChatGPT окно (окно `Chrome.chatgptveraprofile.Default`, windowId `12062098`; URL `https://chatgpt.com/g/g-p-6b2769bc0934819195780de008205dbe-crm-promebel/c/6b2a0fe6-4b68-83ed-a8d9-e70fc65bfb8c`). Вход — через `window.show()` в фоне, без `app.activate()` (Windows refused foreground). Рабочий приём: `chatChrome.show()`, getAccessibilityTree (теперь web content доступен), `setValue` для Edit «Спросить ChatGPT» или window-directed paste в composer, затем кнопка/Enter; после отправки доступен текст ответа в accessibility tree. Не оставлять окно в фокусе.
-3. Ждать APPROVE дизайна Веры. **Не начинать migration97/код B3 до её GO.** После GO реализовать минимальный регистр по approved design, real-PG тесты, полная регрессия, evidence, review.
-4. `main`/production/merge/deploy/UAT08 не трогать до отдельного разрешения/финальной регрессии.
+1. Push runtime `wip/fin-b3-wip` commit `4c218b5f0639b0b68a39c5b7d9a343592668142f`.
+2. Commit and push evidence worktree (report, approval, README, handoff, fresh/upgrade/HTTP/Vitest/build/tsc/regression logs; logs need `git add -f`).
+3. Send Vera a concise FIN-B.3 implementation report via Chrome ChatGPT window `Chrome.chatgptveraprofile.Default`, windowId `12062098`; use background `win.show()` + accessibility tree `setValue`/`invoke("Отправить")`, read verdict from tree. Do not use `app.activate()`.
+4. Wait for Vera final implementation verdict. Do NOT mark FIN-B.3 closed before FINAL APPROVE. Do not start B4; `main`/production/merge/deploy/UAT08 remain HOLD.
 
 ## Полезные команды/ловушки
 

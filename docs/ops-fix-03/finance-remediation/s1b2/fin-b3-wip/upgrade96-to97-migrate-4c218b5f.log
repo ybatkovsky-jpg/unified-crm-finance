@@ -1,0 +1,15 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_b3upg_20261224143803", schema "public" at "localhost:5432"
+
+97 migrations found in prisma/migrations
+
+Applying migration `20261224140000_workshop_wip_movement_foundation`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261224140000_workshop_wip_movement_foundation/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
