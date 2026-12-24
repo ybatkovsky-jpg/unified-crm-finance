@@ -31,7 +31,9 @@
 
 - Vera's required B4 design principles: return at original transfer cost (not current warehouse average); forbid consumption/return above available WIP; preserve quantity precision and residual kopecks; separate scrap/write-off attribution; consumption must not create COGS prematurely; corrections only via new movements, never editing history.
 - Task: audit existing consumption/return/scrap/write-off mechanisms; present movement model, financial invariants, lock order, test matrix. Do NOT start migration99 or runtime B4 code before Vera approves the design.
-- Likely design worktree branch: `wip/fin-b4-consumption-returns` from accepted `938bec62`; evidence folder to create under `finance-remediation/s1b2/fin-b4-wip/`.
+- Branch created/pushed: `wip/fin-b4-consumption-returns` from accepted `938bec62` (no new commits).
+- Design submitted for approval: `fin-b4-wip/lev-fin-b4-wip-audit-and-design-20261224.md` and README. It audits B3 register, warehouse valuation, existing CostEvent/CostRecognition, production lifecycle; proposes extended movement kinds/operation header/source-lot original-cost allocation, invariants, lock order, WCR-01..26 matrix and decision questions.
+- Next: send B4 design to Vera and wait for APPROVE; only then migration99/runtime.
 
 ## FIN‑B.2 — что закрыто и где evidence
 
