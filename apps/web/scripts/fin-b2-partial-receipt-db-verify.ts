@@ -10,6 +10,8 @@ async function main(){
  const actor:any={id:`${RUN}-actor`,email:`${RUN}@invalid`,name:'PRC verify',roleCodes:['admin'],isActive:true}
  const ctc=`${RUN}-customer`,cid=`${RUN}-contract`,projectId=`${RUN}-project`,supplierId=`${RUN}-supplier`,bomId=`${RUN}-bom`,partId=`${RUN}-part`,reqId=`${RUN}-pr`,itemId=`${RUN}-item`,stockId=`${RUN}-stock`
  await root.user.create({data:{id:actor.id,email:actor.email,name:actor.name,passwordHash:'not-login',updatedAt:now}})
+ await root.role.create({data:{id:`${RUN}-role-admin`,code:'admin',name:'Admin',updatedAt:now}})
+ await root.userRole.create({data:{userId:actor.id,roleId:`${RUN}-role-admin`}})
  await root.contact.create({data:{id:ctc,type:'company',companyName:'PRC customer',updatedAt:now}})
  await root.contract.create({data:{id:cid,number:`NUM-${RUN}`,contactId:ctc,title:'PRC',amount:'100000.00',status:'signed',signedAt:now,updatedAt:now}})
  await root.project.create({data:{id:projectId,externalNumber:`EXT-${RUN}`,name:'PRC verify',contractId:cid,contactId:ctc,contractAmount:'100000.00',managerId:actor.id,updatedAt:now}})
@@ -48,6 +50,10 @@ async function main(){
  assert(v.quantityMicros===100n*M&&v.valueKopecks===5_200_000n&&v.ledgerRows.length===4,'stock valuation100 units5,200,000 with opening+3 receipts')
  assert(rs.length===3&&rs.reduce((s,r)=>s+r.valueKopecks,0n)===5_200_000n,'three immutable receipt rows sum actual')
  let immutable='';try{await root.purchaseItemReceipt.update({where:{id:rs[0].id},data:{valueKopecks:1n}})}catch(e){immutable=String((e as any)?.message||e)};assert(immutable.includes('FIN_PURCHASE_ITEM_RECEIPT_IMMUTABLE'),'PRC17 receipt journal UPDATE rejected')
+ let immutableDelete='';try{await root.purchaseItemReceipt.delete({where:{id:rs[0].id}})}catch(e){immutableDelete=String((e as any)?.message||e)};assert(immutableDelete.includes('FIN_PURCHASE_ITEM_RECEIPT_IMMUTABLE'),'FINAL08 receipt journal DELETE rejected')
+ let immutableTruncate='';try{await root.$executeRawUnsafe('TRUNCATE TABLE "PurchaseItemReceipt"')}catch(e){immutableTruncate=String((e as any)?.message||e)};assert(immutableTruncate.includes('FIN_PURCHASE_ITEM_RECEIPT_IMMUTABLE'),'FINAL08 receipt journal TRUNCATE rejected')
+ assert(await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})===3,'FINAL08 denied DELETE/TRUNCATE left all three journal rows intact')
+ console.log('FINAL08_RECEIPT_JOURNAL_UPDATE_DELETE_TRUNCATE_REJECT_PASS')
  // PRC-20: LEGACY item with historical stock receipt cannot be reopened as ACTIVE partial.
  const legacyPart=`${RUN}-legacy-part`,legacyItem=`${RUN}-legacy-item`,legacyTr=`${RUN}-legacy-tr`
  await root.bOMItem.create({data:{id:legacyPart,bomId,rowNumber:2,name:`PRC legacy ${RUN}`,article:`LEG-${RUN}`,quantity:5,unit:'шт',price:20,isFromWarehouse:true,updatedAt:now}})

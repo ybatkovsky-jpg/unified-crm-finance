@@ -23,6 +23,8 @@ async function reject(label: string, fn: () => Promise<unknown>, token: string) 
 async function main() {
   console.log(`COST_DB_VERIFY START run=${RUN}`)
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
   const contactId = `${RUN}-contact`, p = `${RUN}-project`, contractId = `${p}-contract`
   await root.contact.create({ data: { id: contactId, type: 'company', companyName: 'Cost customer', updatedAt: now } })
   await root.contract.create({ data: { id: contractId, number: `NUM-${RUN}`, contactId, title: 'Cost verify', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })

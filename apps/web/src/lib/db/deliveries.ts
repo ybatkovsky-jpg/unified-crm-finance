@@ -16,8 +16,9 @@ import { prisma } from './prisma';
 import type { Delivery, Counterparty, Project, Invoice, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import type {SessionUser} from '@/lib/auth/session';
-import {lockLogisticsProject,logisticsProjectScope,missingLogistics,type LogisticsMode} from './logistics-access';
+import {lockLogisticsProject,logisticsProjectScope,missingLogistics,LogisticsForbidden,type LogisticsMode} from './logistics-access';
 import {lockFinancialWriter} from './financial-lock-order';
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
 import {lockOpenOrder} from './project-open';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { warehouse, warehouseQuantityMicros } from './warehouse';
@@ -172,8 +173,11 @@ export class DeliveryRepository {
     if(!VALID_STATUSES.includes(newStatus))throw new ValidationError('Invalid status: '+newStatus);
     const run=()=>prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
-      // U0/U1 auth before F3. The delivery row and project are re-read and locked below.
-      const preliminary=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'delivery-status')},select:{projectId:true,supplierId:true,invoiceId:true}});
+      // U0 user-admin advisory -> U1 User FOR UPDATE -> fresh roles before F3.
+      const freshActor=await lockFreshActorForUpdate(tx,actor.id);
+      if(!freshActor)throw new LogisticsForbidden(401);
+      // The delivery row and project are re-read and locked below under those fresh rights.
+      const preliminary=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(freshActor,'delivery-status')},select:{projectId:true,supplierId:true,invoiceId:true}});
       if(!preliminary)throw missingLogistics();
       await lockFinancialWriter(tx);
       const now=new Date();
@@ -181,13 +185,13 @@ export class DeliveryRepository {
       if(newStatus==='delivered'){
         // C4 preclaims precede P8 BOM/Delivery/Project and E9 Invoice.
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
-        if(preliminary.invoiceId)preparedInvoice=await this.prepareDeliveryInvoice(tx,{deliveryId:id,projectId:preliminary.projectId,supplierId:preliminary.supplierId,invoiceId:preliminary.invoiceId},now,actor);
+        if(preliminary.invoiceId)preparedInvoice=await this.prepareDeliveryInvoice(tx,{deliveryId:id,projectId:preliminary.projectId,supplierId:preliminary.supplierId,invoiceId:preliminary.invoiceId},now,freshActor);
         await lockProjectBomForUpdate(tx,preliminary.projectId);
       }
       await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
-      const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'delivery-status')}});
+      const current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(freshActor,'delivery-status')}});
       if(!current)throw missingLogistics();
-      await lockLogisticsProject(tx,current.projectId,actor,'delivery-status');
+      await lockLogisticsProject(tx,current.projectId,freshActor,'delivery-status');
       if(!VALID_TRANSITIONS[current.status as DeliveryStatus]?.includes(newStatus))throw new ConflictError('Invalid status transition: '+current.status+' → '+newStatus);
       if(newStatus==='delivered'&&preliminary.invoiceId!==current.invoiceId)throw new ReceiptPreparationRaceError('Счёт доставки изменился во время проведения; повторите операцию.');
       const updated=await tx.delivery.update({where:{id},data:{status:newStatus,updatedAt:now,...(newStatus==='delivered'?{actualDate:now}:{})}});
@@ -200,7 +204,7 @@ export class DeliveryRepository {
         try{amountKopecks=toKopecks(current.cost)}catch{throw new ValidationError('Некорректная стоимость доставки для финансового учёта.')}
         if(amountKopecks>0n){
           const posted=await postSingleAllocationOperationalCost(tx,{
-            projectId:current.projectId,actorId:actor.id,costClass:'DELIVERY',sourceType:'DELIVERY_PERFORMED',
+            projectId:current.projectId,actorId:freshActor.id,costClass:'DELIVERY',sourceType:'DELIVERY_PERFORMED',
             sourceId:current.id,sourceRevision:1,amountKopecks,occurredAt:now,allocationId:current.costAllocationId,
           })
           if(!posted.posted)throw new ConflictError('Стоимость доставки не отнесена к распределению: укажите распределение затрат в доставке до завершения.')
@@ -231,6 +235,9 @@ export class DeliveryRepository {
   private async buildDeliveryReceiptInputs(tx:Prisma.TransactionClient,invoice:InvoiceWithReceiptLines,deliveryId:string,now:Date):Promise<PurchaseReceiptInput[]>{
     const requestId=invoice.purchaseRequestId;
     if(!requestId)throw new ConflictError('Связанный счёт не содержит заявки.');
+    const request=await tx.purchaseRequest.findUnique({where:{id:requestId},select:{projectId:true,supplierId:true,status:true}});
+    if(!request||request.projectId!==invoice.projectId||request.supplierId!==invoice.supplierId)throw new ConflictError('Счёт не соответствует заявке.');
+    if(!['sent','responded','partial'].includes(request.status))throw new ConflictError('Заявка не готова к приёмке.');
     const requestLines=await tx.purchaseRequestItem.findMany({where:{requestId},select:{id:true,bomItemId:true,itemStatus:true,quantity:true,receivedQuantityMicros:true}});
     if(!requestLines.length)throw new ConflictError('Заявка не содержит позиций для приёмки.');
     const byBom=new Map(requestLines.map(line=>[line.bomItemId,line]));

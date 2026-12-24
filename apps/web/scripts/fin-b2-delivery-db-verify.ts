@@ -6,6 +6,7 @@ import { invoices } from '@/lib/db/invoices'
 import { deliveries } from '@/lib/db/deliveries'
 import { approvals } from '@/lib/db/approvals'
 import { lockFinancialWriter } from '@/lib/db/financial-lock-order'
+import { lockUserAdministration } from '@/lib/auth/user-mutation'
 import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization'
 import { assertInvoicePaymentApproval } from '@/lib/db/payment-fingerprint'
 
@@ -19,6 +20,8 @@ async function main(){
   const actor:any={id:`${RUN}-actor`,email:`${RUN}@invalid`,name:'B2 delivery verify',roleCodes:['admin'],isActive:true}
   const contactId=`${RUN}-contact`,contractId=`${RUN}-contract`,projectId=`${RUN}-project`,supplierId=`${RUN}-supplier`,bomId=`${RUN}-bom`
   await root.user.create({data:{id:actor.id,email:actor.email,name:actor.name,passwordHash:'not-login',updatedAt:now}})
+  await root.role.create({data:{id:`${RUN}-role-admin`,code:'admin',name:'Admin',updatedAt:now}})
+  await root.userRole.create({data:{userId:actor.id,roleId:`${RUN}-role-admin`}})
   await root.contact.create({data:{id:contactId,type:'company',companyName:'B2 delivery customer',updatedAt:now}})
   await root.contract.create({data:{id:contractId,number:`B2D-${RUN}`,contactId,title:'B2 delivery',amount:'1000000.00',status:'signed',signedAt:now,updatedAt:now}})
   await root.project.create({data:{id:projectId,externalNumber:`B2D-${RUN}`,name:'B2 delivery verify',contractId,contactId,contractAmount:'1000000.00',managerId:actor.id,updatedAt:now}})
@@ -91,6 +94,23 @@ async function main(){
   assert(valB1.status==='ACTIVE'&&valB1.quantityMicros===5n*M&&valB1.valueKopecks===5_000n&&valB1.ledgerRows.length===2&&valB1.ledgerRows[0].kind==='OPENING'&&valB1.ledgerRows[1].kind==='RECEIPT','new B card gets OPENING0 + valued DELIVERY receipt')
   const movementB=await root.warehouseTransaction.findFirstOrThrow({where:{purchaseRequestItemId:req1.items[1]}})
   assert(movementB.deliveryId===delivery1&&movementB.purchaseRequestItemId===req1.items[1]&&movementB.projectId===projectId,'delivery warehouse movement carries canonical delivery/project/purchase item context')
+  let duplicateInvoiceLineErr=''
+  try{
+    await root.$transaction(tx=>receivePurchaseItemsInTx(tx as any,[{
+      purchaseRequestItemId:req1.items[0],
+      requestKey:`${RUN}-s1-duplicate-line-0001`,
+      quantityMicros:4n*M,
+      valueKopecks:50_200n,
+      businessDate:now,
+      sourceKind:'DELIVERY',
+      deliveryId:delivery1,
+      invoiceLineId:receiptA1.invoiceLineId!,
+    }],actor))
+  }catch(error){duplicateInvoiceLineErr=String((error as Error).message)}
+  assert(duplicateInvoiceLineErr.includes('Строка счёта уже оприходована'),'FINAL04 same invoice line with a different key is rejected by the shared receipt service')
+  assert(await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:req1.items[0]}})===1,'FINAL04 duplicate-line attempt leaves only the original receipt')
+  assert(await root.financialCommand.count({where:{idempotencyKey:`purchase-receipt:${RUN}-s1-duplicate-line-0001`}})==0,'FINAL04 duplicate-line command rolls back')
+  console.log('FINAL04_DUPLICATE_INVOICE_LINE_REJECT_PASS')
 
   const invoice2=await createApprovedInvoice(req1.requestId,[
     {part:partA,quantity:6,price:200},
@@ -193,31 +213,49 @@ async function main(){
   const valK=await valuation(stockK.id)
   assert(valK.quantityMicros===333_333n&&valK.valueKopecks===33n,'valuation keeps rounded integer 33 kopecks')
 
-  // Scenario 6 / PRC-15 + INV-25: approved full supplier payment changes cash records but not inventory valuation.
+  // Scenario 6 / PRC-15 + INV-25: approved PARTIAL supplier payment changes cash records but not inventory valuation.
   const valABefore=await valuation(partA.stockId),valBBefore=await valuation(stockB.id)
   const receiptsBefore=await root.purchaseItemReceipt.findMany({where:{purchaseRequestItemId:{in:[req1.items[0],req1.items[1]]}},orderBy:{id:'asc'}})
   const categoryId=`${RUN}-expense-category`
   await root.category.create({data:{id:categoryId,name:'B2 delivery expense',type:'expense',isActive:true,updatedAt:now}})
   const approval=await approvals.create({type:'payment',entityId:invoice2.id,requestedBy:actor.id,projectManagerId:actor.id})
   await approvals.decide(approval.id,{decision:'approved',decidedBy:actor.id,comment:'PRC-15 supplier payment invariance'})
+  const totalKopecks=Math.round(Number(invoice2.totalAmount)*100)
+  assert(Number.isSafeInteger(totalKopecks)&&totalKopecks>0,'payment total is exact')
+  const partialKopecks=totalKopecks/2
+  assert(Number.isSafeInteger(partialKopecks)&&partialKopecks>0&&partialKopecks<totalKopecks,'partial payment amount is exact and below total')
   await root.$transaction(async tx=>{
     const client=tx as any
     await lockFinancialWriter(client)
     await client.$queryRaw`SELECT id FROM "Invoice" WHERE id=${invoice2.id} FOR UPDATE`
     const locked=await client.invoice.findUniqueOrThrow({where:{id:invoice2.id}})
     await assertInvoicePaymentApproval(client,locked)
-    const total=Math.round(Number(locked.totalAmount)*100)
-    assert(Number.isSafeInteger(total)&&total>0,'payment total is exact')
-    const payment=await client.transaction.create({data:{id:`${RUN}-s1-payment`,date:now,amount:total/100,type:'expense',source:'invoice_payment',externalId:`invoice-payment:${invoice2.id}:${RUN}-payment-key-0001`,status:'confirmed',description:`Оплата счёта № ${invoice2.number}`,categoryId,projectId,counterpartyId:supplierId,createdBy:actor.id,invoiceId:invoice2.id,updatedAt:now}})
+    const payment=await client.transaction.create({data:{id:`${RUN}-s1-payment-part1`,date:now,amount:partialKopecks/100,type:'expense',source:'invoice_payment',externalId:`invoice-payment:${invoice2.id}:${RUN}-payment-key-0001`,status:'confirmed',description:`Частичная оплата счёта № ${invoice2.number}`,categoryId,projectId,counterpartyId:supplierId,createdBy:actor.id,invoiceId:invoice2.id,updatedAt:now}})
+    await syncInvoiceCashflow(client,invoice2.id,payment.id,actor.id,now)
+    await client.invoice.update({where:{id:invoice2.id},data:{paidAt:null}})
+  })
+  assert((await root.invoice.findUniqueOrThrow({where:{id:invoice2.id}})).paidAt===null,'FINAL05 partial supplier payment leaves invoice.paidAt null')
+  assert(await root.transaction.count({where:{invoiceId:invoice2.id,type:'expense',status:'confirmed',source:'invoice_payment'}})===1,'FINAL05 one real partial expense transaction recorded')
+  const valAAfter=await valuation(partA.stockId),valBAfter=await valuation(stockB.id)
+  const receiptsAfter=await root.purchaseItemReceipt.findMany({where:{purchaseRequestItemId:{in:[req1.items[0],req1.items[1]]}},orderBy:{id:'asc'}})
+  assert(valAAfter.quantityMicros===valABefore.quantityMicros&&valAAfter.valueKopecks===valABefore.valueKopecks&&valAAfter.ledgerRows.length===valABefore.ledgerRows.length,'FINAL05 partial supplier payment does not change A valuation or ledger')
+  assert(valBAfter.quantityMicros===valBBefore.quantityMicros&&valBAfter.valueKopecks===valBBefore.valueKopecks&&valBAfter.ledgerRows.length===valBBefore.ledgerRows.length,'FINAL05 partial supplier payment does not change B valuation or ledger')
+  assert(receiptsAfter.length===receiptsBefore.length&&receiptsAfter.every((row,i)=>row.id===receiptsBefore[i].id&&row.valueKopecks===receiptsBefore[i].valueKopecks),'FINAL05 partial supplier payment does not alter immutable receipt journal')
+  await root.$transaction(async tx=>{
+    const client=tx as any
+    await lockFinancialWriter(client)
+    await client.$queryRaw`SELECT id FROM "Invoice" WHERE id=${invoice2.id} FOR UPDATE`
+    const locked=await client.invoice.findUniqueOrThrow({where:{id:invoice2.id}})
+    await assertInvoicePaymentApproval(client,locked)
+    const payment=await client.transaction.create({data:{id:`${RUN}-s1-payment-part2`,date:now,amount:(totalKopecks-partialKopecks)/100,type:'expense',source:'invoice_payment',externalId:`invoice-payment:${invoice2.id}:${RUN}-payment-key-0002`,status:'confirmed',description:`Остаток оплаты счёта № ${invoice2.number}`,categoryId,projectId,counterpartyId:supplierId,createdBy:actor.id,invoiceId:invoice2.id,updatedAt:now}})
     await syncInvoiceCashflow(client,invoice2.id,payment.id,actor.id,now)
     await client.invoice.update({where:{id:invoice2.id},data:{paidAt:now}})
   })
-  assert((await root.invoice.findUniqueOrThrow({where:{id:invoice2.id}})).paidAt!==null,'supplier invoice is actually marked paid after approval')
-  const valAAfter=await valuation(partA.stockId),valBAfter=await valuation(stockB.id)
-  const receiptsAfter=await root.purchaseItemReceipt.findMany({where:{purchaseRequestItemId:{in:[req1.items[0],req1.items[1]]}},orderBy:{id:'asc'}})
-  assert(valAAfter.quantityMicros===valABefore.quantityMicros&&valAAfter.valueKopecks===valABefore.valueKopecks&&valAAfter.ledgerRows.length===valABefore.ledgerRows.length,'PRC-15/INV-25 supplier payment does not change A valuation or ledger')
-  assert(valBAfter.quantityMicros===valBBefore.quantityMicros&&valBAfter.valueKopecks===valBBefore.valueKopecks&&valBAfter.ledgerRows.length===valBBefore.ledgerRows.length,'PRC-15/INV-25 supplier payment does not change B valuation or ledger')
-  assert(receiptsAfter.length===receiptsBefore.length&&receiptsAfter.every((row,i)=>row.id===receiptsBefore[i].id&&row.valueKopecks===receiptsBefore[i].valueKopecks),'supplier payment does not alter immutable receipt journal')
+  assert((await root.invoice.findUniqueOrThrow({where:{id:invoice2.id}})).paidAt!==null,'second payment closes the supplier invoice')
+  const valAAfterFull=await valuation(partA.stockId),valBAfterFull=await valuation(stockB.id)
+  assert(valAAfterFull.quantityMicros===valABefore.quantityMicros&&valAAfterFull.valueKopecks===valABefore.valueKopecks&&valAAfterFull.ledgerRows.length===valABefore.ledgerRows.length,'full closing payment still does not change A valuation or ledger')
+  assert(valBAfterFull.quantityMicros===valBBefore.quantityMicros&&valBAfterFull.valueKopecks===valBBefore.valueKopecks&&valBAfterFull.ledgerRows.length===valBBefore.ledgerRows.length,'full closing payment still does not change B valuation or ledger')
+  console.log('FINAL05_PARTIAL_SUPPLIER_PAYMENT_INVENTORY_INVARIANT_PASS')
 
   // Scenario 7: concurrent DIRECT + DELIVERY for the same item cannot both receive.
   const partH=await addPart('s7h',10,true)
@@ -242,6 +280,8 @@ async function main(){
   // Scenario 8: ownership revocation before replay is rejected before any stock side effect.
   const actor2:any={id:`${RUN}-actor2`,email:`${RUN}-actor2@invalid`,name:'B2 old owner',roleCodes:['manager_designer'],isActive:true}
   await root.user.create({data:{id:actor2.id,email:actor2.email,name:actor2.name,passwordHash:'not-login',updatedAt:now}})
+  await root.role.create({data:{id:`${RUN}-role-manager-designer`,code:'manager_designer',name:'Manager designer',updatedAt:now}})
+  await root.userRole.create({data:{userId:actor2.id,roleId:`${RUN}-role-manager-designer`}})
   const project2=`${RUN}-project2`,contact2=`${RUN}-contact2`,contract2=`${RUN}-contract2`,bom2=`${RUN}-bom2`
   await root.contact.create({data:{id:contact2,type:'company',companyName:'B2 owner customer',updatedAt:now}})
   await root.contract.create({data:{id:contract2,number:`B2D2-${RUN}`,contactId:contact2,title:'B2 owner',amount:'100000.00',status:'signed',signedAt:now,updatedAt:now}})
@@ -261,6 +301,51 @@ async function main(){
   try{await receivePurchaseItemPartial(itemI,{requestKey:ownerKey,quantityMicros:2n*M,valueKopecks:2_000n},actor2)}catch{ownerReplayRejected=true}
   assert(ownerReplayRejected&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemI}})===1,'replay after ownership revocation is rejected without a new receipt')
   assert(await root.purchaseItemReceipt.count({where:{id:`purchase-item-receipt:${ownerKey}`}})===1,'revoked replay leaves the original immutable receipt intact')
+  await root.project.update({where:{id:project2},data:{managerId:actor2.id,updatedAt:now}})
+  await root.userRole.delete({where:{userId_roleId:{userId:actor2.id,roleId:`${RUN}-role-manager-designer`}}})
+  let roleRevokedRejected=false
+  try{await receivePurchaseItemPartial(itemI,{requestKey:ownerKey,quantityMicros:2n*M,valueKopecks:2_000n},actor2)}catch{roleRevokedRejected=true}
+  assert(roleRevokedRejected&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemI}})===1,'replay after database role revocation is rejected while the caller still carries stale admin-like role data')
+  assert(await root.financialCommand.count({where:{idempotencyKey:`purchase-receipt:${ownerKey}`,status:'IN_PROGRESS'}})==0,'revoked replay leaves no IN_PROGRESS command')
+  const actor2UserRole={userId:actor2.id,roleId:`${RUN}-role-manager-designer`}
+  async function runWhileRoleRevoked<T>(action:()=>Promise<T>){
+    let release!:()=>void
+    let entered!:()=>void
+    const gate=new Promise<void>(resolve=>{release=resolve})
+    const lockHeld=new Promise<void>(resolve=>{entered=resolve})
+    const revocation=root.$transaction(async tx=>{
+      await lockUserAdministration(tx)
+      await tx.userRole.delete({where:{userId_roleId:actor2UserRole}})
+      entered()
+      await gate
+    },{timeout:5000})
+    await lockHeld
+    let settled=false
+    const attempt=(async()=>{
+      try{await action();return {fulfilled:true as const}}
+      catch(error){return {fulfilled:false as const,error}}
+      finally{settled=true}
+    })()
+    await new Promise(resolve=>setTimeout(resolve,300))
+    const settledWhileRevocationHeld=settled
+    release()
+    await revocation
+    return {settledWhileRevocationHeld,outcome:await attempt}
+  }
+  await root.userRole.create({data:actor2UserRole})
+  const concurrentReplay=await runWhileRoleRevoked(()=>receivePurchaseItemPartial(itemI,{requestKey:ownerKey,quantityMicros:2n*M,valueKopecks:2_000n},actor2))
+  assert(!concurrentReplay.settledWhileRevocationHeld,'FINAL01 concurrent role revocation: replay waits on U0 instead of returning a stale replay result')
+  assert(!concurrentReplay.outcome.fulfilled,'FINAL01 concurrent role revocation: replay is rejected after the revocation commits')
+  assert(await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemI}})===1,'FINAL01 concurrent revoked replay adds no receipt')
+  await root.userRole.create({data:actor2UserRole})
+  const freshAfterRevocationKey=`${RUN}-s8-race-fresh-0001`
+  const concurrentFresh=await runWhileRoleRevoked(()=>receivePurchaseItemPartial(itemI,{requestKey:freshAfterRevocationKey,quantityMicros:M,valueKopecks:1_000n},actor2))
+  assert(!concurrentFresh.settledWhileRevocationHeld,'FINAL01 concurrent role revocation: a fresh receipt waits on U0')
+  assert(!concurrentFresh.outcome.fulfilled,'FINAL01 concurrent role revocation: fresh receipt is rejected after revocation')
+  const iAfterRace=await root.purchaseRequestItem.findUniqueOrThrow({where:{id:itemI}})
+  assert(iAfterRace.receivedQuantityMicros===2n*M&&iAfterRace.receivedValueKopecks===2_000n&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemI}})===1,'FINAL01 concurrent revoked fresh receipt leaves balances and journal unchanged')
+  assert(await root.financialCommand.count({where:{idempotencyKey:`purchase-receipt:${freshAfterRevocationKey}`}})==0,'FINAL01 rejected concurrent receipt leaves no claimed command')
+  console.log('FINAL01_CONCURRENT_REVOCATION_AND_REPLAY_PASS')
 
   // Scenario 9: preparation alone claims OPENING+RECEIPT for a new card before the card exists.
   const partJ=await addPart('s9j',5,false)
@@ -284,6 +369,35 @@ async function main(){
   assert(prepRolledBack&&plannedStockId.length>0,'prepare-only transaction intentionally rolls back')
   assert(await root.warehouseItem.findFirst({where:{article:partJ.article}})===null,'rolled back preparation leaves no new warehouse card')
   assert(await root.financialCommand.count({where:{scopeId:plannedStockId}})===0,'rolled back preclaims leave no FinancialCommand rows')
+
+  // Scenario 10: FINAL-03 source-integrity tampering must fail closed before receipt.
+  const partL=await addPart('s10a',4,false),reqL=await addRequest('s10a',[{partId:partL.partId,quantity:4}])
+  const invoiceL=await createApprovedInvoice(reqL.requestId,[{part:partL,quantity:4,price:10}])
+  const wrongDelivery=await deliveries.create({projectId:project2,supplierId,invoiceId:invoiceL.id},actor)
+  let wrongDeliveryErr=''
+  try{await deliveries.transitionStatus(wrongDelivery.id,'delivered',actor)}catch(error){wrongDeliveryErr=String((error as Error).message)}
+  assert(wrongDeliveryErr.includes('Счёт не соответствует доставке'),'FINAL03 Delivery with mismatched project/Invoice is rejected')
+  assert((await root.delivery.findUniqueOrThrow({where:{id:wrongDelivery.id}})).status==='pending'&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:reqL.items[0]}})===0,'FINAL03 mismatched Delivery leaves no delivery status or receipt')
+
+  const partM=await addPart('s10b',4,false),reqM=await addRequest('s10b',[{partId:partM.partId,quantity:4}])
+  const invoiceM=await createApprovedInvoice(reqM.requestId,[{part:partM,quantity:4,price:10}])
+  const deliveryM=await addDelivery(invoiceM.id)
+  const invoiceLineM=await root.invoiceItem.findFirstOrThrow({where:{invoiceId:invoiceM.id}})
+  await root.invoiceItem.update({where:{id:invoiceLineM.id},data:{bomItemId:bomItemI}})
+  let swappedLineErr=''
+  try{await deliveries.transitionStatus(deliveryM,'delivered',actor)}catch(error){swappedLineErr=String((error as Error).message)}
+  assert(swappedLineErr.includes('Счёт должен однозначно покрывать'),'FINAL03 InvoiceItem swapped to a BOM item of another project is rejected')
+  assert((await root.delivery.findUniqueOrThrow({where:{id:deliveryM}})).status==='pending'&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:reqM.items[0]}})===0,'FINAL03 swapped InvoiceItem creates no receipt')
+
+  const partN=await addPart('s10c',4,false),reqN=await addRequest('s10c',[{partId:partN.partId,quantity:4}])
+  const invoiceN=await createApprovedInvoice(reqN.requestId,[{part:partN,quantity:4,price:10}])
+  const deliveryN=await addDelivery(invoiceN.id)
+  await root.invoice.update({where:{id:invoiceN.id},data:{purchaseRequestId:reqI}})
+  let swappedRequestErr=''
+  try{await deliveries.transitionStatus(deliveryN,'delivered',actor)}catch(error){swappedRequestErr=String((error as Error).message)}
+  assert(swappedRequestErr.includes('Счёт не соответствует заявке'),'FINAL03 Invoice relinked to a PurchaseRequestItem of another project is rejected')
+  assert((await root.delivery.findUniqueOrThrow({where:{id:deliveryN}})).status==='pending'&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:reqN.items[0]}})===0,'FINAL03 swapped PurchaseRequest creates no receipt')
+  console.log('FINAL03_SOURCE_INTEGRITY_TAMPER_REJECT_PASS')
 
   console.log(JSON.stringify({run:RUN,deliveryReceipts:4,sameTxReceipts:batchResults.map(r=>({q:r.receivedQuantityMicros,v:r.receivedValueKopecks,status:r.itemStatus})),rounding:receiptG.valueKopecks.toString(),paymentInvariant:true,concurrentDirectRejected:true,revokedReplayRejected:true}))
   console.log('FIN_B2_DELIVERY PASS')

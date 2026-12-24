@@ -11,6 +11,7 @@ import { microsToQuantity } from './warehouse'
 import { initializeInventoryValuation, preclaimInventoryMovement, preclaimInventoryOpening } from './inventory-valuation'
 import { warehouseValuedTransactionId } from './warehouse'
 import { lockFinancialWriter } from './financial-lock-order'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
 
 export class ReceiptForbiddenError extends Error {}
 
@@ -68,7 +69,7 @@ type PreparedReceiptBase={
   opening?:OpeningPreclaim
   valuation?:ReceiptPreclaim
 }
-export type PreparedPurchaseReceipt=PreparedReceiptBase|{replayed:true;result:PurchaseReceiptResult}
+export type PreparedPurchaseReceipt=PreparedReceiptBase|{replayed:true;result:PurchaseReceiptResult;actor:SessionUser;itemId:string;sourceKind:PurchaseReceiptSourceKind}
 
 /** A domain snapshot changed between preparation and the locked posting phase. The whole transaction must retry. */
 export class ReceiptPreparationRaceError extends ConflictError {}
@@ -140,12 +141,15 @@ export async function preparePurchaseReceiptBatch(tx:Prisma.TransactionClient,in
   if(!inputs.length)return []
   const normalized=inputs.map(normalizeReceiptInput).sort((a,b)=>a.purchaseRequestItemId.localeCompare(b.purchaseRequestItemId)||a.requestKey.localeCompare(b.requestKey))
   if(new Set(normalized.map(i=>i.requestKey)).size!==normalized.length)throw new ConflictError('В одной транзакции приёмки ключи идемпотентности должны быть уникальны.')
-  // U0/U1 authorization before F3. The same ownership is rechecked under row locks.
+  // U0 user-admin advisory -> U1 User FOR UPDATE -> fresh roles before F3.
+  const freshActor=await lockFreshActorForUpdate(tx,actor.id)
+  if(!freshActor)throw new ReceiptForbiddenError()
+  // The object/ownership scope is read after fresh auth and rechecked under row locks.
   const authRefs:Array<{requestId:string;projectId:string}>=[]
   for(const input of normalized){
     const ref=await tx.purchaseRequestItem.findUnique({where:{id:input.purchaseRequestItemId},select:{requestId:true,PurchaseRequest:{select:{projectId:true,Project:{select:{managerId:true}}}}}})
     if(!ref)throw new NotFoundError('PurchaseRequestItem not found')
-    if(!canReceiveSource(actor,input.sourceKind,ref.PurchaseRequest.Project.managerId===actor.id))throw new ReceiptForbiddenError()
+    if(!canReceiveSource(freshActor,input.sourceKind,ref.PurchaseRequest.Project.managerId===freshActor.id))throw new ReceiptForbiddenError()
     authRefs.push({requestId:ref.requestId,projectId:ref.PurchaseRequest.projectId})
   }
   await lockFinancialWriter(tx)
@@ -157,15 +161,18 @@ export async function preparePurchaseReceiptBatch(tx:Prisma.TransactionClient,in
     const at=input.businessDate??previous?.createdAt??new Date(),period=vladivostokBusinessPeriod(at)
     const requestHash=receiptHash(input,period.businessDate.toISOString())
     if(previous){
-      if(previous.requestHash!==requestHash||previous.actorId!==actor.id||previous.commandType!=='PURCHASE_ITEM_RECEIPT'||previous.scopeKind!=='GLOBAL'||previous.scopeId!==input.purchaseRequestItemId)throw new ConflictError('Ключ приёмки уже использован с другими параметрами.')
+      if(previous.requestHash!==requestHash||previous.actorId!==freshActor.id||previous.commandType!=='PURCHASE_ITEM_RECEIPT'||previous.scopeKind!=='GLOBAL'||previous.scopeId!==input.purchaseRequestItemId)throw new ConflictError('Ключ приёмки уже использован с другими параметрами.')
       if(previous.status!=='POSTED'||!previous.resultJson)throw new ConflictError('Приёмка ещё выполняется.')
-      drafts[i]={replayed:true,result:{...(previous.resultJson as unknown as PurchaseReceiptResult),replayed:true}}
+      drafts[i]={replayed:true,result:{...(previous.resultJson as unknown as PurchaseReceiptResult),replayed:true},actor:freshActor,itemId:input.purchaseRequestItemId,sourceKind:input.sourceKind}
       continue
     }
-    await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'PURCHASE_ITEM_RECEIPT',actorId:actor.id,scopeKind:'GLOBAL',scopeId:input.purchaseRequestItemId,requestHash,createdAt:at}})
-    drafts[i]={replayed:false,actor,input,itemId:input.purchaseRequestItemId,requestId:authRefs[i].requestId,projectId:authRefs[i].projectId,at,period,commandKey,entryKey:`purchase-item-receipt:${input.requestKey}:entry`,plannedStockId:'',createsStock:false}
+    await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'PURCHASE_ITEM_RECEIPT',actorId:freshActor.id,scopeKind:'GLOBAL',scopeId:input.purchaseRequestItemId,requestHash,createdAt:at}})
+    drafts[i]={replayed:false,actor:freshActor,input,itemId:input.purchaseRequestItemId,requestId:authRefs[i].requestId,projectId:authRefs[i].projectId,at,period,commandKey,entryKey:`purchase-item-receipt:${input.requestKey}:entry`,plannedStockId:'',createsStock:false}
   }
-  // C4: procurement advisory precedes every valuation/opening preclaim and all domain row locks.
+  // FINAL-02 documented local exception: A4(401) precedes the valuation/opening
+  // preclaims. Those claim functions take only shared F3 and FinancialCommand
+  // rows; none of them acquires or waits on advisory 401, so there is no
+  // reverse valuation-command -> 401 edge. All C4 claims still precede P8/domain locks.
   if(drafts.some(d=>d&&!d.replayed))await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
   const plannedNewStocks=new Map<string,{opening:OpeningPreclaim}>()
   for(let i=0;i<normalized.length;i++){
@@ -185,7 +192,7 @@ export async function preparePurchaseReceiptBatch(tx:Prisma.TransactionClient,in
       plannedStockId=deriveNewStockId(part,input.purchaseRequestItemId);createsStock=true
       let planned=plannedNewStocks.get(plannedStockId)
       if(!planned){
-        const preclaim=await preclaimInventoryOpening(tx,{warehouseItemId:plannedStockId,actorId:actor.id,entryKey:`purchase-receipt-opening:${plannedStockId}`,quantityMicros:0n,valueKopecks:0n,businessDate:draft.at})
+        const preclaim=await preclaimInventoryOpening(tx,{warehouseItemId:plannedStockId,actorId:freshActor.id,entryKey:`purchase-receipt-opening:${plannedStockId}`,quantityMicros:0n,valueKopecks:0n,businessDate:draft.at})
         if(preclaim.replay)throw new ConflictError('Начальный остаток новой складской карточки уже заявлен; требуется сверка.')
         planned={opening:preclaim};plannedNewStocks.set(plannedStockId,planned)
       }
@@ -200,7 +207,7 @@ export async function preparePurchaseReceiptBatch(tx:Prisma.TransactionClient,in
         continue
       }
     }
-    valuation=await preclaimInventoryMovement(tx,{kind:'RECEIPT',warehouseItemId:plannedStockId,warehouseTransactionId:warehouseValuedTransactionId(actor.id,input.requestKey),actorId:actor.id,entryKey:`purchase-item-receipt:${input.requestKey}`,valueKopecks:input.valueKopecks,businessDate:draft.at})
+    valuation=await preclaimInventoryMovement(tx,{kind:'RECEIPT',warehouseItemId:plannedStockId,warehouseTransactionId:warehouseValuedTransactionId(freshActor.id,input.requestKey),actorId:freshActor.id,entryKey:`purchase-item-receipt:${input.requestKey}`,valueKopecks:input.valueKopecks,businessDate:draft.at})
     if(valuation.replay)throw new ConflictError('Стоимостная приёмка уже заявлена без команды приёмки; требуется сверка.')
     drafts[i]={...draft,plannedStockId,createsStock,opening,valuation}
   }
@@ -213,15 +220,24 @@ export async function preparePurchaseReceipt(tx:Prisma.TransactionClient,input:P
 
 /** Finalize one prepared line inside the same transaction that claimed all commands. */
 export async function postPurchaseItemReceiptInTx(tx:Prisma.TransactionClient,prepared:PreparedPurchaseReceipt):Promise<PurchaseReceiptResult>{
-  if(prepared.replayed)return prepared.result
+  // Prepare normally already took U0/U1 in this transaction. Recheck in post as
+  // well: replay and any direct post call must use freshly locked DB roles.
+  const freshActor=await lockFreshActorForUpdate(tx,prepared.actor.id)
+  if(!freshActor)throw new ReceiptForbiddenError()
+  if(prepared.replayed){
+    const replayRef=await tx.purchaseRequestItem.findUnique({where:{id:prepared.itemId},select:{PurchaseRequest:{select:{Project:{select:{managerId:true}}}}}})
+    if(!replayRef)throw new NotFoundError('PurchaseRequestItem not found')
+    if(!canReceiveSource(freshActor,prepared.sourceKind,replayRef.PurchaseRequest.Project.managerId===freshActor.id))throw new ReceiptForbiddenError()
+    return {...prepared.result,replayed:true}
+  }
   const input=prepared.input
   await lockProjectBomForUpdate(tx,prepared.projectId)
   await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${prepared.requestId} FOR UPDATE`
   await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${prepared.itemId} FOR UPDATE`
   const item=await tx.purchaseRequestItem.findUnique({where:{id:prepared.itemId},include:{BOMItem:{include:{BOM:true}},PurchaseRequest:{include:{Project:{select:{managerId:true}}}}}})
   if(!item)throw new NotFoundError('PurchaseRequestItem not found')
-  if(!canReceiveSource(prepared.actor,input.sourceKind,item.PurchaseRequest.Project.managerId===prepared.actor.id))throw new ReceiptForbiddenError()
-  const actorId=prepared.actor.id
+  if(!canReceiveSource(freshActor,input.sourceKind,item.PurchaseRequest.Project.managerId===freshActor.id))throw new ReceiptForbiddenError()
+  const actorId=freshActor.id
   const part=item.BOMItem,projectId=item.PurchaseRequest.projectId
   if(part.BOM.projectId!==projectId)throw new ConflictError('Позиция спецификации относится к другому проекту.')
   if(['cancelled','closed'].includes(item.PurchaseRequest.status))throw new ConflictError('Заявка закрыта или отменена.')
@@ -238,6 +254,12 @@ export async function postPurchaseItemReceiptInTx(tx:Prisma.TransactionClient,pr
   const oppositeKind=input.sourceKind==='DIRECT'?'DELIVERY':'DIRECT'
   const opposite=await tx.purchaseItemReceipt.findFirst({where:{purchaseRequestItemId:prepared.itemId,sourceKind:oppositeKind},select:{id:true}})
   if(opposite)throw new ConflictError('Позиция уже принята другим способом; двойной приход DIRECT+DELIVERY запрещён.')
+  if(input.sourceKind==='DELIVERY'){
+    const priorInvoiceLine=await tx.purchaseItemReceipt.findFirst({where:{invoiceLineId:input.invoiceLineId},select:{id:true}})
+    if(priorInvoiceLine)throw new ConflictError('Строка счёта уже оприходована; повтор с другим ключом запрещён.')
+    const priorLegacyDelivery=await tx.warehouseTransaction.findFirst({where:{deliveryInvoiceItemId:input.invoiceLineId,type:'in'},select:{id:true}})
+    if(priorLegacyDelivery)throw new ConflictError('Строка счёта уже имеет складской приход; требуется сверка.')
+  }
   const scaledOrdered=item.quantity*1_000_000,orderedNumber=Math.round(scaledOrdered)
   if(!Number.isSafeInteger(orderedNumber)||orderedNumber/1_000_000!==item.quantity)throw new ValidationError('Некорректное заказанное количество для стоимостной приёмки.')
   const orderedMicros=BigInt(orderedNumber),newQty=item.receivedQuantityMicros+input.quantityMicros,newValue=item.receivedValueKopecks+input.valueKopecks
