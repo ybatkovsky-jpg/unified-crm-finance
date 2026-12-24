@@ -1,0 +1,51 @@
+[production-outbox] workflow sync failed; event retained for retry {
+  eventId: 'c81e13eb-4b6b-4bc7-92d4-ea11c3de7d19',
+  message: 'OPS03B1_AFTER_EFFECTS_BEFORE_PROCESSED'
+}
+{
+  "projectId": "f438a7f0-8204-462c-8eff-bc87c36c2456",
+  "actorId": "0956320d-cf75-4bb4-bbb9-6a715cfc4551",
+  "title": "OPS03B injected sync failure 8bc1a8d7",
+  "idempotencyKey": "ops03b-injected-05a347d1400741fa8258b7c3",
+  "productionId": "56159546-fa23-477b-b3d7-50dd29964c94",
+  "outboxId": "c81e13eb-4b6b-4bc7-92d4-ea11c3de7d19",
+  "effectsSeenInsideTx": true,
+  "failed": {
+    "processed": false,
+    "error": "OPS03B1_AFTER_EFFECTS_BEFORE_PROCESSED"
+  },
+  "pending": {
+    "status": "pending",
+    "attempts": 1,
+    "lastError": "OPS03B1_AFTER_EFFECTS_BEFORE_PROCESSED",
+    "availableAt": "2026-12-22T06:51:55.562Z"
+  },
+  "rolledBackToBefore": true,
+  "immediateBeforeDue": {
+    "processed": false,
+    "attempts": 1
+  },
+  "retried": {
+    "processed": true
+  },
+  "processed": {
+    "status": "processed",
+    "attempts": 2,
+    "lastError": null
+  },
+  "taskEffectsCommittedOnce": true,
+  "notifications": {
+    "before": 0,
+    "afterRetry": 0,
+    "afterAgain": 0
+  },
+  "again": {
+    "processed": false
+  },
+  "effectsUnchangedAfterProcessed": true,
+  "sameReplay": {
+    "replayed": true,
+    "sameId": true
+  },
+  "productions": 1
+}

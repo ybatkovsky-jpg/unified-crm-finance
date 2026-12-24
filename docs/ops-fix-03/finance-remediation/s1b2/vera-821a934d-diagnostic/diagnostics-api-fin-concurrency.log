@@ -1,0 +1,29 @@
+exit_code=1
+elapsed_sec=12.07
+B2_WIP_DIAG START run=d821b head_expected=821a934d
+PASS API01 create first via legacy then multiple unique numbered additional acts :: numbers=1,2,3
+PASS API02 identical repeated create key returns same act, no duplicate :: id=a2c31e85-e4cc-48ea-8fe1-6b6d53cb6fa4;created=true->false
+PASS API03 same key changed payload rejected 409 ConflictError ::  Ключ запроса уже использован.
+PASS API04 delete draft then new additional act does not reuse number :: deleted=#1;new=#2;sequence=2
+PASS API05 createAdditional on closed project rejected before insert ::  Заказ закрыт.
+FAIL API05 legacy create on closed project MUST reject (potential defect probe) ::  LEGACY_CREATE_SUCCEEDED_ON_COMPLETED_PROJECT created=true number=1 id=76faebbd-4290-4e18-a0ab-68cda23fec5c
+PASS API06 outsider createAdditional/list denied, DB unchanged ::  Заказ не найден.
+PASS UI02 signing selected act changes only that act status :: #1=draft;#2=signed
+PASS UI03 durable client request key design: failed additional retry returns one act (DB replay simulation) :: same id=7a33581c-1a09-4194-9c5a-a27eed191986; total=2 (multi-tab localStorage race not run)
+PASS FIN01 partial coverage does not allow closure condition :: coverage=false;condition=Исполнение договора подтверждено
+PASS FIN02 full two-act recognition satisfies coverage condition :: coverage=true; condition=Исполнение договора подтверждено
+PASS FIN03 reversal makes coverage incomplete :: coverage=false after -6,000,000 reversal
+PASS FIN04 full payment without full acceptance blocks bonus even overrideUnmet+reason :: blocked normal+override; status=pending
+PASS FIN05 previously paid bonus history preserved after reversal and repeat markPaid :: paidAt preserved; coverage=false
+PASS CONC same key 10 real concurrent calls -> one act one number :: calls=10; sameId; createdTrue=1
+PASS CONC different keys 10 real concurrent calls -> ten unique numbers :: numbers=1,2,3,4,5,6,7,8,9,10
+PASS CONC allocation obligation100: acts50+50 both allowed, actual lock observed :: blocked=true;total=10000000;pids=21260/24968
+PASS CONC allocation obligation100: acts60+60 overrun rejected ReadCommitted, lock observed :: blocked=true;secondRejected=capacity;total=6000000
+PASS CONC allocation obligation100: acts60+60 RepeatableRead no overrun, serialization allowed :: blocked=true;second=P2034 Invalid `tx.acceptanceAllocation.create()` invocation in D:\CLAUDE\Project\.crm-monitor\b2-wip-diagnostics.ts:284:;total=6000000
+PASS CONC close vs uncommitted reversal: actual completeWithCascade waits and does not close :: waited=true;blockedByReversal=true;closeRejected;projectStatus=lead
+PASS CONC bonus payout vs uncommitted reversal: no bypass of financial condition :: paidBlocked=true;finalCoverage=false;bonus=pending;detail= Выплата бонуса заблокирована: полное исполнение договора не подтверждено.
+B2_WIP_DIAG SUMMARY pass=20 fail=1
+FAILURES:
+ - API05 legacy create on closed project MUST reject (potential defect probe) ::  LEGACY_CREATE_SUCCEEDED_ON_COMPLETED_PROJECT created=true number=1 id=76faebbd-4290-4e18-a0ab-68cda23fec5c
+
+--- STDERR ---

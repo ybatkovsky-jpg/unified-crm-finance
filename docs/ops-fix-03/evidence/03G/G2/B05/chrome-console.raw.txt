@@ -1,0 +1,15 @@
+{"mode": "chrome", "db": "unified_crm_uat08_03b_verify", "sha": "a136bdfc82630187ba3d9889c99db4657cfd2233"}
+{"post": 1, "pid": "98bbc082-7daa-46ea-9f22-224977844688", "status": 201, "key": "eeb125cd-f2c8-4288-aac5-65e8f843cbf4"}
+{"case": "B1-14", "width": 360, "client": 343, "scroll": 343, "left": 8.6875, "right": 351.3125, "clipped": 0}
+{"case": "B1-14", "width": 768, "client": 625, "scroll": 625, "left": 71.3046875, "right": 696.6953125, "clipped": 0}
+{"case": "B1-14", "width": 1280, "client": 500, "scroll": 500, "left": 390, "right": 890, "clipped": 0}
+{"case": "B1-14", "width": 1440, "client": 500, "scroll": 500, "left": 470, "right": 970, "clipped": 0}
+{"case": "B1-15", "width": 360, "client": 360, "scroll": 360, "left": 0, "right": 360, "clipped": 0}
+{"case": "B1-15", "width": 768, "client": 535, "scroll": 535, "left": 116.6796875, "right": 651.3203125, "clipped": 0}
+{"case": "B1-15", "width": 1280, "client": 500, "scroll": 500, "left": 390, "right": 890, "clipped": 0}
+{"case": "B1-15", "width": 1440, "client": 500, "scroll": 500, "left": 470, "right": 970, "clipped": 0}
+{"post": 2, "pid": "98bbc082-7daa-46ea-9f22-224977844688", "status": 201, "key": "eeb125cd-f2c8-4288-aac5-65e8f843cbf4"}
+{"post": 3, "pid": "98bbc082-7daa-46ea-9f22-224977844688", "status": 201, "key": "eeb125cd-f2c8-4288-aac5-65e8f843cbf4"}
+{"post": 4, "pid": "98bbc082-7daa-46ea-9f22-224977844688", "status": 201, "key": "eeb125cd-f2c8-4288-aac5-65e8f843cbf4"}
+{"post": 5, "pid": "5c23f481-809c-443b-b2fe-b8016898db59", "status": 201, "key": "a40aa48a-bb98-4aad-bc00-d5ef53050746"}
+{"cases": "B1-14..17", "chrome": "159.0.8154.107", "posts": 5, "uniqueIds": 2, "callbackRefresh": true}

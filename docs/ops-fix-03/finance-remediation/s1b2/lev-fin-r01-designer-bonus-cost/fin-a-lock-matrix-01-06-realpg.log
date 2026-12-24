@@ -1,0 +1,15 @@
+run3 exit=0 sec=5.8
+{"run":"lockfull3","lock05Fulfilled":2,"lock05Outstanding":"6000","lock05LedgerKinds":["ACCRUE","SETTLE"],"lock06Fulfilled":1,"lock06Rejected":1,"lock06Outstanding":"0","lock06Status":"SETTLED","lock06LedgerAmounts":["10000","-4000","-6000"],"inProgress":0}
+FIN_A_LOCK_MATRIX_01_02_03_04_05_06 PASS
+
+
+run4 exit=0 sec=5.3
+{"run":"lockfull4","lock05Fulfilled":2,"lock05Outstanding":"6000","lock05LedgerKinds":["ACCRUE","SETTLE"],"lock06Fulfilled":1,"lock06Rejected":1,"lock06Outstanding":"0","lock06Status":"SETTLED","lock06LedgerAmounts":["10000","-4000","-6000"],"inProgress":0}
+FIN_A_LOCK_MATRIX_01_02_03_04_05_06 PASS
+
+
+run5 exit=0 sec=6.0
+{"run":"lockfull5","lock05Fulfilled":2,"lock05Outstanding":"6000","lock05LedgerKinds":["ACCRUE","SETTLE"],"lock06Fulfilled":1,"lock06Rejected":1,"lock06Outstanding":"0","lock06Status":"SETTLED","lock06LedgerAmounts":["10000","-4000","-6000"],"inProgress":0}
+FIN_A_LOCK_MATRIX_01_02_03_04_05_06 PASS
+
+

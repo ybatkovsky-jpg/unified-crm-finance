@@ -1,0 +1,4 @@
+command: npx tsc --noEmit (workdir apps/web)
+runtime SHA: 2c8d0333a6e05871c93437523c9fe61c357bdc27
+exit: 0
+diagnostics: none

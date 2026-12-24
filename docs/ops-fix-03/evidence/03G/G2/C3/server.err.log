@@ -1,0 +1,18 @@
+Failed to cancel production: PrismaClientUnknownRequestError: 
+Invalid `prisma.productionWorkflowOutbox.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionWorkflowOutbox\" violates check constraint \"c3_probe_3c00e0ffe1f84408ae4dccf001695d6f\"", severity: "ERROR", detail: Some("Failing row contains (fc6c271e-cd96-4662-971b-25a40993d603, production-cancelled:7408b130-8def-4ecd-aa96-2f7e25fc50c0, production:cancelled, 7408b130-8def-4ecd-aa96-2f7e25fc50c0, f438a7f0-8204-462c-8eff-bc87c36c2456, f19c23d7-18f5-4288-96a1-c880b2db2d79, pending, 0, null, 2026-12-22 07:32:16.47, null, 2026-12-22 07:32:16.47, null)."), column: None, hint: None }), transient: false })
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7649)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async Array.$allOperations (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0gvqsfm_lspiq._.js:59:18604)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async Object.enqueueOutbox (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:1:7085)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:5:927
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async o.productionId (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:1:7732)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:1:7700 {
+  clientVersion: '6.6.0'
+}

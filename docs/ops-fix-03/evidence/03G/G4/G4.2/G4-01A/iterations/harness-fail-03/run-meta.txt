@@ -1,0 +1,11 @@
+﻿run_id=r20261223-g4a-03
+head=ce76bf3cd556c2b79e26a14d746c32fe88d3c6bf
+runtime_baseline=a136bdfc82630187ba3d9889c99db4657cfd2233
+started=2026-12-23T01:39:54.3100022+10:00
+migrate_exit=0
+seed_exit=0
+serverpid=34228 health=200
+harness_exit=1
+server=stopped
+listener3173_after_stop=NONE
+db=left_for_debug

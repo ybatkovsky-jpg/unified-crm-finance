@@ -1,0 +1,52 @@
+command: B1_RUN_ID=b1v866dfinal DATABASE_URL=<disposable unified_crm_fin_b1_866d_empty> node scripts/fin-r01s1-b1-db-verify.mjs
+exit_code=1
+elapsed_sec=1.26
+B1_START runId=b1v866dfinal node=v24.19.0
+B1_PASS 1: generated Prisma Client creates legacy base/fixture rows (existing AcceptanceAct cardinality untouched)
+B1_PASS 2: Prisma creates six new models; command IN_PROGRESS; obligation/allocation FK and BigInt kopecks
+B1_PASS 3: one FinancialCommand creates multiple ledger entries with distinct entryKey :: {"rr":2,"ce":2,"cr":2}
+B1_PASS 4: reject duplicate reversal of same original :: P2010 23505 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23505`. Message: `Key ("reversalOfId")=(b1v866dfinal-rev-orig) already exists.`
+B1_PASS 5: reject reversal of another reversal (CostRecognition) :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_REVERSAL_INVALID: cost recognition reversal must reference original same scope/exact opposite amount`
+B1_PASS 6: reject wrong-sign/exact-opposite reversal amount :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_REVERSAL_INVALID: revenue reversal must reference original same scope/exact opposite amount`
+B1_PASS 7: reject original revenue with negative amount :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: new row for relation "RevenueRecognition" violates check constraint "fin_b1_revenue_signed_shape" DETAIL: Failing row contains (b1v866dfinal-neg-orig
+B1_PASS 8: reject repeated original RevenueRecognition entryKey :: P2010 23505 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23505`. Message: `Key ("entryKey")=(b1v866dfinal-entry-r1) already exists.`
+B1_PASS 9: reject repeated original RevenueRecognition natural (allocation,generation) :: P2010 23505 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23505`. Message: `Key ("acceptanceActId", "allocationId", "recognitionGeneration")=(b1v866dfinal-act1, b1v866dfinal-alloc1, 1) already exists.`
+B1_PASS 10: reject repeated original CostEvent natural source :: P2010 23505 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23505`. Message: `Key ("sourceType", "sourceId", "sourceRevision")=(MATERIAL_CONSUMPTION, b1v866dfinal-source-1, 1) already exists.`
+B1_PASS 11: reject ContractObligation project/contract mismatch ::  Invalid `prisma.contractObligation.create()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "FIN_B1_CROSS_PROJECT: ContractObligation project
+B1_PASS 12: reject AcceptanceAllocation act/obligation project mismatch ::  Invalid `prisma.acceptanceAllocation.create()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "FIN_B1_CROSS_PROJECT: AcceptanceAllocation act
+B1_PASS 13: reject RevenueRecognition project/act/allocation mismatch :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_CROSS_PROJECT: RevenueRecognition project/act/allocation mismatch`
+B1_PASS 14: reject CostEvent allocated to another project :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_CROSS_PROJECT: CostEvent allocation project mismatch`
+B1_PASS 15: reject CostRecognition project/costEvent mismatch :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_CROSS_PROJECT: CostRecognition does not match cost event project/allocation/class`
+B1_PASS 16: reject CostRecognition command project mismatch :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_CROSS_PROJECT: CostRecognition command project mismatch`
+B1_PASS 17: reject command insert already POSTED ::  Invalid `prisma.financialCommand.create()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "FIN_B1_COMMAND_INSERT_CONTRACT: command must start
+B1_PASS 18: reject changing immutable command requestHash :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_COMMAND_IMMUTABLE: command identity/scope/request parameters cannot change`
+B1_PASS 19: reject invalid command scope kind ::  Invalid `prisma.financialCommand.create()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"FinancialCommand\" violates
+B1_PASS 20: command resultJson stores multi-entry result and POSTED status
+B1_PASS 21: reject update to POSTED command ::  Invalid `prisma.financialCommand.update()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "FIN_B1_COMMAND_IMMUTABLE: POSTED command cannot be
+B1_PASS 22: reject adding ledger to POSTED command :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_COMMAND_NOT_OPEN: ledger rows require an open command`
+B1_PASS 23: reject POSTED command without resultJson (in_progress -> posted guard) :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_COMMAND_POSTED: POSTED command requires completedAt and saved resultJson`
+B1_PASS 24: created closed PeriodClose fixture 2027-03 (real trigger/audit path, owner seed)
+B1_PASS 25: reject periodKey mismatch with businessDate :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_PERIOD_KEY_MISMATCH: periodKey must equal businessDate YYYY-MM`
+B1_PASS 26: reject ledger insert into closed period 2027-03 :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: CRM_PERIOD_CLOSED: 2027-03`
+B1_PASS 27: reject UPDATE RevenueRecognition :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: UPDATE operation is forbidden on RevenueRecognition`
+B1_PASS 28: reject DELETE RevenueRecognition :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: DELETE operation is forbidden on RevenueRecognition`
+B1_PASS 29: reject UPDATE CostEvent :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: UPDATE operation is forbidden on CostEvent`
+B1_PASS 30: reject DELETE CostEvent :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: DELETE operation is forbidden on CostEvent`
+B1_PASS 31: reject UPDATE CostRecognition :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: UPDATE operation is forbidden on CostRecognition`
+B1_PASS 32: reject DELETE CostRecognition :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: DELETE operation is forbidden on CostRecognition`
+B1_PASS 33: reject TRUNCATE ContractObligation :: P2010 0A000 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `0A000`. Message: `ERROR: cannot truncate a table referenced in a foreign key constraint DETAIL: Table "AcceptanceAllocation" references "ContractObligation". HINT: Truncate t
+B1_PASS 34: reject TRUNCATE AcceptanceAllocation :: P2010 0A000 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `0A000`. Message: `ERROR: cannot truncate a table referenced in a foreign key constraint DETAIL: Table "RevenueRecognition" references "AcceptanceAllocation". HINT: Truncate t
+B1_PASS 35: reject TRUNCATE RevenueRecognition :: P2010 0A000 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `0A000`. Message: `ERROR: cannot truncate a table referenced in a foreign key constraint DETAIL: Table "CostRecognition" references "RevenueRecognition". HINT: Truncate table 
+B1_PASS 36: reject TRUNCATE CostEvent :: P2010 0A000 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `0A000`. Message: `ERROR: cannot truncate a table referenced in a foreign key constraint DETAIL: Table "CostRecognition" references "CostEvent". HINT: Truncate table "CostReco
+B1_PASS 37: reject TRUNCATE CostRecognition :: P2010 23514 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_TRUNCATE_FORBIDDEN: CostRecognition cannot be truncated`
+
+--- STDERR ---
+B1_DB_VERIFY_ERROR Error: wrong rejection for reject TRUNCATE FinancialCommand: expected FIN_B1_TRUNCATE_FORBIDDEN|cannot truncate a table referenced in a foreign key constraint got P2010 55006 
+Invalid `prisma.$executeRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `55006`. Message: `ERROR: cannot TRUNCATE "FinancialCommand" because it has pending trigger events`
+    at mustReject (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/scripts/fin-r01s1-b1-db-verify.mjs:66:25)
+    at async root.$transaction.timeout (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/scripts/fin-r01s1-b1-db-verify.mjs:171:5)
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/scripts/fin-r01s1-b1-db-verify.mjs:97:3

@@ -1,0 +1,13 @@
+cycle=E4-live harness=scripts\opsfix03e-live.py
+head=a136bdfc82630187ba3d9889c99db4657cfd2233
+build=0
+validate=0
+generate=0
+migrate-deploy=0
+migrate-status=0
+canonical-seed=0
+fixture-seed=0
+health=200 pid=8904 mailpid=31724
+harness=0
+server=stopped
+mail=stopped

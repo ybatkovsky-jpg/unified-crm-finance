@@ -1,0 +1,7 @@
+prefix=final-lifecycle
+head=d854c424c89b7a7c92b256ec25874c5b0c4db10d
+started=2026-12-23T00:31:44.3971399+10:00
+serverpid=21144 health=200
+harness_exit=1
+server=stopped
+db=left_for_debug

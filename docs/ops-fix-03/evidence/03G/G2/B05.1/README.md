@@ -1,0 +1,17 @@
+﻿# OPS-FIX-03G G2 B05.1 — limited nondeadlocking production-create authorization races
+
+Test-only runtime-branch commit **a1a564b3e1402c5e83c4e24d3ceb567e72741b22** on wip/ops-fix-03g, parent a136bdfc82630187ba3d9889c99db4657cfd2233. Diff a136→a1a: exactly one new file apps/web/scripts/opsfix03b51-auth-live.py (+309), original opsfix03b2-verify.py/runtime/schema/dependencies/existing assertions unchanged. py_compile0, git diff --check0. Evidence local run on fresh unified_crm_uat08_03b_verify cloned from clean seeded E-source (canonical admin + synthetic manager/project), exact built runtime a136 (test-only diff), server3173, env ADMIN/MANAGER/Project/Actor/Origin/SHA set locally; secrets not published. Server stopped.
+
+## Observed clean run
+
+Command from evidence working dir: python -X utf8 -u apps/web/scripts/opsfix03b51-auth-live.py. **Exit 0**, final B51_AUTH_PASS, JSON sha=a1a564b3…, mainCases8, reverseCreateFirst4, result PASS. Server stderr empty (0 bytes); server stdout normal Ready only; console contains no P2028/timeout/deadlock/unexpected500.
+
+- B51_STRICT_API_PASS: missing/body-only/header mismatch idempotency400, actor mismatch409, changed payload409, unknown field400, all footprints unchanged; exact replay201 same id; original strict checks repeated.
+- B51_CLOSED_PROJECT_PASS: completed-project exact replay201 same id, new command409, footprints unchanged, status restored.
+- **Ownership transfer**: real fresh manager POST concurrently submitted while PostgreSQL showed it blocked by harness Project-row locker (post_pid2464,blocker_pid8524); blocker same transaction transferred managerId to other; after commit POST404, no data/ID leak, full four-table footprint unchanged. Replay of previously successful own sample after transfer404 unchanged. Restore ownership; prior production stillGET200, proving create-first is not retrospectively canceled.
+- **Role demotion**: admin PATCH roleCodes=[technologist] in independent thread observably blocked on held User row (patch_pid2464,blocker_pid8524). Manager POST then observably blocked by that PATCH's advisory lock (post_pid34228). Release User row→PATCH200 commits, then POST401, footprints unchanged; replay after revocation401 unchanged. Restore role, fresh manager login/GET prior production200; create-first preserved.
+- **User deactivation**: same real barrier for admin PATCH isActive=false (patch_pid34228 blocked on User row, production post_pid2464 queued behind PATCH); after commit PATCH200→POST401 footprint unchanged; replay401 unchanged. Reactivate, fresh login/GET prior production200; create-first preserved.
+- **Logout/revocation**: create legitimately201 first; logout200; two independent stale clients then send fresh and replay commands concurrently, both401, no data/ID leak, footprint unchanged. Fresh login/GET prior production200; create-first preserved.
+- Final asserts exactly8 main records: ownership2×404, role2×401, deactivation2×401, logout2×401;4 reverse create-first preserved; zero sessions waiting on lock; no errors.
+
+Barriers are actual PostgreSQL pg_blocking_pids observations on real HTTP transactions. No sleep-only ordering, no artificial lock inversion, no Project lock held while waiting for admin PATCH. The earlier legacy auth deadlock evidence remains preserved under ../B05/. This B05.1 PASS is local awaiting Vera independent review; final G5 regression must use final exact SHA after any further test-only commits. Main/fix/prod untouched.

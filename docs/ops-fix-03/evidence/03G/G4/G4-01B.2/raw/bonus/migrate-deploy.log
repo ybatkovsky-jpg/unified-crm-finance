@@ -1,0 +1,8 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_g4_01b_bonus_verify", schema "public" at "127.0.0.1:5432"
+
+81 migrations found in prisma/migrations
+
+
+No pending migrations to apply.

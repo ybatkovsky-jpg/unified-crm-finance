@@ -1,0 +1,99 @@
+{
+  "gate": "OPS-FIX-03G G2 UAT regression",
+  "candidateSha": "c8aa944436d44d658b2221192075a6429d829221",
+  "runtimeBaselineSha": "a136bdfc82630187ba3d9889c99db4657cfd2233",
+  "runtimeChanged": false,
+  "runbook": "apps/web/scripts/opsfix03b2-final.py",
+  "goldHarnessSourceCommit": "54157774771f59e075d5e8e1482f06c6ca3d67eb",
+  "freshDatabaseTemplate": "unified_crm_ops08_stand",
+  "result": "PASS",
+  "totalPassed": 35,
+  "totalExpected": 35,
+  "uat06": {
+    "database": "unified_crm_03b2_uat06_d122b5fa",
+    "origin": "http://127.0.0.1:3166",
+    "checks": 10,
+    "passed": 10,
+    "ids": [
+      "9",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "10"
+    ],
+    "exitCode": 0,
+    "evidence": "6/console.txt, 6/results.json, 6/fixtures.json, 6/meta.json, 6/migrations.txt, 6/server-private.log"
+  },
+  "uat07Api": {
+    "database": "unified_crm_03b2_uat07_d122b5fa",
+    "origin": "http://127.0.0.1:3167",
+    "checks": 11,
+    "passed": 11,
+    "ids": [
+      "WH-01",
+      "WH-02",
+      "WH-03",
+      "WH-04",
+      "WH-05",
+      "WH-06",
+      "WH-07",
+      "WH-08",
+      "WH-09",
+      "WH-10",
+      "WH-11"
+    ],
+    "exitCode": 0,
+    "evidence": "7/console.txt, 7/results.json, 7/fixtures.json, 7/meta.json, 7/migrations.txt, 7/server-private.log"
+  },
+  "wh12Chrome": {
+    "database": "unified_crm_03b2_uat07_d122b5fa",
+    "origin": "http://127.0.0.1:3167",
+    "checks": 14,
+    "passed": 14,
+    "ids": [
+      "list360",
+      "list768",
+      "list1440",
+      "search",
+      "empty",
+      "detail360",
+      "detail768",
+      "detail1440",
+      "in",
+      "reserve",
+      "out",
+      "release",
+      "insufficient",
+      "accountant"
+    ],
+    "pngs": [
+      "accountant.png",
+      "detail1440.png",
+      "detail360.png",
+      "detail768.png",
+      "empty.png",
+      "in.png",
+      "insufficient.png",
+      "list1440.png",
+      "list360.png",
+      "list768.png",
+      "out.png",
+      "release.png",
+      "reserve.png",
+      "search.png"
+    ],
+    "evidence": "7/ui.json, 7/*.png"
+  },
+  "servicesStopped": true,
+  "databasesDroppedAfterRun": [
+    "unified_crm_03b2_uat06_d122b5fa",
+    "unified_crm_03b2_uat07_d122b5fa"
+  ],
+  "sourceRunbookOriginal": true,
+  "evidence": "README.md, console.raw.txt, 6/, 7/, services-stopped.txt, db-cleanup.txt, sha256sums.txt"
+}

@@ -1,0 +1,42 @@
+Failed to create production order: PrismaClientKnownRequestError: 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 12039 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7459)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async c (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\src_lib_08n2r0_rknd3d._.js:4:15924)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\src_lib_db_production-integrity_ts_0ntlumh694plx._.js:1:3730
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\src_lib_db_production-integrity_ts_0ntlumh694plx._.js:1:3646
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ajid-bejvb6s._.js:1:9207
+    at async r5.renderToResponse (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:17069) {
+  code: 'P2028',
+  meta: {
+    error: 'Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 12039 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.'
+  },
+  clientVersion: '6.6.0'
+}
+⨯ PrismaClientKnownRequestError: 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 11927 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7459)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async a.s.a.user.findFirst.where.id (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\src_lib_auth_user-mutation_ts_1_7rlp0yfep1t._.js:1:311)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0kzhvhejg10eb._.js:1:8853
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0kzhvhejg10eb._.js:1:8817
+    at async r5.renderToResponse (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:17069)
+    at async r5.executeRequest (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:20226) {
+  code: 'P2028',
+  meta: {
+    error: 'Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 11927 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.'
+  },
+  clientVersion: '6.6.0'
+}

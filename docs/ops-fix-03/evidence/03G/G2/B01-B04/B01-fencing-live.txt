@@ -1,0 +1,2 @@
+FENCE-01 PASS
+{"tests":["FENCE-02","FENCE-03","FENCE-04"],"result":"PASS","markerWritten":true,"tokenChanged":true,"attempts":2}

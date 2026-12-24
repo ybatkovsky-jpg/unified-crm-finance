@@ -1,0 +1,9 @@
+exit_code=0
+BONUS_DB_VERIFY START run=bonusdev3
+BONUS_PASS BONUS-01 markPaid after coverage+full payment posts one DESIGNER_BONUS_EARNED COGS cost + POSTED command :: event=22c236a7 COGS10000; liability SETTLED outstanding0; ledger ACCRUE+10000/SETTLE−10000
+BONUS_PASS BONUS-02 repeat markPaid idempotent no duplicate cost :: cost events remain1
+BONUS_PASS BONUS-03 FREEZE-04: revenue reversal does NOT auto reverse designer bonus cost/WIP :: revenue0; bonus COGS10000 retained; WIP0
+BONUS_PASS BONUS-04 generic reversal of bonus rejected ::  Бонус дизайнеру не сторнируется автоматически; корректировка только отдельным согласованным действием.
+BONUS_DB_VERIFY SUMMARY pass=4 fail=0
+
+--- STDERR ---

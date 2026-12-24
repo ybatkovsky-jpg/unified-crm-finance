@@ -1,0 +1,18 @@
+run1 exit=0
+{"run":"invconcm1","receiptsFulfilled":2,"quantityMicros":"80000000","valueKopecks":"5333333","concurrentIssuesFulfilled":1,"rejected":1,"reserveValuationUnchanged":true,"mixedFinalQuantityMicros":"70000000","mixedFinalValueKopecks":"5333333","ledgerRows":6,"inProgress":0}
+FIN_B1_INV_CONCURRENCY PASS
+
+EXPECTED_ONE_REJECT Insufficient available stock: have 80, need 100
+
+run2 exit=0
+{"run":"invconcm2","receiptsFulfilled":2,"quantityMicros":"80000000","valueKopecks":"5333333","concurrentIssuesFulfilled":1,"rejected":1,"reserveValuationUnchanged":true,"mixedFinalQuantityMicros":"70000000","mixedFinalValueKopecks":"5133333","ledgerRows":6,"inProgress":0}
+FIN_B1_INV_CONCURRENCY PASS
+
+EXPECTED_ONE_REJECT Insufficient available stock: have 80, need 100
+
+run3 exit=0
+{"run":"invconcm3","receiptsFulfilled":2,"quantityMicros":"80000000","valueKopecks":"5333333","concurrentIssuesFulfilled":1,"rejected":1,"reserveValuationUnchanged":true,"mixedFinalQuantityMicros":"70000000","mixedFinalValueKopecks":"5333333","ledgerRows":6,"inProgress":0}
+FIN_B1_INV_CONCURRENCY PASS
+
+EXPECTED_ONE_REJECT Insufficient available stock: have 80, need 100
+

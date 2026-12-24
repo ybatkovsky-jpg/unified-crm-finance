@@ -1,0 +1,13 @@
+FINAL04_DUPLICATE_INVOICE_LINE_REJECT_PASS
+FINAL05_PARTIAL_SUPPLIER_PAYMENT_INVENTORY_INVARIANT_PASS
+node.exe : EXPECTED_CONCURRENT_DIRECT_REJECT Приёмка выполняется по поставке/счёту. DIRECT для этой позиции запрещён.
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (EXPECTED_CONCUR...зиции запрещён.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+FINAL01_CONCURRENT_REVOCATION_AND_REPLAY_PASS
+FINAL03_SOURCE_INTEGRITY_TAMPER_REJECT_PASS
+{"run":"b2d-1798091315392","deliveryReceipts":4,"sameTxReceipts":[{"q":"4000000","v":"3333","status":"partial"},{"q":"10000000","v":"10000","status":"received"}],"rounding":"110","paymentInvariant":true,"concurrentDirectRejected":true,"revokedReplayRejected":true}
+FIN_B2_DELIVERY PASS

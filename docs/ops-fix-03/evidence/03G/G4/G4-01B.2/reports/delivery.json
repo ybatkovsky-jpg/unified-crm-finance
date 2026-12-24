@@ -1,0 +1,1773 @@
+{
+  "gate": "G4-01B.1 financial diagnostics",
+  "scenario": "delivery",
+  "dbName": "unified_crm_g4_01b_delivery_verify",
+  "candidateSha": "3ec43bace3d8e878439bd779ca10304856e5c004",
+  "runId": "r20261223-g4b2-02",
+  "startedAt": "2026-12-22T16:05:37.031362+00:00",
+  "status": "DIAGNOSTICS_COMPLETE",
+  "states": {
+    "FIN-04-before-delivery": {
+      "label": "FIN-04-before-delivery",
+      "capturedAt": "2026-12-22T16:05:39.996928+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "150000.00",
+            "date": "2026-12-22 16:05:39.807000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f",
+            "description": "G4-01A final client payment 30%",
+            "createdAt": "2026-12-22 16:05:39.831000",
+            "deletedAt": null
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:05:39.698000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:05:39.742000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [],
+        "warehouse_issues": [],
+        "deliveries": [],
+        "installations": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 500000,
+        "spent": 0,
+        "receivable": 0,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 500000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 500000,
+          "expense": 0,
+          "profit": 500000,
+          "margin": 100,
+          "transactionCount": 2,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "amount": 150000,
+            "description": "G4-01A final client payment 30%",
+            "date": "2026-12-22T16:05:39.807Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f"
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:05:39.698Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "500000.00",
+        "expense": "0.00",
+        "profit": "500000.00",
+        "margin": 100,
+        "transactionCount": 2,
+        "expenseBreakdown": {
+          "ledger": "0.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 50000000,
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 0,
+          "profit": 50000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 2,
+        "incomeSum": "500000.00",
+        "expenseCount": 0,
+        "expenseSum": "0.00",
+        "expenseBySource": {},
+        "incomeIds": [
+          "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+          "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+        ],
+        "expenseIds": []
+      },
+      "supplierLiabilities": [],
+      "warehouseOutCount": 0,
+      "warehouseOutIds": [],
+      "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "recordedSources": [],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "500000.00",
+          "spent": "0.00",
+          "cashResult": "500000.00",
+          "payable": "0.00",
+          "receivable": "0.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [],
+        "installation": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-04-delivery-before-payout": {
+      "label": "FIN-04-delivery-before-payout",
+      "capturedAt": "2026-12-22T16:05:40.108160+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "150000.00",
+            "date": "2026-12-22 16:05:39.807000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f",
+            "description": "G4-01A final client payment 30%",
+            "createdAt": "2026-12-22 16:05:39.831000",
+            "deletedAt": null
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:05:39.698000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:05:39.742000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [],
+        "warehouse_issues": [],
+        "deliveries": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "cost": "10000.00",
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:05:40.072000",
+            "invoiceId": null
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 500000,
+        "spent": 0,
+        "receivable": 0,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 500000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 500000,
+          "expense": 10000,
+          "profit": 490000,
+          "margin": 98,
+          "transactionCount": 2,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "amount": 150000,
+            "description": "G4-01A final client payment 30%",
+            "date": "2026-12-22T16:05:39.807Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f"
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:05:39.698Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "500000.00",
+        "expense": "10000.00",
+        "profit": "490000.00",
+        "margin": 98,
+        "transactionCount": 2,
+        "expenseBreakdown": {
+          "ledger": "0.00",
+          "invoiceFallback": "0.00",
+          "delivery": "10000.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 50000000,
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 1000000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 1000000,
+          "profit": 49000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 2,
+        "incomeSum": "500000.00",
+        "expenseCount": 0,
+        "expenseSum": "0.00",
+        "expenseBySource": {},
+        "incomeIds": [
+          "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+          "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+        ],
+        "expenseIds": []
+      },
+      "supplierLiabilities": [],
+      "warehouseOutCount": 0,
+      "warehouseOutIds": [],
+      "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "recordedSources": [],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "500000.00",
+          "spent": "0.00",
+          "cashResult": "500000.00",
+          "payable": "0.00",
+          "receivable": "0.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-05-delivery-after-payout": {
+      "label": "FIN-05-delivery-after-payout",
+      "capturedAt": "2026-12-22T16:05:40.173375+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "0bc07bed-8842-484a-989c-8be03f611ee8",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "10000.00",
+            "date": "2026-12-22 16:05:40.116000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": null,
+            "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "createdAt": "2026-12-22 16:05:40.141000",
+            "deletedAt": null
+          },
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "150000.00",
+            "date": "2026-12-22 16:05:39.807000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f",
+            "description": "G4-01A final client payment 30%",
+            "createdAt": "2026-12-22 16:05:39.831000",
+            "deletedAt": null
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:05:39.698000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:05:39.742000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [],
+        "warehouse_issues": [],
+        "deliveries": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "cost": "10000.00",
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:05:40.072000",
+            "invoiceId": null
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 500000,
+        "spent": 10000,
+        "receivable": 0,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 490000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 500000,
+          "expense": 20000,
+          "profit": 480000,
+          "margin": 96,
+          "transactionCount": 3,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 10000,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "0bc07bed-8842-484a-989c-8be03f611ee8",
+            "type": "expense",
+            "amount": 10000,
+            "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "date": "2026-12-22T16:05:40.116Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": null
+          },
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "amount": 150000,
+            "description": "G4-01A final client payment 30%",
+            "date": "2026-12-22T16:05:39.807Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f"
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:05:39.698Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "500000.00",
+        "expense": "20000.00",
+        "profit": "480000.00",
+        "margin": 96,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "10000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "10000.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 50000000,
+          "ledger": 1000000,
+          "invoiceFallback": 0,
+          "delivery": 1000000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 2000000,
+          "profit": 48000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 2,
+        "incomeSum": "500000.00",
+        "expenseCount": 1,
+        "expenseSum": "10000.00",
+        "expenseBySource": {
+          "manual": "10000.00"
+        },
+        "incomeIds": [
+          "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+          "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+        ],
+        "expenseIds": [
+          "0bc07bed-8842-484a-989c-8be03f611ee8"
+        ]
+      },
+      "supplierLiabilities": [],
+      "warehouseOutCount": 0,
+      "warehouseOutIds": [],
+      "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "recordedSources": [
+        "manual:null"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "500000.00",
+          "spent": "10000.00",
+          "cashResult": "490000.00",
+          "payable": "0.00",
+          "receivable": "0.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-08-read-1": {
+      "label": "FIN-08-read-1",
+      "capturedAt": "2026-12-22T16:05:41.099466+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "0bc07bed-8842-484a-989c-8be03f611ee8",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "10000.00",
+            "date": "2026-12-22 16:05:40.116000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": null,
+            "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "createdAt": "2026-12-22 16:05:40.141000",
+            "deletedAt": null
+          },
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "150000.00",
+            "date": "2026-12-22 16:05:39.807000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f",
+            "description": "G4-01A final client payment 30%",
+            "createdAt": "2026-12-22 16:05:39.831000",
+            "deletedAt": null
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:05:39.698000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:05:39.742000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [],
+        "warehouse_issues": [],
+        "deliveries": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "cost": "10000.00",
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:05:40.072000",
+            "invoiceId": null
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 500000,
+        "spent": 10000,
+        "receivable": 0,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 490000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 500000,
+          "expense": 20000,
+          "profit": 480000,
+          "margin": 96,
+          "transactionCount": 3,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 10000,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "0bc07bed-8842-484a-989c-8be03f611ee8",
+            "type": "expense",
+            "amount": 10000,
+            "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "date": "2026-12-22T16:05:40.116Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": null
+          },
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "amount": 150000,
+            "description": "G4-01A final client payment 30%",
+            "date": "2026-12-22T16:05:39.807Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f"
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:05:39.698Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "500000.00",
+        "expense": "20000.00",
+        "profit": "480000.00",
+        "margin": 96,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "10000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "10000.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 50000000,
+          "ledger": 1000000,
+          "invoiceFallback": 0,
+          "delivery": 1000000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 2000000,
+          "profit": 48000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 2,
+        "incomeSum": "500000.00",
+        "expenseCount": 1,
+        "expenseSum": "10000.00",
+        "expenseBySource": {
+          "manual": "10000.00"
+        },
+        "incomeIds": [
+          "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+          "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+        ],
+        "expenseIds": [
+          "0bc07bed-8842-484a-989c-8be03f611ee8"
+        ]
+      },
+      "supplierLiabilities": [],
+      "warehouseOutCount": 0,
+      "warehouseOutIds": [],
+      "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "recordedSources": [
+        "manual:null"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "500000.00",
+          "spent": "10000.00",
+          "cashResult": "490000.00",
+          "payable": "0.00",
+          "receivable": "0.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "recordedSpecialized": false
+        }
+      }
+    },
+    "FIN-08-read-2": {
+      "label": "FIN-08-read-2",
+      "capturedAt": "2026-12-22T16:05:41.157426+00:00",
+      "raw": {
+        "operations": [
+          {
+            "id": "0bc07bed-8842-484a-989c-8be03f611ee8",
+            "type": "expense",
+            "status": "confirmed",
+            "amount": "10000.00",
+            "date": "2026-12-22 16:05:40.116000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": null,
+            "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "createdAt": "2026-12-22 16:05:40.141000",
+            "deletedAt": null
+          },
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "150000.00",
+            "date": "2026-12-22 16:05:39.807000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f",
+            "description": "G4-01A final client payment 30%",
+            "createdAt": "2026-12-22 16:05:39.831000",
+            "deletedAt": null
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "status": "confirmed",
+            "amount": "350000.00",
+            "date": "2026-12-22 16:05:39.698000",
+            "invoiceId": null,
+            "projectId": "1146c870-2a58-4be5-81bb-8654326f788b",
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16",
+            "description": "G4-01B diagnostics prepayment",
+            "createdAt": "2026-12-22 16:05:39.742000",
+            "deletedAt": null
+          }
+        ],
+        "invoices": [],
+        "warehouse_issues": [],
+        "deliveries": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "cost": "10000.00",
+            "status": "delivered",
+            "actualDate": "2026-12-22 16:05:40.072000",
+            "invoiceId": null
+          }
+        ],
+        "installations": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "amount": "50000.00",
+          "status": "pending",
+          "paidAt": null
+        }
+      },
+      "apiFinances": {
+        "currency": "RUB",
+        "contractAmount": 500000,
+        "received": 500000,
+        "spent": 10000,
+        "receivable": 0,
+        "overpayment": 0,
+        "payable": 0,
+        "cashResult": 490000,
+        "invoicePaymentMismatches": [],
+        "result": {
+          "income": 500000,
+          "expense": 20000,
+          "profit": 480000,
+          "margin": 96,
+          "transactionCount": 3,
+          "warehouseIssues": [],
+          "expenseBreakdown": {
+            "ledger": 10000,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "operations": [
+          {
+            "id": "0bc07bed-8842-484a-989c-8be03f611ee8",
+            "type": "expense",
+            "amount": 10000,
+            "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "date": "2026-12-22T16:05:40.116Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": null
+          },
+          {
+            "id": "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "type": "income",
+            "amount": 150000,
+            "description": "G4-01A final client payment 30%",
+            "date": "2026-12-22T16:05:39.807Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:bb808ca4-b374-4df3-8690-6f8bcea29c6c:G4FINAL-315aa996579847d7a4c143c7337be09f"
+          },
+          {
+            "id": "9a80b8d6-fc5e-4349-a4df-975a0b4908d6",
+            "type": "income",
+            "amount": 350000,
+            "description": "G4-01B diagnostics prepayment",
+            "date": "2026-12-22T16:05:39.698Z",
+            "invoiceId": null,
+            "source": "manual",
+            "externalId": "client-payment:72094c16-da13-410c-9f3f-3711f5f96444:G4PAY-31e839b30be148239ba88321fc234a16"
+          }
+        ],
+        "bills": []
+      },
+      "oracleRecompute": {
+        "income": "500000.00",
+        "expense": "20000.00",
+        "profit": "480000.00",
+        "margin": 96,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "10000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "10000.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 50000000,
+          "ledger": 1000000,
+          "invoiceFallback": 0,
+          "delivery": 1000000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 2000000,
+          "profit": 48000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "confirmedCash": {
+        "incomeCount": 2,
+        "incomeSum": "500000.00",
+        "expenseCount": 1,
+        "expenseSum": "10000.00",
+        "expenseBySource": {
+          "manual": "10000.00"
+        },
+        "incomeIds": [
+          "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+          "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+        ],
+        "expenseIds": [
+          "0bc07bed-8842-484a-989c-8be03f611ee8"
+        ]
+      },
+      "supplierLiabilities": [],
+      "warehouseOutCount": 0,
+      "warehouseOutIds": [],
+      "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "recordedSources": [
+        "manual:null"
+      ],
+      "cashReconciliation": {
+        "exactMatch": true,
+        "expected": {
+          "received": "500000.00",
+          "spent": "10000.00",
+          "cashResult": "490000.00",
+          "payable": "0.00",
+          "receivable": "0.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      },
+      "excludedTransactions": [],
+      "installationAudits": [],
+      "bonusAudits": [],
+      "nullProjectInvoiceLinkedExpenses": [],
+      "objectSourceLinks": {
+        "delivery": [
+          {
+            "id": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+            "recordedSpecialized": false
+          }
+        ],
+        "installation": [],
+        "designer_bonus": {
+          "id": "22a99ae5-221c-4f37-b7f1-6e8340b9c5b3",
+          "recordedSpecialized": false
+        }
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "FIN-04",
+      "name": "measured current projectResult and independent raw facts",
+      "ok": true,
+      "detail": {
+        "label": "FIN-04-delivery-before-payout",
+        "api": {
+          "income": 500000,
+          "expense": 10000,
+          "profit": 490000,
+          "margin": 98,
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 2,
+          "incomeSum": "500000.00",
+          "expenseCount": 0,
+          "expenseSum": "0.00",
+          "expenseBySource": {},
+          "incomeIds": [
+            "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+          ],
+          "expenseIds": []
+        },
+        "supplierLiabilities": [],
+        "recordedSources": [],
+        "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "warehouseOutCount": 0
+      },
+      "evidence": {}
+    },
+    {
+      "id": "FIN-05",
+      "name": "measured current projectResult and independent raw facts",
+      "ok": true,
+      "detail": {
+        "label": "FIN-05-delivery-after-payout",
+        "api": {
+          "income": 500000,
+          "expense": 20000,
+          "profit": 480000,
+          "margin": 96,
+          "expenseBreakdown": {
+            "ledger": 10000,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 2,
+          "incomeSum": "500000.00",
+          "expenseCount": 1,
+          "expenseSum": "10000.00",
+          "expenseBySource": {
+            "manual": "10000.00"
+          },
+          "incomeIds": [
+            "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+          ],
+          "expenseIds": [
+            "0bc07bed-8842-484a-989c-8be03f611ee8"
+          ]
+        },
+        "supplierLiabilities": [],
+        "recordedSources": [
+          "manual:null"
+        ],
+        "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "warehouseOutCount": 0
+      },
+      "evidence": {}
+    }
+  ],
+  "data": {
+    "measurements": {
+      "FIN-04-before-delivery": {
+        "label": "FIN-04-before-delivery",
+        "api": {
+          "income": 500000,
+          "expense": 0,
+          "profit": 500000,
+          "margin": 100,
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 0,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 2,
+          "incomeSum": "500000.00",
+          "expenseCount": 0,
+          "expenseSum": "0.00",
+          "expenseBySource": {},
+          "incomeIds": [
+            "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+          ],
+          "expenseIds": []
+        },
+        "supplierLiabilities": [],
+        "recordedSources": [],
+        "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "warehouseOutCount": 0
+      },
+      "FIN-04-delivery-before-payout": {
+        "label": "FIN-04-delivery-before-payout",
+        "api": {
+          "income": 500000,
+          "expense": 10000,
+          "profit": 490000,
+          "margin": 98,
+          "expenseBreakdown": {
+            "ledger": 0,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 2,
+          "incomeSum": "500000.00",
+          "expenseCount": 0,
+          "expenseSum": "0.00",
+          "expenseBySource": {},
+          "incomeIds": [
+            "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+          ],
+          "expenseIds": []
+        },
+        "supplierLiabilities": [],
+        "recordedSources": [],
+        "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "warehouseOutCount": 0
+      },
+      "FIN-05-delivery-after-payout": {
+        "label": "FIN-05-delivery-after-payout",
+        "api": {
+          "income": 500000,
+          "expense": 20000,
+          "profit": 480000,
+          "margin": 96,
+          "expenseBreakdown": {
+            "ledger": 10000,
+            "invoiceFallback": 0,
+            "delivery": 10000,
+            "installation": 0,
+            "designerBonus": 0,
+            "warehouseMaterials": 0
+          }
+        },
+        "oracleExactMatch": true,
+        "confirmedCash": {
+          "incomeCount": 2,
+          "incomeSum": "500000.00",
+          "expenseCount": 1,
+          "expenseSum": "10000.00",
+          "expenseBySource": {
+            "manual": "10000.00"
+          },
+          "incomeIds": [
+            "fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4",
+            "9a80b8d6-fc5e-4349-a4df-975a0b4908d6"
+          ],
+          "expenseIds": [
+            "0bc07bed-8842-484a-989c-8be03f611ee8"
+          ]
+        },
+        "supplierLiabilities": [],
+        "recordedSources": [
+          "manual:null"
+        ],
+        "warehouseOutFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "warehouseOutCount": 0
+      }
+    },
+    "hypothesisOutcomes": {
+      "FIN-04": {
+        "predictedDelivery": "10000.00",
+        "observedBreakdown": {
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 10000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "confirmed": true,
+        "classification": "HYPOTHESIS_CONFIRMED"
+      },
+      "FIN-05": {
+        "predictedLedger": "10000.00",
+        "predictedFallbackDelivery": "10000.00",
+        "observedBreakdown": {
+          "ledger": 10000,
+          "invoiceFallback": 0,
+          "delivery": 10000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "confirmed": true,
+        "classification": "HYPOTHESIS_CONFIRMED"
+      }
+    },
+    "hypothesisClassifications": {
+      "FIN-04": "HYPOTHESIS_CONFIRMED",
+      "FIN-05": "HYPOTHESIS_CONFIRMED"
+    },
+    "increments": {
+      "FIN-04-before-to-completed": {
+        "from": "FIN-04-before-delivery",
+        "to": "FIN-04-delivery-before-payout",
+        "breakdownDelta": {
+          "ledger": "0.00",
+          "invoiceFallback": "0.00",
+          "delivery": "10000.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "expenseDelta": "10000.00",
+        "profitDelta": "-10000.00",
+        "beforeBreakdown": {
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 0,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "afterBreakdown": {
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 10000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "beforeExpense": "0",
+        "afterExpense": "10000"
+      },
+      "FIN-05-before-to-after-payout": {
+        "from": "FIN-04-delivery-before-payout",
+        "to": "FIN-05-delivery-after-payout",
+        "breakdownDelta": {
+          "ledger": "10000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "0.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "expenseDelta": "10000.00",
+        "profitDelta": "-10000.00",
+        "beforeBreakdown": {
+          "ledger": 0,
+          "invoiceFallback": 0,
+          "delivery": 10000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "afterBreakdown": {
+          "ledger": 10000,
+          "invoiceFallback": 0,
+          "delivery": 10000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        },
+        "beforeExpense": "10000",
+        "afterExpense": "20000"
+      }
+    },
+    "manualPayouts": [
+      {
+        "label": "FIN-05-delivery-payout",
+        "transactionId": "0bc07bed-8842-484a-989c-8be03f611ee8",
+        "amount": "10000",
+        "source": "manual",
+        "externalId": null,
+        "operationRef": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+        "description": "G4-01B FIN-05 delivery payout 10000.00; source Delivery bd1b9c9f-96d8-4d99-a858-beda24154338"
+      }
+    ],
+    "objectDiscrepancy": {
+      "object": "delivery",
+      "objectId": "bd1b9c9f-96d8-4d99-a858-beda24154338",
+      "cost": "10000.00",
+      "payoutTransactionId": "0bc07bed-8842-484a-989c-8be03f611ee8",
+      "recordedSources": [
+        "manual:null"
+      ],
+      "observedDeliveryComponent": 10000,
+      "observedLedger": 10000,
+      "recognizedForSingleCost": "20000.00",
+      "differenceVsCash": "10000.00"
+    },
+    "fin08": {
+      "stableRepeatedRead": true,
+      "independentRecomputeExactMatch": true,
+      "comparedFields": [
+        "income",
+        "expense",
+        "profit",
+        "margin",
+        "transactionCount",
+        "expenseBreakdown.ledger",
+        "expenseBreakdown.invoiceFallback",
+        "expenseBreakdown.delivery",
+        "expenseBreakdown.installation",
+        "expenseBreakdown.designerBonus",
+        "expenseBreakdown.warehouseMaterials",
+        "warehouseIssues details"
+      ],
+      "api": {
+        "income": 500000,
+        "expense": 20000,
+        "profit": 480000,
+        "margin": 96,
+        "transactionCount": 3,
+        "warehouseIssues": [],
+        "expenseBreakdown": {
+          "ledger": 10000,
+          "invoiceFallback": 0,
+          "delivery": 10000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0
+        }
+      },
+      "oracleRecompute": {
+        "income": "500000.00",
+        "expense": "20000.00",
+        "profit": "480000.00",
+        "margin": 96,
+        "transactionCount": 3,
+        "expenseBreakdown": {
+          "ledger": "10000.00",
+          "invoiceFallback": "0.00",
+          "delivery": "10000.00",
+          "installation": "0.00",
+          "designerBonus": "0.00",
+          "warehouseMaterials": "0.00"
+        },
+        "warehouseIssues": [],
+        "kopeckInputs": {
+          "income": 50000000,
+          "ledger": 1000000,
+          "invoiceFallback": 0,
+          "delivery": 1000000,
+          "installation": 0,
+          "designerBonus": 0,
+          "warehouseMaterials": 0,
+          "expense": 2000000,
+          "profit": 48000000
+        }
+      },
+      "apiVsOracle": {
+        "exactMatch": true,
+        "differences": []
+      },
+      "rawStateUnchangedBetweenReads": true,
+      "databaseSnapshotBeforeRead": {
+        "digest": "6e14a81708c92a801458f544eae9491c36a0cee0f47348de899c7a3099af2aa1",
+        "tableCount": 111,
+        "rowCount": 260,
+        "rowCounts": {
+          "AcceptanceAct": 0,
+          "ApprovalRequest": 0,
+          "AuditLog": 11,
+          "BOM": 3,
+          "BOMItem": 3,
+          "BankStatement": 0,
+          "BankTransaction": 0,
+          "Budget": 12,
+          "CashFlowPayment": 0,
+          "Category": 20,
+          "ChangeOrder": 0,
+          "Comment": 0,
+          "CommercialOffer": 0,
+          "CommercialOfferNumberSequence": 0,
+          "Contact": 4,
+          "Contract": 4,
+          "ContractSigner": 0,
+          "ContractTemplate": 0,
+          "ContractVersion": 0,
+          "Counterparty": 5,
+          "Deal": 1,
+          "DealAttachment": 0,
+          "DealContact": 0,
+          "DealHistory": 1,
+          "DealNumberSequence": 1,
+          "DealStage": 8,
+          "Delivery": 1,
+          "Department": 5,
+          "DesignerBonus": 1,
+          "EmailLog": 0,
+          "FailedTask": 0,
+          "FileEntity": 0,
+          "FunctionAssignment": 0,
+          "FunctionCover": 0,
+          "FunctionProfile": 0,
+          "GoogleCalendarConnection": 0,
+          "Installation": 0,
+          "InstallationDeadline": 0,
+          "InstallationWorker": 0,
+          "Interaction": 0,
+          "Invoice": 0,
+          "InvoiceItem": 0,
+          "LeadSource": 14,
+          "LearningAssignment": 0,
+          "LearningAttempt": 0,
+          "LearningProgram": 0,
+          "Notification": 5,
+          "OrderNumberSequence": 1,
+          "OrgFunction": 19,
+          "OrgKpiTarget": 0,
+          "OrgProcessGraphDraft": 0,
+          "OrgProcessGraphRun": 0,
+          "OrgProcessGraphTrigger": 0,
+          "OrgProcessGraphVersion": 0,
+          "OrgProcessGraphWork": 0,
+          "OrgProcessRun": 0,
+          "OrgProcessStep": 0,
+          "OrgProcessTemplate": 0,
+          "OrgProcessVersion": 0,
+          "OrgProject": 0,
+          "OrgProjectDependency": 0,
+          "OrgProjectDocument": 0,
+          "OrgProjectMember": 0,
+          "OrgProjectMessage": 0,
+          "OrgProjectStage": 0,
+          "OrgProjectSubtask": 0,
+          "OrgProjectTemplate": 0,
+          "OrgWeekItem": 0,
+          "OrgWeekPlan": 0,
+          "OrgWeekReview": 0,
+          "PeriodClose": 0,
+          "Pipeline": 1,
+          "Production": 0,
+          "ProductionCancellation": 0,
+          "ProductionHistory": 1,
+          "ProductionMail": 1,
+          "ProductionMailAttachment": 1,
+          "ProductionMaterialAllocation": 0,
+          "ProductionMaterialAllocationHistory": 0,
+          "ProductionOperationIdempotency": 0,
+          "ProductionStage": 0,
+          "ProductionWorkflowOutbox": 0,
+          "Project": 4,
+          "ProjectMember": 0,
+          "ProjectPayment": 2,
+          "ProjectStage": 7,
+          "ProjectStatusHistory": 0,
+          "PurchaseRequest": 0,
+          "PurchaseRequestIdempotency": 0,
+          "PurchaseRequestItem": 0,
+          "RefreshToken": 5,
+          "Role": 8,
+          "Setting": 0,
+          "Task": 4,
+          "TaskCalendarEvent": 0,
+          "TaskControl": 0,
+          "TaskControlEvent": 0,
+          "TaskObserver": 0,
+          "TaskTemplate": 0,
+          "Transaction": 3,
+          "TransactionMatchingAudit": 0,
+          "UnresolvedTransaction": 0,
+          "User": 10,
+          "UserRole": 10,
+          "WarehouseItem": 3,
+          "WarehouseOperationIdempotency": 0,
+          "WarehouseReservation": 0,
+          "WarehouseTransaction": 0,
+          "_CommentToFileEntity": 0,
+          "_FileEntityToInteraction": 0,
+          "_prisma_migrations": 81
+        },
+        "containsAuditLog": true,
+        "containsTransaction": true,
+        "settledAfterStableIntervals": 3
+      },
+      "databaseSnapshotAfterRead1": {
+        "digest": "6e14a81708c92a801458f544eae9491c36a0cee0f47348de899c7a3099af2aa1",
+        "tableCount": 111,
+        "rowCount": 260,
+        "rowCounts": {
+          "AcceptanceAct": 0,
+          "ApprovalRequest": 0,
+          "AuditLog": 11,
+          "BOM": 3,
+          "BOMItem": 3,
+          "BankStatement": 0,
+          "BankTransaction": 0,
+          "Budget": 12,
+          "CashFlowPayment": 0,
+          "Category": 20,
+          "ChangeOrder": 0,
+          "Comment": 0,
+          "CommercialOffer": 0,
+          "CommercialOfferNumberSequence": 0,
+          "Contact": 4,
+          "Contract": 4,
+          "ContractSigner": 0,
+          "ContractTemplate": 0,
+          "ContractVersion": 0,
+          "Counterparty": 5,
+          "Deal": 1,
+          "DealAttachment": 0,
+          "DealContact": 0,
+          "DealHistory": 1,
+          "DealNumberSequence": 1,
+          "DealStage": 8,
+          "Delivery": 1,
+          "Department": 5,
+          "DesignerBonus": 1,
+          "EmailLog": 0,
+          "FailedTask": 0,
+          "FileEntity": 0,
+          "FunctionAssignment": 0,
+          "FunctionCover": 0,
+          "FunctionProfile": 0,
+          "GoogleCalendarConnection": 0,
+          "Installation": 0,
+          "InstallationDeadline": 0,
+          "InstallationWorker": 0,
+          "Interaction": 0,
+          "Invoice": 0,
+          "InvoiceItem": 0,
+          "LeadSource": 14,
+          "LearningAssignment": 0,
+          "LearningAttempt": 0,
+          "LearningProgram": 0,
+          "Notification": 5,
+          "OrderNumberSequence": 1,
+          "OrgFunction": 19,
+          "OrgKpiTarget": 0,
+          "OrgProcessGraphDraft": 0,
+          "OrgProcessGraphRun": 0,
+          "OrgProcessGraphTrigger": 0,
+          "OrgProcessGraphVersion": 0,
+          "OrgProcessGraphWork": 0,
+          "OrgProcessRun": 0,
+          "OrgProcessStep": 0,
+          "OrgProcessTemplate": 0,
+          "OrgProcessVersion": 0,
+          "OrgProject": 0,
+          "OrgProjectDependency": 0,
+          "OrgProjectDocument": 0,
+          "OrgProjectMember": 0,
+          "OrgProjectMessage": 0,
+          "OrgProjectStage": 0,
+          "OrgProjectSubtask": 0,
+          "OrgProjectTemplate": 0,
+          "OrgWeekItem": 0,
+          "OrgWeekPlan": 0,
+          "OrgWeekReview": 0,
+          "PeriodClose": 0,
+          "Pipeline": 1,
+          "Production": 0,
+          "ProductionCancellation": 0,
+          "ProductionHistory": 1,
+          "ProductionMail": 1,
+          "ProductionMailAttachment": 1,
+          "ProductionMaterialAllocation": 0,
+          "ProductionMaterialAllocationHistory": 0,
+          "ProductionOperationIdempotency": 0,
+          "ProductionStage": 0,
+          "ProductionWorkflowOutbox": 0,
+          "Project": 4,
+          "ProjectMember": 0,
+          "ProjectPayment": 2,
+          "ProjectStage": 7,
+          "ProjectStatusHistory": 0,
+          "PurchaseRequest": 0,
+          "PurchaseRequestIdempotency": 0,
+          "PurchaseRequestItem": 0,
+          "RefreshToken": 5,
+          "Role": 8,
+          "Setting": 0,
+          "Task": 4,
+          "TaskCalendarEvent": 0,
+          "TaskControl": 0,
+          "TaskControlEvent": 0,
+          "TaskObserver": 0,
+          "TaskTemplate": 0,
+          "Transaction": 3,
+          "TransactionMatchingAudit": 0,
+          "UnresolvedTransaction": 0,
+          "User": 10,
+          "UserRole": 10,
+          "WarehouseItem": 3,
+          "WarehouseOperationIdempotency": 0,
+          "WarehouseReservation": 0,
+          "WarehouseTransaction": 0,
+          "_CommentToFileEntity": 0,
+          "_FileEntityToInteraction": 0,
+          "_prisma_migrations": 81
+        },
+        "containsAuditLog": true,
+        "containsTransaction": true
+      },
+      "databaseSnapshotAfterRead2": {
+        "digest": "6e14a81708c92a801458f544eae9491c36a0cee0f47348de899c7a3099af2aa1",
+        "tableCount": 111,
+        "rowCount": 260,
+        "rowCounts": {
+          "AcceptanceAct": 0,
+          "ApprovalRequest": 0,
+          "AuditLog": 11,
+          "BOM": 3,
+          "BOMItem": 3,
+          "BankStatement": 0,
+          "BankTransaction": 0,
+          "Budget": 12,
+          "CashFlowPayment": 0,
+          "Category": 20,
+          "ChangeOrder": 0,
+          "Comment": 0,
+          "CommercialOffer": 0,
+          "CommercialOfferNumberSequence": 0,
+          "Contact": 4,
+          "Contract": 4,
+          "ContractSigner": 0,
+          "ContractTemplate": 0,
+          "ContractVersion": 0,
+          "Counterparty": 5,
+          "Deal": 1,
+          "DealAttachment": 0,
+          "DealContact": 0,
+          "DealHistory": 1,
+          "DealNumberSequence": 1,
+          "DealStage": 8,
+          "Delivery": 1,
+          "Department": 5,
+          "DesignerBonus": 1,
+          "EmailLog": 0,
+          "FailedTask": 0,
+          "FileEntity": 0,
+          "FunctionAssignment": 0,
+          "FunctionCover": 0,
+          "FunctionProfile": 0,
+          "GoogleCalendarConnection": 0,
+          "Installation": 0,
+          "InstallationDeadline": 0,
+          "InstallationWorker": 0,
+          "Interaction": 0,
+          "Invoice": 0,
+          "InvoiceItem": 0,
+          "LeadSource": 14,
+          "LearningAssignment": 0,
+          "LearningAttempt": 0,
+          "LearningProgram": 0,
+          "Notification": 5,
+          "OrderNumberSequence": 1,
+          "OrgFunction": 19,
+          "OrgKpiTarget": 0,
+          "OrgProcessGraphDraft": 0,
+          "OrgProcessGraphRun": 0,
+          "OrgProcessGraphTrigger": 0,
+          "OrgProcessGraphVersion": 0,
+          "OrgProcessGraphWork": 0,
+          "OrgProcessRun": 0,
+          "OrgProcessStep": 0,
+          "OrgProcessTemplate": 0,
+          "OrgProcessVersion": 0,
+          "OrgProject": 0,
+          "OrgProjectDependency": 0,
+          "OrgProjectDocument": 0,
+          "OrgProjectMember": 0,
+          "OrgProjectMessage": 0,
+          "OrgProjectStage": 0,
+          "OrgProjectSubtask": 0,
+          "OrgProjectTemplate": 0,
+          "OrgWeekItem": 0,
+          "OrgWeekPlan": 0,
+          "OrgWeekReview": 0,
+          "PeriodClose": 0,
+          "Pipeline": 1,
+          "Production": 0,
+          "ProductionCancellation": 0,
+          "ProductionHistory": 1,
+          "ProductionMail": 1,
+          "ProductionMailAttachment": 1,
+          "ProductionMaterialAllocation": 0,
+          "ProductionMaterialAllocationHistory": 0,
+          "ProductionOperationIdempotency": 0,
+          "ProductionStage": 0,
+          "ProductionWorkflowOutbox": 0,
+          "Project": 4,
+          "ProjectMember": 0,
+          "ProjectPayment": 2,
+          "ProjectStage": 7,
+          "ProjectStatusHistory": 0,
+          "PurchaseRequest": 0,
+          "PurchaseRequestIdempotency": 0,
+          "PurchaseRequestItem": 0,
+          "RefreshToken": 5,
+          "Role": 8,
+          "Setting": 0,
+          "Task": 4,
+          "TaskCalendarEvent": 0,
+          "TaskControl": 0,
+          "TaskControlEvent": 0,
+          "TaskObserver": 0,
+          "TaskTemplate": 0,
+          "Transaction": 3,
+          "TransactionMatchingAudit": 0,
+          "UnresolvedTransaction": 0,
+          "User": 10,
+          "UserRole": 10,
+          "WarehouseItem": 3,
+          "WarehouseOperationIdempotency": 0,
+          "WarehouseReservation": 0,
+          "WarehouseTransaction": 0,
+          "_CommentToFileEntity": 0,
+          "_FileEntityToInteraction": 0,
+          "_prisma_migrations": 81
+        },
+        "containsAuditLog": true,
+        "containsTransaction": true
+      },
+      "databaseSnapshotUnchanged": true,
+      "baselineWaitedForPriorAsyncEffects": true,
+      "baselineStableIntervals": 3,
+      "snapshotContainsAuditLog": true,
+      "snapshotContainsTransaction": true,
+      "cashReconciliationForFinalState": {
+        "exactMatch": true,
+        "expected": {
+          "received": "500000.00",
+          "spent": "10000.00",
+          "cashResult": "490000.00",
+          "payable": "0.00",
+          "receivable": "0.00",
+          "overpayment": "0.00"
+        },
+        "differences": []
+      }
+    },
+    "hypothesisSummary": {
+      "confirmed": [
+        "FIN-04",
+        "FIN-05"
+      ],
+      "refuted": []
+    },
+    "finalStateLabel": "FIN-08-read-2"
+  },
+  "runtimeBaseline": "a136bdfc82630187ba3d9889c99db4657cfd2233",
+  "financialAcceptance": "HOLD — diagnostics only; financial acceptance not given",
+  "classification": "OBSERVED",
+  "result": "G4_01B_DIAGNOSTICS_COMPLETE",
+  "finishedAt": "2026-12-22T16:05:41.195892+00:00"
+}

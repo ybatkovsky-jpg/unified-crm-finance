@@ -1,0 +1,29 @@
+G4-01B.1 preflight (no server started, no DB/API mutation, no diagnostic execution)
+candidate SHA: a0505bafc5648e1f185bb47edceb7839a168542d
+base accepted G4-01A harness: db13ea41af888ee1caaa3c41032bf0bd6572b85d
+
+$ git diff --stat db13ea41..HEAD
+ apps/web/scripts/g4_financial_diagnostics.py   | 185 +++++++++++++++
+ apps/web/scripts/g4_financial_oracle.py        | 228 +++++++++++++++++++
+ apps/web/scripts/opsfix03g-g4-01b-financial.py | 299 +++++++++++++++++++++
+ 3 files changed, 712 insertions(+)
+$ git diff --name-status db13ea41..HEAD
+A apps/web/scripts/g4_financial_diagnostics.py
+A apps/web/scripts/g4_financial_oracle.py
+A apps/web/scripts/opsfix03g-g4-01b-financial.py
+Existing common/fixtures/oracle and accepted G4-01A harness unchanged.
+
+$ python -X utf8 -m py_compile g4_financial_oracle.py g4_financial_diagnostics.py opsfix03g-g4-01b-financial.py g4_harness_common.py g4_fixtures.py g4_oracle.py
+PY_COMPILE_EXIT=0
+
+$ python -X utf8 - (pure g4_financial_oracle unit checks; no DB/server)
+- unpaid material invoice quantity covered out: expenseBreakdown ledger=0 invoiceFallback=0 warehouseMaterials=0
+- partial supplier payment: ledger=100000 warehouseMaterials=0
+- delivery delivered fallback + manual source=manual payout: ledger=10000 delivery=10000 total=20000
+- delivery_cost:<id> specialized source suppresses fallback: delivery=0 total=10000
+- installation completed fallback=25000 plus designer bonus paid fallback=25000 total=50000
+- compare_api_result exactMatch true; breakdown_delta ledger +10000.00
+FINANCIAL_ORACLE_UNIT_TESTS_PASS
+
+No marker G4_FIN_* or G4_01B_DIAGNOSTICS_COMPLETE was emitted; none should exist before G4-01B.2 authorization.
+No database was created or left: implementation-only round.

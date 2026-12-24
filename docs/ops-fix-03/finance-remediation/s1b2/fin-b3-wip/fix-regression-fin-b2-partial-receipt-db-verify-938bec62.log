@@ -1,0 +1,20 @@
+node.exe : EXPECTED_CONCURRENT_OVER_REJECT Приёмка превышает заказанное количество.
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (EXPECTED_CONCUR...ное количество.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+prisma:error 
+Invalid `tx.warehouseTransaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\warehouse.ts:475:57
+
+  472   data: { quantity: microsToQuantity(quantityM), reservedQty: microsToQuantity(reservedM), availableQty: microsToQuantity(availableM), updatedAt: new Date() },
+  473 });
+  474 
+→ 475 const transaction = await tx.warehouseTransaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+FINAL08_RECEIPT_JOURNAL_UPDATE_DELETE_TRUNCATE_REJECT_PASS
+{"run":"prc-1798088675182","receipts":[{"q":"40000000","v":"2080000","source":"DIRECT"},{"q":"35000000","v":"1890000","source":"DIRECT"},{"q":"25000000","v":"1230000","source":"DIRECT"}],"itemStatus":"received","receivedQuantityMicros":"100000000","receivedValueKopecks":"5200000","stockQuantityMicros":"100000000","stockValueKopecks":"5200000","replayed":true}
+FIN_B2_PARTIAL_DIRECT PASS

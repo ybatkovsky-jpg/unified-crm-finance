@@ -1,0 +1,2 @@
+{"run":"lock07-1798097989932","period":"2026-12","paymentFulfilled":true,"closeFulfilled":false,"closeRejectedMessage":"Закрытие периода 2026-12 заблокировано: есть заработанные бонусы без проведённого начисления (lock07-1798097989932-project-bonus). Сначала проведите начисления или оформите корректировку.","paymentRejectedMessage":null,"periodClosed":false,"qualificationExists":true,"bonusCostEvents":1,"pendingOutbox":0,"inProgress":0}
+FIN_A_LOCK_07 PASS

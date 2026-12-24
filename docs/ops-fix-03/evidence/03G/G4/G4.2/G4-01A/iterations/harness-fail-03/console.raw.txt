@@ -1,0 +1,40 @@
+PASS A01 Клиент, контакт и сделка :: {'contactId': '07b076df-7df3-4a04-b860-969369c68ac1', 'dealId': '114edaf1-989d-4a5c-9e43-b27fbe84930a'}
+PASS A02 Договор, проект, подписание :: {'status': 'signed', 'signedAt': datetime.datetime(2026, 12, 22, 15, 40, 19, 741000), 'amount': Decimal('500000.00')}
+PASS A03 График платежей и аванс :: {'prepayment': '350000.00', 'final': '150000.00'}
+PASS A04 BOM из четырёх позиций :: {'bomId': 'c6c8d09f-cf29-4cbe-b757-4918293b4620', 'total': '180000', 'items': 4}
+PASS A05 Закупка, счёт, согласование :: {'purchaseRequestId': '7a9ef569-b699-43f0-943c-cdb6012fb30f', 'invoiceId': '0a172aea-6ff2-4e6e-9ca4-88a26fce865c', 'localOutboundEmailOnly': 'g4-supplier-r20261223-g4a-03@example.invalid'}
+PASS A06 Фактическое поступление материалов :: {'warehouseItems': 4, 'quantities': {'G4-LDSP-r20261223-g4a-03': '30', 'G4-MDF-r20261223-g4a-03': '10', 'G4-HARD-r20261223-g4a-03': '20', 'G4-EDGE-r20261223-g4a-03': '200'}, 'state': 'Q/0/Q per item'}
+PASS A07 Распределение и резервирование :: {'productionFullyCovered': True, 'state': 'Q/Q/0 per item'}
+PASS A08 Активация производства :: {'productionId': '335acb6c-e997-453b-8016-dbf551534d4a', 'status': 'active'}
+PASS A09 Списание материалов :: {'state': '0/0/0 per item', 'issueCount': 12}
+PASS A10 Шесть обязательных производственных этапов :: {'stages': [{'code': 'ZAKAZ_MATERIALOV', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 22, 15, 40, 22, 363000), 'completedAt': datetime.datetime(2026, 12, 22, 15, 40, 22, 449000)}, {'code': 'POSTUPLENIE', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 22, 15, 40, 22, 455000), 'completedAt': datetime.datetime(2026, 12, 22, 15, 40, 22, 525000)}, {'code': 'RASKROY', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 22, 15, 40, 22, 532000), 'completed
+PASS A11 Завершение производства :: {'status': 'completed', 'progress': 100, 'actualEndDate': '2026-12-22T15:40:22.861Z'}
+PASS A12 Фактическая доставка :: {'deliveryId': 'e4ec7c58-cf95-44f9-b222-8e07d3ee777b', 'cost': '10000.00', 'stockUnchanged': True}
+PASS A15 Окончательный расчёт клиента (до монтажа) :: {'finalAmount': '150000.00'}
+PASS A13 Фактический монтаж после полной оплаты, без исключения :: {'installationId': '401342d9-17df-44f7-aa06-696c236cb180', 'status': 'completed', 'noException': True}
+PASS A14 Подписание акта :: {'acceptanceActId': '4a2f66ad-8fa0-420d-b725-a6861617df0f'}
+G4_01A_FAIL UndefinedColumn('column "entityid" does not exist\nLINE 1: SELECT type,entityId,status,amount,"requestedBy","decidedBy"...\n                    ^\nHINT:  Perhaps you meant to reference the column "ApprovalRequest.entityId".\n')
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 337, in main
+    approval_row = h.one_dict(
+                   ^^^^^^^^^^^
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_harness_common.py", line 86, in one_dict
+    cur.execute(query, args)
+psycopg2.errors.UndefinedColumn: column "entityid" does not exist
+LINE 1: SELECT type,entityId,status,amount,"requestedBy","decidedBy"...
+                    ^
+HINT:  Perhaps you meant to reference the column "ApprovalRequest.entityId".
+
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 650, in <module>
+    main()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 337, in main
+    approval_row = h.one_dict(
+                   ^^^^^^^^^^^
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_harness_common.py", line 86, in one_dict
+    cur.execute(query, args)
+psycopg2.errors.UndefinedColumn: column "entityid" does not exist
+LINE 1: SELECT type,entityId,status,amount,"requestedBy","decidedBy"...
+                    ^
+HINT:  Perhaps you meant to reference the column "ApprovalRequest.entityId".
+

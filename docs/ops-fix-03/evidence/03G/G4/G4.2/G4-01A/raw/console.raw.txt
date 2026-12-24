@@ -1,0 +1,22 @@
+PASS A01 Клиент, контакт и сделка :: {'contactId': '8c98d67d-1888-45ed-928e-edeba522520c', 'dealId': '3d12ce6a-f062-4ff9-9d31-cbacefe2c196'}
+PASS A02 Договор, проект, подписание :: {'status': 'signed', 'signedAt': datetime.datetime(2026, 12, 22, 15, 41, 33, 393000), 'amount': Decimal('500000.00')}
+PASS A03 График платежей и аванс :: {'prepayment': '350000.00', 'final': '150000.00'}
+PASS A04 BOM из четырёх позиций :: {'bomId': '185a7119-ce9a-4b62-9016-b0bc2f765361', 'total': '180000', 'items': 4}
+PASS A05 Закупка, счёт, согласование :: {'purchaseRequestId': '7e8a6825-6b4f-42fc-8d25-a2519b164560', 'invoiceId': '7c7ba285-963c-4140-9bda-86dc4a2d2032', 'localOutboundEmailOnly': 'g4-supplier-r20261223-g4a-04@example.invalid'}
+PASS A06 Фактическое поступление материалов :: {'warehouseItems': 4, 'quantities': {'G4-LDSP-r20261223-g4a-04': '30', 'G4-MDF-r20261223-g4a-04': '10', 'G4-HARD-r20261223-g4a-04': '20', 'G4-EDGE-r20261223-g4a-04': '200'}, 'state': 'Q/0/Q per item'}
+PASS A07 Распределение и резервирование :: {'productionFullyCovered': True, 'state': 'Q/Q/0 per item'}
+PASS A08 Активация производства :: {'productionId': '4bb4af06-d5c8-4fc4-9ada-c77776b0f1ca', 'status': 'active'}
+PASS A09 Списание материалов :: {'state': '0/0/0 per item', 'issueCount': 12}
+PASS A10 Шесть обязательных производственных этапов :: {'stages': [{'code': 'ZAKAZ_MATERIALOV', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 22, 15, 41, 37, 788000), 'completedAt': datetime.datetime(2026, 12, 22, 15, 41, 37, 866000)}, {'code': 'POSTUPLENIE', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 22, 15, 41, 37, 871000), 'completedAt': datetime.datetime(2026, 12, 22, 15, 41, 37, 938000)}, {'code': 'RASKROY', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 22, 15, 41, 37, 943000), 'completed
+PASS A11 Завершение производства :: {'status': 'completed', 'progress': 100, 'actualEndDate': '2026-12-22T15:41:38.255Z'}
+PASS A12 Фактическая доставка :: {'deliveryId': '6500020e-9272-46f3-9f67-e347fa4910ce', 'cost': '10000.00', 'stockUnchanged': True}
+PASS A15 Окончательный расчёт клиента (до монтажа) :: {'finalAmount': '150000.00'}
+PASS A13 Фактический монтаж после полной оплаты, без исключения :: {'installationId': '081c867a-f6cb-462f-a062-61e73caf3be7', 'status': 'completed', 'noException': True}
+PASS A14 Подписание акта :: {'acceptanceActId': '545b4f46-cbf7-4c3c-b4f7-51bd97b07d3b'}
+PASS A16 Оплата поставщика и бонуса :: {'invoicePayments': ['100000.00', '80000.00'], 'designerBonus': '25000.00', 'manualCostRows': ['00b8c1c5-8611-4592-9039-ee62983818b2', '15d76bd6-bab2-4bc3-9d87-de75acb7c2a6', '13e4af8a-6f61-4e36-a0ed-a3ee8ca0d25c']}
+PASS A17 Проверка семи условий закрытия :: {'conditions': {'contract_signed': True, 'stages_completed': True, 'work_completed': True, 'act_signed': True, 'client_paid': True, 'supplier_invoices_paid': True, 'designer_bonus_paid': True}}
+PASS A18 Атомарное закрытие проекта и перевод сделки в won :: {'project': {'status': 'completed', 'completedAt': datetime.datetime(2026, 12, 22, 15, 41, 40, 647000), 'warrantyEndDate': datetime.datetime(2028, 12, 22, 15, 41, 40, 647000)}, 'deal': {'stageId': '6dfa1661-d0be-47bc-b212-b17884f5fc09', 'closedAt': datetime.datetime(2026, 12, 22, 15, 41, 40, 686000), 'code': 'won', 'isWonStage': True}}
+PASS A19 Итоговая сверка денежных и складских данных :: {'cashResult': '260000.00', 'stockItemsReconciled': 4, 'confirmedExpenseRows': 5}
+PASS A20 История, аудит, повторные запросы и отсутствие дублей :: {'productionCreateHistory': 9, 'productionStageCompletedAudit': 6, 'businessKeyDuplicateCounts': {'Project_by_deal': 0, 'Contract_by_deal': 0, 'PurchaseRequest_per_project': 0, 'Invoice_number': 0, 'Production_per_project': 0, 'ProductionStage_code': 0, 'BOMItem_article': 0, 'WarehouseItem_article': 0, 'Reservation_production_bom': 0, 'ProjectPayment_type': 0}, 'replayContracts': {'productionSameKeyIdentical': {'status': 201, 'sameId': True, 'snapshotUnchanged': True}, 'productionSameKeyChanged'
+G4-01A_CORE_FLOW_PASS db13ea41af888ee1caaa3c41032bf0bd6572b85d D:\CLAUDE\Project\.crm-monitor\opsfix03g-evidence\G4\G4-01A\runs\db13ea41-r20261223-g4a-04
+G4_01A_MARKERS_PASS A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20

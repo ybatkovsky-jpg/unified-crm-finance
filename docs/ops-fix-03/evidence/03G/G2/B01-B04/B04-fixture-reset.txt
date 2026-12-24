@@ -1,0 +1,1 @@
+fresh B fixture cloned from clean seeded template; linked project.dealId <-> deal.projectId ('f438a7f0-8204-462c-8eff-bc87c36c2456', '2718ff97-bf09-4ade-9b2b-1e2ab7dcfc4a', '2718ff97-bf09-4ade-9b2b-1e2ab7dcfc4a', 'f438a7f0-8204-462c-8eff-bc87c36c2456')

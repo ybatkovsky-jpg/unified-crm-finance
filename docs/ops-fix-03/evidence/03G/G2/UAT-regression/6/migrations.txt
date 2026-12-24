@@ -1,0 +1,77 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_03b2_uat06_d122b5fa", schema "public" at "127.0.0.1:5432"
+
+81 migrations found in prisma/migrations
+
+Applying migration `20261222092000_procurement_integrity`
+Applying migration `20261222093000_procurement_price_finite_check`
+Applying migration `20261222100000_warehouse_integrity`
+Applying migration `20261222101000_warehouse_reservation_request_set_null`
+Applying migration `20261222102000_warehouse_reservation_request_history_link`
+Applying migration `20261222120000_production_creation_integrity`
+Applying migration `20261222121000_production_outbox_fencing`
+Applying migration `20261223090000_production_history`
+Applying migration `20261223095000_production_history_cancel_action`
+Applying migration `20261223100000_production_cancellation`
+Applying migration `20261223110000_production_reservation_ownership`
+Applying migration `20261223111000_production_reservation_movement_shape`
+Applying migration `20261223120000_partner_material_confirmation`
+Applying migration `20261223121000_production_material_allocation`
+Applying migration `20261223122000_production_allocation_lifecycle`
+Applying migration `20261223123000_production_allocation_history`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261222092000_procurement_integrity/
+    └─ migration.sql
+  └─ 20261222093000_procurement_price_finite_check/
+    └─ migration.sql
+  └─ 20261222100000_warehouse_integrity/
+    └─ migration.sql
+  └─ 20261222101000_warehouse_reservation_request_set_null/
+    └─ migration.sql
+  └─ 20261222102000_warehouse_reservation_request_history_link/
+    └─ migration.sql
+  └─ 20261222120000_production_creation_integrity/
+    └─ migration.sql
+  └─ 20261222121000_production_outbox_fencing/
+    └─ migration.sql
+  └─ 20261223090000_production_history/
+    └─ migration.sql
+  └─ 20261223095000_production_history_cancel_action/
+    └─ migration.sql
+  └─ 20261223100000_production_cancellation/
+    └─ migration.sql
+  └─ 20261223110000_production_reservation_ownership/
+    └─ migration.sql
+  └─ 20261223111000_production_reservation_movement_shape/
+    └─ migration.sql
+  └─ 20261223120000_partner_material_confirmation/
+    └─ migration.sql
+  └─ 20261223121000_production_material_allocation/
+    └─ migration.sql
+  └─ 20261223122000_production_allocation_lifecycle/
+    └─ migration.sql
+  └─ 20261223123000_production_allocation_history/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_03b2_uat06_d122b5fa", schema "public" at "127.0.0.1:5432"
+
+81 migrations found in prisma/migrations
+
+Database schema is up to date!
+┌─────────────────────────────────────────────────────────┐
+│  Update available 6.6.0 -> 8.0.0-rc.45                  │
+│                                                         │
+│  This is a major update - please follow the guide at    │
+│  https://pris.ly/d/major-version-upgrade                │
+│                                                         │
+│  Run the following to update                            │
+│    npm i --save-dev prisma@latest                       │
+│    npm i @prisma/client@latest                          │
+└─────────────────────────────────────────────────────────┘

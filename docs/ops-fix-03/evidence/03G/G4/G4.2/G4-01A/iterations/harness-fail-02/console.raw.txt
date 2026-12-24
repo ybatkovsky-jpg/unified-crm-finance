@@ -1,0 +1,23 @@
+PASS A01 Клиент, контакт и сделка :: {'contactId': '6f79915b-b62b-4b48-98fd-0c5e6104a4fc', 'dealId': '928d4462-6189-4d20-afe0-d8d89b687e0f'}
+PASS A02 Договор, проект, подписание :: {'status': 'signed', 'signedAt': datetime.datetime(2026, 12, 22, 15, 39, 4, 435000), 'amount': Decimal('500000.00')}
+PASS A03 График платежей и аванс :: {'prepayment': '350000.00', 'final': '150000.00'}
+PASS A04 BOM из четырёх позиций :: {'bomId': 'de0ba56c-b2bf-4ab3-8e7a-60ec078d895d', 'total': '180000', 'items': 4}
+PASS A05 Закупка, счёт, согласование :: {'purchaseRequestId': 'bd1245f9-0a1b-48b5-a5f1-625879ee2ee8', 'invoiceId': 'f37564b0-009b-4561-8183-3ff10fa127de', 'localOutboundEmailOnly': 'g4-supplier-r20261223-g4a-02@example.invalid'}
+PASS A06 Фактическое поступление материалов :: {'warehouseItems': 4, 'quantities': {'G4-LDSP-r20261223-g4a-02': '30', 'G4-MDF-r20261223-g4a-02': '10', 'G4-HARD-r20261223-g4a-02': '20', 'G4-EDGE-r20261223-g4a-02': '200'}, 'state': 'Q/0/Q per item'}
+G4_01A_FAIL KeyError('data')
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 234, in main
+    fixture.reserve_one(index)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_fixtures.py", line 367, in reserve_one
+    self.data.setdefault("reserveIds", {})[item["id"]] = response.json()["data"].get("id")
+                                                         ~~~~~~~~~~~~~~~^^^^^^^^
+KeyError: 'data'
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 650, in <module>
+    main()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 234, in main
+    fixture.reserve_one(index)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_fixtures.py", line 367, in reserve_one
+    self.data.setdefault("reserveIds", {})[item["id"]] = response.json()["data"].get("id")
+                                                         ~~~~~~~~~~~~~~~^^^^^^^^
+KeyError: 'data'

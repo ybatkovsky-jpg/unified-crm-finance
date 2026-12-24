@@ -1,0 +1,18 @@
+candidate=6eed22ef1cfb7cbd28f1a395187c96e90e0001d7
+database=unified_crm_fin_b1_6eed22ef
+PASS REJECT negative ORIGINAL COGS posting is rejected :: fin_b1_cost_recognition_original_direction
+PASS REJECT negative ORIGINAL WIP without revenue link rejected :: fin_b1_cost_recognition_original_direction
+PASS ACCEPT correct WIP release (negative WIP original linked revenue) allowed :: rc=0 out=INSERT 0 1 err=
+PASS ACCEPT positive COGS original for release allowed :: rc=0 out=INSERT 0 1 err=
+PASS REJECT AcceptanceAllocation UPDATE forbidden :: FIN_B1_APPEND_ONLY
+PASS REJECT AcceptanceAllocation DELETE forbidden :: FIN_B1_APPEND_ONLY
+PASS REJECT ContractObligation amountKopecks rewrite rejected :: FIN_B1_OBLIGATION_IMMUTABLE
+PASS REJECT ContractObligation projectId rewrite rejected :: FIN_B1_OBLIGATION_IMMUTABLE
+PASS REJECT ContractObligation contractId rewrite rejected :: FIN_B1_OBLIGATION_IMMUTABLE
+PASS REJECT ContractObligation code rewrite rejected :: FIN_B1_OBLIGATION_IMMUTABLE
+PASS REJECT ContractObligation currency rewrite rejected :: FIN_B1_OBLIGATION_IMMUTABLE
+PASS ACCEPT ContractObligation status update still allowed (rolled back) :: rc=0 out=BEGIN
+UPDATE 1
+ROLLBACK err=
+OBSERVE open risk: FinancialCommand cmd2 still IN_PROGRESS with posted ledger rows :: rc=0 out=IN_PROGRESS|2 err=
+SUMMARY pass=12 fail=0

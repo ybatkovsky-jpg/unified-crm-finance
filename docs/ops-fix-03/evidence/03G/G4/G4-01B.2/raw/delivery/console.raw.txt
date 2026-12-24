@@ -1,0 +1,7 @@
+PASS FIN-04 measured current projectResult and independent raw facts :: {'label': 'FIN-04-delivery-before-payout', 'api': {'income': 500000, 'expense': 10000, 'profit': 490000, 'margin': 98, 'expenseBreakdown': {'ledger': 0, 'invoiceFallback': 0, 'delivery': 10000, 'installation': 0, 'designerBonus': 0, 'warehouseMaterials': 0}}, 'oracleExactMatch': True, 'confirmedCash': {'incomeCount': 2, 'incomeSum': '500000.00', 'expenseCount': 0, 'expenseSum': '0.00', 'expenseBySource': {}, 'incomeIds': ['fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4', '9a80b8d6-fc5e-4349-a4df-975a0b490
+PASS FIN-05 measured current projectResult and independent raw facts :: {'label': 'FIN-05-delivery-after-payout', 'api': {'income': 500000, 'expense': 20000, 'profit': 480000, 'margin': 96, 'expenseBreakdown': {'ledger': 10000, 'invoiceFallback': 0, 'delivery': 10000, 'installation': 0, 'designerBonus': 0, 'warehouseMaterials': 0}}, 'oracleExactMatch': True, 'confirmedCash': {'incomeCount': 2, 'incomeSum': '500000.00', 'expenseCount': 1, 'expenseSum': '10000.00', 'expenseBySource': {'manual': '10000.00'}, 'incomeIds': ['fdd7bc79-f3f8-482c-940c-a6a26b1dbfd4', '9a80b8
+G4_FIN_04_MEASURED
+G4_FIN_05_MEASURED
+G4_FIN_08_DETERMINISM_PASS
+G4_01B_DIAGNOSTICS_COMPLETE
+diagnostics_scenario=delivery sha=3ec43bace3d8e878439bd779ca10304856e5c004 out=D:\CLAUDE\Project\.crm-monitor\opsfix03g-evidence\G4\G4-01B.2\runs\delivery\3ec43bac-r20261223-g4b2-02

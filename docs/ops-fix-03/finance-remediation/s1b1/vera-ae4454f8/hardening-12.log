@@ -1,0 +1,18 @@
+exit_code=0
+B1_HARDENING_START run=b1vaefinal
+PASS REJECT negative ORIGINAL COGS posting rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: new row for relation "CostRecognition" violates check constraint "fin_b1_cost_recognition_original_direction" DETAIL: Failing row contains (b1vaefinal-hard-neg-cogs, b1vaefinal-ce-orig, b1vaefinal-p1, b1vaefinal-all
+PASS REJECT negative ORIGINAL WIP without revenue link rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: new row for relation "CostRecognition" violates check constraint "fin_b1_cost_recognition_original_direction" DETAIL: Failing row contains (b1vaefinal-hard-neg-wip-norev, b1vaefinal-ce-orig, b1vaefinal-p1, b1vaefina
+PASS correct WIP release + positive COGS original under one atomic POSTED command
+PASS REJECT AcceptanceAllocation UPDATE forbidden :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: UPDATE operation is forbidden on AcceptanceAllocation`
+PASS REJECT AcceptanceAllocation DELETE forbidden :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_APPEND_ONLY: DELETE operation is forbidden on AcceptanceAllocation`
+PASS REJECT ContractObligation amountKopecks rewrite rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_OBLIGATION_IMMUTABLE: obligation identity and amount cannot be rewritten`
+PASS REJECT ContractObligation projectId rewrite rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_OBLIGATION_IMMUTABLE: obligation identity and amount cannot be rewritten`
+PASS REJECT ContractObligation contractId rewrite rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_OBLIGATION_IMMUTABLE: obligation identity and amount cannot be rewritten`
+PASS REJECT ContractObligation code rewrite rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_OBLIGATION_IMMUTABLE: obligation identity and amount cannot be rewritten`
+PASS REJECT ContractObligation currency rewrite rejected :: P2010 Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `23514`. Message: `ERROR: FIN_B1_OBLIGATION_IMMUTABLE: obligation identity and amount cannot be rewritten`
+PASS REJECT ContractObligation status update allowed (rolled back sentinel) ::  B1_AE_ROLLBACK_SENTINEL
+PASS status update allowed but rollback preserved status=OPEN
+OBSERVE FinancialCommand IN_PROGRESS count after atomic harness = 0
+B1_HARDENING_SUMMARY pass=12 fail=0
+
+--- STDERR ---

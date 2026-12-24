@@ -1,0 +1,12 @@
+﻿run_id=r20261223-g4a-04
+head=db13ea41af888ee1caaa3c41032bf0bd6572b85d
+runtime_baseline=a136bdfc82630187ba3d9889c99db4657cfd2233
+started=2026-12-23T01:41:04.5727310+10:00
+migrate_exit=0
+seed_exit=0
+serverpid=284 health=200
+harness_exit=0
+server=stopped
+listener3173_after_stop=NONE
+db_cleanup_exit=0
+db=dropped

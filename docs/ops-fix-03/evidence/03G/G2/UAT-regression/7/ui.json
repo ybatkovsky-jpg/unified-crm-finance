@@ -1,0 +1,128 @@
+{
+  "sha": "c8aa944436d44d658b2221192075a6429d829221",
+  "item": "21deacdc-7dbf-4014-9ecb-d84080076c75",
+  "results": [
+    {
+      "id": "list360",
+      "ok": true,
+      "width": 360,
+      "scroll": 360
+    },
+    {
+      "id": "list768",
+      "ok": true,
+      "width": 768,
+      "scroll": 768
+    },
+    {
+      "id": "list1440",
+      "ok": true,
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "id": "search",
+      "ok": true
+    },
+    {
+      "id": "empty",
+      "ok": true
+    },
+    {
+      "id": "detail360",
+      "ok": true,
+      "width": 360,
+      "scroll": 360
+    },
+    {
+      "id": "detail768",
+      "ok": true,
+      "width": 768,
+      "scroll": 768
+    },
+    {
+      "id": "detail1440",
+      "ok": true,
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "id": "in",
+      "ok": true,
+      "expected": [
+        7,
+        0,
+        7
+      ],
+      "actual": [
+        7,
+        0,
+        7
+      ],
+      "txId": "fd1e1197-3157-4d36-90e5-7fbb593e9d60",
+      "reservationId": null,
+      "notes": null
+    },
+    {
+      "id": "reserve",
+      "ok": true,
+      "expected": [
+        7,
+        2,
+        5
+      ],
+      "actual": [
+        7,
+        2,
+        5
+      ],
+      "txId": "83edc2a8-5ab6-4ab5-b99f-273a3bb8a618",
+      "reservationId": "b6f71a11-5604-4b83-b934-52e2100f4734",
+      "notes": "WH-12 d122b5fa: резерв для тестовой комплектации"
+    },
+    {
+      "id": "out",
+      "ok": true,
+      "expected": [
+        6,
+        2,
+        4
+      ],
+      "actual": [
+        6,
+        2,
+        4
+      ],
+      "txId": "5c6e13ba-8670-459e-b728-fffb4628ae8e",
+      "reservationId": "b6f71a11-5604-4b83-b934-52e2100f4734",
+      "notes": null
+    },
+    {
+      "id": "release",
+      "ok": true,
+      "expected": [
+        6,
+        1,
+        5
+      ],
+      "actual": [
+        6,
+        1,
+        5
+      ],
+      "txId": "e4c8402d-8ab0-4457-8c3e-ed6b39519c36",
+      "reservationId": "b6f71a11-5604-4b83-b934-52e2100f4734",
+      "notes": "WH-12 d122b5fa: частичное освобождение резерва"
+    },
+    {
+      "id": "insufficient",
+      "ok": true,
+      "unchanged": true
+    },
+    {
+      "id": "accountant",
+      "ok": true,
+      "version": "159.0.8154.107"
+    }
+  ]
+}

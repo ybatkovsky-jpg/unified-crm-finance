@@ -1,0 +1,89 @@
+{"mode": "auth", "db": "unified_crm_uat08_03b_verify", "sha": "a136bdfc82630187ba3d9889c99db4657cfd2233"}
+API strict key, actor, whitelist, conflict and replay PASS
+closed replay 201, new 409, unchanged
+{"case": "B1-01", "replay": false, "status": 404, "waiter": 12784, "unchanged": true}
+{"case": "B1-01", "replay": true, "status": 404, "waiter": 12784, "unchanged": true}
+python.exe : Traceback (most recent call last):
+строка:6 знак:1024
++ ... k){exit 1}; & python -X utf8 -u 'D:\CLAUDE\Project\unified-crm-financ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\connectionpool.py", line 534, i
+n _make_request
+    response = conn.getresponse()
+               ^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\connection.py", line 571, in ge
+tresponse
+    httplib_response = super().getresponse()
+                       ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 1430, in getresponse
+    response.begin()
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 331, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 292, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: timed out
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\requests\adapters.py", line 645, in sen
+d
+    resp = conn.urlopen(
+           ^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\connectionpool.py", line 841, i
+n urlopen
+    retries = retries.increment(
+              ^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\util\retry.py", line 490, in in
+crement
+    raise reraise(type(error), error, _stacktrace)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\util\util.py", line 39, in rera
+ise
+    raise value
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\connectionpool.py", line 787, i
+n urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\connectionpool.py", line 536, i
+n _make_request
+    self._raise_timeout(err=e, url=url, timeout_value=read_timeout)
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\urllib3\connectionpool.py", line 367, i
+n _raise_timeout
+    raise ReadTimeoutError(
+urllib3.exceptions.ReadTimeoutError: HTTPConnectionPool(host='127.0.0.1', port=3173): Read timed out. (read timeout=12)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03b2-verify.py", line 367, in <module>
+    auth()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03b2-verify.py", line 202, in auth
+    patch(change)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03b2-verify.py", line 167, in patch
+    req(admin,"PATCH","/api/users/"+actor,200,json=data)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03b2-verify.py", line 98, in req
+    r = client.request(verb,origin+url,timeout=12,allow_redirects=False,headers={"Origin":origin,**kw.pop("headers",{})
+},**kw)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\requests\sessions.py", line 592, in req
+uest
+    resp = self.send(prep, **send_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\requests\sessions.py", line 706, in sen
+d
+    r = adapter.send(request, **kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Yura\AppData\Local\Programs\Python\Python312\Lib\site-packages\requests\adapters.py", line 691, in sen
+d
+    raise ReadTimeout(e, request=request)
+requests.exceptions.ReadTimeout: HTTPConnectionPool(host='127.0.0.1', port=3173): Read timed out. (read timeout=12)

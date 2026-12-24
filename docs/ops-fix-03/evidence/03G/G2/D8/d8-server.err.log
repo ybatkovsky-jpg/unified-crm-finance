@@ -1,0 +1,36 @@
+Failed to set production allocation: PrismaClientUnknownRequestError: 
+Invalid `prisma.productionMaterialAllocation.upsert()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionMaterialAllocationHistory\" violates check constraint \"d_audit_probe_5649394b993c4bfc923d99b084832d27\"", severity: "ERROR", detail: Some("Failing row contains (4, 07d3d86b-1524-4857-9eb6-7e1cf7d8e85d, 4a9359ea-b53f-403b-895b-f894c208077c, 3000000, 4000000, cc84efd7-58b8-46f9-819b-31095b36f695, 2026-12-22 17:21:01.664, UPDATE)."), column: None, hint: None }), transient: false })
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7649)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async Array.$allOperations (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0gvqsfm_lspiq._.js:59:18604)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async e.f.$transaction.isolationLevel (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0_ps7j--_ln5x._.js:1:8759)
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0_ps7j--_ln5x._.js:1:6775
+    at async r5.renderToResponse (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:17069)
+    at async r5.executeRequest (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\next\dist\compiled\next-server\app-route-turbo.runtime.prod.js:5:20226) {
+  clientVersion: '6.6.0'
+}
+Failed to cancel production: PrismaClientUnknownRequestError: 
+Invalid `prisma.productionWorkflowOutbox.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \"ProductionWorkflowOutbox\" violates check constraint \"c4_probe_996ab3b64c4e488b8852f454f3c4e0bc\"", severity: "ERROR", detail: Some("Failing row contains (f6040a26-d17e-4bf0-bd21-044503e57678, production-cancelled:07d3d86b-1524-4857-9eb6-7e1cf7d8e85d, production:cancelled, 07d3d86b-1524-4857-9eb6-7e1cf7d8e85d, 7f3b23e2-d1bb-404f-845a-e29a0db1027c, cc84efd7-58b8-46f9-819b-31095b36f695, pending, 0, null, 2026-12-22 07:21:02.18, null, 2026-12-22 07:21:02.18, null)."), column: None, hint: None }), transient: false })
+    at zn.handleRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:7649)
+    at zn.handleAndLogRequestError (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6784)
+    at zn.request (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:121:6491)
+    at async Array.$allOperations (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0gvqsfm_lspiq._.js:59:18604)
+    at async l (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:9778)
+    at async Object.enqueueOutbox (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:1:7085)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:5:927
+    at async Proxy._transactionWithCallback (D:\CLAUDE\Project\unified-crm-finance\apps\web\node_modules\@prisma\client\runtime\library.js:130:8139)
+    at async o.productionId (D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:1:7732)
+    at async D:\CLAUDE\Project\unified-crm-finance\apps\web\.next\server\chunks\_0ld17rduoyjf7._.js:1:7700 {
+  clientVersion: '6.6.0'
+}

@@ -1,0 +1,205 @@
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+POST /api/purchase-requests 201
+POST /api/projects/093009c7-fe71-41c8-9736-2cfd54ba8e39/productions 201
+GET /api/productions/b2d85799-00b2-4307-8776-8caedc3aae38 200
+GET /api/productions/b2d85799-00b2-4307-8776-8caedc3aae38/stages 200
+GET /api/productions/b2d85799-00b2-4307-8776-8caedc3aae38/readiness 200
+GET /api/productions/b2d85799-00b2-4307-8776-8caedc3aae38/mail 200
+PATCH /api/productions/b2d85799-00b2-4307-8776-8caedc3aae38 403
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/b88c3381-ef24-4b01-92e3-5ee998faae6c/allocation 200
+PUT /api/productions/b88c3381-ef24-4b01-92e3-5ee998faae6c/allocation 200
+PUT /api/productions/b88c3381-ef24-4b01-92e3-5ee998faae6c/allocation 200
+PUT /api/productions/b88c3381-ef24-4b01-92e3-5ee998faae6c/allocation 500
+POST /api/productions/b88c3381-ef24-4b01-92e3-5ee998faae6c/cancel 200
+E4_D8_AUDIT_ROLLBACK_IMMUTABLE_RETENTION_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 200
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 404
+E4_INSTALLER_OWN_READ_PASS
+POST /api/auth/login 200
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 200
+GET /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 200
+GET /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 404
+GET /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 404
+GET /api/projects/093009c7-fe71-41c8-9736-2cfd54ba8e39/productions 200
+E4_COLLECTION_SCOPE_PASS
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 404
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/stages 404
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/readiness 404
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 404
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/stages 200
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/readiness 200
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 200
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 400
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 404
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 200
+E4_OWNER_SCOPE_AND_ATOMIC_FIELDS_PASS
+GET /api/productions/mail/attachments/26b3cf54-2c06-429b-a498-fd6b9c1b188a 404
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 200
+GET /api/productions/mail/attachments/26b3cf54-2c06-429b-a498-fd6b9c1b188a 200
+GET /api/productions/mail/attachments/26b3cf54-2c06-429b-a498-fd6b9c1b188a 404
+GET /api/productions/mail/attachments/26b3cf54-2c06-429b-a498-fd6b9c1b188a 404
+GET /api/productions/mail/attachments/26b3cf54-2c06-429b-a498-fd6b9c1b188a 404
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/mail 409
+E4_MAIL_ATTACHMENT_SCOPE_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 403
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 201
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 200
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 200
+GET /api/productions/mail/attachments/ce3b8252-75f9-47ac-a925-b9418b0d3f4d 200
+GET /api/productions/mail/attachments/ce3b8252-75f9-47ac-a925-b9418b0d3f4d 404
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 200
+POST /api/productions/7df00151-f46d-4b86-bf9c-52f8dae7dbd4/mail 200
+E4_MAIL_LOOPBACK_AUTH_REPLAY_PASS
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 403
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 403
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 403
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 403
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 403
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 403
+E4_ROLE_MUTATION_DENIAL_PASS
+GET /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/stages 200
+GET /api/stages/c6750171-2337-46c5-a387-f50b773180a3 200
+GET /api/stages/c6750171-2337-46c5-a387-f50b773180a3 404
+GET /api/stages/c6750171-2337-46c5-a387-f50b773180a3 404
+E4_STAGE_DETAIL_SCOPE_PASS
+PATCH /api/stages/c6750171-2337-46c5-a387-f50b773180a3 403
+PATCH /api/stages/c6750171-2337-46c5-a387-f50b773180a3 200
+PATCH /api/stages/c6750171-2337-46c5-a387-f50b773180a3 403
+PATCH /api/stages/c6750171-2337-46c5-a387-f50b773180a3 200
+PATCH /api/stages/c6750171-2337-46c5-a387-f50b773180a3 200
+E4_ASSIGNED_TECHNOLOGIST_PASS
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 404
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 409
+PUT /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/allocation 404
+E4_FOREIGN_MATERIAL_DENIAL_PASS
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 201
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 200
+E4_CONCURRENT_RESERVE_KEY_PASS
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 200
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 409
+PATCH /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 409
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+E4_W_ADDRESSED_REPLAY_PASS
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/cancel 200
+E4_W_CANCEL_RACE_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/b9181eb0-e544-476e-b060-7fb396dd42f1/allocation 200
+POST /api/productions/b9181eb0-e544-476e-b060-7fb396dd42f1/reserve 201
+POST /api/productions/b9181eb0-e544-476e-b060-7fb396dd42f1/cancel 200
+E4_W_RESERVE_CANCEL_RACE_PASS
+E4_INDEPENDENT_MANUAL_RESERVE_PASS
+E4_INDEPENDENT_PURCHASE_RESERVE_PASS
+POST /api/auth/logout 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 401
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 401
+E4_REVOKED_SESSION_REPLAY_PASS
+PATCH /api/users/47b3b6d0-ff3f-411d-a8bf-794ce8b2295c 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 401
+POST /api/auth/login 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 403
+POST /api/productions/a2aa8734-bc78-4a9a-b868-a1e86b6b25c8/reserve 403
+E4_DEMOTED_ROLE_REPLAY_PASS
+PATCH /api/users/47b3b6d0-ff3f-411d-a8bf-794ce8b2295c 200
+POST /api/auth/login 200
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/9fba5cb6-a418-4fba-ab87-45c368a26e40/allocation 200
+PATCH /api/users/47b3b6d0-ff3f-411d-a8bf-794ce8b2295c 200
+POST /api/productions/9fba5cb6-a418-4fba-ab87-45c368a26e40/reserve 401
+POST /api/productions/9fba5cb6-a418-4fba-ab87-45c368a26e40/reserve 401
+POST /api/auth/login 200
+POST /api/productions/9fba5cb6-a418-4fba-ab87-45c368a26e40/reserve 403
+POST /api/productions/9fba5cb6-a418-4fba-ab87-45c368a26e40/cancel 200
+E4_ROLE_CHANGE_RACE_PASS
+PATCH /api/users/47b3b6d0-ff3f-411d-a8bf-794ce8b2295c 200
+POST /api/auth/login 200
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/38f3a8f0-cb3c-4b44-9242-23458dda2590/allocation 200
+POST /api/productions/38f3a8f0-cb3c-4b44-9242-23458dda2590/reserve 201
+PATCH /api/productions/38f3a8f0-cb3c-4b44-9242-23458dda2590 200
+GET /api/productions/38f3a8f0-cb3c-4b44-9242-23458dda2590 200
+PATCH /api/stages/cd82a33e-9fc7-46b8-aa0e-235daeedd344 200
+PATCH /api/stages/cd82a33e-9fc7-46b8-aa0e-235daeedd344 200
+PATCH /api/stages/dba47724-f794-4446-bac1-a95c8d648014 200
+PATCH /api/stages/dba47724-f794-4446-bac1-a95c8d648014 200
+PATCH /api/stages/ae5f89d9-5800-4555-9871-3e8945ac6e75 200
+PATCH /api/stages/ae5f89d9-5800-4555-9871-3e8945ac6e75 200
+PATCH /api/stages/9bff5317-fd9d-477d-9e63-7dae4d058518 200
+PATCH /api/stages/9bff5317-fd9d-477d-9e63-7dae4d058518 200
+PATCH /api/stages/55e541c0-7fa1-4768-b707-41e46c00585d 200
+PATCH /api/stages/55e541c0-7fa1-4768-b707-41e46c00585d 200
+PATCH /api/stages/3e64529c-46c1-4cce-b5c2-1e516736c84a 200
+PATCH /api/stages/3e64529c-46c1-4cce-b5c2-1e516736c84a 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 201
+PATCH /api/productions/38f3a8f0-cb3c-4b44-9242-23458dda2590 200
+POST /api/warehouse/912dd07f-c11b-4e3f-b49b-7680b3b05a14/transactions 409
+E4_W_COMPLETION_RACE_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/a1e08619-6c7c-42bc-acae-334c23dcec1f/allocation 200
+E4_LOCK_EDGE [(768, 'Lock', 'advisory', [22752])]
+POST /api/productions/a1e08619-6c7c-42bc-acae-334c23dcec1f/reserve 201
+POST /api/productions/a1e08619-6c7c-42bc-acae-334c23dcec1f/cancel 200
+E4_USER_ADMIN_LOCK_OBSERVED_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/79da184e-6521-4e2f-9223-0f19c3aee3a1/allocation 200
+E4_FINANCIAL_LOCK_EDGE [(768, 'Lock', 'advisory', [20864])]
+POST /api/productions/79da184e-6521-4e2f-9223-0f19c3aee3a1/reserve 201
+POST /api/productions/79da184e-6521-4e2f-9223-0f19c3aee3a1/cancel 200
+E4_FINANCIAL_BEFORE_PRODUCTION_LOCK_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/1da2c06b-2121-4e14-9e0b-73d0bd6d9885/allocation 200
+E4_OBJECT_LOCK_EDGE Production [(768, 'Lock', 'transactionid', [21432])]
+POST /api/productions/1da2c06b-2121-4e14-9e0b-73d0bd6d9885/reserve 201
+E4_OBJECT_LOCK_EDGE BOM [(768, 'Lock', 'transactionid', [29480])]
+POST /api/productions/1da2c06b-2121-4e14-9e0b-73d0bd6d9885/reserve 409
+E4_OBJECT_LOCK_EDGE Project [(768, 'Lock', 'transactionid', [21748])]
+POST /api/productions/1da2c06b-2121-4e14-9e0b-73d0bd6d9885/reserve 409
+E4_OBJECT_LOCK_EDGE WarehouseItem [(768, 'Lock', 'transactionid', [33592])]
+POST /api/productions/1da2c06b-2121-4e14-9e0b-73d0bd6d9885/reserve 409
+POST /api/productions/1da2c06b-2121-4e14-9e0b-73d0bd6d9885/cancel 200
+E4_OBJECT_LOCK_ORDER_PASS
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/f09065fb-4f42-42e0-a0de-5ab274ec2d31/allocation 200
+POST /api/projects/efcf37c7-9e0b-4e97-b381-f4bccb065f6a/productions 201
+PUT /api/productions/929f5a6a-ee6b-4a9f-8307-5a36f67893ab/allocation 200
+PUT /api/productions/f09065fb-4f42-42e0-a0de-5ab274ec2d31/allocation 200
+PUT /api/productions/929f5a6a-ee6b-4a9f-8307-5a36f67893ab/allocation 409
+E4_ALLOCATION_CONTENTION_PASS

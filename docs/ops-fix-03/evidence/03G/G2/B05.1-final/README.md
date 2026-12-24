@@ -1,0 +1,21 @@
+# OPS-FIX-03G G2 B05.1-final — reverse ordering and logout concurrency PASS
+
+Exact test-only candidate **`c8aa944436d44d658b2221192075a6429d829221`** on `wip/ops-fix-03g`; runtime baseline remains accepted `a136bdfc82630187ba3d9889c99db4657cfd2233` and `apps/web/src`, Prisma schema/migrations, package manifests and Next config are unchanged (`runtime-diff-check.txt`). The only change from the prior C-residual final candidate is the authorized extension of `apps/web/scripts/opsfix03b51-auth-live.py` (test-only). No runtime or schema fix.
+
+Fresh disposable `unified_crm_uat08_03b_verify` cloned from the clean seeded `unified_crm_03e_verify` template; server on `127.0.0.1:3173`; local synthetic admin/manager/project fixture; run prefix `b51-final`, **harness exit 0**, `B51_AUTH_PASS`. `server.err.log` is empty, server stopped, DB reset to clean template (`run-meta.txt`, `db-post-reset.txt`). No fixture credentials are in the repository.
+
+## Observed results
+
+- Original strict API and closed-project checks: `B51_STRICT_API_PASS`, `B51_CLOSED_PROJECT_PASS`.
+- Main auth matrix: **8/8** on the exact candidate, fresh 201 object footprint assertions and no data/ID/key leaks. Ownership transfer new/replay 404, role demotion new/replay 401, deactivation new/replay 401, logout-revocation new/replay 401 — all with full four-table footprint unchanged.
+- Logout race **logout wins** (two pending commands, fresh and replay): hold `User` row; the pending production POST acquires the user-administration advisory and observably waits on that User row (`wait_event_type=Lock`, `wait_event=transactionid`); a separate logout updates the RefreshToken and returns 200 before release; after release the pending POST returns 401 and creates nothing. Snapshot unchanged. PIDs and post waits are recorded in the two `logout-revocation` main records.
+- Reverse ordering **create wins**, 4/4 concurrent cases (each fresh, real sessions, observable PostgreSQL barriers):
+  - **R01 ownership transfer**: create pid 20092 waits on harness table barrier pid 31856 (`Lock/relation` on `ProductionOperationIdempotency` SHARE lock); HTTP `PATCH /api/projects/{project}` mutation pid 22536 then waits on create pid (`Lock/transactionid` on Project row). Release → create 201, transfer 200; project.managerId is the other user; old manager new/replay both **404**, full footprint unchanged; restore owner and fresh GET created production 200.
+  - **R02 role demotion**: create pid 20092 blocked by barrier pid 25860; admin role PATCH pid 22536 waits on create pid (`Lock/advisory`); release → create 201, PATCH 200; role is technologist; old session new/replay both **401**, footprint unchanged; restore manager_designer and fresh GET 200.
+  - **R03 user deactivation**: create pid 22536 blocked by barrier pid 31240; admin PATCH pid 20092 waits on create pid (`Lock/advisory`); release → create 201, PATCH 200; `isActive=false`; old session new/replay both **401**, footprint unchanged; restore active and fresh GET 200.
+  - **R04 logout create-wins**: create pid 20092 blocked by barrier pid 6968; logout pid 22536 waits on create pid (`Lock/transactionid` on RefreshToken); release → create 201, logout 200; subsequent new/replay both **401**, footprint unchanged; fresh GET created production 200.
+- Created production in every reverse case has one Production row, exactly 8 ProductionStage rows, one OperationIdempotency row linked to the created production, and one processed WorkflowOutbox row (`verify`). No unexpected HTTP 500, P2028, deadlock, timeout or lock wait remains; final active wait-lock count is zero.
+
+Barriers do not invert locks: the harness holds a PostgreSQL table lock only to pause the create after it already acquired its real advisory/User/RefreshToken/Project locks; the competing access mutation is submitted after the create is observed waiting and must then wait behind the create. For logout-wins, the harness holds the User row so the pending create waits before taking RefreshToken, while logout legitimately revokes RefreshToken first. Sleep is never used to infer ordering. `console.raw.txt` contains every PID, blocker PID, wait tuple and status.
+
+Local disposable engineering evidence only; main/fix/production/merge/deploy/UAT08 remain HOLD. Awaiting Vera review.

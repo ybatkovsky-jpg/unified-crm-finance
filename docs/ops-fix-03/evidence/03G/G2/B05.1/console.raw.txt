@@ -1,0 +1,16 @@
+B51_STRICT_API_PASS
+B51_CLOSED_PROJECT_PASS
+{"case": "ownership-transfer", "replay": false, "status": 404, "post_pid": 2464, "blocker_pid": 8524, "unchanged": true}
+{"case": "ownership-transfer", "replay": true, "status": 404, "unchanged": true}
+B51_CREATE_FIRST_OWNERSHIP_PRESERVED
+{"case": "role-demotion", "replay": false, "status": 401, "patch_pid": 2464, "post_pid": 34228, "unchanged": true}
+{"case": "role-demotion", "replay": true, "status": 401, "unchanged": true}
+B51_CREATE_FIRST_ROLE_PRESERVED
+{"case": "user-deactivation", "replay": false, "status": 401, "patch_pid": 34228, "post_pid": 2464, "unchanged": true}
+{"case": "user-deactivation", "replay": true, "status": 401, "unchanged": true}
+B51_CREATE_FIRST_DEACTIVATION_PRESERVED
+{"case": "logout-revocation", "replay": false, "status": 401, "unchanged": true}
+{"case": "logout-revocation", "replay": true, "status": 401, "unchanged": true}
+B51_CREATE_FIRST_LOGOUT_PRESERVED
+{"sha": "a1a564b3e1402c5e83c4e24d3ceb567e72741b22", "mainCases": 8, "reverseCreateFirst": 4, "result": "PASS"}
+B51_AUTH_PASS

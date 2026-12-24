@@ -1,0 +1,19 @@
+prisma:error 
+Invalid `prisma.financialCommand.create()` invocation:
+
+
+Unique constraint failed on the fields: (`idempotencyKey`)
+prisma:error 
+Invalid `tx.warehouseTransaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\warehouse.ts:457:57
+
+  454   data: { quantity: microsToQuantity(quantityM), reservedQty: microsToQuantity(reservedM), availableQty: microsToQuantity(availableM), updatedAt: new Date() },
+  455 });
+  456 
+→ 457 const transaction = await tx.warehouseTransaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+{"run":"prcrun12","receipts":[{"q":"40000000","v":"2080000","source":"DIRECT"},{"q":"35000000","v":"1890000","source":"DIRECT"},{"q":"25000000","v":"1230000","source":"DIRECT"}],"itemStatus":"received","receivedQuantityMicros":"100000000","receivedValueKopecks":"5200000","stockQuantityMicros":"100000000","stockValueKopecks":"5200000","replayed":true}
+FIN_B2_PARTIAL_DIRECT PASS
+
+EXPECTED_CONCURRENT_OVER_REJECT Приёмка превышает заказанное количество.

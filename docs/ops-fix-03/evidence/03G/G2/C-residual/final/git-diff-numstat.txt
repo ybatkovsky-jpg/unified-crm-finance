@@ -1,0 +1,4 @@
+309	0	apps/web/scripts/opsfix03b51-auth-live.py
+277	0	apps/web/scripts/opsfix03g-c-lifecycle-ui.py
+576	0	apps/web/scripts/opsfix03g-c-mail-live.py
+137	0	apps/web/scripts/opsfix03g-c-regression.py

@@ -1,0 +1,21 @@
+﻿{
+  "eventId": "2379a695-a7de-4f1c-92cb-63bb7925b302",
+  "outbox": {
+    "id": "2379a695-a7de-4f1c-92cb-63bb7925b302",
+    "status": "processed",
+    "attempts": 2,
+    "leaseToken": null,
+    "availableAt": "2026-12-22 07:02:54.579000",
+    "processedAt": "2026-12-22 07:02:54.579000",
+    "lastError": null
+  },
+  "tasks": [
+    {
+      "id": "deal-workflow:2718ff97-bf09-4ade-9b2b-1e2ab7dcfc4a:deliver:58ad2e49-b695-410f-b4e1-cc1a112a57e0",
+      "title": "Подтвердить доставку материалов: FENCE-crash-crash-prepare-45ca4ce6-0bc2-4926-9ea5-6537b6f3bb27",
+      "status": "todo",
+      "projectId": "f438a7f0-8204-462c-8eff-bc87c36c2456",
+      "dealId": "2718ff97-bf09-4ade-9b2b-1e2ab7dcfc4a"
+    }
+  ]
+}

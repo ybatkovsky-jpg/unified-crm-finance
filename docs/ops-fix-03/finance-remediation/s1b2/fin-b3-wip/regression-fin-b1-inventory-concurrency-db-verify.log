@@ -1,0 +1,18 @@
+node.exe : EXPECTED_ONE_REJECT Insufficient available stock: have 80, need 100
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (EXPECTED_ONE_RE...ve 80, need 100:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+prisma:error 
+Invalid `tx.financialCommand.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\inventory-valuation.ts:19:29
+
+  16 async function claim(tx:Tx,kind:string,entryKey:string,actorId:string,itemId:string,requestHash:string,createdAt?:Date){
+  17   const key=commandKey(kind,entryKey); const previous=await tx.financialCommand.findUnique({where:{idempotencyKey:key}})
+  18   if(previous){if(previous.requestHash!==requestHash||previous.actorId!==actorId||previous.commandType!==`INVENTORY_${kind}`||previous.scopeKind!=='GLOBAL'||previous.scopeId!==itemId)throw new ConflictError('Ключ идемпотентности уже использован с другими параметрами складской оценки.');if(previous.status!=='POSTED')throw new ConflictError('Складская оценка ещё выполняется.');return {key,replay:true,result:previous.resultJson as any}}
+→ 19   await tx.financialCommand.create(
+Unique constraint failed on the fields: (`idempotencyKey`)
+{"run":"invconc-1798086515927","receiptsFulfilled":2,"quantityMicros":"80000000","valueKopecks":"5333333","concurrentIssuesFulfilled":1,"rejected":1,"reserveValuationUnchanged":true,"mixedFinalQuantityMicros":"70000000","mixedFinalValueKopecks":"5133333","sameKeyConcurrentFulfilled":2,"sameKeyFinalQuantity":"80000000","sameKeyFinalValue":"6133333","ledgerRows":7,"inProgress":0}
+FIN_B1_INV_CONCURRENCY PASS

@@ -1,0 +1,10 @@
+G4-01A primary PASS run exit codes
+candidate=db13ea41af888ee1caaa3c41032bf0bd6572b85d
+run=r20261223-g4a-04
+migrate_exit=0
+seed_exit=0
+health=200
+harness_exit=0
+db_cleanup_exit=0
+listener3173_after_stop=NONE
+db_after_cleanup=dropped remaining=0

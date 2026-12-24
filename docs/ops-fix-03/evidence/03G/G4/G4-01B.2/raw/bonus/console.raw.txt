@@ -1,0 +1,5 @@
+PASS FIN-07 bonus before and after payout measured :: {'before': {'label': 'FIN-07-bonus-paid-before-payout', 'api': {'income': 500000, 'expense': 25000, 'profit': 475000, 'margin': 95, 'expenseBreakdown': {'ledger': 0, 'invoiceFallback': 0, 'delivery': 0, 'installation': 0, 'designerBonus': 25000, 'warehouseMaterials': 0}}, 'oracleExactMatch': True, 'confirmedCash': {'incomeCount': 2, 'incomeSum': '500000.00', 'expenseCount': 0, 'expenseSum': '0.00', 'expenseBySource': {}, 'incomeIds': ['e797b16e-4b81-4c9e-8dee-0765774d8a79', '03643d90-a81b-4dfd-b
+G4_FIN_07_MEASURED
+G4_FIN_08_DETERMINISM_PASS
+G4_01B_DIAGNOSTICS_COMPLETE
+diagnostics_scenario=bonus sha=3ec43bace3d8e878439bd779ca10304856e5c004 out=D:\CLAUDE\Project\.crm-monitor\opsfix03g-evidence\G4\G4-01B.2\runs\bonus\3ec43bac-r20261223-g4b2-02

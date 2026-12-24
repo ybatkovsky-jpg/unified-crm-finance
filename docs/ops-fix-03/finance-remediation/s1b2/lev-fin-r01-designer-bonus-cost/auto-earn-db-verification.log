@@ -1,0 +1,15 @@
+exit_code=0
+BONUS_DB_VERIFY START run=bonusdev12
+BONUS_PASS BONUS-00 payment after fully signed coverage automatically earns OPEN liability without settlement :: recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only
+BONUS_PASS BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout :: event=770a11f3 COGS10000; pending; liability OPEN outstanding10000; ledger ACCRUE+10000 only
+BONUS_PASS BONUS-01b markPaid after earn settles OPEN liability without second expense :: event still1 COGS10000; liability SETTLED0; ledger ACCRUE+10000/SETTLE−10000; settlement command POSTED
+BONUS_PASS BONUS-02 repeat markPaid idempotent no duplicate cost :: cost events remain1
+BONUS_PASS BONUS-03 FREEZE-04: revenue reversal does NOT auto reverse designer bonus cost/WIP :: revenue0; bonus COGS10000 retained; WIP0
+BONUS_PASS BONUS-04 generic reversal of bonus rejected ::  Бонус дизайнеру не сторнируется автоматически; корректировка только отдельным согласованным действием.
+BONUS_PASS BONUS-05 partial performer settlement7000, replay same key, changed payload rejected :: SETTLE−7000; outstanding13000 PARTIAL; replay same ledger; changed payload conflict
+BONUS_PASS BONUS-06 remaining13000 fully settles liability; ledger equals accrued20000 :: SETTLE−13000; outstanding0 SETTLED; ledger rows3 ACCRUE+20000/SETTLE−7000/SETTLE−13000 sum0
+BONUS_PASS BONUS-07 overpayment on settled liability rejected without new ledger row :: settled liability overpay rejected; no row
+BONUS_PASS BONUS-08 hardened ledger rejects UPDATE and DELETE at database level :: UPDATE and DELETE rejected by trigger
+BONUS_DB_VERIFY SUMMARY pass=10 fail=0
+
+--- STDERR ---

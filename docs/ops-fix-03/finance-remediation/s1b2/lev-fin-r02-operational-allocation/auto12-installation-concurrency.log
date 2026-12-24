@@ -1,0 +1,20 @@
+run1 exit=0
+{"run":"auto12run1","transitionFulfilled":true,"updateFulfilled":false,"storedCostKopecks":"50000","postedCostKopecks":"50000","sameAfter":"50000","rewriteRejected":true,"eventCount":1}
+AUTO12_VERIFY PASS stored cost equals one posted cost and cannot be rewritten after completion
+
+
+run2 exit=0
+{"run":"auto12run2","transitionFulfilled":true,"updateFulfilled":false,"storedCostKopecks":"50000","postedCostKopecks":"50000","sameAfter":"50000","rewriteRejected":true,"eventCount":1}
+AUTO12_VERIFY PASS stored cost equals one posted cost and cannot be rewritten after completion
+
+
+run3 exit=0
+{"run":"auto12run3","transitionFulfilled":true,"updateFulfilled":true,"storedCostKopecks":"99900","postedCostKopecks":"99900","sameAfter":"99900","rewriteRejected":true,"eventCount":1}
+AUTO12_VERIFY PASS stored cost equals one posted cost and cannot be rewritten after completion
+
+
+run4 exit=0
+{"run":"auto12run4","transitionFulfilled":true,"updateFulfilled":false,"storedCostKopecks":"50000","postedCostKopecks":"50000","sameAfter":"50000","rewriteRejected":true,"eventCount":1}
+AUTO12_VERIFY PASS stored cost equals one posted cost and cannot be rewritten after completion
+
+

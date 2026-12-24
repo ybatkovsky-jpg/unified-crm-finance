@@ -1,0 +1,15 @@
+﻿# OPS-FIX-03G G2 B05 — B auth and Chrome regression attempt on a136
+
+Runtime reviewed a136bdfc82630187ba3d9889c99db4657cfd2233. Original accepted B harness apps/web/scripts/opsfix03b2-verify.py unchanged; fresh disposable DB unified_crm_uat08_03b_verify cloned from clean seeded E-source (canonical roles/admin + synthetic single-role manager/project), exact .next build a136, server3173. ADMIN/MANAGER env pointed to synthetic admin and OPS03E_M manager; DB/Origin/SHA guards passed.
+
+## Chrome mode — PASS exit0
+
+python -u scripts/opsfix03b2-verify.py chrome from fresh DB, exit0. Output: mode chrome SHA a136; 5 POST /201 intercepted outcomes; unique production IDs2; B1-14..17 PASS; browser Chrome159.0.8154.107; callbackRefresh true. B1-14 captured at360/768/1280/1440 with scroll<=client+1,clipped0,in bounds,scrollLeft0; B1-15 repeated across all four; retry after failed/reported 502/empty201 eventually persists expected original idempotent record; double form submit yields one new POST/new ID; corrupted storage blocks/discard confirms; quota error visible; page errors none. 17 PNG attached under chrome-artifacts/ (B1-14..15 top/actions each width +B1-16-17). chrome-console.raw.txt normalized copy chrome-console.raw.txt in evidence (UTF8). Server stopped.
+
+## Authorization mode — OLD HARNESS INCOMPATIBLE, not marked PASS
+
+python -u scripts/opsfix03b2-verify.py auth exit1 with requests ReadTimeout at12s inside B1-02 while calling admin PATCH /api/users/{actor} from the same single-thread pool that owns the suspended production POST. Output before failure: strict API validation PASS; closed replay201/new409 unchanged PASS; B1-01 both replay false/true returned404 with unchanged footprints PASS (2 of intended8 race cases).
+
+Server logs show two Prisma P2028 expired interactive transactions (~12039ms and11927ms; server transaction timeout5000ms). Root cause is contract change accepted in E: production create enters freshProductionActor→lockUserAdministration (pg_advisory_xact_lock('crm-user-administration')) before it waits on Project row locked by old harness. Admin PATCH /api/users also takes lockUserAdministration first, so it waits behind suspended POST. Old B05 harness blocks: it holds Project row and synchronously requires demotion PATCH to return while POST is suspended. This cannot happen with new serialization; both time out. Not an unexpected HTTP500 or observed duplicate/leak; old harness assertion/timing no longer matches E lock contract. Runtime/harness not modified. After failure actor verified active with role manager_designer and only original production processed; DB/fixture disposable. Vera rule: stop subpackage and return concrete assertion. Auth B05 remains unresolved/incompatible pending Vera disposition (could map E4 accepted equivalent revocation race evidence or request a revised non-deadlocking harness; do not silently count old auth as pass).
+
+E4 G3 earlier separately passed revoked/role-change races; B05 Chrome fresh run passed. Awaiting Vera verdict on B05 auth compatibility and next C1–C4 direction.

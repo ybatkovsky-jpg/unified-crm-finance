@@ -1,0 +1,20 @@
+{
+  "first": {
+    "modal": true,
+    "selectorLabel": true,
+    "autoDefault": true
+  },
+  "shown": true,
+  "out": {
+    "dialogClosed": true,
+    "apiStatusOk": true,
+    "installationCount": 1,
+    "created": {
+      "id": "a97325ec-e741-4a40-a617-690e6d72b190",
+      "cost": 1000,
+      "costAllocationId": "3017a443-0c80-4fc3-9da1-5fe05a17ee72",
+      "status": "planned"
+    },
+    "exceptions": []
+  }
+}

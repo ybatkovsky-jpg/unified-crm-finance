@@ -1,0 +1,23 @@
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/auth/login 200
+POST /api/projects/f438a7f0-8204-462c-8eff-bc87c36c2456/productions 201
+POST /api/productions/7408b130-8def-4ecd-aa96-2f7e25fc50c0/cancel 500
+C3_ROLLBACK_PASS
+POST /api/productions/7408b130-8def-4ecd-aa96-2f7e25fc50c0/cancel 200
+POST /api/projects/f438a7f0-8204-462c-8eff-bc87c36c2456/productions 201
+POST /api/productions/4559abd5-e57e-49c4-8c59-970de4855a51/cancel 403
+POST /api/productions/4559abd5-e57e-49c4-8c59-970de4855a51/cancel 400
+PATCH /api/productions/4559abd5-e57e-49c4-8c59-970de4855a51 400
+POST /api/auth/logout 200
+POST /api/auth/logout 200
+POST /api/auth/logout 200
+POST /api/auth/logout 200
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c3-live.py", line 89, in <module>
+    req(a,"PATCH",path,dict(status="cancelled"),409)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03c3-live.py", line 23, in req
+    if code is not None: assert r.status_code==code,(p,r.status_code,code)
+                                ^^^^^^^^^^^^^^^^^^^
+AssertionError: ('/api/productions/4559abd5-e57e-49c4-8c59-970de4855a51', 400, 409)
