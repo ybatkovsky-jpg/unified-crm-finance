@@ -115,6 +115,8 @@ export const warehouseIssueSelect = {
 } satisfies Prisma.Project$WarehouseTransactionArgs;
 
 export type WarehouseItemCreateInput = {
+  /** Stable caller-supplied id for a receipt-created card. */
+  id?: string;
   name: string;
   article?: string | null;
   category?: string | null;
@@ -163,7 +165,7 @@ export class WarehouseRepository {
       await assertUniqueArticle(client, data.article);
       const created = await client.warehouseItem.create({
         data: {
-          id: randomUUID(), name: data.name, article: data.article ?? null, category: data.category ?? null,
+          id: data.id ?? randomUUID(), name: data.name, article: data.article ?? null, category: data.category ?? null,
           quantity: 0, reservedQty: 0, availableQty: 0, minQuantity: data.minQuantity ?? 0,
           unit: data.unit ?? 'шт', location: data.location ?? null, updatedAt: new Date(),
         },

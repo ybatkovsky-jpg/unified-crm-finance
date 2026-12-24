@@ -6,7 +6,7 @@ import { vladivostokBusinessPeriod } from '../finance/business-date'
 import { applyInventoryIssue, applyInventoryReceipt } from '../finance/inventory-cost'
 
 type Tx = Prisma.TransactionClient
-type InventoryPreclaim={key:string;requestHash:string;replay:boolean;result:any;actorId:string;scopeId:string;kind:'RECEIPT'|'ISSUE';businessDate:Date;periodKey:string}
+type InventoryPreclaim={key:string;requestHash:string;replay:boolean;result:any;actorId:string;scopeId:string;kind:'OPENING'|'RECEIPT'|'ISSUE';businessDate:Date;periodKey:string}
 type PostInput = { warehouseItemId: string; warehouseTransactionId: string; actorId: string; entryKey: string; valueKopecks?: bigint; businessDate?: Date; preclaim?:InventoryPreclaim }
 const MAX_BIGINT = 9223372036854775807n
 function micros(value: number,label: string,allowZero=false){if(typeof value!=='number'||!Number.isFinite(value)||value<0||(!allowZero&&value===0))throw new ValidationError(`Некорректное количество: ${label}.`);const m=Math.round(value*1_000_000);if(!Number.isSafeInteger(m)||m/1_000_000!==value||BigInt(m)>MAX_BIGINT)throw new ValidationError(`Некорректное количество: ${label}.`);return BigInt(m)}
@@ -20,7 +20,7 @@ async function claim(tx:Tx,kind:string,entryKey:string,actorId:string,itemId:str
   return {key,replay:false,result:null as any}
 }
 function replay(result:any){return {replayed:true,valuationId:String(result.valuationId),ledgerId:String(result.ledgerId),warehouseTransactionId:result.warehouseTransactionId?String(result.warehouseTransactionId):null}}
-function checkedPreclaim(preclaim:InventoryPreclaim,expectedKey:string,requestHash:string,actorId:string,itemId:string,kind:'RECEIPT'|'ISSUE'){if(preclaim.key!==expectedKey||preclaim.requestHash!==requestHash||preclaim.actorId!==actorId||preclaim.scopeId!==itemId||preclaim.kind!==kind)throw new ConflictError('Параметры предварительно заявленной складской оценки изменились.');return preclaim}
+function checkedPreclaim(preclaim:InventoryPreclaim,expectedKey:string,requestHash:string,actorId:string,itemId:string,kind:'OPENING'|'RECEIPT'|'ISSUE'){if(preclaim.key!==expectedKey||preclaim.requestHash!==requestHash||preclaim.actorId!==actorId||preclaim.scopeId!==itemId||preclaim.kind!==kind)throw new ConflictError('Параметры предварительно заявленной складской оценки изменились.');return preclaim}
 
 /** Call before any WarehouseItem/BOM/Project lock. The finalization functions accept this claim inside the same tx. */
 export async function preclaimInventoryMovement(tx:Tx,input:{kind:'RECEIPT'|'ISSUE';warehouseItemId:string;warehouseTransactionId:string;actorId:string;entryKey:string;valueKopecks?:bigint;businessDate?:Date}){
@@ -36,17 +36,38 @@ export async function preclaimInventoryMovement(tx:Tx,input:{kind:'RECEIPT'|'ISS
  return {...c,requestHash,actorId:input.actorId,scopeId:input.warehouseItemId,kind:input.kind,businessDate:p.businessDate,periodKey:p.periodKey} satisfies InventoryPreclaim
 }
 
+/** Claim the explicit zero-balance OPENING before any WarehouseItem/BOM/Project lock. */
+export async function preclaimInventoryOpening(tx:Tx,input:{warehouseItemId:string;actorId:string;entryKey:string;quantityMicros:bigint;valueKopecks:bigint;businessDate?:Date}){
+ const {warehouseItemId,actorId,entryKey,quantityMicros,valueKopecks}=input
+ if(quantityMicros<0n||valueKopecks<0n||quantityMicros>MAX_BIGINT||valueKopecks>MAX_BIGINT)throw new ValidationError('Некорректная стоимость или количество начального остатка.')
+ if(quantityMicros===0n&&valueKopecks!==0n)throw new ValidationError('Нулевой остаток не может иметь стоимость.')
+ await lockFinancialWriter(tx)
+ const existing=await tx.financialCommand.findUnique({where:{idempotencyKey:commandKey('OPENING',entryKey)},select:{createdAt:true}})
+ const at=input.businessDate??existing?.createdAt??new Date(),p=period(at)
+ const requestHash=hash({kind:'OPENING',warehouseItemId,quantityMicros:quantityMicros.toString(),valueKopecks:valueKopecks.toString(),businessDate:p.businessDate.toISOString()})
+ const c=await claim(tx,'OPENING',entryKey,actorId,warehouseItemId,requestHash,at)
+ return {...c,requestHash,actorId,scopeId:warehouseItemId,kind:'OPENING' as const,businessDate:p.businessDate,periodKey:p.periodKey}
+}
+
 export async function getInventoryValuation(warehouseItemId:string){return (await import('./prisma')).prisma.inventoryValuation.findUnique({where:{warehouseItemId},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})}
 
 /** OPENING is allowed only for an explicit confirmed stock quantity/value; existing active pools are idempotent via entryKey. */
-export async function initializeInventoryValuation(tx:Tx,input:{warehouseItemId:string;actorId:string;entryKey:string;quantityMicros:bigint;valueKopecks:bigint;businessDate?:Date}){
+export async function initializeInventoryValuation(tx:Tx,input:{warehouseItemId:string;actorId:string;entryKey:string;quantityMicros:bigint;valueKopecks:bigint;businessDate?:Date;preclaim?:InventoryPreclaim}){
   const {warehouseItemId,actorId,entryKey,valueKopecks}=input; if(input.quantityMicros<0n||valueKopecks<0n||input.quantityMicros>MAX_BIGINT||valueKopecks>MAX_BIGINT)throw new ValidationError('Некорректная стоимость или количество начального остатка.')
   if(input.quantityMicros===0n&&valueKopecks!==0n)throw new ValidationError('Нулевой остаток не может иметь стоимость.')
   await lockFinancialWriter(tx)
-  const existing=await tx.financialCommand.findUnique({where:{idempotencyKey:commandKey('OPENING',entryKey)},select:{createdAt:true}})
-  const at=input.businessDate??existing?.createdAt??new Date(),p=period(at)
-  const requestHash=hash({kind:'OPENING',warehouseItemId,quantityMicros:input.quantityMicros.toString(),valueKopecks:valueKopecks.toString(),businessDate:p.businessDate.toISOString()})
-  const c=await claim(tx,'OPENING',entryKey,actorId,warehouseItemId,requestHash,at);if(c.replay)return replay(c.result)
+  let p:ReturnType<typeof period>,c:{key:string;replay:boolean;result:any}
+  if(input.preclaim){
+    p={businessDate:input.preclaim.businessDate,periodKey:input.preclaim.periodKey} as ReturnType<typeof period>
+    const expectedHash=hash({kind:'OPENING',warehouseItemId,quantityMicros:input.quantityMicros.toString(),valueKopecks:valueKopecks.toString(),businessDate:p.businessDate.toISOString()})
+    c=checkedPreclaim(input.preclaim,commandKey('OPENING',entryKey),expectedHash,actorId,warehouseItemId,'OPENING')
+  }else{
+    const existing=await tx.financialCommand.findUnique({where:{idempotencyKey:commandKey('OPENING',entryKey)},select:{createdAt:true}})
+    const at=input.businessDate??existing?.createdAt??new Date();p=period(at)
+    const requestHash=hash({kind:'OPENING',warehouseItemId,quantityMicros:input.quantityMicros.toString(),valueKopecks:valueKopecks.toString(),businessDate:p.businessDate.toISOString()})
+    c=await claim(tx,'OPENING',entryKey,actorId,warehouseItemId,requestHash,at)
+  }
+  if(c.replay)return replay(c.result)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${warehouseItemId} FOR UPDATE`
   const item=await tx.warehouseItem.findUnique({where:{id:warehouseItemId}});if(!item)throw new NotFoundError('Складская позиция не найдена.')
   if(micros(item.quantity,'warehouse quantity',true)!==input.quantityMicros)throw new ConflictError('Подтверждённое количество не совпадает с фактическим складским остатком.')
