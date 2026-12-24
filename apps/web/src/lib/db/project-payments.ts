@@ -16,6 +16,11 @@ import { validBudgetAmount } from './budget-validation';
 import { validPaymentDate } from './cashflow-validation';
 import { qualifyDesignerBonusInTx } from './designer-bonus';
 import { enqueueDesignerBonusReconcile, processPendingFinanceOutboxAfterCommit } from './finance-outbox';
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
+import { canRecordFinance } from '@/lib/auth/permissions';
+import { canViewAllProjects } from '@/lib/auth/roles';
+import { FinanceForbiddenError } from './finance-liability';
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
@@ -156,42 +161,70 @@ export class ProjectPaymentRepository {
     return this.findByProject(projectId);
   }
 
-  /** Record an actual client receipt under the same stage lock as bank reconciliation. */
+  /** Record client receipt and classify it explicitly as CLIENT_RECEIPT cash document. */
   async recordPayment(id:string,input:RecordPaymentInput,actorId:string):Promise<ProjectPayment> {
     if(!validBudgetAmount(input.amount)||input.amount<=0)throw new ValidationError('Некорректная сумма платежа.');
     if(input.idempotencyKey!==undefined&&!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey))throw new ValidationError('Некорректный ключ запроса.');
     const now=new Date(),date=input.transactionDate?new Date(input.transactionDate):now;
     if(!Number.isFinite(date.getTime()))throw new ValidationError('Некорректная дата.');
+    const amount=Math.round(input.amount*100),transactionId=randomUUID();
+    const commandKey=input.idempotencyKey===undefined?`client-payment:${id}:${transactionId}`:`client-payment:${id}:${input.idempotencyKey}`;
+    const hashDate=input.transactionDate?date.toISOString():'SERVER_NOW';
+    const requestHash=`client-receipt:${id}:${amount}:${input.paymentMethod??null}:${hashDate}:${input.description??''}`;
+    let replay=false;
     const updated=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
-    await lockFinancialWriter(tx)
+      const fresh=await lockFreshActorForUpdate(tx,actorId);
+      if(!fresh||!canRecordFinance(fresh))throw new FinanceForbiddenError('Недостаточно финансовых полномочий.');
+      await lockFinancialWriter(tx);
+      const prior=await tx.financialCommand.findUnique({where:{idempotencyKey:commandKey}});
+      if(prior){
+        if(prior.commandType!=='CLIENT_RECEIPT'||prior.actorId!==fresh.id||prior.requestHash!==requestHash||prior.status!=='POSTED')throw new ConflictError('Идентификатор запроса уже использован с другими данными.');
+        replay=true;
+        return tx.projectPayment.findUniqueOrThrow({where:{id}});
+      }
+      if(input.idempotencyKey!==undefined){
+        const legacy=await tx.transaction.findFirst({where:{source:'manual',externalId:commandKey},select:{id:true,projectId:true}});
+        if(legacy){
+          const owner=await tx.projectPayment.findUniqueOrThrow({where:{id}});
+          if(owner.projectId!==legacy.projectId||owner.transactionId!==legacy.id)throw new ConflictError('Идентификатор запроса уже использован.');
+          replay=true;
+          return owner;
+        }
+      }
       const stage=await lockProjectPayment(tx,id);
-      const planned=Math.round(Number(stage.plannedAmount)*100),paid=Math.round(Number(stage.receivedAmount)*100),amount=Math.round(input.amount*100);
-      const externalId=input.idempotencyKey===undefined?undefined:`client-payment:${id}:${input.idempotencyKey}`;
-      if(externalId&&await tx.transaction.findFirst({where:{source:'manual',externalId},select:{id:true}}))throw new ConflictError('Этот запрос оплаты уже проведён.');
-      const remainder=planned-paid;
-      if(stage.status==='paid'||remainder<=0)throw new ConflictError('Этап уже оплачен.');
-      if(amount>remainder)throw new ConflictError('Сумма превышает остаток этапа. Отдельно учтите переплату.');
-      if(amount<remainder&&!externalId)throw new ValidationError('Для частичной оплаты нужен уникальный ключ запроса.');
+      if(!canViewAllProjects(fresh.roleCodes)&&stage.Project.managerId!==fresh.id)throw new FinanceForbiddenError('Проект вне области доступа.');
+      const planned=Math.round(Number(stage.plannedAmount)*100),paid=Math.round(Number(stage.receivedAmount)*100);
+      const offsets=await tx.financeCreditMovement.aggregate({where:{targetPaymentId:id,targetType:'PAYMENT_STAGE',kind:'OFFSET'},_sum:{amountKopecks:true}});
+      const credited=Number(offsets._sum.amountKopecks??0n),remainder=planned-paid-credited;
+      if(remainder<=0)throw new ConflictError('Этап уже оплачен или полностью покрыт зачётом.');
+      if(amount<remainder&&!input.idempotencyKey)throw new ValidationError('Для частичной оплаты нужен уникальный ключ запроса.');
+      const applied=amount<remainder?amount:remainder,excess=amount-applied;
       const category=await tx.category.findFirst({where:{type:'income',isActive:true},orderBy:[{order:'asc'},{id:'asc'}],select:{id:true}});
       if(!category)throw new ConflictError('Нет активной доходной категории.');
+      await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'CLIENT_RECEIPT',actorId:fresh.id,scopeKind:'PROJECT',scopeId:stage.projectId,projectId:stage.projectId,requestHash}});
       const transaction=await tx.transaction.create({data:{
-        id:randomUUID(),projectId:stage.projectId,categoryId:category.id,createdBy:actorId,date,amount:input.amount,type:'income',status:'confirmed',
-        description:input.description??projectPaymentDescription(stage.paymentType),source:'manual',externalId,
+        id:transactionId,projectId:stage.projectId,categoryId:category.id,createdBy:fresh.id,date,amount:input.amount,type:'income',status:'confirmed',
+        description:input.description??projectPaymentDescription(stage.paymentType),source:'client_receipt',externalId:commandKey,
         paymentMethod:input.paymentMethod??null,paymentType:stage.paymentType,updatedAt:now,
       }});
+      const period=vladivostokBusinessPeriod(date);
+      const cashDocumentId=randomUUID(),creditId=excess>0?randomUUID():null;
+      await tx.financeCashDocument.create({data:{id:cashDocumentId,transactionId:transaction.id,kind:'CLIENT_RECEIPT',projectId:stage.projectId,counterpartyId:null,amountKopecks:BigInt(amount),currency:'RUB',businessDate:period.businessDate,periodKey:period.periodKey,commandKey,createdBy:fresh.id}});
+      if(creditId)await tx.financeCredit.create({data:{id:creditId,kind:'CLIENT_OVERPAYMENT',projectId:stage.projectId,counterpartyId:null,originalKopecks:BigInt(excess),remainingKopecks:BigInt(excess),status:'OPEN',sourceCashDocumentId:cashDocumentId,commandKey,createdBy:fresh.id,updatedAt:now}});
       const updated=await tx.projectPayment.update({where:{id},data:{
-        receivedAmount:(paid+amount)/100,transactionId:transaction.id,paymentMethod:input.paymentMethod??stage.paymentMethod,
-        status:amount===remainder?'paid':'partial',receivedAt:amount===remainder?date:null,updatedAt:now,
+        receivedAmount:(paid+applied)/100,transactionId:transaction.id,paymentMethod:input.paymentMethod??stage.paymentMethod,
+        status:remainder-applied<=0?'paid':'partial',receivedAt:remainder-applied<=0?date:null,updatedAt:now,
       }});
-      await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'project_payment',entityId:id,action:'record',
-        changes:{before:{receivedAmount:paid/100,status:stage.status},after:{receivedAmount:(paid+amount)/100,status:updated.status}},
-        metadata:{transactionId:transaction.id,amount:input.amount}}});
-      await qualifyDesignerBonusInTx(tx,stage.projectId,actorId,now);
-      await enqueueDesignerBonusReconcile(tx,{projectId:stage.projectId,actorId,eventKey:`project-payment:${transaction.id}`,qualifiedAt:now});
+      await tx.auditLog.create({data:{id:randomUUID(),userId:fresh.id,entityType:'project_payment',entityId:id,action:'record',
+        changes:{before:{receivedAmount:paid/100,status:stage.status},after:{receivedAmount:(paid+applied)/100,status:updated.status}},
+        metadata:{transactionId:transaction.id,cashDocumentId,creditId,amount:input.amount,appliedKopecks:applied,creditKopecks:excess,offsetKopecks:credited}}});
+      await tx.financialCommand.update({where:{idempotencyKey:commandKey},data:{status:'POSTED',completedAt:now,resultKind:'CLIENT_RECEIPT',resultId:transaction.id,resultJson:{transactionId:transaction.id,cashDocumentId,creditId,stageId:id,appliedKopecks:applied,creditKopecks:excess}}});
+      await qualifyDesignerBonusInTx(tx,stage.projectId,fresh.id,now);
+      await enqueueDesignerBonusReconcile(tx,{projectId:stage.projectId,actorId:fresh.id,eventKey:`project-payment:${transaction.id}`,qualifiedAt:now});
       return updated;
     });
-    await processPendingFinanceOutboxAfterCommit();
+    if(!replay)await processPendingFinanceOutboxAfterCommit();
     return updated;
   }
 

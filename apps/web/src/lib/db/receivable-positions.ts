@@ -11,17 +11,20 @@ export class ReceivablePositionRepository {
       select: {
         id: true, name: true, externalNumber: true, currency: true, contractAmount: true,
         financeRevenueRecognitions: { select: { amountKopecks: true, entryType: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-        Transaction: { where: { type: 'income', status: 'confirmed', deletedAt: null }, select: { amount: true, paymentType: true, source: true }, orderBy: [{ date: 'asc' }, { id: 'asc' }] },
+        Transaction: { where: { type: 'income', status: 'confirmed', deletedAt: null }, select: { id: true, amount: true, paymentType: true, source: true }, orderBy: [{ date: 'asc' }, { id: 'asc' }] },
         ProjectPayment: { select: { id: true, paymentType: true, status: true, plannedAmount: true, receivedAmount: true, dueDate: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     })
     if (!project) return null
     if (project.currency !== 'RUB') throw new Error('Receivable position supports only RUB')
     const now = new Date(), businessDate = vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)
-    // Only explicit client-stage receipts (recordPayment writes both source=manual and paymentType)
-    // count as client cash. Other confirmed project income is exposed separately as an anomaly.
-    const clientReceipts = project.Transaction.filter(t => t.source === 'manual' && t.paymentType !== null)
-    const unclassifiedIncomeKopecks = project.Transaction.filter(t => !(t.source === 'manual' && t.paymentType !== null)).reduce((sum, t) => sum + toKopecks(t.amount), 0n)
+    // C5.3: explicit CLIENT_RECEIPT documents identify new client cash; legacy manual+paymentType
+    // remains read-compatible without reclassification. Other income stays an anomaly.
+    const documents = await prisma.financeCashDocument.findMany({ where: { transactionId: { in: project.Transaction.map(t => t.id) }, kind: 'CLIENT_RECEIPT' }, select: { transactionId: true } })
+    const explicit = new Set(documents.map(d => d.transactionId))
+    const isClientReceipt = (t: (typeof project.Transaction)[number]) => explicit.has(t.id) || (t.source === 'manual' && t.paymentType !== null)
+    const clientReceipts = project.Transaction.filter(isClientReceipt)
+    const unclassifiedIncomeKopecks = project.Transaction.filter(t => !isClientReceipt(t)).reduce((sum, t) => sum + toKopecks(t.amount), 0n)
     const raw = projectReceivablePosition({
       contractKopecks: toKopecks(project.contractAmount ?? 0),
       revenues: project.financeRevenueRecognitions.map(r => ({ amountKopecks: r.amountKopecks, entryType: r.entryType })),
