@@ -1135,6 +1135,31 @@ async function main() {
   assert(await root.costEvent.count({ where: { commandKey: `workshop-wip:${t12key}` } }) === 0 && await root.financialCommand.count({ where: { idempotencyKey: `workshop-wip:${t12key}` } }) === 0 && await root.workshopWipOperation.count({ where: { idempotencyKey: t12key } }) === 0, 'T12 second-slice failure leaves no CostEvent/command/operation')
   console.log('FINALT12_SECOND_LOT_FAILURE_ROLLS_BACK_FIRST_LOT_PASS')
 
+  // FINAL-T02: concurrent purchase receipt (+5/6000) and WIP return (+3/2400) on one warehouse card.
+  const t02mat = await addMaterial('b4-final-t02', 6, 3, 2_400)
+  const t02prod = await addProduction('b4-final-t02', { allocations: [{ part: t02mat, qty: 3 }] })
+  await reserve(t02prod.id, t02mat, 3)
+  await issue(t02prod.id, t02mat, 3, `${RUN}-b4-t02-issue-0001`)
+  const t02lotRow = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: t02prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  await root.$transaction(tx => warehouse.applyTransaction(t02mat.stockId, { type: 'in', quantity: 10, notes: 'T02 establish starting 10/10000' }, tx as any, undefined, undefined, undefined, {
+    actorId: actor.id, idempotencyKey: `${RUN}-b4-t02-open-stock`, valuation: { valueKopecks: 10_000n, businessDate: now },
+  }))
+  const t02before = await valuation(t02mat.stockId)
+  assert(t02before.quantityMicros === 10n * M && t02before.valueKopecks === 10_000n, 'T02 fixture starts at10 units/10000')
+  const t02results = await Promise.allSettled([
+    root.$transaction(tx => warehouse.applyTransaction(t02mat.stockId, { type: 'in', quantity: 5, notes: 'T02 concurrent purchase receipt' }, tx as any, undefined, undefined, undefined, {
+      actorId: actor.id, idempotencyKey: `${RUN}-b4-t02-purchase`, valuation: { valueKopecks: 6_000n, businessDate: now },
+    })),
+    returnWorkshopWipToWarehouse({ productionId: t02prod.id, sourceIssueMovementId: t02lotRow.id, quantityMicros: 3n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-t02-return`, businessDate: now, reason: 'T02 concurrent WIP return' }),
+  ])
+  assert(t02results.every(r => r.status === 'fulfilled'), `T02 concurrent purchase receipt + WIP return both succeed (${t02results.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
+  const t02after = await valuation(t02mat.stockId)
+  const t02stock = await root.warehouseItem.findUniqueOrThrow({ where: { id: t02mat.stockId } })
+  const t02lot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: t02lotRow.id } })
+  assert(t02after.quantityMicros === 18n * M && t02after.valueKopecks === 18_400n && t02stock.quantity === 18 && t02lot.remainingQuantityMicros === 0n && t02lot.remainingValueKopecks === 0n, 'T02 final stock18/18400 and WIP lot reduced by3/2400')
+  assert(await root.warehouseTransaction.count({ where: { warehouseItemId: t02mat.stockId, type: 'in' } }) === 3, 'T02 exactly three IN movements (initial stock, purchase, return) no duplicates')
+  console.log('FINALT02_CONCURRENT_PURCHASE_RECEIPT_AND_WIP_RETURN_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
