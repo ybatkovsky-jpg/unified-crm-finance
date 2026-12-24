@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224125055_13", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224130158_13", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -433,7 +433,7 @@ T14_23A_23B_FORGED_RETURN_WRONG_WAREHOUSE_AND_BOM_REJECTED_NO_CHANGE_PASS
 B5_2_G01_MULTI_SLICE_CONSUMPTION_SIGN_RELEASE_PASS
 B5_2_G02_UNALLOCATED_WIP_REMAINS_WIP_PASS
 B5_2_G04_ALLOCATED_SCRAP_WRITEOFF_CLASS_PRESERVED_RELEASED_PASS
-{"run":"fin-b3-wip-db-verify_20261224125055","wipRows":96,"wipValueKopecks":"5779906"}
+{"run":"fin-b3-wip-db-verify_20261224130158","wipRows":96,"wipValueKopecks":"5779906"}
 FIN_B3_WIP_DB PASS
 
-[PASS] fin-b3-wip-db-verify exit=0 duration_ms=20869
+[PASS] fin-b3-wip-db-verify exit=0 duration_ms=23678

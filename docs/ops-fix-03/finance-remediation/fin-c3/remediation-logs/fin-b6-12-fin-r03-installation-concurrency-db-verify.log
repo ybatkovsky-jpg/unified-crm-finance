@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224125055_12", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224130158_12", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -328,7 +328,7 @@ migrations/
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-r03-installation-concurrency-db-verify.ts
-{"run":"auto12-1798116789408","transitionFulfilled":true,"updateFulfilled":false,"storedCostKopecks":"50000","postedCostKopecks":"50000","sameAfter":"50000","rewriteRejected":true,"eventCount":1}
+{"run":"auto12-1798117557862","transitionFulfilled":true,"updateFulfilled":false,"storedCostKopecks":"50000","postedCostKopecks":"50000","sameAfter":"50000","rewriteRejected":true,"eventCount":1}
 AUTO12_VERIFY PASS stored cost equals one posted cost and cannot be rewritten after completion
 
-[PASS] fin-r03-installation-concurrency-db-verify exit=0 duration_ms=8483
+[PASS] fin-r03-installation-concurrency-db-verify exit=0 duration_ms=9766

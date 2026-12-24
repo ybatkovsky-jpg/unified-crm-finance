@@ -1,1 +1,1 @@
-TSC_EXIT=0
+TSC_EXIT=0 (npx tsc --noEmit final)

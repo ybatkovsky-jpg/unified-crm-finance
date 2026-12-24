@@ -1,16 +1,16 @@
-FIN_C3_DB START run=fin_c3r_223505
+FIN_C3_DB START run=fin_c3r_230124
 C3_T01_PARTIAL_PAYOUT_CREATES_ONE_LINKED_CASH_LEDGER_COMMAND_PASS
 C3_T02_FINAL_MARKPAID_SECOND_CASH_LINK_PAID_DEBT_ZERO_PASS
 C3_T13_CASH_REPORT_TWO_PAYOUTS_ONE_ACCRUAL_PROFIT_UNCHANGED_PASS
 C3_T03_REPLAY_SAME_CASH_CHANGED_PAYLOAD_CONFLICT_PASS
 prisma:error 
 Invalid `tx.transaction.create()` invocation in
-D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-liability.ts:104:26
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-liability.ts:109:26
 
-  101 const ledgerId = randomUUID()
-  102 const sequence = await tx.performerLiabilityLedger.count({ where: { liabilityId } })
-  103 const cashTransactionId = randomUUID()
-→ 104 await tx.transaction.create(
+  106 const ledgerId = randomUUID()
+  107 const sequence = await tx.performerLiabilityLedger.count({ where: { liabilityId } })
+  108 const cashTransactionId = randomUUID()
+→ 109 await tx.transaction.create(
 Error occurred during query execution:
 ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
 C3_T04_MISSING_CATEGORY_CLOSED_PERIOD_FULL_ROLLBACK_PASS
@@ -20,12 +20,12 @@ C3_T09_LINKED_CASH_TRANSACTION_UPDATE_DELETE_DENIED_PASS
 C3_T05_CASH_LINK_UNIQUE_AND_NEW_NULL_SETTLE_DENIED_PASS
 prisma:error 
 Invalid `tx.performerLiabilityLedger.create()` invocation in
-D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-liability.ts:112:39
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-liability.ts:117:39
 
-  109     updatedAt: now,
-  110   },
-  111 })
-→ 112 await tx.performerLiabilityLedger.create(
+  114     updatedAt: now,
+  115   },
+  116 })
+→ 117 await tx.performerLiabilityLedger.create(
 Error occurred during query execution:
 ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "INJECT_C3_AFTER_CASH", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
 C3_T10_FAILURE_AFTER_CASH_CREATION_FULL_ROLLBACK_PASS

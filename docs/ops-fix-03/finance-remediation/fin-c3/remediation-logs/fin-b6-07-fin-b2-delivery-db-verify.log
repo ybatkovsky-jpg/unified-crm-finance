@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224125055_7", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224130158_7", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -332,8 +332,8 @@ FINAL04_DUPLICATE_INVOICE_LINE_REJECT_PASS
 FINAL05_PARTIAL_SUPPLIER_PAYMENT_INVENTORY_INVARIANT_PASS
 FINAL01_CONCURRENT_REVOCATION_AND_REPLAY_PASS
 FINAL03_SOURCE_INTEGRITY_TAMPER_REJECT_PASS
-{"run":"fin-b2-delivery-db-verify_20261224125055","deliveryReceipts":4,"sameTxReceipts":[{"q":"4000000","v":"3333","status":"partial"},{"q":"10000000","v":"10000","status":"received"}],"rounding":"110","paymentInvariant":true,"concurrentDirectRejected":true,"revokedReplayRejected":true}
+{"run":"fin-b2-delivery-db-verify_20261224130158","deliveryReceipts":4,"sameTxReceipts":[{"q":"4000000","v":"3333","status":"partial"},{"q":"10000000","v":"10000","status":"received"}],"rounding":"110","paymentInvariant":true,"concurrentDirectRejected":true,"revokedReplayRejected":true}
 FIN_B2_DELIVERY PASS
 EXPECTED_CONCURRENT_DIRECT_REJECT Приёмка выполняется по поставке/счёту. DIRECT для этой позиции запрещён.
 
-[PASS] fin-b2-delivery-db-verify exit=0 duration_ms=12629
+[PASS] fin-b2-delivery-db-verify exit=0 duration_ms=30839

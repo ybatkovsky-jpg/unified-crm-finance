@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224125055_10", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224130158_10", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -328,7 +328,7 @@ migrations/
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-r01-revenue-recognition-db-verify.ts
-R01_DB_VERIFY START run=b6r01-20261224125055 now=2026-12-24T12:52:50.463Z
+R01_DB_VERIFY START run=b6r01-20261224130158 now=2026-12-24T13:05:37.275Z
 R01_PASS R01-01 reject obligation sum above contract ::  Сумма обязательств превышает стоимость договора.
 R01_PASS R01-01 obligations exact kopecks + cumulative contract cap + list :: obligations=2; total=10000000 kopecks; over-contract rejected
 R01_PASS R01-02 duplicate act/obligation allocation rejected ::  Обязательство уже распределено на этот акт.
@@ -372,4 +372,4 @@ R01_PASS R01-08 after closed-period reversal failure no reversal/command persist
 R01_PASS R01-09 concurrent sign same act: one succeeds, one conflicts, single revenue/command :: one success one conflict; revenue rows1; POSTED commands1
 R01_DB_VERIFY SUMMARY pass=19 fail=0
 
-[PASS] fin-r01-revenue-recognition-db-verify exit=0 duration_ms=8572
+[PASS] fin-r01-revenue-recognition-db-verify exit=0 duration_ms=9304
