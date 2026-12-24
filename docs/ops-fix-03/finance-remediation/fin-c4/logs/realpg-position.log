@@ -1,11 +1,13 @@
-FIN_C4_DB START run=_fin_c4_231403
-C4_T05_OVERDUE_FUTURE_PASS {"contractRemainderKopecks":"500000","recognizedRevenueKopecks":"0","receivedKopecks":"0","clientAdvanceKopecks":"0","receivableKopecks":"0","overdueKopecks":"200000","futureScheduledKopecks":"300000","undatedOutstandingKopecks":"0"}
-C4_T01_ADVANCE_BEFORE_ACT_PASS {"contractRemainderKopecks":"300000","recognizedRevenueKopecks":"0","receivedKopecks":"200000","clientAdvanceKopecks":"200000","receivableKopecks":"0","overdueKopecks":"0","futureScheduledKopecks":"300000"}
+FIN_C4_DB START run=_fin_c4_232643
+C4_T05_OVERDUE_FUTURE_PASS {"contractRemainderKopecks":"500000","recognizedRevenueKopecks":"0","receivedKopecks":"0","clientAdvanceKopecks":"0","receivableKopecks":"0","contractualOverdueKopecks":"200000","futureScheduledKopecks":"300000","undatedOutstandingKopecks":"0"}
+C4_T01_ADVANCE_BEFORE_ACT_PASS {"contractRemainderKopecks":"300000","recognizedRevenueKopecks":"0","receivedKopecks":"200000","clientAdvanceKopecks":"200000","receivableKopecks":"0","contractualOverdueKopecks":"0","futureScheduledKopecks":"300000"}
+C4_R_T02_UNRELATED_INCOME_NOT_CLIENT_RECEIPT_PASS {"receivedKopecks":"200000","clientAdvanceKopecks":"200000","receivableKopecks":"0","contractRemainderKopecks":"300000","unclassifiedIncomeKopecks":"77700"}
+C4_R_T03_CURRENT_VLADIVOSTOK_DATE_ONLY_PASS
 C4_T02_PARTIAL_RECOGNITION_ADVANCE50K_PASS {"recognizedRevenueKopecks":"150000","receivedKopecks":"200000","clientAdvanceKopecks":"50000","receivableKopecks":"0","contractRemainderKopecks":"300000"}
-C4_T03_MULTI_ACTS_PARTIAL_PAYMENT_RECEIVABLE100K_PASS {"recognizedRevenueKopecks":"400000","receivedKopecks":"300000","clientAdvanceKopecks":"0","receivableKopecks":"100000","contractRemainderKopecks":"200000","futureScheduledKopecks":"200000","overdueKopecks":"0"}
+C4_T03_MULTI_ACTS_PARTIAL_PAYMENT_RECEIVABLE100K_PASS {"recognizedRevenueKopecks":"400000","receivedKopecks":"300000","clientAdvanceKopecks":"0","receivableKopecks":"100000","contractRemainderKopecks":"200000","futureScheduledKopecks":"200000","contractualOverdueKopecks":"0"}
 C4_T04_BEFORE_FINAL_RECEIPT_RECEIVABLE200K_PASS {"recognizedRevenueKopecks":"500000","receivedKopecks":"300000","receivableKopecks":"200000","clientAdvanceKopecks":"0","contractRemainderKopecks":"200000"}
-C4_T04_FULL_PERFORMANCE_AND_PAYMENT_ZERO_PASS {"recognizedRevenueKopecks":"500000","receivedKopecks":"500000","receivableKopecks":"0","clientAdvanceKopecks":"0","contractRemainderKopecks":"0","overpaymentKopecks":"0","overdueKopecks":"0","futureScheduledKopecks":"0","undatedOutstandingKopecks":"0"}
-C4_T06_NULL_DUE_NEVER_OVERDUE_PASS {"overdueKopecks":"0","undatedOutstandingKopecks":"500000","futureScheduledKopecks":"0","contractRemainderKopecks":"500000"}
+C4_T04_FULL_PERFORMANCE_AND_PAYMENT_ZERO_PASS {"recognizedRevenueKopecks":"500000","receivedKopecks":"500000","receivableKopecks":"0","clientAdvanceKopecks":"0","contractRemainderKopecks":"0","overpaymentKopecks":"0","contractualOverdueKopecks":"0","futureScheduledKopecks":"0","undatedOutstandingKopecks":"0"}
+C4_T06_NULL_DUE_NEVER_OVERDUE_PASS {"contractualOverdueKopecks":"0","undatedOutstandingKopecks":"500000","futureScheduledKopecks":"0","contractRemainderKopecks":"500000"}
 C4_T07_BEFORE_REVERSAL_PASS {"recognizedRevenueKopecks":"150000","receivableKopecks":"150000"}
 C4_T07_AFTER_REVERSAL_NET_ZERO_PASS {"recognizedRevenueKopecks":"0","receivableKopecks":"0","clientAdvanceKopecks":"0","receivedKopecks":"0"}
 C4_T08_MANAGER_SCOPED_OWNER_READ_PASS {"receivableKopecks":"0","receivedKopecks":"500000"}

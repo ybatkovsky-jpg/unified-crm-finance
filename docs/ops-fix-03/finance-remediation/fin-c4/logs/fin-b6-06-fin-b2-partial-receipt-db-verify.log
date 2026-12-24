@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224131806_6", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224133308_6", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -339,8 +339,8 @@ D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\warehouse.ts:475:57
 Error occurred during query execution:
 ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
 FINAL08_RECEIPT_JOURNAL_UPDATE_DELETE_TRUNCATE_REJECT_PASS
-{"run":"fin-b2-partial-receipt-db-verify_20261224131806","receipts":[{"q":"40000000","v":"2080000","source":"DIRECT"},{"q":"35000000","v":"1890000","source":"DIRECT"},{"q":"25000000","v":"1230000","source":"DIRECT"}],"itemStatus":"received","receivedQuantityMicros":"100000000","receivedValueKopecks":"5200000","stockQuantityMicros":"100000000","stockValueKopecks":"5200000","replayed":true}
+{"run":"fin-b2-partial-receipt-db-verify_20261224133308","receipts":[{"q":"40000000","v":"2080000","source":"DIRECT"},{"q":"35000000","v":"1890000","source":"DIRECT"},{"q":"25000000","v":"1230000","source":"DIRECT"}],"itemStatus":"received","receivedQuantityMicros":"100000000","receivedValueKopecks":"5200000","stockQuantityMicros":"100000000","stockValueKopecks":"5200000","replayed":true}
 FIN_B2_PARTIAL_DIRECT PASS
 EXPECTED_CONCURRENT_OVER_REJECT Приёмка превышает заказанное количество.
 
-[PASS] fin-b2-partial-receipt-db-verify exit=0 duration_ms=12760
+[PASS] fin-b2-partial-receipt-db-verify exit=0 duration_ms=17957

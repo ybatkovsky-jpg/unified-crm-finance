@@ -1,6 +1,6 @@
 {
   "productBaseline": "8ee594e24806a0d0c9d14b86549a198bc5f23fb3",
-  "generatedAt": "2026-12-24T13:21:42.816Z",
+  "generatedAt": "2026-12-24T13:37:04.133Z",
   "total": 14,
   "passed": 14,
   "failed": 0,
@@ -9,98 +9,98 @@
       "script": "fin-a-lock-matrix-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A lock matrix exit0",
-      "durationMs": 20555,
+      "durationMs": 21248,
       "log": "fin-b6-01-fin-a-lock-matrix-db-verify.log"
     },
     {
       "script": "fin-a-lock07-period-close-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A LOCK-07 exit0",
-      "durationMs": 11605,
+      "durationMs": 22852,
       "log": "fin-b6-02-fin-a-lock07-period-close-db-verify.log"
     },
     {
       "script": "fin-a-lock09-delete-qualification-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A LOCK-09 exit0",
-      "durationMs": 10598,
+      "durationMs": 16052,
       "log": "fin-b6-03-fin-a-lock09-delete-qualification-db-verify.log"
     },
     {
       "script": "fin-b1-inventory-valuation-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-B.1 valuation exit0",
-      "durationMs": 11741,
+      "durationMs": 18273,
       "log": "fin-b6-04-fin-b1-inventory-valuation-db-verify.log"
     },
     {
       "script": "fin-b1-inventory-concurrency-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-B.1 concurrency exit0",
-      "durationMs": 17014,
+      "durationMs": 18934,
       "log": "fin-b6-05-fin-b1-inventory-concurrency-db-verify.log"
     },
     {
       "script": "fin-b2-partial-receipt-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-B.2 partial receipt exit0",
-      "durationMs": 12760,
+      "durationMs": 17957,
       "log": "fin-b6-06-fin-b2-partial-receipt-db-verify.log"
     },
     {
       "script": "fin-b2-delivery-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-B.2 delivery exit0",
-      "durationMs": 20667,
+      "durationMs": 28949,
       "log": "fin-b6-07-fin-b2-delivery-db-verify.log"
     },
     {
       "script": "fin-r01-cost-recognition-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A/R01 cost recognition exit0",
-      "durationMs": 12394,
+      "durationMs": 14929,
       "log": "fin-b6-08-fin-r01-cost-recognition-db-verify.log"
     },
     {
       "script": "fin-r01-designer-bonus-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A/R01 designer bonus exit0",
-      "durationMs": 16847,
+      "durationMs": 15219,
       "log": "fin-b6-09-fin-r01-designer-bonus-db-verify.log"
     },
     {
       "script": "fin-r01-revenue-recognition-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A/R01 revenue recognition exit0",
-      "durationMs": 11776,
+      "durationMs": 11633,
       "log": "fin-b6-10-fin-r01-revenue-recognition-db-verify.log"
     },
     {
       "script": "fin-r03-auto-earn-concurrency-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A/R03 auto earn concurrency exit0",
-      "durationMs": 15210,
+      "durationMs": 9135,
       "log": "fin-b6-11-fin-r03-auto-earn-concurrency-db-verify.log"
     },
     {
       "script": "fin-r03-installation-concurrency-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-A/R03 installation concurrency exit0",
-      "durationMs": 11817,
+      "durationMs": 9036,
       "log": "fin-b6-12-fin-r03-installation-concurrency-db-verify.log"
     },
     {
       "script": "fin-b3-wip-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-B.3 + FIN-B.4 + FIN-B.5.2 WIP release exit0",
-      "durationMs": 29922,
+      "durationMs": 21693,
       "log": "fin-b6-13-fin-b3-wip-db-verify.log"
     },
     {
       "script": "fin-b5-release-db-verify.ts",
       "status": "PASS",
       "detail": "FIN-B.5.2 act release/oracle exit0",
-      "durationMs": 13465,
+      "durationMs": 9712,
       "log": "fin-b6-14-fin-b5-release-db-verify.log"
     }
   ]

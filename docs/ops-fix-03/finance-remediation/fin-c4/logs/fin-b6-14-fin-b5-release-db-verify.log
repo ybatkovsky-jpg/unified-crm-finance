@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224131806_14", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224133308_14", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -328,7 +328,7 @@ migrations/
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-b5-release-db-verify.ts
-B5_2_DB_VERIFY START run=b6b5-20261224131806
+B5_2_DB_VERIFY START run=b6b5-20261224133308
 B5_2_G03_MULTIPLE_ALLOCATIONS_RELEASE_OWN_COSTS_PASS
 B5_2_G05_REPEAT_SIGN_NO_DUPLICATE_RECOGNITION_PASS
 B5_2_G09_FULLY_REVERSED_PRE_SIGN_WIP_RELEASES_NOTHING_PASS
@@ -347,4 +347,4 @@ B5_2_G06_CLOSED_PERIOD_FULL_ROLLBACK_REOPEN_SIGN_ONCE_PASS
 B5_2_G08_CONTROL_ORACLE_REVENUE500000_COST240000_GROSS260000_MARGIN52_PAYMENT_NO_RECOST_PASS
 FIN_B5_2_DB PASS
 
-[PASS] fin-b5-release-db-verify exit=0 duration_ms=13465
+[PASS] fin-b5-release-db-verify exit=0 duration_ms=9712

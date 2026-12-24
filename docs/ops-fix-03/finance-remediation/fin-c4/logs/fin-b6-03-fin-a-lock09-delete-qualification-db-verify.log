@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224131806_3", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224133308_3", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -328,7 +328,7 @@ migrations/
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-a-lock09-delete-qualification-db-verify.ts
-{"run":"lock09-1798118328285","signFulfilled":true,"deleteFulfilled":true,"incomeSoftDeleted":true,"qualificationExists":true,"bonusCostEvents":1,"bonusStatus":"pending","pendingOutbox":0,"inProgress":0}
+{"run":"lock09-1798119246019","signFulfilled":true,"deleteFulfilled":true,"incomeSoftDeleted":true,"qualificationExists":true,"bonusCostEvents":1,"bonusStatus":"pending","pendingOutbox":0,"inProgress":0}
 FIN_A_LOCK_09 PASS
 
-[PASS] fin-a-lock09-delete-qualification-db-verify exit=0 duration_ms=10598
+[PASS] fin-a-lock09-delete-qualification-db-verify exit=0 duration_ms=16052

@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224131806_11", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224133308_11", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -328,7 +328,7 @@ migrations/
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-r03-auto-earn-concurrency-db-verify.ts
-{"run":"auto-1798118444592","fulfilled":2,"rejected":0,"bonusStatus":"pending","eventCount":1,"recognitionCount":1,"liabilityCount":1,"liabilityStatus":"OPEN","outstanding":"10000","ledgerKinds":["ACCRUE"]}
+{"run":"auto-1798119382467","fulfilled":2,"rejected":0,"bonusStatus":"pending","eventCount":1,"recognitionCount":1,"liabilityCount":1,"liabilityStatus":"OPEN","outstanding":"10000","ledgerKinds":["ACCRUE"]}
 AUTO_DB_VERIFY PASS exactly one OPEN accrual after concurrent sign+payment
 
-[PASS] fin-r03-auto-earn-concurrency-db-verify exit=0 duration_ms=15210
+[PASS] fin-r03-auto-earn-concurrency-db-verify exit=0 duration_ms=9135

@@ -1,7 +1,7 @@
 $ npx prisma migrate deploy
 Environment variables loaded from .env
 Prisma schema loaded from prisma\schema.prisma
-Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224131806_2", schema "public" at "localhost:5432"
+Datasource "db": PostgreSQL database "unified_crm_fin_b6_20261224133308_2", schema "public" at "localhost:5432"
 
 105 migrations found in prisma/migrations
 
@@ -328,7 +328,7 @@ migrations/
 All migrations have been successfully applied.
 
 $ npx tsx scripts/fin-a-lock07-period-close-db-verify.ts
-{"run":"b6lock07-20261224131806","period":"2026-12","paymentFulfilled":true,"closeFulfilled":false,"closeRejectedMessage":"Закрытие периода 2026-12 заблокировано: есть заработанные бонусы без проведённого начисления (b6lock07-20261224131806-project-bonus). Сначала проведите начисления или оформите корректировку.","paymentRejectedMessage":null,"periodClosed":false,"qualificationExists":true,"bonusCostEvents":1,"pendingOutbox":0,"inProgress":0}
+{"run":"b6lock07-20261224133308","period":"2026-12","paymentFulfilled":true,"closeFulfilled":false,"closeRejectedMessage":"Закрытие периода 2026-12 заблокировано: есть заработанные бонусы без проведённого начисления (b6lock07-20261224133308-project-bonus). Сначала проведите начисления или оформите корректировку.","paymentRejectedMessage":null,"periodClosed":false,"qualificationExists":true,"bonusCostEvents":1,"pendingOutbox":0,"inProgress":0}
 FIN_A_LOCK_07 PASS
 
-[PASS] fin-a-lock07-period-close-db-verify exit=0 duration_ms=11605
+[PASS] fin-a-lock07-period-close-db-verify exit=0 duration_ms=22852

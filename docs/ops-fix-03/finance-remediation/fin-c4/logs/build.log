@@ -1,17 +1,17 @@
 ▲ Next.js 16.5.1 (Turbopack)
 - Environments: .env
-✓ Running next.config.ts took 84ms
+✓ Running next.config.ts took 265ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 55s
+✓ Compiled successfully in 47s
   Running TypeScript ...
-  Finished TypeScript in 72s ...
+  Finished TypeScript in 16.9s ...
   Collecting page data using 3 workers ...
   Generating static pages using 3 workers (0/75) ...
   Generating static pages using 3 workers (18/75) 
   Generating static pages using 3 workers (37/75) 
   Generating static pages using 3 workers (56/75) 
-✓ Generating static pages using 3 workers (75/75) in 380ms
+✓ Generating static pages using 3 workers (75/75) in 729ms
 node.exe : Turbopack build encountered 3 warnings:
 строка:1 знак:1
 + & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
@@ -50,7 +50,6 @@ Import trace:
 ./src/lib/storage/s3.ts:68:14
 Warning: Dynamic filesystem access causes tracing of the whole project
   [90m66 |[0m [36mfunction[0m localPath(storageKey: string): string {
-  Finalizing page optimization ...
   [90m67 |[0m   [36mif[0m(!validStorageKey(storageKey))[36mthrow[0m [36mnew[0m [33mError[0m([32m'Invalid sto
 rage key'[0m);
 [33m[1m>[0m [90m68 |[0m   [36mconst[0m root=fs.realpathSync(getLocalDir());
@@ -104,6 +103,7 @@ Import trace:
     ./src/app/api/settings/brand/image/route.ts
 
 
+  Finalizing page optimization ...
 
 Route (app)
 ┌ ƒ /
