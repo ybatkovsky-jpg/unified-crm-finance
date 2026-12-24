@@ -65,6 +65,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     if (!lot || input.quantityMicros > lot.remainingQuantityMicros) throw new ConflictError('Недостаточно доступного НЗП для возврата.')
     const valueKopecks = calculateWorkshopWipOutflowValue(lot.remainingQuantityMicros, lot.remainingValueKopecks, input.quantityMicros)
     const quantity = Number(input.quantityMicros) / 1_000_000
+    await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${source.warehouseItemId} FOR UPDATE`
     const item = await tx.warehouseItem.findUnique({ where: { id: source.warehouseItemId } })
     if (!item) throw new NotFoundError('Складская позиция исходной партии не найдена.')
     await tx.workshopWipOperation.create({ data: {
@@ -75,7 +76,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
       id: warehouseTransactionId, warehouseItemId: source.warehouseItemId, bomItemId: source.bomItemId, projectId: source.projectId,
       type: 'in', quantity, notes: input.reason ?? 'Возврат неиспользованного НЗП на склад', createdAt: period.businessDate,
     } })
-    await tx.warehouseItem.update({ where: { id: item.id }, data: { quantity: item.quantity + quantity, availableQty: item.availableQty + quantity, updatedAt: new Date() } })
+    await tx.warehouseItem.update({ where: { id: item.id }, data: { quantity: { increment: quantity }, availableQty: { increment: quantity }, updatedAt: new Date() } })
     const posted = await postInventoryWipReturn(tx, {
       warehouseItemId: source.warehouseItemId, warehouseTransactionId, actorId: input.actorId, entryKey: `${input.idempotencyKey}:wip-return`,
       valueKopecks, businessDate: period.businessDate,
