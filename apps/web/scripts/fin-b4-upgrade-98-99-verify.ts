@@ -42,9 +42,9 @@ async function before() {
     await tx.project.create({ data: { id: ids.project, externalNumber: `B4U98-${run}`.slice(0, 80), name: 'B4 upgrade98 project', contractId: ids.contract, contactId: ids.contact, contractAmount: '100000.00', managerId: ids.actor, updatedAt: now } })
     await tx.bOM.create({ data: { id: ids.bom, projectId: ids.project, status: 'draft', updatedAt: now } })
     const name = `B4 upgrade98 material ${run}`.slice(0, 120), article = `B4U98-${run}`.slice(0, 80)
-    await tx.bOMItem.create({ data: { id: ids.part, bomId: ids.bom, rowNumber: 1, name, article, quantity: 2, unit: 'шт', price: 999, isFromWarehouse: true, updatedAt: now } })
-    await tx.warehouseItem.create({ data: { id: ids.stock, name, article, unit: 'шт', quantity: 2, reservedQty: 0, availableQty: 2, updatedAt: now } })
-    await tx.warehouseItem.create({ data: { id: ids.altStock, name: `Alt ${name}`.slice(0, 120), unit: 'шт', quantity: 0, reservedQty: 0, availableQty: 0, updatedAt: now } })
+    await tx.bOMItem.create({ data: { id: ids.part, bomId: ids.bom, rowNumber: 1, name, article, quantity: 2, unit: 'С€С‚', price: 999, isFromWarehouse: true, updatedAt: now } })
+    await tx.warehouseItem.create({ data: { id: ids.stock, name, article, unit: 'С€С‚', quantity: 2, reservedQty: 0, availableQty: 2, updatedAt: now } })
+    await tx.warehouseItem.create({ data: { id: ids.altStock, name: `Alt ${name}`.slice(0, 120), unit: 'С€С‚', quantity: 0, reservedQty: 0, availableQty: 0, updatedAt: now } })
     await productionContext(tx as any, ids.actor, 'create')
     await tx.production.create({ data: { id: ids.production, projectId: ids.project, title: 'B4 upgrade98 historical', status: 'active', materialMode: 'our_materials', materialsReceivedAt: now, progress: 0, updatedAt: now } })
     await productionContext(tx as any, ids.actor, 'create')
@@ -90,7 +90,7 @@ async function before() {
 
 async function after() {
   const snapshot = JSON.parse(readFileSync(snapshotFile, 'utf8')) as { run: string; ids: Record<string, string>; issue: { wtId: string; ledgerId: string; wipId: string }; counts: Record<string, string> }
-  assert(await migrationCount() === 99, 'upgrade must end with exactly 99 applied migrations')
+  assert(await migrationCount() === 100, 'upgrade must end with exactly 100 applied migrations')
   const counts = await tableCounts()
   for (const [table, beforeCount] of Object.entries(snapshot.counts)) {
     if (table === '_prisma_migrations') continue
@@ -117,14 +117,14 @@ async function after() {
   assert(valuationErr.includes('FIN_INVENTORY_VALUATION_IDENTITY_IMMUTABLE'), `post-upgrade valuation identity update rejected (${valuationErr})`)
   const afterWip = await root.workshopWipMovement.findUniqueOrThrow({ where: { id: snapshot.issue.wipId } })
   assert(afterWip.quantityMicros === M && afterWip.valueKopecks === 100_000n, 'rejected post-upgrade mutations leave existing ISSUE row unchanged')
-  console.log(JSON.stringify({ phase: 'after', migrations: 99, preservedTables: Object.keys(snapshot.counts).length - 1, existingIssueRows: counts.WorkshopWipMovement, operationRows: counts.WorkshopWipOperation }))
-  console.log('B4_UPGRADE_98_99_EXISTING_ISSUE_PRESERVED_PASS')
-  console.log('FIN_B4_UPGRADE_98_99 PASS')
+  console.log(JSON.stringify({ phase: 'after', migrations: 100, preservedTables: Object.keys(snapshot.counts).length - 1, existingIssueRows: counts.WorkshopWipMovement, operationRows: counts.WorkshopWipOperation }))
+  console.log('B4_UPGRADE_98_100_EXISTING_ISSUE_PRESERVED_PASS')
+  console.log('FIN_B4_UPGRADE_98_100 PASS')
 }
 
 const runPhase = phase === 'before' ? before : phase === 'after' ? after : null
 if (!runPhase) throw new Error('UPGRADE_PHASE must be before or after')
-runPhase().catch(error => { console.error('FIN_B4_UPGRADE_98_99 FAIL', error?.stack || error); process.exitCode = 1 }).finally(async () => {
+runPhase().catch(error => { console.error('FIN_B4_UPGRADE_98_100 FAIL', error?.stack || error); process.exitCode = 1 }).finally(async () => {
   await root.$disconnect().catch(() => {})
   await disconnectPrisma().catch(() => {})
 })
