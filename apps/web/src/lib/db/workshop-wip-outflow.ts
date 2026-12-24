@@ -36,6 +36,7 @@ export interface ReturnWorkshopWipInput {
   businessDate?: Date
   reason?: string
   authorize?: (tx: Tx) => Promise<void>
+  authorizeLocked?: (tx: Tx) => Promise<void>
 }
 
 /** B4.3 unused material return to warehouse at source-lot original cost. */
@@ -63,6 +64,9 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
       }
       if (replay.kind !== 'RETURN_TO_WAREHOUSE' || replay.requestHash !== requestHash || replay.actorId !== input.actorId
         || replay.productionId !== input.productionId) throw new ConflictError('Ключ возврата уже использован с другими параметрами.')
+      await lockProductionRow(tx, input.productionId)
+      await lockProjectRow(tx, replay.projectId!)
+      await input.authorizeLocked?.(tx)
       const cmd = await tx.financialCommand.findUnique({ where: { idempotencyKey: `workshop-wip:${input.idempotencyKey}` } })
       const stored = (cmd?.resultJson as any)?.operationResult
       if (!stored) throw new ConflictError('Неизменяемый результат возврата не найден.')
@@ -102,6 +106,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     await lockProductionRow(tx, input.productionId)
     for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
     await lockProjectRow(tx, projectId)
+    await input.authorizeLocked?.(tx)
     // C4: lock every stock card in deterministic order, then every valuation, before touching lots.
     const warehouseIds = [...new Set(prepared.map(p => p.source.warehouseItemId))].sort()
     for (const id of warehouseIds) await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${id} FOR UPDATE`
@@ -168,6 +173,7 @@ export interface ConsumeWorkshopWipInput {
   approvedBy?: string
   businessDate?: Date
   authorize?: (tx: Tx) => Promise<void>
+  authorizeLocked?: (tx: Tx) => Promise<void>
 }
 
 /** B4.4 actual consumption / scrap / write-off from source-lot WIP. */
@@ -195,6 +201,9 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
         })).digest('hex')
       }
       if (replay.kind !== input.kind || replay.requestHash !== requestHash || replay.actorId !== input.actorId || replay.productionId !== input.productionId) throw new ConflictError('Ключ операции уже использован с другими параметрами.')
+      await lockProductionRow(tx, input.productionId)
+      await lockProjectRow(tx, replay.projectId!)
+      await input.authorizeLocked?.(tx)
       const cmd = await tx.financialCommand.findUnique({ where: { idempotencyKey: `workshop-wip:${input.idempotencyKey}` } })
       const stored = (cmd?.resultJson as any)?.operationResult
       if (!stored) throw new ConflictError('Неизменяемый результат операции не найден.')
@@ -235,6 +244,7 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     await lockProductionRow(tx, input.productionId)
     for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
     await lockProjectRow(tx, projectId)
+    await input.authorizeLocked?.(tx)
     const lockedLots = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
     const lockedById = new Map(lockedLots.map(l => [l.sourceIssueMovementId, l]))
     const lockedAlloc = allocateWorkshopWipFifo(sources.map(s => lockedById.get(s.id)).filter(l => l && l.remainingQuantityMicros > 0n).map(l => l!), input.quantityMicros)

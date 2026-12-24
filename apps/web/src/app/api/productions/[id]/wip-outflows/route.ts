@@ -44,17 +44,23 @@ export async function POST(request: NextRequest, { params }: Params) {
       if (access) throw new AccessError(access.status)
       if (productionActionScope(live.roleCodes, 'issue') === 'none') throw new AccessError(403)
       if ((kind === 'SCRAP' || kind === 'WRITE_OFF') && !canRecordFinance(live)) throw new AccessError(403)
+    }
+    const authorizeLocked = async (tx: any) => {
+      const live = await freshProductionActor(tx, session.id)
+      if (requireSectionWrite(live, 'procurement')) throw new AccessError(403)
+      if (productionActionScope(live.roleCodes, 'issue') === 'none') throw new AccessError(403)
+      if ((kind === 'SCRAP' || kind === 'WRITE_OFF') && !canRecordFinance(live)) throw new AccessError(403)
       const production = await tx.production.findFirst({ where: { id: productionId, deletedAt: null }, select: { projectId: true } })
       const project = production ? await tx.project.findFirst({ where: { id: production.projectId, deletedAt: null }, select: { managerId: true } }) : null
       if (!production || !project || !permitsProductionAction(live, 'issue', { managerId: project.managerId })) throw new AccessError(404)
     }
     const quantityMicros = BigInt(microsNumber)
     const result = kind === 'RETURN_TO_WAREHOUSE'
-      ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, warehouseItemId: b.warehouseItemId as string | undefined, bomItemId: b.bomItemId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize })
+      ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, warehouseItemId: b.warehouseItemId as string | undefined, bomItemId: b.bomItemId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize, authorizeLocked })
       : await consumeWorkshopWip({
         kind, productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, warehouseItemId: b.warehouseItemId as string | undefined, bomItemId: b.bomItemId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey,
         reason: b.reason as string | undefined, approvedBy: kind === 'SCRAP' || kind === 'WRITE_OFF' ? session.id : undefined,
-        allocationId: b.allocationId as string | null | undefined, authorize,
+        allocationId: b.allocationId as string | null | undefined, authorize, authorizeLocked,
       })
     const data = JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'bigint' ? value.toString() : value))
     return NextResponse.json({ data }, { status: 200, headers: { 'Cache-Control': 'no-store' } })

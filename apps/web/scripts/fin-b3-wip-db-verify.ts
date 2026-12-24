@@ -840,6 +840,18 @@ async function main() {
   assert(skLot.remainingQuantityMicros === 600_000n && skLot.remainingValueKopecks === 60_000n, 'B4.6 same-key race decrements lot once')
   console.log('B46_CONCURRENT_SAME_KEY_SINGLE_OPERATION_PASS')
 
+  const rv05 = await newHundredLot('b4-review05-full')
+  const rv05Key = `${RUN}-b4-review05-full-0001`
+  const rv05Results = await Promise.allSettled([
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rv05.prod.id, warehouseItemId: rv05.mat.stockId, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: rv05Key }),
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rv05.prod.id, warehouseItemId: rv05.mat.stockId, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: rv05Key }),
+  ])
+  assert(rv05Results.every(r => r.status === 'fulfilled'), `B4.REVIEW-05 both concurrent identical 100-unit requests succeed (${rv05Results.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
+  const rv05Ok = rv05Results.map(r => (r as PromiseFulfilledResult<any>).value)
+  assert(rv05Ok[0].operationId === rv05Ok[1].operationId && rv05Ok.filter(r => r.replayed).length === 1, 'B4.REVIEW-05 full depletion same-key creates one operation')
+  assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: rv05.lot.id } })).remainingQuantityMicros === 0n, 'B4.REVIEW-05 full depletion leaves zero without negative/conflict')
+  console.log('B4REVIEW05_CONCURRENT_FULL_DEPLETION_REPLAY_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
