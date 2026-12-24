@@ -1,5 +1,7 @@
 # C54-R05A: CashFlowPayment plan vs actual cash — migration109
 
+> Снимок на момент R05A. Полный финальный пакет C5.4 — [C5-4-FINAL-VERIFICATION.md](C5-4-FINAL-VERIFICATION.md).
+
 Product `927cc93aba79c358ee1f68a0ac5a9197ecf88304`; additive migration109 `20261224270000_cashflow_plan_offsets`; count109.
 
 Verified existing reporting: accounting cashflow, analytics cashflow, finance summary upcoming all filter only planned/scheduled; actual money solely confirmed Transactions. No report adds paid plans to actual cash.

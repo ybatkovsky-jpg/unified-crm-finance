@@ -1,0 +1,35 @@
+{
+  "stage": "FIN-C.5.4 final verification package (verification submitted; not closed)",
+  "generatedAt": "2026-12-25T09:05:00+10:00",
+  "runtimeBranch": "wip/fin-b4-consumption-returns",
+  "runtimeHead": "d9cda16bc7a4b9ddfa66b646d3c7390197808617",
+  "runtimeHeadPushed": true,
+  "tsProductLastChanged": "37bdb398e6e38714ce685d8c6b1f70f6fbd70b9d",
+  "migration109ProductCommit": "927cc93aba79c358ee1f68a0ac5a9197ecf88304",
+  "testOnlyCommitsAfter927cc93a": [
+    "b2e49b5b5243519c3a2a954f7ea90e9ccce4d13c",
+    "d9cda16bc7a4b9ddfa66b646d3c7390197808617"
+  ],
+  "evidenceBranch": "acceptance/opsfix-03g-evidence",
+  "previousEvidenceSha": "b4659d89c6657f860756e9b375471569ff52ecbd",
+  "productDiff927cc93aToHeadEmpty": true,
+  "checks": {
+    "tsc": { "exit": 0, "log": "c54-final-tsc.log" },
+    "vitest": { "exit": 0, "testFilesPassed": 145, "testFilesSkipped": 7, "testsPassed": 1728, "testsSkipped": 10, "log": "c54-final-vitest.log" },
+    "nextBuild": { "exit": 0, "log": "c54-final-build.log", "nextEnvRestored": true, "nextEnvDiffLog": "c54-final-next-env-after-build.diff" },
+    "canonicalFinB6": { "exit": 0, "passed": 14, "failed": 0, "total": 14, "summary": "fin-b6-summary.json", "runLog": "c54-final-fin-b6-run.log" },
+    "rt04": { "result": "PASS", "log": "c54rt-http-smoke.log", "marker": "C54_RT04_REPLAY_NOTIFY_NO_REPEAT_PASS" },
+    "rt07db": { "result": "PASS", "log": "c54rt07-rt08-db-verify.log", "markers": ["C54_RT07_DOMAIN_SOFT_DELETE_WITH_CREDIT_DENIED_PASS", "C54_RT07_DB_RETENTION_TRIGGER_REJECTS_DIRECT_DELETE_PASS", "C54_RT07_CREATE_ADVANCE_IN_ALREADY_DELETED_PROJECT_ALL_ROLES_DENIED_PASS"] },
+    "rt07http": { "result": "PASS", "log": "c54rt-http-smoke.log", "markers": ["C54_RT07_HTTP_DELETE_PROJECT_WITH_CREDIT_409_PASS", "C54_RT07_HTTP_ADVANCE_IN_ALREADY_DELETED_PROJECT_DENIED_PASS"] },
+    "rt08db": { "result": "PASS", "log": "c54rt07-rt08-db-verify.log", "markers": ["C54_RT08_INTERPROJECT_OFFSET_DENIED_PASS", "C54_RT08_OWN_PROJECT_OFFSET_POSITIVE_CONTROL_PASS"] },
+    "rt08http": { "result": "PASS", "log": "c54rt-http-smoke.log", "markers": ["C54_RT08_HTTP_INTERPROJECT_OFFSET_DENIED_PASS", "C54_RT08_HTTP_OWN_PROJECT_OFFSET_POSITIVE_CONTROL_PASS"] },
+    "rt09a": { "result": "PASS", "order": "direct-first", "log": "c54rt-http-smoke.log", "marker": "C54_RT09A_DIRECT_FIRST_CONTROLLED_LOCK_ORDER_PASS" },
+    "rt09b": { "result": "PASS", "order": "offset-first", "log": "c54rt-http-smoke.log", "marker": "C54_RT09B_OFFSET_FIRST_CONTROLLED_LOCK_ORDER_PASS" },
+    "rt10db": { "result": "PASS", "log": "c54rt10-c53-db.log", "marker": "FIN_C53_DB PASS" },
+    "rt10http": { "result": "PASS", "log": "c54rt10-c53-http.log", "marker": "FIN_C5_HTTP PASS" },
+    "rt11": { "result": "PASS", "log": "c54rt11-b2-http.log", "marker": "FIN_B2_HTTP_SMOKE PASS" },
+    "rt12": { "result": "PASS", "logs": ["c54rt12-before.log", "c54rt12-before.json", "c54rt12-deploy108.log", "c54rt12-fill108.log", "c54rt12-deploy109.log", "c54rt12-after.log"], "marker": "C54_RT12_UPGRADE_108_TO_109_DATA_PRESERVED_PASS" },
+    "rt13": { "result": "PASS", "log": "c54-t01-service-db-verify.log", "marker": "C54_RT13_DIRECT_PLAN_DML_GUARD_PASS" }
+  },
+  "hold": ["FIN-C.5.4 final verdict pending Vera", "C5.5+ HOLD", "director approval gate C5.5", "main/merge/deploy/production untouched"]
+}

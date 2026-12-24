@@ -1,5 +1,7 @@
 # FIN-C.5.4 — supplier advances and non-cash invoice offsets
 
+> Исторический отчёт первой подачи. Актуальные результаты и снятие pending-пунктов (T04 оба порядка → RT09A/B; T05 другой проект → RT08; T12 C5.3 regression → RT10; RT04/RT07/RT11/RT12) — в [C5-4-FINAL-VERIFICATION.md](C5-4-FINAL-VERIFICATION.md).
+
 Status implementation + matrix evidence awaiting Vera. Final product `0285c51faa3f737591bde37f6caa53e6917104a9`; product code unchanged from `627785bb…` except test scripts after. Schema108; no new migration.
 
 ## Implementation

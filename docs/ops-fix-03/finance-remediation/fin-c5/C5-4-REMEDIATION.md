@@ -1,5 +1,7 @@
 # FIN-C.5.4 remediation R01–R06 — implementation progress
 
+> Исторический снимок промежуточного состояния. Все перечисленные pending-пункты закрыты проверками из [C5-4-FINAL-VERIFICATION.md](C5-4-FINAL-VERIFICATION.md).
+
 Product `6146e48b5e8757f193cba8d5f8cc9f6e9eb95e5a`; production code from `37bdb398…`, schema108.
 
 - R01: partial direct invoice pay without input idempotencyKey denied before rows. Real HTTP RT01 →400, no invoice_payment. Full payment still allowed without key when no excess (existing B2 behavior). 

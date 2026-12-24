@@ -1,0 +1,2 @@
+C54_RT12_SNAPSHOT phase=after {"migrations":{"total":109,"finished":109,"rolledback":0},"transactions":4,"projectPayments":4,"revenueKopecks":500000,"cashFlowPayments":0,"invoices":0,"financeCredits":0,"financeCreditMovements":0}
+C54_RT12_UPGRADE_108_TO_109_DATA_PRESERVED_PASS migrations=109 finished=109 rolledBack=0 transactions=4 projectPayments=4 revenueKopecks=500000 cashFlowPayments=0 invoices=0 financeCreditsBefore=0 financeCreditsAfter=0

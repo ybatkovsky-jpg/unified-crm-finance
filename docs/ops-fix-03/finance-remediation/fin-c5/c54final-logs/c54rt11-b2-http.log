@@ -1,0 +1,6 @@
+HTTP_LOGIN_OK
+HTTP_DIRECT_PATCH_PASS
+HTTP_DELIVERY_STATUS_PASS
+HTTP_PARTIAL_PAYMENT_INVARIANCE_PASS
+{"run":"c54rt11http-1225-084655","baseUrl":"http://127.0.0.1:3180","directItemId":"c54rt11http-1225-084655-direct-item","deliveryId":"dc95df47-4aba-4c40-92f0-1f5c50de20e8","invoiceId":"5660c1fa-6443-4fb0-b8ef-862615b82853","partialAmount":125,"paidAt":null}
+FIN_B2_HTTP_SMOKE PASS

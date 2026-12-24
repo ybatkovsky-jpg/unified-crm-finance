@@ -1,0 +1,2 @@
+C54_RT12_SNAPSHOT phase=before {"migrations":{"total":108,"finished":108,"rolledback":0},"transactions":4,"projectPayments":4,"revenueKopecks":500000,"cashFlowPayments":0,"invoices":0,"financeCredits":0,"financeCreditMovements":0}
+C54_RT12_PRE109_FILLED_DB_SNAPSHOT_PASS migrations=108 filledTransactions=4 filledProjectPayments=4 revenueKopecks=500000

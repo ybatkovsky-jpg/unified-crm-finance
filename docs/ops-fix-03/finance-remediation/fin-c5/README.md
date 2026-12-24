@@ -1,0 +1,26 @@
+# FIN-C.5 — регистры и evidence
+
+## Документы
+
+| Документ | Содержание |
+|---|---|
+| [C5-1-ARCHITECTURE-PROPOSAL.md](C5-1-ARCHITECTURE-PROPOSAL.md) | Архитектура FIN-C.5: FinanceCashDocument, FinanceCredit, FinanceCreditMovement поверх Transaction/FinancialCommand. CLOSED. |
+| [C5-2-FOUNDATION.md](C5-2-FOUNDATION.md) | Фундамент БД: migrations106–108, инварианты, блокировки, идемпотентность. CLOSED. |
+| [C5-3-CLIENT-RECEIPTS.md](C5-3-CLIENT-RECEIPTS.md) | Клиентские поступления, переплаты, зачёты. CLOSED после remediation R07–R08. |
+| [C5-3-REMEDIATION.md](C5-3-REMEDIATION.md), [C5-3-FINAL-FIX.md](C5-3-FINAL-FIX.md), [REMEDIATION-R07-R08.md](REMEDIATION-R07-R08.md), [REMEDIATION.md](REMEDIATION.md) | История исправлений C5.3. |
+| [C5-4-SUPPLIER-ADVANCES.md](C5-4-SUPPLIER-ADVANCES.md) | C5.4: авансы поставщикам и неденежные зачёты в счета — реализация и первичная матрица T01–T12. |
+| [C5-4-REMEDIATION.md](C5-4-REMEDIATION.md) | C5.4 remediation R01–R06 (снимок промежуточного состояния). |
+| [C5-4-R05A-ADDENDUM.md](C5-4-R05A-ADDENDUM.md) | R05A: migration109, `protect_cashflow_plan` учитывает INVOICE OFFSET. |
+| **[C5-4-FINAL-VERIFICATION.md](C5-4-FINAL-VERIFICATION.md)** | **Актуальный пакет:** RT04, RT07, RT08, RT09A/B, RT10–RT12, финальные tsc/Vitest/build, canonical FIN-B6 14/14, SHA и матрица T01–T12/RT01–RT13. |
+
+## Логи
+
+- `c54final-logs/` — финальные логи (ранее не публиковавшиеся): RT04/RT07/RT08/RT09A-B (HTTP), RT07/RT08 (realPG), RT10 (C5.3 DB+HTTP на fresh109), RT11 (B2 HTTP на fresh109), RT12 (108→109), финальные tsc/Vitest/build, canonical FIN-B6 14/14; также перенесены актуальные RT13-логи service-matrix и RT01/RT02/T03/T04 HTTP.
+- `c54r-logs/`, `c54-logs/`, `c53-logs/`, `c53r-logs/`, `c53rr-logs/`, `r07-r08-logs/`, `remediation-logs/`, `logs/` — исторические логи предыдущих итераций (сохранены как история).
+
+## Текущий статус (на 2026-12-25)
+
+- FIN-A/B, FIN-C.1–C.5.3 — CLOSED.
+- **FIN-C.5.4 — VERIFICATION / awaiting Vera verdict, НЕ закрыт.** Продуктовый код: `927cc93aba79c358ee1f68a0ac5a9197ecf88304` (migration109 + SQL-инвариант). Финальный runtime HEAD: `d9cda16bc7a4b9ddfa66b646d3c7390197808617` (только test-only сверх продукта).
+- C5.5–C5.6, FIN-C.6, FIN-D/E/F — HOLD. Согласование аванса директором — обязательный gate C5.5 (не дефект C5.4).
+- main/merge/deploy/production не тронуты.

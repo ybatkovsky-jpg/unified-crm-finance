@@ -1,0 +1,15 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_c54rt12_1225_085329", schema "public" at "localhost:5432"
+
+109 migrations found in prisma/migrations
+
+Applying migration `20261224270000_cashflow_plan_offsets`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261224270000_cashflow_plan_offsets/
+    └─ migration.sql
+      
+All migrations have been successfully applied.

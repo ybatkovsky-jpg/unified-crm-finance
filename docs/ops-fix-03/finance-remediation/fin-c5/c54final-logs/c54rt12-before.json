@@ -1,0 +1,14 @@
+{
+  "migrations": {
+    "total": 108,
+    "finished": 108,
+    "rolledback": 0
+  },
+  "transactions": 4,
+  "projectPayments": 4,
+  "revenueKopecks": 500000,
+  "cashFlowPayments": 0,
+  "invoices": 0,
+  "financeCredits": 0,
+  "financeCreditMovements": 0
+}
