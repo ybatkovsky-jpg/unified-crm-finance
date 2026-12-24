@@ -41,12 +41,12 @@ async function main() {
   const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
   )
-  assert(migrationCount[0].count === 103, 'fresh migration count is 103')
+  assert(migrationCount[0].count === 104, 'fresh migration count is 104')
   const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
   )
   assert(tableCount[0].count === 1, 'WorkshopWipMovement table exists')
-  console.log('WIP01_SCHEMA_FRESH_APPLY_103_PASS')
+  console.log('WIP01_SCHEMA_FRESH_APPLY_104_PASS')
 
   async function addMaterial(tag: string, plannedQty: number, openingQty: number, openingValueKopecks: number, opening = true) {
     const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3W-${RUN}-${tag}`, name = `B3 WIP material ${RUN} ${tag}`
