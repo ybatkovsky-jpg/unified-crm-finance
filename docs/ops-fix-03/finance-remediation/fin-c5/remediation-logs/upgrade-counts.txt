@@ -1,0 +1,1 @@
+﻿migrations105 filled: Transactions=4 ProjectPayments=4 Invoices=0 RevenueRecognition sum=500000; after final107 unchanged 4,4,0,500000; FinanceCashDocument/FinanceCredit/FinanceCreditMovement new rows=0,0,0; final migration count107
