@@ -25,6 +25,9 @@ function decodeResult(value: any): any {
   }
   return value
 }
+async function lockWipProduction(tx: Tx, productionId: string) {
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217, hashtext(${productionId}))`
+}
 export interface ReturnWorkshopWipInput {
   productionId: string
   sourceIssueMovementId?: string
@@ -85,6 +88,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     const operationId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
     // U1/F3: claim operation and generic result command before reading available lots.
     await lockFinancialWriter(tx)
+    await lockWipProduction(tx, input.productionId)
     await tx.workshopWipOperation.create({ data: {
       id: operationId, kind: 'RETURN_TO_WAREHOUSE', productionId: input.productionId, projectId, actorId: input.actorId,
       reason: input.reason ?? null, idempotencyKey: input.idempotencyKey, requestHash, businessDate: period.businessDate, periodKey: period.periodKey,
@@ -221,6 +225,7 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     const operationId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
     // U1/F3: claim operation and financial command before reading available lots.
     await lockFinancialWriter(tx)
+    await lockWipProduction(tx, input.productionId)
     await tx.financialCommand.create({ data: {
       idempotencyKey: commandKey, commandType: 'WORKSHOP_WIP_OUTFLOW', actorId: input.actorId, scopeKind: 'PROJECT',
       scopeId: input.allocationId ?? projectId, projectId, requestHash,
