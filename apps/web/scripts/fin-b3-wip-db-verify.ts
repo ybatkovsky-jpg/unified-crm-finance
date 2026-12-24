@@ -819,6 +819,24 @@ async function main() {
   assert(frReplay.replayed && (frReplay.movements as any[]).length === 2 && frReplay.totalValueKopecks === 150_000n, 'B4.7 FIFO return replay returns all movements')
   console.log('B47_FIFO_MULTILOT_RETURN_AND_REPLAY_PASS')
 
+  // B4 FINAL-06: concurrent identical requests must yield one operation and identical replay result.
+  const skMat = await addMaterial('b4-samekey', 4, 4, 400_000)
+  const skProd = await addProduction('b4-samekey', { allocations: [{ part: skMat, qty: 4 }] })
+  await reserve(skProd.id, skMat, 4)
+  await issue(skProd.id, skMat, 1, `${RUN}-b4-sk-issue-0001`)
+  const skKey = `${RUN}-b4-samekey-consume-0001`
+  const skResults = await Promise.allSettled([
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: skProd.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: skKey }),
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: skProd.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: skKey }),
+  ])
+  assert(skResults.every(r => r.status === 'fulfilled'), `B4.6 both concurrent same-key requests fulfilled (${skResults.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
+  const skOk = skResults.map(r => (r as PromiseFulfilledResult<any>).value)
+  assert(skOk[0].operationId === skOk[1].operationId && skOk[0].movementId === skOk[1].movementId && skOk[0].valueKopecks === 40_000n && skOk[1].valueKopecks === 40_000n, 'B4.6 concurrent same-key returns same operation/movement/value')
+  assert(skOk.filter(r => r.replayed).length === 1 && await root.workshopWipMovement.count({ where: { operationId: skOk[0].operationId } }) === 1, 'B4.6 same-key race creates exactly one movement')
+  const skLot = await root.workshopWipLot.findFirstOrThrow({ where: { sourceIssueMovement: { productionId: skProd.id } } })
+  assert(skLot.remainingQuantityMicros === 600_000n && skLot.remainingValueKopecks === 60_000n, 'B4.6 same-key race decrements lot once')
+  console.log('B46_CONCURRENT_SAME_KEY_SINGLE_OPERATION_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
