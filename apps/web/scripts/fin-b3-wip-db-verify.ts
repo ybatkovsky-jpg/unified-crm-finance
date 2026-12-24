@@ -701,6 +701,29 @@ async function main() {
   assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })).remainingQuantityMicros === 80n * M, 'lot remains intact after rejected direct mutations')
   console.log('B41_FINAL01_LOT_DIRECT_UPDATE_DELETE_TRUNCATE_REJECTED_PASS')
 
+  // B4.1 FINAL-01: create ISSUE and consume from that new lot in the same transaction.
+  const sameTxMat = await addMaterial('b4-sametx', 100, 100, 0)
+  const sameTxProd = await addProduction('b4-sametx', { allocations: [{ part: sameTxMat, qty: 100 }] })
+  await reserve(sameTxProd.id, sameTxMat, 100)
+  await root.$transaction(async tx => {
+    const issued = await issueInTx(tx, sameTxProd.id, sameTxMat, 100, `${RUN}-b4-sametx-issue-0001`)
+    const issuedWip = await tx.workshopWipMovement.findUniqueOrThrow({ where: { warehouseTransactionId: issued.transaction.id } })
+    await tx.workshopWipOperation.create({ data: {
+      id: `${RUN}-b4-sametx-op`, kind: 'CONSUMPTION', productionId: sameTxProd.id, projectId, actorId: actor.id,
+      idempotencyKey: `${RUN}-b4-sametx-consume-key`, requestHash: 'sametx-consume',
+      businessDate: issuedWip.businessDate, periodKey: issuedWip.periodKey,
+    } })
+    await tx.workshopWipMovement.create({ data: {
+      id: `${RUN}-b4-sametx-mov`, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null,
+      operationId: `${RUN}-b4-sametx-op`, sourceIssueMovementId: issuedWip.id, costEventId: null,
+      warehouseItemId: sameTxMat.stockId, productionId: sameTxProd.id, projectId, bomItemId: sameTxMat.partId,
+      quantityMicros: 10n * M, valueKopecks: 0n, businessDate: issuedWip.businessDate, periodKey: issuedWip.periodKey, createdBy: actor.id,
+    } })
+  }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
+  const sameTxLot = await root.workshopWipLot.findFirstOrThrow({ where: { sourceIssueMovement: { productionId: sameTxProd.id } } })
+  assert(sameTxLot.remainingQuantityMicros === 90n * M && sameTxLot.remainingValueKopecks === 0n, 'ISSUE and CONSUMPTION in one transaction reconcile to 90 units')
+  console.log('B41_FINAL01_ISSUE_AND_CONSUMPTION_ONE_TX_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
