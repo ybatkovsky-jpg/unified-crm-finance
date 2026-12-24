@@ -12,13 +12,13 @@ Statuses are conservative; PASS means executed evidence covers the stated criter
 | FINAL-T06 | approvedBy substitution | PASS | Real HTTP foreign approvedBy ->400; server assigns session id for SCRAP/WRITE_OFF. |
 | FINAL-T07 | Unauthorized scrap/write-off | PARTIAL | route requires canRecordFinance(live) in addition to issue scope; no real HTTP non-finance role denial test yet. |
 | FINAL-T08 | Concurrent identical key incl full depletion | PASS | B46/B4REVIEW05 same-key full depletion and different-key overdraw; one operation/replay. |
-| FINAL-T09 | Next-day replay keeps original business date | PARTIAL | replay hash uses stored original businessDate code; no clock-shifted next-day real-PG run yet. |
+| FINAL-T09 | Next-day replay keeps original business date | PASS | Controlled +24h clock replay without explicit businessDate: same original businessDate/period/result, no duplicate movement or lot decrement; log `b4-final-t09-nextday.log`, harness b8e9beb7. |
 | FINAL-T10 | Initial and replay responses identical | PASS | isDeepStrictEqual consumption and return initial vs replay except replayed, canonical snapshot in FinancialCommand. |
 | FINAL-T11 | Multi-lot FIFO, no material mixing | PASS | B47 FIFO consumption/return values; limited-role real HTTP two-lot FIFO100000+50000 PASS. |
-| FINAL-T12 | Failure on second lot rolls back first | PARTIAL | injected CostEvent/WIP_RETURN failure rollback PASS; explicitly failing second slice after first slice not yet executed. |
+| FINAL-T12 | Failure on second lot rolls back first | PASS | Two lots10000/5000; injected second-slice CostEvent failure rolls back first processed slice and both lots, no operation/command/cost remains; log `b4-final-t12-second-lot.log`, harness956d640f. |
 | FINAL-T13 | WorkshopWipLot direct/nested trigger protection | PASS | migration101/102/103; actual crm_b4_test_login cannot DML lot, spoof token, SET ROLE guard; nested trigger denied. |
 | FINAL-T14 | WCR-01..37 all confirmed | PARTIAL | matrix/history shows most PASS; WCR19/23/32 remain to complete, WCR20 role-level case maybe needed. |
 | FINAL-T15 | FIN-A/B1/B2/B3/R01 regression | PASS | fresh101 all nine real-PG scripts exit0; logs `b4-m101-regression-*`. |
 | FINAL-T16 | Vitest, TypeScript, Next build | PASS | Vitest1718 passed/10 skipped, tsc0, Next build0 on product runtime93fcdd32; HTTP smoke PASS. |
 
-FIN-B.4 remains HOLD until remaining PARTIAL items and WCR19/23/32 are completed/accepted by Vera.
+FINAL-T status now 11 PASS / 5 PARTIAL. FIN-B.4 remains HOLD until T02/T03/T05/T07 and T14 (WCR19/23/32) are completed/accepted by Vera.
