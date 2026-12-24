@@ -1,0 +1,17 @@
+# FIN-C.5.3 remediation C53-R01…R06
+
+Status implemented/verified awaiting Vera. Product `c27af81f75454d654150958436a9b0c2069178ee`. Schema still108 no migration.
+
+- **R01 replay authority:** recordPayment prior command branch now checks current Project.managerId for non-view-all fresh actor before returning; legacy replay owner branch same; offset prior branch checks current project manager before returning saved movement. Fresh actor role/active check already precedes stored result. Revoked-role replay test denied no extra row.
+- **R02 shared coverage:** `getCoverage` now adds stage-specific OFFSET sums to direct received coverage (and prepayment coverage); direct cash registers unchanged. RT02 cash1500+offset500 on stage2000 => project covered5000/5000=100%, fullyPaid. Existing downstream coverage consumers (stage lock/prepayment/final qualification indicators) now receive settled coverage. `receivedAmount` remains actual direct applied cash only; no double addition to ledger.
+- **R03 C4:** pure position accepts optional stage offsetKopecks (default0); outstanding=max(planned−cash−offset,0); bucket paid when fully covered, so no false overdue. Repository groups OFFSET movements and returns offsetKopecks string. RT03 stage offset50000 outstanding0 paid, contractualOverdue0.
+- **R04 stage terms:** update financial fields denied when direct payment/transaction OR any OFFSET exists; partial/full offset stage cannot change planned amount/type. delete locks writer/stage, checks OFFSET and direct payment, rejects with controlled ConflictError. RT04/05 PASS amount unchanged, controlled error, row preserved.
+- **R05 lock order:** recordPayment U0/U1→F3→C4 command creation→P8 Project FOR UPDATE→ProjectPayment→domain inserts. Offset U0/U1→F3→C4 command creation before P8→ProjectPayment→FinanceCredit. F3 not changed. Removed late command creation.
+- **R06 boundaries/pure excess:** partial offset sets stage status partial; full settlement sets paid, cash receivedAmount not changed. If stage already fully covered/paid, recordPayment with positive receipt records full amount as pure CLIENT_OVERPAYMENT credit (applied0) with normal explicit Transaction/cash doc/command; stage amount/type/received/transaction link unchanged, no artificial new stage. T06 verifies extra100 pure credit and stage remains paid500 cash.
+
+## Matrix
+Fresh108 real PostgreSQL T01–T13 all PASS including updated T05 partial, T06 pure overpay; RT01 revoked replay no leak PASS; RT02 coverage100 PASS; RT03 C4 no false overdue PASS; RT04 update denied PASS; RT05 controlled ConflictError PASS; RT06 concurrency direct+offset T07 both fulfilled no deadlock PASS; RT07 partial status PASS; RT08 pure excess PASS; RT09 bonus once offset not repeat PASS (T13).
+
+Final product verification: DB matrix PASS; real HTTP PASS record admin201/replay/no dup/changed409, storekeeper403/anon401 no rows, foreign403 no change, partial offset201->partial/no cash, replay200, changed409. C4 realPG PASS. canonical FIN-A/B/C14/14 PASS. Vitest1728 passed/10 skipped. tsc0/build PASS. No timeout change.
+
+Known scope: transfer-to-another-manager RT01 exercise is covered by fresh managerId predicate in code and revoked-authority replay real-PG test; no valid finance-write limited-view role exists in current ROLE_MATRIX (admin/director/accountant all view-all), so no artificial role matrix expansion made. HTTP route/server code not independently checked by Vera; logs provided.
