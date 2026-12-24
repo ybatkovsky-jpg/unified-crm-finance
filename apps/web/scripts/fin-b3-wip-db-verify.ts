@@ -1089,6 +1089,25 @@ async function main() {
   assert(runtimeSpoofErr.toLowerCase().includes('permission denied') && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: guardProbe.lot.id } })).remainingQuantityMicros === 100n * M, `FINAL-T13 runtime token spoof still denied by PostgreSQL privilege and lot unchanged (${runtimeSpoofErr})`)
   console.log('FINALT13_RUNTIME_TOKEN_SPOOF_DENIED_BY_PRIVILEGE_PASS')
 
+  // FINAL-T09: replay after a controlled next-day clock still uses original business date/period and makes no new movement.
+  const nd = await newHundredLot('b4-final-t09-next-day')
+  const ndKey = `${RUN}-b4-t09-nextday-replay`
+  const ndFirst = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: nd.prod.id, sourceIssueMovementId: nd.lot.id, quantityMicros: 10n * M, actorId: actor.id, idempotencyKey: ndKey })
+  const ndOp = await root.workshopWipOperation.findUniqueOrThrow({ where: { idempotencyKey: ndKey } })
+  const ndMoves = await root.workshopWipMovement.count({ where: { productionId: nd.prod.id } })
+  const RealDate = Date
+  const nextDayMs = RealDate.now() + 24 * 60 * 60 * 1000
+  class NextDayDate extends RealDate {
+    constructor(...args: any[]) { if (args.length === 0) super(nextDayMs); else super(...(args as [any])); }
+    static override now() { return nextDayMs }
+  }
+  let ndReplay: any
+  try { (globalThis as any).Date = NextDayDate; ndReplay = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: nd.prod.id, sourceIssueMovementId: nd.lot.id, quantityMicros: 10n * M, actorId: actor.id, idempotencyKey: ndKey }) } finally { (globalThis as any).Date = RealDate }
+  const ndOpAfter = await root.workshopWipOperation.findUniqueOrThrow({ where: { idempotencyKey: ndKey } })
+  assert(ndReplay.replayed && ndReplay.movementId === ndFirst.movementId && ndOpAfter.businessDate.getTime() === ndOp.businessDate.getTime() && ndOpAfter.periodKey === ndOp.periodKey && await root.workshopWipMovement.count({ where: { productionId: nd.prod.id } }) === ndMoves, 'FINAL-T09 next-day replay returns identical original-date result and adds no movement')
+  assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: nd.lot.id } })).remainingQuantityMicros === 90n * M, 'FINAL-T09 next-day replay does not decrement lot again')
+  console.log('FINALT09_NEXT_DAY_REPLAY_PRESERVES_ORIGINAL_DATE_AND_RESULT_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
