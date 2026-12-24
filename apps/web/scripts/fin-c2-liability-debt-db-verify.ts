@@ -55,6 +55,8 @@ async function main() {
   await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Admin C2', updatedAt: now } })
   await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
   await root.category.create({ data: { id: `${RUN}-income-cat`, name: 'C2 income', type: 'income', updatedAt: now } })
+  await root.category.create({ data: { id: `${RUN}-payout-cat`, name: 'C2 performer payout', type: 'expense', updatedAt: now } })
+  await root.setting.create({ data: { id: `${RUN}-payout-setting`, key: 'finance.performerPayoutCategoryId', value: `${RUN}-payout-cat` } })
 
   const p1 = await signedConfiguredBonus('c2-t01-t08')
   // T01: configured pending bonus is not debt before qualification/earning.

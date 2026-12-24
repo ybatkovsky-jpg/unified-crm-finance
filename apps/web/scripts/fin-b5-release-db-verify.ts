@@ -42,6 +42,8 @@ async function main() {
   await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Admin B5', updatedAt: now } })
   await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
   await root.category.create({ data: { id: `${RUN}-income-cat`, name: 'B5 income', type: 'income', updatedAt: now } })
+  await root.category.create({ data: { id: `${RUN}-payout-cat`, name: 'B5 performer payout', type: 'expense', updatedAt: now } })
+  await root.setting.create({ data: { id: `${RUN}-payout-setting`, key: 'finance.performerPayoutCategoryId', value: `${RUN}-payout-cat` } })
 
   // G03 + G05: two allocations on one act; repeat sign has no second revenue/release.
   const g03p = await draftProject('g03-multi-alloc', '100000', '250000')

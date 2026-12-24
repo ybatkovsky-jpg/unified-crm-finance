@@ -22,8 +22,12 @@ async function main() {
   console.log(`BONUS_DB_VERIFY START run=${RUN}`)
   const p = `${RUN}-project`, ctc = `${RUN}-contact`, cid = `${p}-contract`, cat = `${RUN}-income-cat`
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Admin bonus', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
   await root.contact.create({ data: { id: ctc, type: 'company', companyName: 'Bonus customer', updatedAt: now } })
   await root.category.create({ data: { id: cat, name: 'Bonus verify income', type: 'income', updatedAt: now } })
+  await root.category.create({ data: { id: `${RUN}-payout-cat`, name: 'Bonus performer payout', type: 'expense', updatedAt: now } })
+  await root.setting.create({ data: { id: `${RUN}-payout-setting`, key: 'finance.performerPayoutCategoryId', value: `${RUN}-payout-cat` } })
   await root.contract.create({ data: { id: cid, number: `NUM-${RUN}`, contactId: ctc, title: 'Bonus verify', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
   await root.project.create({ data: { id: p, externalNumber: `EXT-${RUN}`, name: 'Bonus verify', contractId: cid, contactId: ctc, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
   const act = await acceptanceActs.create(p, {}, actor)

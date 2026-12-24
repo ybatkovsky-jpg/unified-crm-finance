@@ -1441,6 +1441,7 @@ model Transaction {
   Category       Category        @relation(fields: [categoryId], references: [id])
   Project        Project?        @relation(fields: [projectId], references: [id], onDelete: Restrict)
   ProjectPayment ProjectPayment?
+  performerPayoutLedger PerformerLiabilityLedger? @relation("PerformerLiabilityPayoutCash")
 
   @@unique([externalId, source, date])
   @@index([invoiceId])
@@ -2399,6 +2400,7 @@ model PerformerLiabilityLedger {
   kind           String
   amountKopecks  BigInt
   payoutEventId  String?
+  cashTransactionId String? @unique
   sequence       Int      @default(0)
   commandKey     String
   businessDate   DateTime @db.Date
@@ -2408,6 +2410,7 @@ model PerformerLiabilityLedger {
   liability      PerformerLiability @relation(fields: [liabilityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   costEvent      CostEvent @relation("PerformerLiabilityLedgerCost", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   command        FinancialCommand @relation("PerformerLiabilityLedgerCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  cashTransaction Transaction? @relation("PerformerLiabilityPayoutCash", fields: [cashTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([liabilityId, createdAt])
   @@index([costEventId])

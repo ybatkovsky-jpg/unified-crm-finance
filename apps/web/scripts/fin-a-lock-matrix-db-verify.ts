@@ -14,8 +14,12 @@ function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(m) }
 async function main() {
   const p = `${RUN}-project`, ctc = `${RUN}-contact`, cid = `${p}-contract`, cat = `${RUN}-income-cat`
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: `${RUN}-role-admin`, code: 'admin', name: 'Admin lock', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: `${RUN}-role-admin` } })
   await root.contact.create({ data: { id: ctc, type: 'company', companyName: 'LOCK customer', updatedAt: now } })
   await root.category.create({ data: { id: cat, name: 'LOCK income', type: 'income', updatedAt: now } })
+  await root.category.create({ data: { id: `${RUN}-payout-cat`, name: 'LOCK performer payout', type: 'expense', updatedAt: now } })
+  await root.setting.create({ data: { id: `${RUN}-payout-setting`, key: 'finance.performerPayoutCategoryId', value: `${RUN}-payout-cat` } })
   await root.contract.create({ data: { id: cid, number: `NUM-${RUN}`, contactId: ctc, title: 'LOCK matrix', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
   await root.project.create({ data: { id: p, externalNumber: `EXT-${RUN}`, name: 'LOCK matrix', contractId: cid, contactId: ctc, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
   const act = await acceptanceActs.create(p, {}, actor)

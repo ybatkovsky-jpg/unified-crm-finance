@@ -19,6 +19,7 @@ import { fromKopecks, sumKopecks, toKopecks } from '@/lib/finance/money';
 import { nonNegativeKopecks } from '@/lib/finance/debt-balance';
 import { hasFullAcceptanceCoverage } from './acceptance-coverage';
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
+import { settlePerformerLiabilityInTx } from './finance-liability';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
@@ -240,33 +241,9 @@ export class DesignerBonusRepository {
         const earned = await ensureDesignerBonusEarned(tx, bonus, actorId);
         const liability = await tx.performerLiability.findUniqueOrThrow({ where: { id: earned.liabilityId } });
         if (liability.outstandingKopecks > 0n) {
-          const settleKey = `designer-bonus-paid:${bonus.id}`;
-          const now = new Date();
-          const period = vladivostokBusinessPeriod(now);
-          await tx.financialCommand.create({
-            data: {
-              idempotencyKey: settleKey, commandType: 'PERFORMER_SETTLEMENT', actorId,
-              scopeKind: 'PROJECT', scopeId: bonus.projectId, projectId: bonus.projectId,
-              requestHash: `designer-bonus-paid:${bonus.id}:${liability.outstandingKopecks.toString()}`,
-            },
-          });
-          const ledgerId = randomUUID();
-          const sequence = await tx.performerLiabilityLedger.count({ where: { liabilityId: liability.id } });
-          await tx.performerLiabilityLedger.create({
-            data: {
-              id: ledgerId, liabilityId: liability.id, costEventId: liability.costEventId, kind: 'SETTLE',
-              amountKopecks: -liability.outstandingKopecks, payoutEventId: bonus.id, sequence, commandKey: settleKey,
-              businessDate: period.businessDate, periodKey: period.periodKey, idempotencyKey: settleKey,
-            },
-          });
-          await tx.performerLiability.update({ where: { id: liability.id }, data: { outstandingKopecks: 0n, status: 'SETTLED' } });
-          await tx.financialCommand.update({
-            where: { idempotencyKey: settleKey },
-            data: {
-              status: 'POSTED', completedAt: now, resultKind: 'PERFORMER_LIABILITY', resultId: liability.id,
-              resultJson: { ledgerId, outstandingKopecks: '0', status: 'SETTLED', payoutEventId: bonus.id },
-            },
-          });
+          await settlePerformerLiabilityInTx(tx, liability.id, `designer-bonus-paid:${bonus.id}`, {
+            amountKopecks: liability.outstandingKopecks.toString(), payoutEventId: bonus.id,
+          }, { id: actorId }, false);
         }
       }
       const updated=await tx.designerBonus.update({where:{id},data:{status:'paid',paidAt:new Date(),updatedAt:new Date()}});
