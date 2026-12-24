@@ -1,5 +1,7 @@
 # FIN-C.5.5.1 — архитектура возвратов и согласований (DESIGN ONLY)
 
+> **Ревью Веры (2026-12-25): CONDITIONAL APPROVAL.** Обязательные исправления C55-D01–D06 и обновлённая модель — в [C5-5-ARCHITECTURE-REMEDIATION.md](C5-5-ARCHITECTURE-REMEDIATION.md). Этот файл — первая версия; в спорных местах (RELEASE-only, уникальность commandKey, unique по binding, «receivable растёт», entityId=creditId) приоритет у remediation.
+
 **Статус:** DESIGN ONLY — runtime не изменён, миграции не созданы. Пакет на утверждение Вере (C5.5.1 GO; C5.5.2–C5.5.6 implementation HOLD до утверждения архитектуры; FIN-C.6, main/merge/deploy/production HOLD).
 
 **База:** принятый C5.4. Product `927cc93aba79c358ee1f68a0ac5a9197ecf88304`; runtime HEAD `d9cda16bc7a4b9ddfa66b646d3c7390197808617`; evidence C5.4 closure `df17feaee76c2a190849300cab5bc72b65520f7f`.
