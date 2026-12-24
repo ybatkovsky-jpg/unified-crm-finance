@@ -20,7 +20,12 @@ async function main(){
  await root.purchaseRequestItem.create({data:{id:itemId,requestId:reqId,bomItemId:partId,quantity:100,price:20,itemStatus:'ordered',availableQty:0}})
  await root.warehouseItem.create({data:{id:stockId,name:`PRC material ${RUN}`,article:`ART-${RUN}`,unit:'шт',quantity:0,reservedQty:0,availableQty:0,updatedAt:now}})
  await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:stockId,actorId:actor.id,entryKey:`${RUN}-opening-00001`,quantityMicros:0n,valueKopecks:0n}))
- const a=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor)
+ const concA=await Promise.allSettled([
+  receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor),
+  receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor),
+ ])
+ if(concA.some(x=>x.status==='rejected'))console.error('PRC09_REJECT',String((concA.find(x=>x.status==='rejected') as any)?.reason?.message))
+ assert(concA.every(x=>x.status==='fulfilled'),'PRC09 concurrent identical key replay both fulfill');const a=(concA[0] as PromiseFulfilledResult<any>).value
  assert(a.itemStatus==='partial'&&a.remainingQuantityMicros==='60000000'&&a.receivedValueKopecks==='2080000','PRC01 first40 partial remaining60 actual2,080,000')
  const replay=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor);assert(replay.replayed===true,'PRC07 replay')
  let changed='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_001n,sourceDocumentRef:'UPD 125'},actor)}catch(e){changed=String((e as any)?.message||e)};assert(changed.includes('другими параметрами'),'PRC08 changed replay payload rejected')

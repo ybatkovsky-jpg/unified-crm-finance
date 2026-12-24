@@ -79,7 +79,7 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
   if(!RECEIPT_KEY.test(requestKey))throw new ValidationError('Некорректный ключ идемпотентности приёмки.')
   if(quantityMicros<=0n||quantityMicros>9223372036854775807n)throw new ValidationError('Количество приёмки должно быть положительным.')
   if(valueKopecks<0n||valueKopecks>9223372036854775807n)throw new ValidationError('Укажите подтверждённую фактическую стоимость партии.')
-  return prisma.$transaction(async extended=>{
+  const run=()=>prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
     const commandKey=`purchase-receipt:${requestKey}`
@@ -130,4 +130,11 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     }
     throw new ConflictError('Для частичной приёмки активируйте стоимостной учёт складской позиции (B1 OPENING).')
   },{isolationLevel:'ReadCommitted',timeout:20000,maxWait:10000})
+  for(let attempt=0;attempt<4;attempt++){
+    try{return await run()}catch(error){
+      if(attempt<3&&(error as {code?:string}).code==='P2002'){await new Promise(resolve=>setTimeout(resolve,50*(attempt+1)));continue}
+      throw error
+    }
+  }
+  throw new ConflictError('Не удалось завершить идемпотентную приёмку; повторите запрос.')
 }
