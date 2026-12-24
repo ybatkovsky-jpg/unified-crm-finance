@@ -472,6 +472,7 @@ model Delivery {
   Counterparty   Counterparty @relation(fields: [supplierId], references: [id])
   Project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   costAllocation AcceptanceAllocation? @relation("DeliveryCostAllocation", fields: [costAllocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseItemReceipts PurchaseItemReceipt[]
 
   @@index([projectId])
   @@index([costAllocationId])
@@ -614,6 +615,7 @@ model InvoiceItem {
   mismatchReason String?
   BOMItem        BOMItem? @relation(fields: [bomItemId], references: [id], onDelete: Restrict)
   Invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  purchaseItemReceipts PurchaseItemReceipt[]
 
   @@index([invoiceId])
 }
@@ -1042,6 +1044,10 @@ model PurchaseRequestItem {
   availableQty    Float           @default(0)
   deliveryDays    Int             @default(0)
   notes           String?
+  receivedQuantityMicros BigInt  @default(0)
+  receivedValueKopecks BigInt   @default(0)
+  receiptAccountingStatus PurchaseReceiptAccountingStatus @default(LEGACY)
+  receipts        PurchaseItemReceipt[]
   BOMItem         BOMItem         @relation(fields: [bomItemId], references: [id])
   PurchaseRequest PurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
@@ -1527,6 +1533,7 @@ model User {
   LearningAssignment                                LearningAssignment[]
   TaskCalendarEvent                                 TaskCalendarEvent[]
   financeCommands                                   FinancialCommand[]
+  purchaseItemReceipts                              PurchaseItemReceipt[] @relation("PurchaseItemReceiptActor")
 
   @@index([deletedAt])
   @@index([isActive])
@@ -1559,6 +1566,7 @@ model WarehouseItem {
   updatedAt            DateTime
   WarehouseTransaction WarehouseTransaction[]
   inventoryValuation   InventoryValuation?
+  purchaseItemReceipts PurchaseItemReceipt[]
 
   @@index([name])
   @@index([article])
@@ -1571,7 +1579,8 @@ model WarehouseTransaction {
   warehouseItemId String
   bomItemId       String?
   projectId       String?
-  purchaseRequestItemId String? @unique
+  purchaseRequestItemId String?
+  purchaseItemReceipt PurchaseItemReceipt?
   productionId String?
   reservationId String?
   type            String
@@ -1589,6 +1598,7 @@ model WarehouseTransaction {
   @@unique([deliveryId, deliveryInvoiceItemId])
   @@index([warehouseItemId])
   @@index([projectId])
+  @@index([purchaseRequestItemId])
 }
 
 /// Выписка банка, загруженная как файл/парсинг (zakuppro: bank statement import).
@@ -2445,6 +2455,7 @@ model FinancialCommand {
   costRecognitions    CostRecognition[]
   performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCommand")
   inventoryValuationLedgerRows InventoryValuationLedger[] @relation("InventoryValuationLedgerCommand")
+  purchaseItemReceipts PurchaseItemReceipt[] @relation("PurchaseItemReceiptCommand")
 
   @@index([actorId, createdAt])
   @@index([commandType, resultId])
@@ -2512,8 +2523,55 @@ model InventoryValuationLedger {
   createdAt             DateTime                @default(now()) @db.Timestamptz(6)
   valuation             InventoryValuation      @relation(fields: [valuationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   command               FinancialCommand        @relation("InventoryValuationLedgerCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  purchaseItemReceipt   PurchaseItemReceipt?
 
   @@unique([valuationId, sequence])
+  @@index([commandKey])
+  @@index([periodKey])
+}
+
+enum PurchaseReceiptAccountingStatus {
+  LEGACY
+  ACTIVE
+}
+
+enum PurchaseItemReceiptSourceKind {
+  DIRECT
+  DELIVERY
+}
+
+/// FIN-B.2 immutable journal of actual purchase-item receipts and their actual cost.
+model PurchaseItemReceipt {
+  id                       String                       @id
+  purchaseRequestItemId    String
+  warehouseItemId          String
+  warehouseTransactionId   String                       @unique
+  inventoryValuationLedgerId String                     @unique
+  quantityMicros           BigInt
+  valueKopecks             BigInt
+  sourceKind               PurchaseItemReceiptSourceKind
+  deliveryId               String?
+  invoiceLineId            String?
+  sourceDocumentRef        String?
+  actorId                  String
+  commandKey               String
+  entryKey                 String                       @unique
+  businessDate             DateTime                     @db.Date
+  periodKey                String                       @db.Char(7)
+  createdAt                DateTime                     @default(now()) @db.Timestamptz(6)
+  purchaseRequestItem      PurchaseRequestItem           @relation(fields: [purchaseRequestItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseItem            WarehouseItem                @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseTransaction     WarehouseTransaction         @relation(fields: [warehouseTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  valuationLedger          InventoryValuationLedger     @relation(fields: [inventoryValuationLedgerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  delivery                 Delivery?                    @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  invoiceLine              InvoiceItem?                 @relation(fields: [invoiceLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor                    User                         @relation("PurchaseItemReceiptActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command                  FinancialCommand             @relation("PurchaseItemReceiptCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([purchaseRequestItemId])
+  @@index([warehouseItemId])
+  @@index([deliveryId])
+  @@index([invoiceLineId])
   @@index([commandKey])
   @@index([periodKey])
 }
