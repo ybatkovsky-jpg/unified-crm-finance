@@ -605,6 +605,72 @@ async function main() {
   await concurrentSeventy('b4-conc-rr', 'RepeatableRead')
   console.log('B401_CONCURRENT_EXHAUSTION_REPEATABLE_READ_PASS')
 
+  // DB99-04: RETURN physical WarehouseTransaction quantity must equal WIP/ledger quantity.
+  const retOpId = `${RUN}-b4-retqty-op`, retWtId = `${RUN}-b4-retqty-wt`, retLedgerId = `${RUN}-b4-retqty-ledger`
+  const valDNow = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: matD.stockId } })
+  let returnQtyErr = ''
+  try {
+    await root.$transaction(async tx => {
+      await tx.workshopWipOperation.create({ data: {
+        id: retOpId, kind: 'RETURN_TO_WAREHOUSE', productionId: prodD.id, projectId, actorId: actor.id,
+        idempotencyKey: `${RUN}-b4-retqty-key`, requestHash: 'retqty', businessDate: rowD.businessDate, periodKey: rowD.periodKey,
+      } })
+      await tx.warehouseTransaction.create({ data: {
+        id: retWtId, warehouseItemId: matD.stockId, bomItemId: matD.partId, projectId, type: 'in', quantity: 1, notes: 'return qty mismatch test', createdAt: now,
+      } })
+      await tx.inventoryValuationLedger.create({ data: {
+        id: retLedgerId, valuationId: valDNow.id, warehouseTransactionId: retWtId, kind: 'WIP_RETURN',
+        quantityDeltaMicros: 100_000n, valueDeltaKopecks: 0n, quantityAfterMicros: valDNow.quantityMicros + 100_000n,
+        valueAfterKopecks: valDNow.valueKopecks, sequence: 999, commandKey: ledgerA1.commandKey, entryKey: `${RUN}-b4-retqty-entry`,
+        businessDate: rowD.businessDate, periodKey: rowD.periodKey,
+      } })
+      await tx.workshopWipMovement.create({ data: {
+        id: `${RUN}-b4-retqty-mov`, kind: 'RETURN_TO_WAREHOUSE', warehouseTransactionId: retWtId, inventoryValuationLedgerId: retLedgerId,
+        operationId: retOpId, sourceIssueMovementId: rowD.id, costEventId: null, warehouseItemId: matD.stockId,
+        productionId: prodD.id, projectId, bomItemId: matD.partId, quantityMicros: 100_000n, valueKopecks: 0n,
+        businessDate: rowD.businessDate, periodKey: rowD.periodKey, createdBy: actor.id,
+      } })
+    })
+  } catch (error) { returnQtyErr = errText(error) }
+  assert(returnQtyErr.includes('FIN_WORKSHOP_WIP_RETURN_QUANTITY_MISMATCH'), `return physical quantity mismatch rejected (${returnQtyErr})`)
+  assert(await root.workshopWipMovement.findUnique({ where: { id: `${RUN}-b4-retqty-mov` } }) === null, 'mismatched return movement rolled back')
+  console.log('DB9904_RETURN_PHYSICAL_QUANTITY_MISMATCH_REJECTED_PASS')
+
+  // DB99-06: CostEvent for automatic material source must point to the exact movement id.
+  const tiny2 = await addMaterial('tiny2', 1, 1, 1)
+  const tiny2Prod = await addProduction('tiny2', { allocations: [{ part: tiny2, qty: 1 }] })
+  await reserve(tiny2Prod.id, tiny2, 1)
+  await issue(tiny2Prod.id, tiny2, 1, `${RUN}-tiny2-issue-0001`)
+  const tiny2Wip = (await wipRows(tiny2Prod.id))[0]
+  const fakeCmd = `${RUN}-b4-fakesource-cmd`, fakeEvent = `${RUN}-b4-fakesource-event`, fakeMov = `${RUN}-b4-fakesource-mov`
+  let sourceSubErr = ''
+  try {
+    await root.$transaction(async tx => {
+      await tx.financialCommand.create({ data: {
+        idempotencyKey: fakeCmd, commandType: 'WORKSHOP_WIP_CONSUMPTION', actorId: actor.id, scopeKind: 'PROJECT', scopeId: projectId,
+        projectId, requestHash: 'fake-source', updatedAt: now,
+      } })
+      await tx.workshopWipOperation.create({ data: {
+        id: `${RUN}-b4-fakesource-op`, kind: 'CONSUMPTION', productionId: tiny2Prod.id, projectId, actorId: actor.id,
+        idempotencyKey: `${RUN}-b4-fakesource-key`, requestHash: 'fake-source', businessDate: tiny2Wip.businessDate, periodKey: tiny2Wip.periodKey,
+      } })
+      await tx.costEvent.create({ data: {
+        id: fakeEvent, projectId, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'wrong-movement-id',
+        sourceRevision: 1, amountKopecks: 1n, entryType: 'ORIGINAL', occurredAt: now, businessDate: tiny2Wip.businessDate,
+        periodKey: tiny2Wip.periodKey, commandKey: fakeCmd, entryKey: `${RUN}-b4-fakesource-entry`,
+      } })
+      await tx.workshopWipMovement.create({ data: {
+        id: fakeMov, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null,
+        operationId: `${RUN}-b4-fakesource-op`, sourceIssueMovementId: tiny2Wip.id, costEventId: fakeEvent,
+        warehouseItemId: tiny2.stockId, productionId: tiny2Prod.id, projectId, bomItemId: tiny2.partId,
+        quantityMicros: 500_000n, valueKopecks: 1n, businessDate: tiny2Wip.businessDate, periodKey: tiny2Wip.periodKey, createdBy: actor.id,
+      } })
+    })
+  } catch (error) { sourceSubErr = errText(error) }
+  assert(sourceSubErr.includes('FIN_WORKSHOP_WIP_COST_EVENT_MISMATCH'), `CostEvent source substitution rejected (${sourceSubErr})`)
+  assert(await root.workshopWipMovement.findUnique({ where: { id: fakeMov } }) === null, 'substituted CostEvent transaction rolled back')
+  console.log('DB9906_COSTEVENT_SOURCE_SUBSTITUTION_REJECTED_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }

@@ -64,6 +64,23 @@ async function before() {
     await tx.$executeRawUnsafe(`INSERT INTO "WorkshopWipMovement" ("id","kind","warehouseTransactionId","inventoryValuationLedgerId","warehouseItemId","productionId","projectId","bomItemId","quantityMicros","valueKopecks","businessDate","periodKey","createdBy","createdAt") VALUES ('${wipId}','ISSUE_TO_WORKSHOP','${wtId}','${ledger.ledgerId}','${ids.stock}','${ids.production}','${ids.project}','${ids.part}',${M},100000,'${period.businessDate.toISOString().slice(0, 10)}','${period.periodKey}','${ids.actor}','${now.toISOString()}')`)
     return { wtId, ledgerId: ledger.ledgerId, wipId }
   })
+  const histCmd = `${run}-historical-material-cost-command`, histEvent = `${run}-historical-material-cost-event`
+  await root.$transaction(async tx => {
+    await tx.financialCommand.create({ data: {
+      idempotencyKey: histCmd, commandType: 'RECORD_COST', actorId: ids.actor, scopeKind: 'PROJECT', scopeId: ids.project,
+      projectId: ids.project, requestHash: 'historical-material-cost', updatedAt: now,
+    } })
+    await tx.costEvent.create({ data: {
+      id: histEvent, projectId: ids.project, allocationId: null, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION',
+      sourceId: 'legacy-manual-material-before-B4', sourceRevision: 1, amountKopecks: 500n, entryType: 'ORIGINAL',
+      occurredAt: now, businessDate: period.businessDate, periodKey: period.periodKey, commandKey: histCmd, entryKey: `${run}-historical-material-cost-entry`,
+    } })
+    await tx.financialCommand.update({ where: { idempotencyKey: histCmd }, data: {
+      status: 'POSTED', completedAt: now, resultKind: 'COST_RECOGNITION', resultId: histEvent,
+      resultJson: { costEventId: histEvent, costRecognitionIds: [] },
+    } })
+  })
+  ;(ids as Record<string,string>).histEvent = histEvent
   const counts = await tableCounts()
   assert(counts.WorkshopWipMovement === '1', 'one existing WIP ISSUE row before migration99')
   writeFileSync(snapshotFile, JSON.stringify({ run, ids, issue, counts }, null, 2))
@@ -83,6 +100,9 @@ async function after() {
   const wip = await root.workshopWipMovement.findUniqueOrThrow({ where: { id: snapshot.issue.wipId } })
   assert(wip.kind === 'ISSUE_TO_WORKSHOP' && wip.quantityMicros === M && wip.valueKopecks === 100_000n && wip.warehouseTransactionId === snapshot.issue.wtId && wip.inventoryValuationLedgerId === snapshot.issue.ledgerId, 'existing ISSUE WIP row preserved')
   assert(wip.operationId === null && wip.sourceIssueMovementId === null && wip.costEventId === null, 'existing ISSUE row has NULL B4 links')
+  const histCost = await root.costEvent.findUniqueOrThrow({ where: { id: snapshot.ids.histEvent } })
+  assert(histCost.sourceType === 'MATERIAL_CONSUMPTION' && histCost.amountKopecks === 500n, 'historical material CostEvent preserved untouched')
+  assert(await root.workshopWipMovement.count({ where: { costEventId: snapshot.ids.histEvent } }) === 0, 'upgrade does not fabricate WIP movement for historical CostEvent')
   const wt = await root.warehouseTransaction.findUniqueOrThrow({ where: { id: snapshot.issue.wtId } })
   const valuation = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: snapshot.ids.stock } })
   assert(wt.quantity === 1 && wt.productionId === snapshot.ids.production && valuation.quantityMicros === M && valuation.valueKopecks === 100_000n, 'existing warehouse issue and valuation preserved')
