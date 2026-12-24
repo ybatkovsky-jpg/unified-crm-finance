@@ -139,6 +139,44 @@ async function main() {
   })) } catch (e) { e7 = er(e) }
   assert(e7.length > 0 && await root.financeCreditMovement.findUnique({ where: { id: `${RUN}-bad-period-mov` } }) === null && (await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })).remainingKopecks === 3_000_000n, `RT07 mismatched business date/period denied no movement/balance change (${e7.slice(0, 250)})`)
   console.log('C5_2_RT06_RT07_INVALID_TARGET_PERIOD_DENIED_PASS')
+  // RT05: two concurrent offsets of25000 against remaining30000; exactly one may win, never over-use.
+  const raceKey1 = key('rt05-race-a'), raceKey2 = key('rt05-race-b')
+  for (const k of [raceKey1, raceKey2]) await root.$transaction(async tx => posted(tx, k, 'FINANCE_CREDIT_OFFSET', async () => 'preposted'))
+  const raceAttempt = (k: string) => root.$transaction(async tx => {
+    await tx.financeCreditMovement.create({ data: { id: randomUUID(), creditId, kind: 'OFFSET', amountKopecks: 25_000n, targetType: 'PAYMENT_STAGE', targetPaymentId: stageId, businessDate, periodKey: period, commandKey: k, createdBy: actorId } })
+    await tx.financeCredit.update({ where: { id: creditId }, data: { remainingKopecks: 5_000n, status: 'PARTIAL', updatedAt: now } })
+  })
+  const race5 = await Promise.allSettled([raceAttempt(raceKey1), raceAttempt(raceKey2)])
+  const afterRace5 = await root.financeCredit.findUniqueOrThrow({ where: { id: creditId } })
+  const used5 = await root.financeCreditMovement.aggregate({ where: { creditId }, _sum: { amountKopecks: true } })
+  assert(race5.filter(r => r.status === 'fulfilled').length === 1 && race5.filter(r => r.status === 'rejected').length === 1 && afterRace5.remainingKopecks === 5_000n && (used5._sum.amountKopecks ?? 0n) === 45_000n, `RT05 concurrent credit use exactly one winner, no overuse outcomes=${race5.map(r => r.status).join('/')}`)
+  console.log('C5_2_RT05_CONCURRENT_CREDIT_USE_NO_OVERDRAW_PASS')
+  // RT08: offset concurrently with period close: atomic pair, never closed-period movement/partial balance.
+  const invApproved = `${RUN}-approved-inv-race`
+  await root.invoice.create({ data: { id: invApproved, number: `C5-APR-${RUN}`, projectId, supplierId, totalAmount: '1000.00', status: 'approved', updatedAt: now } })
+  const racePeriodKey = key('rt08-period-offset')
+  await root.$transaction(async tx => posted(tx, racePeriodKey, 'FINANCE_CREDIT_OFFSET', async () => 'preposted'))
+  const [periodMove, periodClose] = await Promise.allSettled([
+    root.$transaction(async tx => {
+      await tx.financeCreditMovement.create({ data: { id: `${RUN}-rt08-mov`, creditId: advCredit, kind: 'OFFSET', amountKopecks: 10_000n, targetType: 'INVOICE', targetInvoiceId: invApproved, businessDate, periodKey: period, commandKey: racePeriodKey, createdBy: actorId } })
+      await tx.financeCredit.update({ where: { id: advCredit }, data: { remainingKopecks: 2_990_000n, status: 'PARTIAL', updatedAt: now } })
+    }),
+    (async () => { const { periodCloses } = await import('@/lib/db/period-closes'); return periodCloses.close({ period, note: 'C5 RT08 period race' }, actorId) })(),
+  ])
+  const afterRace8 = await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })
+  const mov8 = await root.financeCreditMovement.findUnique({ where: { id: `${RUN}-rt08-mov` } })
+  assert((periodMove.status === 'fulfilled' || periodClose.status === 'fulfilled') && ((afterRace8.remainingKopecks === 2_990_000n && !!mov8 && periodMove.status === 'fulfilled') || (afterRace8.remainingKopecks === 3_000_000n && !mov8 && periodMove.status === 'rejected')), `RT08 offset vs period-close atomic outcomes=${periodMove.status}/${periodClose.status}`)
+  const cp = await root.periodClose.findUnique({ where: { period } }); if (cp?.isClosed) { const { periodCloses } = await import('@/lib/db/period-closes'); await periodCloses.reopen(cp.id, { reason: 'RT08 cleanup' }, actorId) }
+  console.log(`C5_2_RT08_OFFSET_VS_PERIOD_CLOSE_ATOMIC_PASS outcomes=${periodMove.status}/${periodClose.status}`)
+  // RT09: foreign-purpose POSTED command cannot authorize a cash document (wrong commandType).
+  let e9 = ''; const badCmd = key('rt09-wrong-command'), badCmdTx = `${RUN}-rt09-tx`, badCmdDoc = `${RUN}-rt09-doc`
+  try { await root.$transaction(async tx => posted(tx, badCmd, 'WRONG_TYPE_FOR_CASH_DOC', async () => {
+    await tx.transaction.create({ data: { id: badCmdTx, projectId, categoryId: catIncome, createdBy: actorId, date: new Date('2026-12-24T03:00:00Z'), amount: '1.00', type: 'income', status: 'confirmed', source: 'client_receipt', externalId: badCmd, updatedAt: now } })
+    await tx.financeCashDocument.create({ data: { id: badCmdDoc, transactionId: badCmdTx, kind: 'CLIENT_RECEIPT', projectId, amountKopecks: 100n, businessDate, periodKey: period, commandKey: badCmd, createdBy: actorId } })
+    return badCmdDoc
+  })) } catch (e) { e9 = er(e) }
+  assert(e9.length > 0 && await root.transaction.findUnique({ where: { id: badCmdTx } }) === null && await root.financeCashDocument.findUnique({ where: { id: badCmdDoc } }) === null, `RT09 wrong-purpose command rejected deferred and rolled back (${e9.slice(0, 250)})`)
+  console.log('C5_2_RT09_FOREIGN_COMMAND_PURPOSE_DENIED_PASS')
   console.log('FIN_C5_FOUNDATION_DB PASS')
 }
 main().catch(e => { console.error('FIN_C5_FOUNDATION FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
