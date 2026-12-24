@@ -1,0 +1,2 @@
+{"run":"inv-basic-1798104258828","opening":false,"receipt":false,"receiptReplay":true,"issue":false,"quantityMicros":"90000000","valueKopecks":"5400000","ledger":[{"kind":"OPENING","q":"100000000","v":"5000000","afterQ":"100000000","afterV":"5000000"},{"kind":"RECEIPT","q":"50000000","v":"4000000","afterQ":"150000000","afterV":"9000000"},{"kind":"ISSUE","q":"-60000000","v":"-3600000","afterQ":"90000000","afterV":"5400000"}],"commands":13}
+FIN_B1_INV_BASIC PASS
