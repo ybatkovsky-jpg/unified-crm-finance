@@ -198,6 +198,20 @@ async function main() {
   assert(b4consume.status === 200 && b4consumeBody.data.location === 'WIP' && b4consumeBody.data.valueKopecks === '20000', 'B4 HTTP unallocated consumption posts financial WIP without COGS')
   console.log('B46_REAL_HTTP_RETURN_REPLAY_CHANGED_CONSUMPTION_PASS')
 
+  // SEC-102-02A: multi-lot FIFO consumption through the real route with limited LOGIN DB role.
+  const ffMat = await addMaterial('b4-sec102-fifo')
+  const ffProd = await addProduction('b4-sec102-fifo', ffMat)
+  await reserve(ffProd, ffMat, 2)
+  await issueHttp(ffProd, ffMat, 1, `${RUN}-SEC102FF-issue-0001`)
+  await issueHttp(ffProd, ffMat, 1, `${RUN}-SEC102FF-issue-0002`)
+  const ffResp = await fetch(`${baseUrl}/api/productions/${ffProd}/wip-outflows`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie, 'idempotency-key': `${RUN}-SEC102FF-consume-0001` },
+    body: JSON.stringify({ kind: 'CONSUMPTION', warehouseItemId: ffMat.stockId, quantity: 1.5 }),
+  })
+  const ffBody: any = await ffResp.json()
+  assert(ffResp.status === 200 && ffBody.data.movements.length === 2 && ffBody.data.valueKopecks === '150000' && ffBody.data.movements[0].valueKopecks === '100000' && ffBody.data.movements[1].valueKopecks === '50000', `SEC102A multi-lot FIFO real HTTP PASS via limited DB role (${ffResp.status})`)
+  console.log('SEC102A_MULTILOT_FIFO_REAL_HTTP_LIMITED_ROLE_PASS')
+
   // WCR-15: B4 full consumption removes material WIP; concurrent/ordered cancel results stay consistent.
   const w15mat = await addMaterial('b4-wcr15')
   const w15prod = await addProduction('b4-wcr15', w15mat)
