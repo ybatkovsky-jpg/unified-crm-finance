@@ -519,6 +519,92 @@ async function main() {
   assert(await root.workshopWipMovement.findUnique({ where: { id: b4movId } }) !== null, 'valid B4 outflow row persists')
   console.log('B401_NEGATIVE_DB_INTEGRITY_CONSTRAINTS_PASS')
 
+  // B4.1 P0-04: operation ↔ movement date/actor consistency.
+  const b4wrongActor = await attemptB4('wrong-actor', 'CONSUMPTION', {}, { createdBy: `${RUN}-not-the-actor` })
+  assert(b4wrongActor.includes('FIN_WORKSHOP_WIP_OPERATION_MISMATCH'), 'operation actor must equal movement createdBy')
+  const priorDate = new Date(rowsA2[0].businessDate.getTime() - 24 * 60 * 60 * 1000)
+  const b4wrongDate = await attemptB4('wrong-date', 'CONSUMPTION', {}, { businessDate: priorDate, periodKey: rowsA2[0].periodKey })
+  assert(b4wrongDate.includes('FIN_WORKSHOP_WIP_OPERATION_MISMATCH'), 'operation businessDate must equal movement businessDate')
+  console.log('B401_OPERATION_MOVEMENT_DATE_ACTOR_CONSISTENCY_PASS')
+
+  // B4.1 P0-02: rounding counterexample Q=3 units, V=1 kopeck, consume 2 units -> v=1, remaining Q=1,V=0 allowed.
+  const tiny = await addMaterial('tiny', 3, 3, 1)
+  const tinyProd = await addProduction('tiny', { allocations: [{ part: tiny, qty: 3 }] })
+  await reserve(tinyProd.id, tiny, 3)
+  await issue(tinyProd.id, tiny, 3, `${RUN}-tiny-rounding-issue-0001`)
+  const tinyWip = (await wipRows(tinyProd.id))[0]
+  assert(tinyWip.quantityMicros === 3n * M && tinyWip.valueKopecks === 1n, 'tiny lot Q=3 units,V=1 kopeck exists')
+  const roundCmd = `${RUN}-b4-round-command`, roundMov = `${RUN}-b4-round-movement`, roundEvent = `${RUN}-b4-round-event`
+  await root.$transaction(async tx => {
+    await tx.financialCommand.create({ data: {
+      idempotencyKey: roundCmd, commandType: 'WORKSHOP_WIP_CONSUMPTION', actorId: actor.id, scopeKind: 'PROJECT', scopeId: projectId,
+      projectId, requestHash: 'b4-rounding-test', updatedAt: now,
+    } })
+    await tx.workshopWipOperation.create({ data: {
+      id: `${RUN}-b4-round-op`, kind: 'CONSUMPTION', productionId: tinyProd.id, projectId, allocationId: null, actorId: actor.id,
+      idempotencyKey: `${RUN}-b4-round-key`, requestHash: 'b4-rounding-test', businessDate: tinyWip.businessDate, periodKey: tinyWip.periodKey,
+    } })
+    await tx.costEvent.create({ data: {
+      id: roundEvent, projectId, allocationId: null, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: roundMov,
+      sourceRevision: 1, amountKopecks: 1n, entryType: 'ORIGINAL', occurredAt: now, businessDate: tinyWip.businessDate,
+      periodKey: tinyWip.periodKey, commandKey: roundCmd, entryKey: `${RUN}-b4-round-entry`,
+    } })
+    await tx.workshopWipMovement.create({ data: {
+      id: roundMov, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null, operationId: `${RUN}-b4-round-op`,
+      sourceIssueMovementId: tinyWip.id, costEventId: roundEvent, warehouseItemId: tiny.stockId, productionId: tinyProd.id, projectId,
+      bomItemId: tiny.partId, quantityMicros: 2n * M, valueKopecks: 1n, businessDate: tinyWip.businessDate, periodKey: tinyWip.periodKey, createdBy: actor.id,
+    } })
+    await tx.financialCommand.update({ where: { idempotencyKey: roundCmd }, data: {
+      status: 'POSTED', completedAt: now, resultKind: 'COST_RECOGNITION', resultId: roundEvent,
+      resultJson: { costEventId: roundEvent, costRecognitionIds: [] },
+    } })
+  })
+  const tinyLotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: tinyWip.id } })
+  assert(tinyLotAfter.remainingQuantityMicros === M && tinyLotAfter.remainingValueKopecks === 0n, 'approved half-up rounding leaves Q=1,V=0 without rejection')
+  console.log('B401_ROUNDING_3_UNITS_1_KOPECK_COUNTEREXAMPLE_PASS')
+
+  // B4.1 P0-01/02: two concurrent 70-unit outflows from a 100-unit zero-cost lot; only one may succeed.
+  async function newHundredLot(tag: string) {
+    const mat = await addMaterial(tag, 100, 100, 0)
+    const prod = await addProduction(tag, { allocations: [{ part: mat, qty: 100 }] })
+    await reserve(prod.id, mat, 100)
+    await issue(prod.id, mat, 100, `${RUN}-${tag}-issue-100-0001`)
+    const lot = (await wipRows(prod.id))[0]
+    assert(lot.quantityMicros === 100n * M && lot.valueKopecks === 0n, `${tag}: 100-unit zero-cost lot exists`)
+    return { mat, prod, lot }
+  }
+  async function concurrentSeventy(tag: string, isoLevel: 'ReadCommitted' | 'RepeatableRead') {
+    const { mat, prod, lot } = await newHundredLot(tag)
+    const run = (suffix: string) => root.$transaction(async tx => {
+      await tx.workshopWipOperation.create({ data: {
+        id: `${RUN}-${tag}-${suffix}-op`, kind: 'CONSUMPTION', productionId: prod.id, projectId, allocationId: null, actorId: actor.id,
+        idempotencyKey: `${RUN}-${tag}-${suffix}-key`, requestHash: `hash-${tag}-${suffix}`, businessDate: lot.businessDate, periodKey: lot.periodKey,
+      } })
+      await tx.workshopWipMovement.create({ data: {
+        id: `${RUN}-${tag}-${suffix}-mov`, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null,
+        operationId: `${RUN}-${tag}-${suffix}-op`, sourceIssueMovementId: lot.id, costEventId: null, warehouseItemId: mat.stockId,
+        productionId: prod.id, projectId, bomItemId: mat.partId, quantityMicros: 70n * M, valueKopecks: 0n,
+        businessDate: lot.businessDate, periodKey: lot.periodKey, createdBy: actor.id,
+      } })
+    }, { isolationLevel: isoLevel as any, timeout: 20000, maxWait: 10000 })
+    const settled = await Promise.allSettled([run('a'), run('b')])
+    const lotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: lot.id } })
+    if (isoLevel === 'RepeatableRead') {
+      const rejected = settled.filter(x => x.status === 'rejected') as PromiseRejectedResult[]
+      assert(rejected.length === 2 && rejected.every(x => errText(x.reason).includes('READ COMMITTED')), `${tag}: accepted financial guard rejects REPEATABLE READ mutations`)
+      assert(lotAfter.remainingQuantityMicros === 100n * M, `${tag}: rejected RR operations leave lot at 100 units`)
+      console.log(`${tag}: both rejected by accepted READ COMMITTED-only financial guard; remaining 100 units`)
+    } else {
+      assert(settled.filter(x => x.status === 'fulfilled').length === 1 && settled.filter(x => x.status === 'rejected').length === 1, `${tag}: exactly one 70/100 concurrent outflow succeeds`)
+      assert(lotAfter.remainingQuantityMicros === 30n * M, `${tag}: remaining lot quantity is 30 units`)
+      console.log(`${tag}: one fulfilled / one rejected; remaining 30 units`)
+    }
+  }
+  await concurrentSeventy('b4-conc-rc', 'ReadCommitted')
+  console.log('B401_CONCURRENT_EXHAUSTION_READ_COMMITTED_PASS')
+  await concurrentSeventy('b4-conc-rr', 'RepeatableRead')
+  console.log('B401_CONCURRENT_EXHAUSTION_REPEATABLE_READ_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
