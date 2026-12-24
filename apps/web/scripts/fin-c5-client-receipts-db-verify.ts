@@ -136,6 +136,22 @@ async function main() {
   let delErr: any = null; try { await projectPayments.delete(p7.stages[1]) } catch (e) { delErr = e }
   assert(!!delErr && delErr.constructor?.name === 'ConflictError' && await root.projectPayment.count({ where: { id: p7.stages[1] } }) === 1, `RT05 delete stage with offset controlled ConflictError got ${delErr?.constructor?.name}: ${delErr?.message}`)
   console.log('C53_RT04_RT05_STAGE_TERMS_PROTECTED_AND_DELETE_DOMAIN_ERROR_PASS')
+  const p38=await fixture('rt08-key', '5000.00', [[`${RUN}-rt08-stage`, '1000.00']]); let noKey=''
+  try{await projectPayments.recordPayment(p38.stages[0], {amount:1100,paymentMethod:'bank'}, actorId)}catch(e){noKey=String(e)}
+  assert(noKey.length>0 && await root.transaction.count({where:{projectId:p38.id}})===0 && await root.financeCashDocument.count({where:{projectId:p38.id}})===0 && await root.financialCommand.count({where:{projectId:p38.id}})===0, 'RT08 excess receipt without idempotency key denied before rows')
+  await projectPayments.recordPayment(p38.stages[0], {amount:1100,paymentMethod:'bank',idempotencyKey:`${RUN}-rt08-keyed-overpay`}, actorId)
+  let pureNoKey=''
+  try{await projectPayments.recordPayment(p38.stages[0], {amount:50,paymentMethod:'bank'}, actorId)}catch(e){pureNoKey=String(e)}
+  assert(pureNoKey.length>0 && await root.transaction.count({where:{projectId:p38.id}})===1 && await root.financeCredit.count({where:{projectId:p38.id}})===1, 'RT08 pure overpayment of already covered stage also requires key')
+  console.log('C53_RT08_EXCESS_ALWAYS_REQUIRES_IDEMPOTENCY_KEY_PASS')
+  const pd7=await fixture('rt07-delete', '5000.00', [[`${RUN}-rt07-a`, '3000.00'], [`${RUN}-rt07-target`, '2000.00']])
+  await projectPayments.recordPayment(pd7.stages[0], {amount:3500,paymentMethod:'bank',idempotencyKey:`${RUN}-rt07-seed-key`}, actorId)
+  const cd7=await root.financeCredit.findFirstOrThrow({where:{projectId:pd7.id}})
+  const raceDel=await Promise.allSettled([projectPayments.delete(pd7.stages[1]), financeCredits.offsetClientCreditToStage(cd7.id,{stageId:pd7.stages[1],amount:500,idempotencyKey:`${RUN}-rt07-offset-key`},actorId)])
+  const stageRemains=await root.projectPayment.count({where:{id:pd7.stages[1]}}), moves=await root.financeCreditMovement.count({where:{creditId:cd7.id}})
+  const okDelete=raceDel[0].status==='fulfilled'&&stageRemains===0&&moves===0, okOffset=raceDel[1].status==='fulfilled'&&stageRemains===1&&moves===1
+  assert((okDelete||okOffset)&&raceDel.filter(r=>r.status==='fulfilled').length===1, `RT07 concurrent delete+offset atomic one winner outcomes=${raceDel.map(r=>r.status).join('/')} stage=${stageRemains} moves=${moves}`)
+  console.log(`C53_RT07_CONCURRENT_DELETE_OFFSET_ATOMIC_PASS winner=${okOffset?'offset':'delete'}`)
   // RT01 fresh authority on replay: remove actor's role after original command; replay must not disclose stored result.
   await root.userRole.deleteMany({ where: { userId: actorId } })
   let replayDenied = ''; const txBeforeReplay = await root.transaction.count({ where: { projectId: p1.id } })

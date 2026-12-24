@@ -207,6 +207,7 @@ export class ProjectPaymentRepository {
       if(remainder<0)throw new ConflictError('Некорректное покрытие этапа.');
       if(amount<remainder&&!input.idempotencyKey)throw new ValidationError('Для частичной оплаты нужен уникальный ключ запроса.');
       const applied=remainder<=0?0:Math.min(amount,remainder),excess=amount-applied;
+      if(excess>0&&!input.idempotencyKey)throw new ValidationError('Для поступления с переплатой нужен уникальный ключ запроса.');
       const category=await tx.category.findFirst({where:{type:'income',isActive:true},orderBy:[{order:'asc'},{id:'asc'}],select:{id:true}});
       if(!category)throw new ConflictError('Нет активной доходной категории.');
       const transaction=await tx.transaction.create({data:{
@@ -298,9 +299,9 @@ export class ProjectPaymentRepository {
     await prisma.$transaction(async extended => {
       const tx = extended as any;
       await lockFinancialWriter(tx);
+      const stage = await lockProjectPayment(tx, id);
       const offsetAgg = await tx.financeCreditMovement.aggregate({ where: { targetPaymentId: id, targetType: 'PAYMENT_STAGE', kind: 'OFFSET' }, _sum: { amountKopecks: true } });
       if ((offsetAgg._sum.amountKopecks ?? 0n) > 0n) throw new ConflictError('Нельзя удалить этап, по которому есть зачёт аванса или переплаты.');
-      const stage = await lockProjectPayment(tx, id);
       if ((Number(stage.receivedAmount) > 0 || stage.transactionId !== null)) throw new ConflictError('Нельзя удалить этап, по которому зафиксирована оплата.');
       await tx.projectPayment.delete({ where: { id } });
     });
