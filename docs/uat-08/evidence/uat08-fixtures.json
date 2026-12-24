@@ -1,0 +1,21 @@
+{
+  "stamp": "2327518d36fa",
+  "dealId": "20c8de4d-25e3-4869-981d-838e7f14b7c1",
+  "projectId": "5463df13-f88f-46a7-b5a6-420fc2e5c7a8",
+  "contractId": "e5ded925-fe2f-49dd-9830-ff4aa1fe81f9",
+  "prodId": "6b6c903c-6f86-47b5-9b1b-55904a4b434b",
+  "stageIds": [
+    "5c45d51f-80fd-4b55-8e94-04a07aa180c2",
+    "55fd94a9-4ac4-4d64-bc84-19e591af114e",
+    "e3f0fa2e-1548-445a-8b27-215e64383fca",
+    "a494299e-1103-4d1f-b337-98297d847c0f",
+    "03e7e9dd-acfc-4b57-b1b2-5061ad3023e6",
+    "20b3cd05-0746-4549-8671-06ac98fe7fc6",
+    "bcf13152-e9bb-4a6c-8059-28d734256690",
+    "c1702ef3-9117-4534-bb71-e53ad4043e7f"
+  ],
+  "unknownProdId": "4bbc4443-ef20-48fe-9ef3-cf902bc72557",
+  "activeStatus": 200,
+  "completedStatus": 200,
+  "partnerProdId": "16a7a9aa-ee5a-4f56-b45b-a0815c79bf07"
+}

@@ -1,0 +1,187 @@
+{
+  "stamp": "2327518d36fa",
+  "checks": [
+    {
+      "id": "P-01a",
+      "title": "Создание производственного наряда manager-a own project",
+      "ok": true,
+      "detail": "http201 id=6b6c903c-6f86-47b5-9b1b-55904a4b434b status=planning type=PLATE progress=0 stages=8",
+      "extra": null
+    },
+    {
+      "id": "OBS-07",
+      "title": "API создания наряда отклоняет неизвестные поля",
+      "ok": false,
+      "detail": "http201 createdId=4bbc4443-ef20-48fe-9ef3-cf902bc72557 body={\"data\":{\"id\":\"4bbc4443-ef20-48fe-9ef3-cf902bc72557\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 unknown 2327518d36fa\",\"partnerId\":null,\"status\":\"planning\",\"m",
+      "extra": null
+    },
+    {
+      "id": "PROD-POLICY-06 create idempotency",
+      "title": "Повтор создания наряда с тем же idempotencyKey не создаёт дубль",
+      "ok": false,
+      "detail": "http[201, 201] ids=['1af3ded4-3b80-4355-a9c8-daade938399e', '76e4ace3-f65e-4c38-a306-f905d592e8f8'] countTitle=2 ",
+      "extra": null
+    },
+    {
+      "id": "P-01b",
+      "title": "Тип COUNTERTOP принимается",
+      "ok": true,
+      "detail": "http201 type=COUNTERTOP",
+      "extra": null
+    },
+    {
+      "id": "OBS-06",
+      "title": "POST/PATCH согласованно проверяют даты",
+      "ok": false,
+      "detail": "POST валидная ISO дата 2026-12-22T10:00:00Z → 400 {\"error\":\"Validation failed\",\"message\":\"Укажите корректную дату в формате ГГГГ-ММ-ДД.\"} (PATCH parseDate такую дату допускает)",
+      "extra": null
+    },
+    {
+      "id": "P-02a",
+      "title": "own manager читает карточку",
+      "ok": true,
+      "detail": "http200",
+      "extra": null
+    },
+    {
+      "id": "P-02b",
+      "title": "manager-b foreign production→404",
+      "ok": true,
+      "detail": "http404 body={\"error\":\"Not found\",\"message\":\"Наряд не найден.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-10 read matrix observation",
+      "title": "Фактическое чтение карточки (technologist/storekeeper/accountant)",
+      "ok": true,
+      "detail": "technologist=200,storekeeper=403,accountant=403",
+      "extra": null
+    },
+    {
+      "id": "P-03a",
+      "title": "planning→paused запрещён",
+      "ok": true,
+      "detail": "http409 body={\"error\":\"Conflict\",\"message\":\"Этот переход для наряда недоступен.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-05 progress25 accepted",
+      "title": "P-05 progress25 accepted",
+      "ok": true,
+      "detail": "http200 progress=25",
+      "extra": null
+    },
+    {
+      "id": "P-05 progress101 rejected",
+      "title": "P-05 progress101 rejected",
+      "ok": true,
+      "detail": "http400 body={\"error\":\"Validation failed\",\"message\":\"Прогресс должен быть числом от 0 до 100.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-06a",
+      "title": "our_materials active без готовности материалов→409",
+      "ok": true,
+      "detail": "http409 body={\"error\":\"Conflict\",\"message\":\"Подтвердите доставку наших материалов партнёру.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-06b/P-03b",
+      "title": "Переход active с materialsReceived:true",
+      "ok": true,
+      "detail": "http200 status=active materialReceivedAt=2026-12-21T13:27:56.815Z body=",
+      "extra": null
+    },
+    {
+      "id": "OBS-02/P-04",
+      "title": "Завершение наряда при незакрытых обязательных этапах запрещено",
+      "ok": false,
+      "detail": "http200 pendingStages=8 status=completed progress=100 body={\"data\":{\"id\":\"6b6c903c-6f86-47b5-9b1b-55904a4b434b\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 lifecycle 2327518d36fa\",\"partne",
+      "extra": null
+    },
+    {
+      "id": "OBS-01a",
+      "title": "Завершённый наряд не допускает смену materialMode",
+      "ok": false,
+      "detail": "http200 materialMode=partner_materials body={\"data\":{\"id\":\"6b6c903c-6f86-47b5-9b1b-55904a4b434b\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 lifecycle 2327518d36fa\",\"partnerId\":null,\"status\":\"completed\"",
+      "extra": null
+    },
+    {
+      "id": "OBS-01b",
+      "title": "Завершённый наряд не допускает изменение type/плановых дат",
+      "ok": false,
+      "detail": "http200 type=COUNTERTOP plannedEndDate=2027-01-15T00:00:00.000Z",
+      "extra": null
+    },
+    {
+      "id": "OBS-08",
+      "title": "Удаление завершённого наряда без складских движений запрещено",
+      "ok": false,
+      "detail": "http200 body={\"data\":{\"id\":\"6b6c903c-6f86-47b5-9b1b-55904a4b434b\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 lifecycle 2327518d36fa\",\"partnerId\":null,\"status\":\"completed\"",
+      "extra": null
+    },
+    {
+      "id": "P-04a/OBS-03 create stage manager",
+      "title": "P-04a/OBS-03 create stage manager",
+      "ok": false,
+      "detail": "http404 stageId=None",
+      "extra": null
+    },
+    {
+      "id": "OBS-04/P-07",
+      "title": "Переход active для partner_materials без partnerConfirmed запрещён",
+      "ok": false,
+      "detail": "http200 status=active partnerConfirmedAt=None body={\"data\":{\"id\":\"16a7a9aa-ee5a-4f56-b45b-a0815c79bf07\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 partner 2327518d36fa\",\"partnerId\":null,\"status\":\"active\",\"mat",
+      "extra": null
+    },
+    {
+      "id": "P-10 manager-b foreign",
+      "title": "P-10 manager-b foreign",
+      "ok": true,
+      "detail": "http404 body={\"error\":\"Not found\",\"message\":\"Наряд не найден.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-10 technologist non-manager",
+      "title": "P-10 technologist non-manager",
+      "ok": true,
+      "detail": "http403 body={\"error\":\"Forbidden\",\"message\":\"Наряд вам недоступен.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-10 accountant no projects",
+      "title": "P-10 accountant no projects",
+      "ok": true,
+      "detail": "http403 body={\"error\":\"Forbidden\",\"message\":\"Наряд вам недоступен.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-10 installer no access",
+      "title": "P-10 installer no access",
+      "ok": true,
+      "detail": "http403 body={\"error\":\"Forbidden\",\"message\":\"Наряд вам недоступен.\"}",
+      "extra": null
+    },
+    {
+      "id": "P-10 director allowed",
+      "title": "P-10 director allowed",
+      "ok": true,
+      "detail": "http200 body={\"data\":{\"id\":\"ffa3e287-8f59-465b-9af0-61ebc9882b84\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 countertop 2327518d36fa\",\"partnerId\":null,\"status\":\"planning\"",
+      "extra": null
+    },
+    {
+      "id": "P-10 supply allowed",
+      "title": "P-10 supply allowed",
+      "ok": true,
+      "detail": "http200 body={\"data\":{\"id\":\"ffa3e287-8f59-465b-9af0-61ebc9882b84\",\"projectId\":\"5463df13-f88f-46a7-b5a6-420fc2e5c7a8\",\"title\":\"UAT08 countertop 2327518d36fa\",\"partnerId\":null,\"status\":\"planning\"",
+      "extra": null
+    },
+    {
+      "id": "P-11 observation",
+      "title": "Чтение production mail supply/manager-a",
+      "ok": true,
+      "detail": "supply=404 manager-a=404 bodySupply={\"error\":\"Not found\",\"message\":\"Наряд не найден.\"} bodyManager={\"error\":\"Not found\",\"message\":\"Наряд не найден.\"}",
+      "extra": null
+    }
+  ]
+}
