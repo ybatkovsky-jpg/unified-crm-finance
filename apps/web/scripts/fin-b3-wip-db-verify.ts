@@ -724,6 +724,49 @@ async function main() {
   assert(sameTxLot.remainingQuantityMicros === 90n * M && sameTxLot.remainingValueKopecks === 0n, 'ISSUE and CONSUMPTION in one transaction reconcile to 90 units')
   console.log('B41_FINAL01_ISSUE_AND_CONSUMPTION_ONE_TX_PASS')
 
+  // B4.1 FINAL-01: consume then return from the same lot in one transaction; final lot/journals reconcile.
+  const crLot = finalLotFixture.lot
+  const crLedger = await root.inventoryValuationLedger.findUniqueOrThrow({ where: { id: crLot.inventoryValuationLedgerId! } })
+  await root.$transaction(async tx => {
+    const crVal = await tx.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: finalLotFixture.mat.stockId } })
+    const wtId = `${RUN}-b4-cr-wt`, ledgerId = `${RUN}-b4-cr-ledger`
+    await tx.workshopWipOperation.create({ data: {
+      id: `${RUN}-b4-cr-consume-op`, kind: 'CONSUMPTION', productionId: finalLotFixture.prod.id, projectId, actorId: actor.id,
+      idempotencyKey: `${RUN}-b4-cr-consume-key`, requestHash: 'cr-consume', businessDate: crLot.businessDate, periodKey: crLot.periodKey,
+    } })
+    await tx.workshopWipMovement.create({ data: {
+      id: `${RUN}-b4-cr-consume-mov`, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null,
+      operationId: `${RUN}-b4-cr-consume-op`, sourceIssueMovementId: crLot.id, costEventId: null,
+      warehouseItemId: finalLotFixture.mat.stockId, productionId: finalLotFixture.prod.id, projectId, bomItemId: finalLotFixture.mat.partId,
+      quantityMicros: 10n * M, valueKopecks: 0n, businessDate: crLot.businessDate, periodKey: crLot.periodKey, createdBy: actor.id,
+    } })
+    await tx.workshopWipOperation.create({ data: {
+      id: `${RUN}-b4-cr-return-op`, kind: 'RETURN_TO_WAREHOUSE', productionId: finalLotFixture.prod.id, projectId, actorId: actor.id,
+      idempotencyKey: `${RUN}-b4-cr-return-key`, requestHash: 'cr-return', businessDate: crLot.businessDate, periodKey: crLot.periodKey,
+    } })
+    await tx.warehouseTransaction.create({ data: {
+      id: wtId, warehouseItemId: finalLotFixture.mat.stockId, bomItemId: finalLotFixture.mat.partId, projectId,
+      type: 'in', quantity: 10, notes: 'B4 FINAL-01 consume+return same tx', createdAt: now,
+    } })
+    await tx.inventoryValuationLedger.create({ data: {
+      id: ledgerId, valuationId: crVal.id, warehouseTransactionId: wtId, kind: 'WIP_RETURN',
+      quantityDeltaMicros: 10n * M, valueDeltaKopecks: 0n, quantityAfterMicros: crVal.quantityMicros + 10n * M,
+      valueAfterKopecks: crVal.valueKopecks, sequence: 999, commandKey: crLedger.commandKey, entryKey: `${RUN}-b4-cr-ledger-entry`,
+      businessDate: crLot.businessDate, periodKey: crLot.periodKey,
+    } })
+    await tx.inventoryValuation.update({ where: { id: crVal.id }, data: { quantityMicros: crVal.quantityMicros + 10n * M, valueKopecks: crVal.valueKopecks } })
+    await tx.warehouseItem.update({ where: { id: finalLotFixture.mat.stockId }, data: { quantity: 10, availableQty: 10, updatedAt: now } })
+    await tx.workshopWipMovement.create({ data: {
+      id: `${RUN}-b4-cr-return-mov`, kind: 'RETURN_TO_WAREHOUSE', warehouseTransactionId: wtId, inventoryValuationLedgerId: ledgerId,
+      operationId: `${RUN}-b4-cr-return-op`, sourceIssueMovementId: crLot.id, costEventId: null,
+      warehouseItemId: finalLotFixture.mat.stockId, productionId: finalLotFixture.prod.id, projectId, bomItemId: finalLotFixture.mat.partId,
+      quantityMicros: 10n * M, valueKopecks: 0n, businessDate: crLot.businessDate, periodKey: crLot.periodKey, createdBy: actor.id,
+    } })
+  }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
+  const crLotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: crLot.id } })
+  assert(crLotAfter.remainingQuantityMicros === 60n * M && crLotAfter.remainingValueKopecks === 0n, 'CONSUMPTION then RETURN in one transaction reconcile lot to 60 units')
+  console.log('B41_FINAL01_CONSUMPTION_AND_RETURN_ONE_TX_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
