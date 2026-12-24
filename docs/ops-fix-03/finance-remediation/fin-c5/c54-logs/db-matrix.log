@@ -1,0 +1,29 @@
+FIN_C54 START fin_c54_014225
+C54_T01_ADVANCE_ONE_CASH_AND_FULL_CREDIT_PASS
+C54_T07_ADVANCE_REPLAY_AND_CHANGED_DENIED_PASS
+C54_T02_PARTIAL_FULL_OFFSET_NO_CASH_NO_COST_PASS
+C54_T10_REAL_DB_SUPPLIER_PAYABLE_OFFSET_AWARE_PASS
+C54_SERVICE_ORACLE creditRemaining=0 invoiceTotal=180000 directCash=50000 offset=50000 expectedOutstanding=130000 transactionCount=1 costEvents=0
+C54_T05_T06_SCOPE_AND_APPROVAL_GUARDS_PASS
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-supplier-credits.ts:46:28
+
+  43 const category = await tx.category.findFirst({ where: { type: 'expense', isActive: true, ...(input.categoryId ? { id: input.categoryId } : {}) }, orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true } })
+  44 if (!category) throw new ConflictError('Нет активной расходной категории.')
+  45 const transactionId = randomUUID(), docId = randomUUID(), creditId = randomUUID(), period = vladivostokBusinessPeriod(date)
+→ 46 await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+prisma:error 
+Invalid `tx.financeCreditMovement.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-supplier-credits.ts:85:38
+
+  82 const total = BigInt(Math.round(Number(invoice.totalAmount) * 100)), paid = BigInt(Math.round(Number(direct._sum.amount ?? 0) * 100)), used = BigInt(offsets._sum.amountKopecks ?? 0n), outstanding = total - paid - used
+  83 if (outstanding < BigInt(amount) || outstanding <= 0n) throw new ConflictError('Сумма превышает остаток счёта.')
+  84 const movementId = randomUUID()
+→ 85 await tx.financeCreditMovement.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "CRM_PERIOD_CLOSED: credit movement 2026-12 is closed", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C54_T08_CLOSED_PERIOD_ATOMIC_ROLLBACK_PASS
+FIN_C54_DB_PARTIAL PASS

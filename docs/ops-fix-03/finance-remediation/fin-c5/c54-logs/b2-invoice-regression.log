@@ -1,0 +1,6 @@
+HTTP_LOGIN_OK
+HTTP_DIRECT_PATCH_PASS
+HTTP_DELIVERY_STATUS_PASS
+HTTP_PARTIAL_PAYMENT_INVARIANCE_PASS
+{"run":"c54b2013253","baseUrl":"http://127.0.0.1:3107","directItemId":"c54b2013253-direct-item","deliveryId":"de8bff6a-1d4e-4440-995f-3671dd478ec1","invoiceId":"9e9b0cbe-f648-451d-acef-e3e98a39a0a6","partialAmount":125,"paidAt":null}
+FIN_B2_HTTP_SMOKE PASS
