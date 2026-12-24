@@ -5,7 +5,7 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { productionContext } from '@/lib/db/production-history'
 import { warehouse } from '@/lib/db/warehouse'
 
-const root = new PrismaClient()
+const root = new PrismaClient(process.env.HTTP_SMOKE_ADMIN_DATABASE_URL ? { datasources: { db: { url: process.env.HTTP_SMOKE_ADMIN_DATABASE_URL } } } : undefined)
 const baseUrl = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3187').replace(/\/$/, '')
 const RUN = process.env.HTTP_SMOKE_RUN || `b3c-${Date.now()}`
 const now = new Date()
