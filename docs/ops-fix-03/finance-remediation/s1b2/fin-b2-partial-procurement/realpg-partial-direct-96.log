@@ -1,0 +1,14 @@
+prisma:error 
+Invalid `prisma.financialCommand.create()` invocation:
+
+
+Unique constraint failed on the fields: (`idempotencyKey`)
+
+PRC09_REJECT 
+Invalid `prisma.financialCommand.create()` invocation:
+
+
+Unique constraint failed on the fields: (`idempotencyKey`)
+FIN_B2_PARTIAL_DIRECT FAIL Error: PRC09 concurrent identical key replay both fulfill
+    at assert (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-b2-partial-receipt-db-verify.ts:8:59)
+    at main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-b2-partial-receipt-db-verify.ts:28:2)
