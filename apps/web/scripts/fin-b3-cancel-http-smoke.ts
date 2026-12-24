@@ -5,6 +5,8 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { productionContext } from '@/lib/db/production-history'
 import { warehouse } from '@/lib/db/warehouse'
 import { hashPassword } from '@/lib/auth/password'
+import { acceptanceActs } from '@/lib/db/acceptance-act'
+import { financeRecognition } from '@/lib/db/finance-recognition'
 
 const root = new PrismaClient(process.env.HTTP_SMOKE_ADMIN_DATABASE_URL ? { datasources: { db: { url: process.env.HTTP_SMOKE_ADMIN_DATABASE_URL } } } : undefined)
 const baseUrl = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3187').replace(/\/$/, '')
@@ -276,6 +278,22 @@ async function main() {
   const negCount = await root.workshopWipOperation.count({ where: { idempotencyKey: { in: [`${RUN}-WCR20-unknown-prod`, `${RUN}-WCR20-wrong-source`, `${RUN}-WCR20-wrong-material`, `${RUN}-WCR20-forged-approver`] } } })
   assert(negCount === 0, 'WCR-20 rejected requests create no WIP operation')
   console.log('WCR20_REAL_HTTP_UNKNOWN_PRODUCTION_WRONG_SOURCE_MATERIAL_APPROVEDBY_REJECTED_PASS')
+
+  // T14-19A: a real valid allocation from another project must not be usable for project A WIP.
+  const foreignProjectId = `${RUN}-foreign-project`
+  const foreignContractId = `${RUN}-foreign-contract`
+  await root.contract.create({ data: { id: foreignContractId, number: `FOR-${RUN}`, contactId, title: 'Foreign project T14', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: foreignProjectId, externalNumber: `FOR-${RUN}`, name: 'Foreign project T14', contractId: foreignContractId, contactId, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })
+  const foreignAct = await acceptanceActs.create(foreignProjectId, {}, actor)
+  const foreignOb = await financeRecognition.createObligation(foreignProjectId, { code: `OB-T14-FOREIGN-${RUN}`, amountKopecks: '10000000' }, actor)
+  const foreignAlloc = await financeRecognition.createAllocation(foreignProjectId, { acceptanceActId: foreignAct.data.id, obligationId: foreignOb.id, amountKopecks: '10000000' }, actor)
+  const t1419lotBefore = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: b4wip.id } })
+  const t1419countsBefore = { operations: await root.workshopWipOperation.count(), movements: await root.workshopWipMovement.count(), commands: await root.financialCommand.count(), costs: await root.costEvent.count(), recs: await root.costRecognition.count(), allocations: await root.acceptanceAllocation.count() }
+  const t1419resp = await fetch(`${baseUrl}/api/productions/${b4prod}/wip-outflows`, { method: 'POST', headers: { 'content-type': 'application/json', cookie, 'idempotency-key': `${RUN}-T14-19A-cross-project` }, body: JSON.stringify({ kind: 'CONSUMPTION', sourceIssueMovementId: b4wip.id, allocationId: foreignAlloc.id, quantity: 0.05 }) })
+  const t1419countsAfter = { operations: await root.workshopWipOperation.count(), movements: await root.workshopWipMovement.count(), commands: await root.financialCommand.count(), costs: await root.costEvent.count(), recs: await root.costRecognition.count(), allocations: await root.acceptanceAllocation.count() }
+  const t1419lotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: b4wip.id } })
+  assert(t1419resp.status === 404 && JSON.stringify(t1419countsAfter) === JSON.stringify(t1419countsBefore) && t1419lotAfter.remainingQuantityMicros === t1419lotBefore.remainingQuantityMicros && t1419lotAfter.remainingValueKopecks === t1419lotBefore.remainingValueKopecks, `T14-19A real cross-project allocation rejected404 with no new operation/movement/cost/allocation and lot unchanged (${t1419resp.status})`)
+  console.log('T14_19A_REAL_HTTP_CROSS_PROJECT_ALLOCATION_REJECTED_NO_CHANGE_PASS')
 
   // T07/WCR20: storekeeper may issue/consume but cannot approve SCRAP/WRITE_OFF (no canRecordFinance).
   const skEmail = `${RUN}-storekeeper@local`, skPass = 'Temp-storekeeper-123!'

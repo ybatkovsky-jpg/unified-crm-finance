@@ -226,6 +226,10 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     if (sources.some(s => s.projectId !== projectId)) throw new ConflictError('Партии НЗП относятся к разным проектам.')
     const partRows = await tx.bOMItem.findMany({ where: { id: { in: [...new Set(sources.map(s => s.bomItemId))] } }, select: { id: true, bomId: true } })
     if (partRows.length !== new Set(sources.map(s => s.bomItemId)).size) throw new NotFoundError('Строка спецификации не найдена.')
+    if (input.allocationId) {
+      const ownedAllocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId } }, select: { id: true } })
+      if (!ownedAllocation) throw new NotFoundError('Распределение затрат не найдено.')
+    }
     const operationId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
     // U1/F3: claim operation and financial command before reading available lots.
     await lockFinancialWriter(tx)
