@@ -243,6 +243,39 @@ async function main() {
   assert(w15bcancel.response.status === 200 && w15bcancel.body?.status === 'cancelled' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: w15bwip.id } })).remainingQuantityMicros === 0n, 'WCR-15 outflow then cancel succeeds when WIP reaches zero')
   console.log('WCR15_OUTFLOW_THEN_CANCEL_ZERO_WIP_SUCCES_PASS')
 
+  // WCR-35: physical material WIP zero, positive financial WIP remains; cancellation is allowed and does not erase cost recognition.
+  const w35mat = await addMaterial('wcr35-fin-wip')
+  const w35prod = await addProduction('wcr35-fin-wip', w35mat)
+  await reserve(w35prod, w35mat, 4)
+  await issueHttp(w35prod, w35mat, 1, `${RUN}-WCR35-issue-0001`)
+  const w35wip = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: w35prod, kind: 'ISSUE_TO_WORKSHOP' } })
+  const w35consume = await w15consume(w35prod, w35wip.id, `${RUN}-WCR35-consume-0001`)
+  const w35cb: any = await w35consume.json()
+  assert(w35consume.status === 200 && w35cb.data.valueKopecks === '100000', 'WCR-35 full positive-cost consumption succeeds')
+  assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: w35wip.id } })).remainingQuantityMicros === 0n, 'WCR-35 physical material WIP is zero')
+  const w35rec = await root.costRecognition.findFirstOrThrow({ where: { costEventId: w35cb.data.costEventId, location: 'WIP' } })
+  assert(w35rec.amountKopecks === 100000n, 'WCR-35 positive financial WIP recognition remains after full physical consumption')
+  const w35cancel = await cancelHttp(w35prod, `${RUN}-WCR35-cancel-0001`)
+  assert(w35cancel.response.status === 200 && w35cancel.body?.status === 'cancelled', 'WCR-35 cancellation allowed with zero physical WIP even when financial WIP positive')
+  assert((await root.costRecognition.findUniqueOrThrow({ where: { id: w35rec.id } })).amountKopecks === 100000n, 'WCR-35 cancellation does not erase positive financial WIP recognition')
+  console.log('WCR35_ZERO_PHYSICAL_WIP_POSITIVE_FINANCIAL_WIP_CANCEL_PRESERVES_FINANCIAL_WIP_PASS')
+
+  // WCR-20 negative real-HTTP object/role-like requests: unknown production, wrong source production, wrong material, foreign approvedBy.
+  const negBase = (prodId: string, body: any, key: string) => fetch(`${baseUrl}/api/productions/${prodId}/wip-outflows`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie, 'idempotency-key': key }, body: JSON.stringify(body),
+  })
+  const negUnknown = await negBase(`${RUN}-missing-production`, { kind: 'CONSUMPTION', sourceIssueMovementId: b4wip.id, quantity: 0.1 }, `${RUN}-WCR20-unknown-prod`)
+  assert(negUnknown.status === 404, `WCR-20 unknown production rejected (${negUnknown.status})`)
+  const negWrongSource = await negBase(b4prod, { kind: 'CONSUMPTION', sourceIssueMovementId: w15bwip.id, quantity: 0.1 }, `${RUN}-WCR20-wrong-source`)
+  assert(negWrongSource.status === 404 || negWrongSource.status === 409, `WCR-20 source lot of another production rejected (${negWrongSource.status})`)
+  const negWrongMaterial = await negBase(b4prod, { kind: 'CONSUMPTION', warehouseItemId: matA.stockId, quantity: 0.1 }, `${RUN}-WCR20-wrong-material`)
+  assert(negWrongMaterial.status === 404 || negWrongMaterial.status === 409, `WCR-20 auto FIFO with foreign material rejected (${negWrongMaterial.status})`)
+  const negApprovedBy = await negBase(b4prod, { kind: 'SCRAP', sourceIssueMovementId: b4wip.id, quantity: 0.1, reason: 'WCR-20 forged approver', approvedBy: 'someone-else' }, `${RUN}-WCR20-forged-approver`)
+  assert(negApprovedBy.status === 400, `WCR-20 client-supplied foreign approvedBy rejected (${negApprovedBy.status})`)
+  const negCount = await root.workshopWipOperation.count({ where: { idempotencyKey: { in: [`${RUN}-WCR20-unknown-prod`, `${RUN}-WCR20-wrong-source`, `${RUN}-WCR20-wrong-material`, `${RUN}-WCR20-forged-approver`] } } })
+  assert(negCount === 0, 'WCR-20 rejected requests create no WIP operation')
+  console.log('WCR20_REAL_HTTP_UNKNOWN_PRODUCTION_WRONG_SOURCE_MATERIAL_APPROVEDBY_REJECTED_PASS')
+
   // FINAL-01: valuation-preclaim replay must not bypass live object authorization.
   const matF = await addMaterial('f')
   const prodF = await addProduction('f', matF)
