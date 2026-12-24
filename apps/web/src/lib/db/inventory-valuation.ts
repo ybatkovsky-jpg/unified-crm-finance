@@ -122,3 +122,27 @@ export async function postInventoryIssue(tx:Tx,input:Omit<PostInput,'valueKopeck
   await tx.financialCommand.update({where:{idempotencyKey:c.key},data:{status:'POSTED',completedAt:now,resultKind:'INVENTORY_VALUATION_LEDGER',resultId:ledgerId,resultJson:{valuationId:v.id,ledgerId,warehouseTransactionId:tr.id}}})
   return {replayed:false,valuationId:v.id,ledgerId,warehouseTransactionId:tr.id}
 }
+
+/** FIN-B.4 return from workshop WIP: explicit original-lot value added to warehouse valuation. */
+export async function postInventoryWipReturn(tx:Tx,input:{warehouseItemId:string;warehouseTransactionId:string;actorId:string;entryKey:string;valueKopecks:bigint;businessDate?:Date}){
+  const value=input.valueKopecks
+  if(value<0n||value>MAX_BIGINT)throw new ValidationError('Некорректная стоимость возврата из НЗП.')
+  await lockFinancialWriter(tx)
+  const key=commandKey('WIP_RETURN',input.entryKey),existing=await tx.financialCommand.findUnique({where:{idempotencyKey:key},select:{createdAt:true}})
+  const at=input.businessDate??existing?.createdAt??new Date(),p=period(at)
+  const requestHash=hash({kind:'WIP_RETURN',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()})
+  const c=await claim(tx,'WIP_RETURN',input.entryKey,input.actorId,input.warehouseItemId,requestHash,at)
+  if(c.replay)return replay(c.result)
+  await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${input.warehouseItemId} FOR UPDATE`
+  await tx.$queryRaw`SELECT id FROM "InventoryValuation" WHERE id=(SELECT id FROM "InventoryValuation" WHERE "warehouseItemId"=${input.warehouseItemId}) FOR UPDATE`
+  const item=await tx.warehouseItem.findUnique({where:{id:input.warehouseItemId}});if(!item)throw new NotFoundError('Складская позиция не найдена.')
+  const tr=await tx.warehouseTransaction.findUnique({where:{id:input.warehouseTransactionId}});if(!tr||tr.warehouseItemId!==item.id||tr.type!=='in')throw new ConflictError('Для возврата из НЗП требуется фактическое складское движение in этой позиции.')
+  const q=micros(tr.quantity,'return quantity'),v=await existingValuation(tx,item.id);if(v.status!=='ACTIVE')throw new ConflictError('Стоимостной учёт склада не активирован.')
+  const after=applyInventoryReceipt({quantityMicros:v.quantityMicros,valueKopecks:v.valueKopecks,receiptMicros:q,receiptValueKopecks:value})
+  if(after.quantityMicros!==micros(item.quantity,'warehouse quantity',true))throw new ConflictError('Количество после возврата не совпадает со складским остатком.')
+  const last=await tx.inventoryValuationLedger.findFirst({where:{valuationId:v.id},orderBy:{sequence:'desc'},select:{sequence:true}});const now=new Date(),ledgerId=randomUUID()
+  await tx.inventoryValuationLedger.create({data:{id:ledgerId,valuationId:v.id,warehouseTransactionId:tr.id,kind:'WIP_RETURN',quantityDeltaMicros:q,valueDeltaKopecks:value,quantityAfterMicros:after.quantityMicros,valueAfterKopecks:after.valueKopecks,sequence:(last?.sequence??-1)+1,commandKey:c.key,entryKey:`${c.key}:ledger`,businessDate:p.businessDate,periodKey:p.periodKey}})
+  await tx.inventoryValuation.update({where:{id:v.id},data:{quantityMicros:after.quantityMicros,valueKopecks:after.valueKopecks}})
+  await tx.financialCommand.update({where:{idempotencyKey:c.key},data:{status:'POSTED',completedAt:now,resultKind:'INVENTORY_VALUATION_LEDGER',resultId:ledgerId,resultJson:{valuationId:v.id,ledgerId,warehouseTransactionId:tr.id}}})
+  return {replayed:false,valuationId:v.id,ledgerId,warehouseTransactionId:tr.id}
+}

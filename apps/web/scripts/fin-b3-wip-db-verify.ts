@@ -6,6 +6,7 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { getProductionWipBalance, postWorkshopWipIssue } from '@/lib/db/workshop-wip'
+import { returnWorkshopWipToWarehouse } from '@/lib/db/workshop-wip-outflow'
 import { lockProductionRow } from '@/lib/db/production-lifecycle'
 import { lockBomRows } from '@/lib/db/bom-guard'
 import { lockProjectRow } from '@/lib/db/project-open'
@@ -766,6 +767,18 @@ async function main() {
   const crLotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: crLot.id } })
   assert(crLotAfter.remainingQuantityMicros === 60n * M && crLotAfter.remainingValueKopecks === 0n, 'CONSUMPTION then RETURN in one transaction reconcile lot to 60 units')
   console.log('B41_FINAL01_CONSUMPTION_AND_RETURN_ONE_TX_PASS')
+
+  const b43key = `${RUN}-b43-return-service-0001`
+  const b43 = await returnWorkshopWipToWarehouse({ productionId: finalLotFixture.prod.id, sourceIssueMovementId: finalLotFixture.lot.id, quantityMicros: 10n * M, actorId: actor.id, idempotencyKey: b43key, businessDate: now, reason: 'B4.3 service return test' })
+  const b43lot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })
+  const b43stock = await root.warehouseItem.findUniqueOrThrow({ where: { id: finalLotFixture.mat.stockId } })
+  const b43val = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId: finalLotFixture.mat.stockId } })
+  const b43ledger = await root.inventoryValuationLedger.findUniqueOrThrow({ where: { id: b43.inventoryValuationLedgerId } })
+  assert(!b43.replayed && b43.valueKopecks === 0n && b43lot.remainingQuantityMicros === 50n * M, 'B4.3 return reduces WIP lot to 50 units')
+  assert(b43stock.quantity === 20 && b43val.quantityMicros === 20n * M && b43ledger.kind === 'WIP_RETURN' && b43ledger.quantityDeltaMicros === 10n * M, 'B4.3 return restores warehouse stock and WIP_RETURN valuation')
+  const b43replay = await returnWorkshopWipToWarehouse({ productionId: finalLotFixture.prod.id, sourceIssueMovementId: finalLotFixture.lot.id, quantityMicros: 10n * M, actorId: actor.id, idempotencyKey: b43key, businessDate: now, reason: 'B4.3 service return test' })
+  assert(b43replay.replayed && b43replay.movementId === b43.movementId && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })).remainingQuantityMicros === 50n * M, 'B4.3 replay returns original return without duplicate effect')
+  console.log('B43_RETURN_SERVICE_AND_REPLAY_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
