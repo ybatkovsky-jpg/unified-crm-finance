@@ -20,6 +20,7 @@ import { DEFAULT_PROJECT_STAGES } from './project-stages';
 import {lockFinancialWriter} from './financial-lock-order';
 import { lockStageProject } from './project-stage-lifecycle';
 import { summarizeOrderWork } from './closure-work';
+import { hasFullAcceptanceCoverage } from './acceptance-coverage';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
 import {hasSection} from '@/lib/auth/roles';
@@ -440,8 +441,9 @@ export class ProjectRepository {
       throw new NotFoundError('Заказ не найден.');
     }
 
-    // 1. Акт подписан.
-    const actSigned = project.AcceptanceAct?.status === 'signed' || !!project.AcceptanceAct?.signedAt;
+    // 1. Исполнение договора подтверждено покрытием.
+    const actSigned =
+      await hasFullAcceptanceCoverage(db, projectId);
 
     // 2. Все деньги клиента получены: сумма income-транзакций проекта >= contractAmount.
     const [finances, kickoff] = await Promise.all([getOrderFinances(projectId,db), getOrderKickoff(projectId,db)]);
@@ -482,9 +484,11 @@ export class ProjectRepository {
       },
       {
         key: 'act_signed',
-        label: 'Акт приёмки подписан',
+        label: 'Исполнение договора подтверждено',
         met: actSigned,
-        detail: actSigned ? 'Акт подписан' : 'Акт ещё не подписан',
+        detail: actSigned
+          ? 'Приёмка договора подтверждена'
+          : 'Не подтверждено полное исполнение договора',
       },
       {
         key: 'client_paid',

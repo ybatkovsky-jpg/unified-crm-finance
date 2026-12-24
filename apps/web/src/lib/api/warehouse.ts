@@ -113,7 +113,7 @@ export class WarehouseApiClient {
     const response = await this.fetchFn(this.url(`/warehouse/${id}/transactions`), {
       method: 'POST',
       headers: this.defaultHeaders,
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, idempotencyKey: input.idempotencyKey ?? crypto.randomUUID() }),
     });
     if (!response.ok) return parseApiError(response);
     return parseJson<ApiResponse<WarehouseTransactionData>>(response);

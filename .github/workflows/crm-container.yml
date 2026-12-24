@@ -52,6 +52,11 @@ jobs:
           cd apps/worker
           python3 -m pytest tests/test_health.py -q
 
+      - name: Validate D acceptance harness syntax (offline)
+        run: |
+          python3 -m py_compile apps/web/scripts/opsfix03d-live.py apps/web/scripts/opsfix03d-ui.py
+          node --check apps/web/scripts/smoke-pilot.mjs
+
       - name: Build CRM image
         run: docker build -f apps/web/Dockerfile -t crm-smoke .
 

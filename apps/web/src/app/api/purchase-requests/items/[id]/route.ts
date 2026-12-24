@@ -42,6 +42,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
+    if (Object.prototype.hasOwnProperty.call(body, 'quantity')) {
+      if (typeof body.quantity !== 'number') {
+        return NextResponse.json({ error: 'Validation failed', message: 'Некорректное количество позиции закупки.' }, { status: 400 })
+      }
+      const quantityUpdated = await purchaseRequests.updateItemQuantity(id, body.quantity)
+      return NextResponse.json({ data: quantityUpdated })
+    }
+
     if (body.available !== undefined) updateData.available = body.available
     if (body.availableQty !== undefined) updateData.availableQty = body.availableQty
     if (body.deliveryDays !== undefined) updateData.deliveryDays = body.deliveryDays
@@ -56,6 +64,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     return NextResponse.json({ data: updated })
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
+    const code=(error as {statusCode?:number}).statusCode
+    if(code===400||code===404||code===409){
+      return NextResponse.json({error:code===404?'Not found':code===409?'Conflict':'Validation failed',message:error instanceof Error?error.message:'Unknown error'},{status:code})
+    }
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to update not found')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })
@@ -89,6 +101,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     return NextResponse.json({ data: { id }, message: 'Item removed' })
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
+    const code=(error as {statusCode?:number}).statusCode
+    if(code===400||code===404||code===409){
+      return NextResponse.json({error:code===404?'Not found':code===409?'Conflict':'Validation failed',message:error instanceof Error?error.message:'Unknown error'},{status:code})
+    }
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {
       return NextResponse.json({ error: 'Not found', message: 'Item not found' }, { status: 404 })

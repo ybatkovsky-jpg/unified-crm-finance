@@ -19,11 +19,18 @@ import {
 } from "@/components/ui/alert-dialog"
 import { productionsApi, ApiClientError } from "@/lib/api/productions"
 import type { ProductionData, ProductionUpdateInput } from "@/lib/api/types"
+import { productionActionScope, productionPatchRequiredActions, stagePatchRequiredActions } from "@/lib/auth/production-actions"
+import { useMe } from "@/components/layout/use-me"
+import { ProductionReadiness } from "./production-readiness"
+import { ProductionCancel } from "./production-cancel"
 import { ProductionCorrespondence } from "./production-correspondence"
 import { formatDeadlineLabel, getDeadlineInfo } from "@/lib/utils"
 
+import { editable, incompleteFactoryStages } from "@/lib/db/production-policy"
+
 interface ProductionListProps {
   projectId: string
+  projectManagerId?: string | null
   canEdit?: boolean
   canEditStages?: boolean
   onUpdate?: () => void
@@ -34,6 +41,7 @@ const STATUS_LABELS: Record<string, string> = {
   active: "В работе",
   completed: "Завершено",
   paused: "На паузе",
+  cancelled: "Отменён",
 }
 
 const STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline"> = {
@@ -41,6 +49,7 @@ const STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline"> = {
   active: "default",
   completed: "secondary",
   paused: "outline",
+  cancelled: "secondary",
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -65,7 +74,14 @@ function getStageStatusColor(status: string): string {
   return STAGE_STATUS_COLORS[status] || STAGE_STATUS_COLORS.pending
 }
 
-export function ProductionList({ projectId, canEdit = true, canEditStages = false, onUpdate }: ProductionListProps) {
+export function ProductionList({ projectId, projectManagerId, canEdit = true, canEditStages = false, onUpdate }: ProductionListProps) {
+  const {me,isAdmin,isDirector,loading:meLoading}=useMe()
+  const roles=meLoading?[]:me?.roleCodes??[]
+  const leadership=!meLoading&&(isAdmin||isDirector)
+  const materials=productionActionScope(roles,"materials")==="all"
+  const dateScope=productionActionScope(roles,"dates")
+  const dates=dateScope==="all"||(dateScope==="own"&&!!me?.id&&projectManagerId===me.id)
+  const view=productionActionScope(roles,"view")!=="none"
   const [productions, setProductions] = useState<ProductionData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -74,6 +90,9 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null)
   const updateStage = async (productionId:string, stageId:string, change:ProductionStageUpdateInput) => {
+    const stage=productions.find(p=>p.id===productionId)?.ProductionStage?.find(s=>s.id===stageId)
+    const actions=stagePatchRequiredActions({...change})
+    if(!stage||!actions?.every(action=>leadership||(action==="stageExecute"&&roles.includes("technologist")&&stage.assigneeId===me?.id))){setActionError({id:productionId,message:"Недостаточно полномочий для изменения этапа."});return}
     setUpdatingId(productionId)
     setActionError(null)
     try {
@@ -86,6 +105,8 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
   }
 
   const updateProduction = async (id: string, change: ProductionUpdateInput) => {
+    const actions=productionPatchRequiredActions({...change})
+    if(!actions?.every(action=>productionActionScope(roles,action)==="all"||(action==="dates"&&dates&&productions.some(p=>p.id===id)))){setActionError({id,message:"Недостаточно полномочий."});return}
     setUpdatingId(id)
     setActionError(null)
     try {
@@ -106,18 +127,20 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
       setProductions(response.data)
     } catch (err) {
       console.error("Failed to fetch productions:", err)
-      setError("Не удалось загрузить производства")
+      setProductions([])
+      setError(err instanceof ApiClientError?err.message:"Не удалось загрузить производства")
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    fetchProductions()
-  }, [projectId])
+    if(view)void fetchProductions()
+    else {setProductions([]);setLoading(false)}
+  }, [projectId,view])
 
   const handleDelete = async () => {
-    if (!deleteId) return
+    if (!deleteId || !leadership) return
 
     setDeleting(true)
     try {
@@ -127,7 +150,8 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
       onUpdate?.()
     } catch (err) {
       console.error("Failed to delete production:", err)
-      setError("Не удалось удалить производство")
+      setActionError({id:deleteId,message:err instanceof ApiClientError?err.message:"Не удалось удалить производство"})
+      setDeleteId(null)
     } finally {
       setDeleting(false)
     }
@@ -138,7 +162,8 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
     return type ? TYPE_LABELS[type] || type : "Производство"
   }
 
-  if (loading) {
+  if (!meLoading && !view) return null
+  if (loading || meLoading) {
     return (
       <div role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
         <Loader2 aria-hidden="true" className="size-5 animate-spin" />
@@ -173,10 +198,14 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
   return (
     <div className="space-y-3">
       {productions.map((production) => {
-        const waitingForMaterials = production.materialMode !== "partner_materials" && !production.materialsReceivedAt
+        const partnerMode = production.materialMode === "partner_materials"
+        const waitingForMaterials = partnerMode ? !production.partnerMaterialsConfirmedAt : !production.materialsReceivedAt
+        const canConfirmPartner = !meLoading && !!me?.roleCodes?.some(role=>["admin","director","supply"].includes(role))
         const title = production.title ?? getTypeLabel(production)
+        const mutable = editable(production.status)
+        const unfinished = incompleteFactoryStages(production.ProductionStage ?? []).length
         const canStart = production.status === "planning" || production.status === "paused"
-        const deadline = production.status === "completed" ? null : getDeadlineInfo(production.plannedEndDate)
+        const deadline = !mutable ? null : getDeadlineInfo(production.plannedEndDate)
         return (
         <div
           key={production.id}
@@ -201,7 +230,7 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
                 </Badge>
               )}
             </div>
-            {canEdit && (
+            {leadership && production.status==="planning" && production.progress===0 && (
             <Button
               variant="ghost"
               size="icon"
@@ -214,18 +243,31 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
             )}
           </div>
 
+          {leadership && mutable && me?.id && (
+            <ProductionCancel key={production.id+":"+me.id} id={production.id} title={title} actorId={me.id}
+              disabled={updatingId!==null} onCancelled={()=>{
+                setProductions(items=>items.map(item=>item.id===production.id?{...item,status:"cancelled"}:item))
+                onUpdate?.()
+              }}/>
+          )}
+          {production.status==="cancelled"&&<p className="text-sm text-muted-foreground">Наряд отменён. История работ и складские движения сохранены.</p>}
           {/* Partner Info */}
           {production.Counterparty && (
-            <div className="text-sm text-muted-foreground">
+            <div className="min-w-0 break-words text-sm text-muted-foreground">
               Партнёр: <span className="font-medium text-foreground">{production.Counterparty.name}</span>
             </div>
           )}
 
+          <ProductionReadiness id={production.id} revision={JSON.stringify(production)} canAllocate={materials && canConfirmPartner && production.status==="planning" && production.materialMode==="our_materials"} />
+          {partnerMode && <p className="min-w-0 break-words text-sm">{production.partnerMaterialsConfirmedAt ? "Наличие материалов партнёра подтверждено: "+new Date(production.partnerMaterialsConfirmedAt).toLocaleString("ru-RU") : "Наличие материалов партнёра не подтверждено"}</p>}
+          {materials && mutable && partnerMode && !production.partnerMaterialsConfirmedAt && canConfirmPartner && production.partnerId && <Button size="sm" variant="outline" className="h-auto min-h-8 min-w-0 max-w-full whitespace-normal break-words py-2 text-center" disabled={updatingId!==null} onClick={()=>updateProduction(production.id,{partnerMaterialsConfirmed:true})}>Подтвердить наличие материалов партнёра</Button>}
+          {materials && mutable && production.status==="planning" && !production.partnerConfirmedAt && !production.partnerMaterialsConfirmedAt && <label className="flex flex-wrap items-center gap-2 text-sm">Режим материалов
+            <select className="max-w-full rounded border bg-background p-2" value={production.materialMode??"our_materials"} disabled={updatingId!==null} onChange={e=>updateProduction(production.id,{materialMode:e.target.value})}><option value="our_materials">Наши материалы</option><option value="partner_materials">Материалы партнёра</option></select></label>}
           {/* Progress Bar */}
           {production.progress > 0 && (
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Прогресс</span>
+                <span>Прогресс изготовления</span>
                 <span>{Math.round(production.progress)}%</span>
               </div>
               <Progress value={production.progress} className="h-2" />
@@ -257,24 +299,26 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
               <div className="mt-3 space-y-3">
                 {production.ProductionStage.map(stage=>(
                   <ProductionStageRow key={stage.id} stage={stage}
-                    canEdit={canEditStages&&production.status!=="completed"&&stage.status!=="completed"}
+                    canAssign={leadership&&mutable&&stage.status!=="completed"}
+                    canExecute={mutable&&stage.status!=="completed"&&(leadership||(roles.includes("technologist")&&stage.assigneeId===me?.id))}
                     disabled={updatingId!==null}
                     onChange={change=>updateStage(production.id,stage.id,change)} />
                 ))}
               </div>
             </details>
           )}
-          {canEdit && production.status==="active" && (
+          {leadership && production.status==="active" && (
             <ProductionProgress key={production.id+":"+production.progress} progress={production.progress}
               disabled={updatingId!==null} onSave={progress=>updateProduction(production.id,{progress})}/>
           )}
 
+          {dates&&mutable&&<ProductionDates key={production.id+":"+production.plannedStartDate+":"+production.plannedEndDate} production={production} disabled={updatingId!==null} onSave={change=>updateProduction(production.id,change)}/>}
           {/* Dates */}
           {(production.plannedStartDate || production.plannedEndDate) && (
             <div className="text-xs text-muted-foreground">
               {production.plannedStartDate && (
                 <span className="mr-3">
-                  План: с {new Date(production.plannedStartDate).toLocaleDateString("ru-RU")}
+                  План: с {new Date(production.plannedStartDate).toLocaleDateString("ru-RU", { timeZone: "UTC" })}
                 </span>
               )}
               {production.plannedEndDate && (
@@ -291,32 +335,35 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
             <p className="text-sm text-muted-foreground line-clamp-2">{production.notes}</p>
           )}
           {canStart && waitingForMaterials && (
-            <p className="text-sm text-muted-foreground">Для запуска подтвердите доставку наших материалов партнёру.</p>
+            <p className="text-sm text-muted-foreground">{partnerMode ? "Для запуска подтвердите наличие материалов партнёра." : "Для запуска подтвердите доставку наших материалов партнёру."}</p>
           )}
-          {canEdit && (
+          {(leadership || materials) && mutable && (
             <div className="flex flex-wrap gap-2">
-              {canStart && waitingForMaterials && (
+              {materials && canStart && waitingForMaterials && !partnerMode && (
                 <Button variant="outline" size="sm" disabled={updatingId !== null}
                   onClick={() => updateProduction(production.id, { materialsReceived: true })}>
                   Материалы доставлены
                 </Button>
               )}
-              {canStart && (
+              {leadership && canStart && (
                 <Button size="sm" disabled={updatingId !== null || waitingForMaterials}
                   onClick={() => updateProduction(production.id, { status: "active" })}>
                   {production.status === "paused" ? "Возобновить" : "Запустить производство"}
                 </Button>
               )}
-              {production.status === "active" && (
-                <Button size="sm" variant="outline" disabled={updatingId !== null}
+              {leadership && production.status === "active" && (
+                <Button variant="outline" size="sm" disabled={updatingId!==null} onClick={()=>updateProduction(production.id,{status:"paused"})}>Приостановить</Button>
+              )}
+              {leadership && production.status === "active" && (
+                <Button size="sm" variant="outline" disabled={updatingId !== null || unfinished > 0}
                   onClick={() => updateProduction(production.id, { status: "completed" })}>
-                  Отметить готовность
+                  {unfinished ? "Осталось этапов изготовления: "+unfinished : "Отметить готовность"}
                 </Button>
               )}
             </div>
           )}
           {actionError?.id === production.id && <p role="alert" className="text-sm text-destructive">{actionError.message}</p>}
-          <ProductionCorrespondence id={production.id} address={production.Counterparty?.email} canEdit={canEdit}
+          <ProductionCorrespondence id={production.id} address={production.Counterparty?.email} canEdit={materials && mutable}
             onDateConfirmed={(date) => setProductions((items) => items.map((item) => item.id === production.id
               ? { ...item, plannedEndDate: new Date(date), partnerConfirmedAt: new Date() }
               : item))}
@@ -351,25 +398,37 @@ export function ProductionList({ projectId, canEdit = true, canEditStages = fals
 }
 
 const STAGE_LABELS:Record<string,string>={pending:"Ожидает",active:"В работе",completed:"Завершён",blocked:"Заблокирован"}
-function ProductionStageRow({stage,canEdit,disabled,onChange}:{stage:ProductionStageData;canEdit:boolean;disabled:boolean;onChange:(change:ProductionStageUpdateInput)=>Promise<void>}){
+function ProductionStageRow({stage,canAssign,canExecute,disabled,onChange}:{stage:ProductionStageData;canAssign:boolean;canExecute:boolean;disabled:boolean;onChange:(change:ProductionStageUpdateInput)=>Promise<void>}){
   const [assignee,setAssignee]=useState<string|null>(stage.assigneeId??null)
   useEffect(()=>setAssignee(stage.assigneeId??null),[stage.assigneeId])
   return <div data-production-stage-id={stage.id} className="space-y-2 border-b pb-2 last:border-b-0">
     <div className="flex flex-wrap items-center gap-2 text-sm"><span className="font-medium">{stage.name}</span><Badge variant="outline">{STAGE_LABELS[stage.status]??stage.status}</Badge></div>
-    {canEdit&&<div className="flex flex-wrap items-center gap-2">
+    {(canAssign||canExecute)&&<div className="flex flex-wrap items-center gap-2">
+      {canAssign&&<>
       <EntitySearchSelect type="user" value={assignee} onValueChange={setAssignee} disabled={disabled}
         placeholder="Выберите исполнителя" className="min-w-[180px] flex-1" />
       <Button size="sm" variant="outline" disabled={disabled||assignee===(stage.assigneeId??null)}
-        onClick={()=>void onChange({assigneeId:assignee})}>Сохранить исполнителя</Button>
-      {(stage.status==="pending"||stage.status==="blocked")&&<Button size="sm" variant="outline" disabled={disabled} onClick={()=>void onChange({status:"active"})}>Начать этап</Button>}
-      {stage.status==="active"&&<Button size="sm" disabled={disabled} onClick={()=>void onChange({status:"completed"})}>Завершить этап</Button>}
+        onClick={()=>void onChange({assigneeId:assignee})}>Сохранить исполнителя</Button></>}
+      {canExecute&&(stage.status==="pending"||stage.status==="blocked")&&<Button size="sm" variant="outline" disabled={disabled} onClick={()=>void onChange({status:"active"})}>Начать этап</Button>}
+      {canExecute&&stage.status==="active"&&<Button size="sm" disabled={disabled} onClick={()=>void onChange({status:"completed"})}>Завершить этап</Button>}
     </div>}
   </div>
 }
 function ProductionProgress({progress,disabled,onSave}:{progress:number;disabled:boolean;onSave:(progress:number)=>Promise<void>}){
  const [value,setValue]=useState(String(progress))
  const n=Number(value)
- return <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Прогресс наряда, % <input type="number" min={0} max={100} value={value}
+ return <div className="flex flex-wrap items-center gap-2"><label className="text-sm">Прогресс наряда, % <input type="number" min={0} max={100} step="any" value={value}
    onChange={e=>setValue(e.target.value)} disabled={disabled} className="ml-1 h-9 w-20 rounded-lg border border-input bg-card px-2"/></label>
-   <Button size="sm" variant="outline" disabled={disabled||value.trim()===""||!Number.isFinite(n)||n<0||n>100||n===progress} onClick={()=>void onSave(n)}>Сохранить прогресс</Button></div>
+   <Button size="sm" variant="outline" disabled={disabled||value.trim()===""||!Number.isFinite(n)||n<0||n>=100||n===progress} onClick={()=>void onSave(n)}>Сохранить прогресс</Button></div>
+}
+
+function ProductionDates({production,disabled,onSave}:{production:ProductionData;disabled:boolean;onSave:(change:ProductionUpdateInput)=>Promise<void>}){
+ const date=(v:Date|string|null|undefined)=>v?new Date(v).toISOString().slice(0,10):""
+ const [start,setStart]=useState(date(production.plannedStartDate))
+ const [end,setEnd]=useState(date(production.plannedEndDate))
+ return <div className="flex flex-wrap items-end gap-2">
+ <label className="text-sm">Плановое начало <input type="date" className="block rounded border bg-background p-2" value={start} disabled={disabled} onChange={e=>setStart(e.target.value)}/></label>
+ <label className="text-sm">Плановое окончание <input type="date" className="block rounded border bg-background p-2" value={end} disabled={disabled} onChange={e=>setEnd(e.target.value)}/></label>
+ <Button size="sm" variant="outline" disabled={disabled||!start||!end||end<start||(start===date(production.plannedStartDate)&&end===date(production.plannedEndDate))} onClick={()=>void onSave({plannedStartDate:start,plannedEndDate:end})}>Сохранить плановые даты</Button>
+ </div>
 }

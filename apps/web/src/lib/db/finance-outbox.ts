@@ -1,0 +1,71 @@
+import type { Prisma } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
+import { prisma } from './prisma'
+import { lockFinancialWriter } from './financial-lock-order'
+import { tryEarnDesignerBonusInTx } from './designer-bonus'
+
+export type DesignerBonusOutboxPayload = { projectId: string; actorId: string; qualifiedAt: string }
+export const DESIGNER_BONUS_RECONCILE_TOPIC = 'DESIGNER_BONUS_RECONCILE'
+
+/** Inserted inside the original sign/payment transaction; survives process failure after COMMIT. */
+export async function enqueueDesignerBonusReconcile(tx: Prisma.TransactionClient, args: {
+  projectId: string; actorId: string; eventKey: string; qualifiedAt: Date
+}): Promise<boolean> {
+  const bonus = await tx.designerBonus.findUnique({ where: { projectId: args.projectId }, select: { status: true } })
+  if (!bonus || bonus.status !== 'pending') return false
+  const dedupeKey = `designer-bonus-reconcile:${args.eventKey}`
+  if (await tx.financeOutbox.findUnique({ where: { dedupeKey }, select: { id: true } })) return false
+  const payload: DesignerBonusOutboxPayload = { projectId: args.projectId, actorId: args.actorId, qualifiedAt: args.qualifiedAt.toISOString() }
+  await tx.financeOutbox.create({
+    data: { id: randomUUID(), topic: DESIGNER_BONUS_RECONCILE_TOPIC, dedupeKey, payload },
+  })
+  return true
+}
+
+async function processOne(id: string): Promise<boolean> {
+  try {
+    return await prisma.$transaction(async extended => {
+      const tx = extended as unknown as Prisma.TransactionClient
+      await lockFinancialWriter(tx)
+      await tx.$queryRaw`SELECT id FROM "FinanceOutbox" WHERE id=${id} FOR UPDATE`
+      const item = await tx.financeOutbox.findUnique({ where: { id } })
+      if (!item || item.status !== 'PENDING' || item.topic !== DESIGNER_BONUS_RECONCILE_TOPIC || item.availableAt > new Date()) return false
+      const payload = item.payload as unknown as DesignerBonusOutboxPayload
+      if (!payload?.projectId || !payload?.actorId) throw new Error('Invalid designer-bonus outbox payload')
+      await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${payload.projectId} FOR UPDATE`
+      await tryEarnDesignerBonusInTx(tx, payload.projectId, payload.actorId)
+      await tx.financeOutbox.update({
+        where: { id }, data: { status: 'PROCESSED', processedAt: new Date(), attempts: { increment: 1 }, lastError: null },
+      })
+      return true
+    }, { isolationLevel: 'ReadCommitted' })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    await prisma.financeOutbox.updateMany({
+      where: { id, status: 'PENDING' }, data: { attempts: { increment: 1 }, lastError: message.slice(0, 1000), availableAt: new Date(Date.now() + 1000) },
+    }).catch(() => undefined)
+    console.error('[finance] designer bonus outbox item failed', { id, message: message.slice(0, 500) })
+    return false
+  }
+}
+
+/** Fast path after COMMIT and retry entrypoint for a scheduled/CLI drain. */
+export async function processPendingFinanceOutbox(limit = 100) {
+  const items = await prisma.financeOutbox.findMany({
+    where: { topic: DESIGNER_BONUS_RECONCILE_TOPIC, status: 'PENDING', availableAt: { lte: new Date() } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: { id: true },
+  })
+  let processed = 0
+  for (const item of items) if (await processOne(item.id)) processed++
+  return { found: items.length, processed }
+}
+
+/** OUT-04: never let delivery/outbox failure change the already-committed business operation outcome. */
+export async function processPendingFinanceOutboxAfterCommit(limit = 100) {
+  try {
+    return await processPendingFinanceOutbox(limit)
+  } catch (error) {
+    console.error('[finance] outbox fast-path drain failed after commit', error)
+    return { found: 0, processed: 0 }
+  }
+}

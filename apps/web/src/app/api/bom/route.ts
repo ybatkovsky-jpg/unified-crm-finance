@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { bom } from '../../../lib/db/bom'
 import type { BOMCreateInput } from '../../../lib/db/bom'
 import { requireBomAccess } from '@/lib/auth/bom-access'
+import { getSession } from '@/lib/auth/session'
 
 /**
  * GET /api/bom?projectId=X
@@ -83,11 +84,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       items: body.items ?? undefined,
     }
 
-    const newBOM = await bom.create(createData)
+    const actor = await getSession()
+    if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const newBOM = await bom.create(createData, actor)
 
     return NextResponse.json({ data: { ...newBOM, items: newBOM.BOMItem ?? [] } }, { status: 201 })
   } catch (error) {
-    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
+    const statusCode=(error as {statusCode?:number})?.statusCode
+    if (statusCode===404) return NextResponse.json({error:'Not found',message:error instanceof Error?error.message:'Файл не найден.'},{status:404})
+    if (statusCode===400) return NextResponse.json({error:'Validation failed',message:error instanceof Error?error.message:'Операция запрещена'},{status:400})
+    if (statusCode===409 || (error as {code?:string})?.code==='P2002') return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     console.error('Failed to create BOM:', error)
     return NextResponse.json(
       {

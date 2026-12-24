@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Plus } from "lucide-react"
 import {
   Dialog,
@@ -17,6 +17,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { installationsApi, ApiClientError } from "@/lib/api/installations"
 import { EntitySearchSelect } from "@/components/ui/entity-search-select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { financeRecognitionApi, type AcceptanceAllocationData } from "@/lib/api/finance-recognition"
 
 interface CreateInstallationModalProps {
   projectId: string
@@ -33,6 +35,8 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
   const [advancePercent, setAdvancePercent] = useState("30")
   const [advanceAmount, setAdvanceAmount] = useState("")
   const [cost, setCost] = useState("")
+  const [costAllocationId, setCostAllocationId] = useState("")
+  const [allocations, setAllocations] = useState<AcceptanceAllocationData[]>([])
   const [notes, setNotes] = useState("")
 
   const resetForm = () => {
@@ -41,6 +45,7 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
     setAdvancePercent("30")
     setAdvanceAmount("")
     setCost("")
+    setCostAllocationId("")
     setNotes("")
     setError(null)
   }
@@ -49,6 +54,15 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
     setOpen(isOpen)
     if (!isOpen) resetForm()
   }
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    financeRecognitionApi.listAllocations(projectId)
+      .then(r => { if (active) setAllocations(r.data) })
+      .catch(() => { if (active) setAllocations([]) })
+    return () => { active = false }
+  }, [open, projectId])
+  const allocationLabel = (a: AcceptanceAllocationData) => a.scopeDescription || `Акт №${a.acceptanceAct?.number ?? "—"} · ${a.obligation?.code ?? a.obligationId}`
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,6 +76,7 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
         advancePercent: advancePercent ? parseFloat(advancePercent) : undefined,
         advanceAmount: advanceAmount ? parseFloat(advanceAmount) : undefined,
         cost: cost ? parseFloat(cost) : undefined,
+        costAllocationId: costAllocationId || undefined,
         notes: notes || undefined,
       })
 
@@ -149,6 +164,24 @@ export function CreateInstallationModal({ projectId, onCreate }: CreateInstallat
                 placeholder="0.00"
               />
             </div>
+
+            {allocations.length > 0 && (
+              <div className="grid gap-2">
+                <Label>Распределение затрат на монтаж</Label>
+                <Select
+                  value={costAllocationId || "__auto"}
+                  onValueChange={(v) => v && setCostAllocationId(v === "__auto" ? "" : v)}
+                  items={{ __auto: "Автоматически (только при одном распределении)", ...Object.fromEntries(allocations.map(a => [a.id, allocationLabel(a)])) }}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__auto">Автоматически (только при одном распределении)</SelectItem>
+                    {allocations.map(a => <SelectItem key={a.id} value={a.id}>{allocationLabel(a)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">При нескольких распределениях выберите, к какому акту отнести стоимость монтажа.</p>
+              </div>
+            )}
 
             <div className="grid gap-2">
               <Label htmlFor="notes">Заметки</Label>

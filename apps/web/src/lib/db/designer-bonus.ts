@@ -15,12 +15,103 @@ import { randomUUID } from 'node:crypto';
 import { NotFoundError, ConflictError,ValidationError } from './errors';
 import { parseBonus } from './designer-bonus-validation';
 import { validBudgetAmount } from './budget-validation';
-import { fromKopecks, sumKopecks } from '@/lib/finance/money';
+import { fromKopecks, sumKopecks, toKopecks } from '@/lib/finance/money';
 import { nonNegativeKopecks } from '@/lib/finance/debt-balance';
+import { hasFullAcceptanceCoverage } from './acceptance-coverage';
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
 async function audit(tx:Tx,actorId:string|undefined,action:string,before:DesignerBonus|null,after:DesignerBonus,metadata?:Prisma.InputJsonValue){await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'designer_bonus',entityId:after.id,action,changes:{before:before?snapshot(before):null,after:snapshot(after)},metadata}});}
+
+/** QUAL-01/02: once-only immutable evidence; freezes amount/recipient/date and proof IDs. */
+async function findOrCreateDesignerBonusQualification(tx:Tx,bonus:DesignerBonus,actorId:string,at:Date){
+  const existing=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id}});
+  if(existing)return existing;
+  if(bonus.status!=='pending'||!bonus.designerId)return null;
+  const amountKopecks=bonusKopecksForCost(bonus.amount);
+  if(amountKopecks<=0n)return null;
+  if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))return null;
+  const project=await tx.project.findUnique({where:{id:bonus.projectId},select:{contractAmount:true}});
+  if(!project)return null;
+  const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+  const contractKopecks=toKopecks(project.contractAmount??0), confirmedPaymentKopecks=toKopecks(_sum.amount??0);
+  if(contractKopecks<=0n||confirmedPaymentKopecks<contractKopecks)return null;
+  const [acts,revenues,incomes]=await Promise.all([
+    tx.acceptanceAct.findMany({where:{projectId:bonus.projectId,status:'signed'},select:{id:true},orderBy:{id:'asc'}}),
+    tx.revenueRecognition.findMany({where:{projectId:bonus.projectId,entryType:'ORIGINAL'},select:{id:true},orderBy:{id:'asc'}}),
+    tx.transaction.findMany({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},select:{id:true},orderBy:{id:'asc'}}),
+  ]);
+  const period=vladivostokBusinessPeriod(at);
+  return tx.designerBonusQualification.upsert({
+    where:{bonusId:bonus.id},
+    update:{},
+    create:{
+      id:randomUUID(),bonusId:bonus.id,projectId:bonus.projectId,qualifiedAt:at,
+      businessDate:period.businessDate,periodKey:period.periodKey,amountKopecks,
+      performerId:bonus.designerId,contractKopecks,confirmedPaymentKopecks,
+      proof:{signedAcceptanceActIds:acts.map(a=>a.id),originalRevenueRecognitionIds:revenues.map(r=>r.id),confirmedIncomeTransactionIds:incomes.map(t=>t.id)},
+      actorId,
+    },
+  });
+}
+
+/** Accrue the earned bonus as expense + OPEN performer liability. No payout happens here. */
+async function ensureDesignerBonusEarned(tx:Tx,bonus:DesignerBonus,actorId:string){
+  if(!actorId)throw new ValidationError('Укажите исполнителя для проведения бонуса.');
+  const sourceId=`designer-bonus:${bonus.id}`;
+  const existingCost=await tx.costEvent.findFirst({where:{sourceType:'DESIGNER_BONUS_EARNED',sourceId,sourceRevision:1,entryType:'ORIGINAL'},select:{id:true,amountKopecks:true}});
+  if(existingCost){
+    const current=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id},select:{amountKopecks:true}});
+    if(current&&existingCost.amountKopecks!==current.amountKopecks)throw new ConflictError('Бонус уже проведён в другой сумме.');
+    const liability=await tx.performerLiability.findUnique({where:{costEventId:existingCost.id},select:{id:true}});
+    if(!liability)throw new ConflictError('У заработанного бонуса отсутствует обязательство исполнителя.');
+    return {liabilityId:liability.id,replayed:true};
+  }
+  const qualification=await findOrCreateDesignerBonusQualification(tx,bonus,actorId,new Date());
+  if(!qualification)throw new ConflictError('Условия возникновения права на бонус исполнителя не выполнены.');
+  const bonusKopecks=qualification.amountKopecks;
+  // EARN-03: a bonus is a project-level expense. Only attribute it when the project has one
+  // unambiguous allocation; multi-act profit distortion needs an approved allocation methodology.
+  const allocationCandidates=await tx.acceptanceAllocation.findMany({where:{acceptanceAct:{projectId:bonus.projectId}},select:{id:true},take:2});
+  const allocation=allocationCandidates.length===1?allocationCandidates[0]:null;
+  // PERIOD-01: posted date is the stored qualification date, never the worker processing time.
+  const now=qualification.qualifiedAt;
+  const period={businessDate:qualification.businessDate,periodKey:qualification.periodKey};
+  const commandKey=`designer-bonus-earned:${bonus.id}`;
+  await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'DESIGNER_BONUS_EARNED',actorId,scopeKind:'PROJECT',scopeId:bonus.projectId,projectId:bonus.projectId,requestHash:`designer-bonus:${bonus.id}:${bonusKopecks.toString()}`}});
+  const event=await tx.costEvent.create({data:{id:randomUUID(),projectId:bonus.projectId,allocationId:allocation?.id??null,costClass:'DESIGNER_BONUS',sourceType:'DESIGNER_BONUS_EARNED',sourceId,sourceRevision:1,amountKopecks:bonusKopecks,entryType:'ORIGINAL',occurredAt:now,businessDate:period.businessDate,periodKey:period.periodKey,commandKey,entryKey:`${commandKey}:event`}});
+  const recognition=await tx.costRecognition.create({data:{id:randomUUID(),costEventId:event.id,projectId:bonus.projectId,allocationId:allocation?.id??null,costClass:'DESIGNER_BONUS',location:'COGS',amountKopecks:bonusKopecks,entryType:'ORIGINAL',businessDate:period.businessDate,periodKey:period.periodKey,commandKey,entryKey:`${commandKey}:recognition`}});
+  const liability=await tx.performerLiability.create({data:{id:randomUUID(),costEventId:event.id,performerId:qualification.performerId,amountKopecks:bonusKopecks,outstandingKopecks:bonusKopecks,status:'OPEN'}});
+  const accrueLedgerId=randomUUID();
+  await tx.performerLiabilityLedger.create({data:{id:accrueLedgerId,liabilityId:liability.id,costEventId:event.id,kind:'ACCRUE',amountKopecks:bonusKopecks,payoutEventId:null,sequence:0,commandKey,businessDate:period.businessDate,periodKey:period.periodKey,idempotencyKey:`${commandKey}:liability:accrue`}});
+  await tx.financialCommand.update({where:{idempotencyKey:commandKey},data:{status:'POSTED',completedAt:now,resultKind:'COST_RECOGNITION',resultId:recognition.id,resultJson:{costEventId:event.id,costRecognitionIds:[recognition.id],liabilityId:liability.id,ledgerIds:[accrueLedgerId],location:'COGS'}}});
+  return {liabilityId:liability.id,replayed:false};
+}
+
+/**
+ * Idempotent automatic earn attempt inside an existing financial transaction.
+ * Caller already holds the financial shared lock and project scope lock.
+ * Returns null while either condition (signed coverage / full client payment) is not met.
+ */
+export async function tryEarnDesignerBonusInTx(tx:Tx,projectId:string,actorId:string){
+  const bonus=await tx.designerBonus.findUnique({where:{projectId}});
+  if(!bonus||bonus.status!=='pending'||!bonus.designerId||Number(bonus.amount)<=0)return null;
+  const already=await tx.costEvent.findFirst({where:{sourceType:'DESIGNER_BONUS_EARNED',sourceId:`designer-bonus:${bonus.id}`,sourceRevision:1,entryType:'ORIGINAL'},select:{id:true}});
+  if(already)return null;
+  const qualification=await findOrCreateDesignerBonusQualification(tx,bonus,actorId,new Date());
+  if(!qualification)return null;
+  const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
+  if(!earned.replayed)await audit(tx,actorId,'earn_auto',bonus,bonus,{liabilityId:earned.liabilityId});
+  return earned;
+}
+
+/** Record immutable qualification only (no expense/liability). Accrual is performed by the single Outbox path. */
+export async function qualifyDesignerBonusInTx(tx:Tx,projectId:string,actorId:string,at=new Date()){
+  const bonus=await tx.designerBonus.findUnique({where:{projectId}});
+  if(!bonus||bonus.status!=='pending')return null;
+  return findOrCreateDesignerBonusQualification(tx,bonus,actorId,at);
+}
 
 export type DesignerBonusStatus = 'pending' | 'paid';
 
@@ -66,15 +157,50 @@ export class DesignerBonusRepository {
       const project=await lockProject(tx,projectId);
       const old=await tx.designerBonus.findUnique({where:{projectId}});
       if(old?.status==='paid')throw new ConflictError('Выплаченный бонус нельзя изменить.');
+      const alreadyEarned=old?await tx.costEvent.findFirst({where:{sourceType:'DESIGNER_BONUS_EARNED',sourceId:`designer-bonus:${old.id}`,entryType:'ORIGINAL'},select:{id:true}}):null;
+      const qualified=old?await tx.designerBonusQualification.findUnique({where:{bonusId:old.id},select:{id:true}}):null;
       const percent=data.percent??old?.percent??0.1;
       const amount=data.amount??(data.percent!==undefined||!old?Math.round(Number(project.contractAmount??0)*percent*100)/100:Number(old.amount));
       if(!validBudgetAmount(amount))throw new ValidationError('Некорректная сумма бонуса.');
       const designerId=data.designerId===undefined?(old?old.designerId:project.managerId):data.designerId;
+      if((alreadyEarned||qualified)&&(amount!==Number(old?.amount)||designerId!==old?.designerId))throw new ConflictError('Заработанный бонус нельзя изменить по сумме или получателю без корректирующей операции.');
       if(designerId&&!await tx.user.findFirst({where:{id:designerId,isActive:true,deletedAt:null},select:{id:true}}))throw new ValidationError('Получатель бонуса не найден или неактивен.');
       const updated=old?await tx.designerBonus.update({where:{id:old.id},data:{designerId,percent,amount,notes:data.notes===undefined?old.notes:data.notes,updatedAt:new Date()}}):
         await tx.designerBonus.create({data:{id:randomUUID(),projectId,designerId,percent,amount,notes:data.notes??null,status:'pending',updatedAt:new Date()}});
+      // P0-04: configuring a bonus after coverage+payment already exist must also raise the right.
+      if(actorId&&updated.status==='pending'){
+        const at=new Date()
+        const qualification=await qualifyDesignerBonusInTx(tx,projectId,actorId,at)
+        if(qualification)await tx.financeOutbox.create({data:{id:randomUUID(),topic:'DESIGNER_BONUS_RECONCILE',dedupeKey:`designer-bonus-reconcile:bonus-configured:${randomUUID()}`,payload:{projectId,actorId,qualifiedAt:qualification.qualifiedAt.toISOString()}}})
+      }
       await audit(tx,actorId,old?'update':'create',old,updated);
       return updated;
+    });
+  }
+
+  /** Fix earned bonus right: expense + OPEN performer liability, before any payout. */
+  async earn(id:string,actorId:string):Promise<DesignerBonus>{
+    return prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      await lockFinancialWriter(tx);
+      const initial=await tx.designerBonus.findUnique({where:{id},select:{projectId:true}});
+      if(!initial)throw new NotFoundError('Бонус не найден.');
+      const project=await lockProject(tx,initial.projectId);
+      const bonus=await tx.designerBonus.findUnique({where:{id}});
+      if(!bonus)throw new NotFoundError('Бонус не найден.');
+      if(bonus.status==='paid')throw new ConflictError('Бонус уже выплачен; повторное начисление не требуется.');
+      if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
+      const qualification=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id},select:{id:true}});
+      if(!qualification){
+        if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))throw new ConflictError('Начисление бонуса заблокировано: полное исполнение договора не подтверждено.');
+        if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
+        const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+        const received=toKopecks(_sum.amount??0),contract=toKopecks(project.contractAmount??0);
+        if(contract<=0n||received<contract)throw new ConflictError('Бонус заработан только после полной подтверждённой оплаты договора.');
+      }
+      const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
+      if(!earned.replayed)await audit(tx,actorId,'earn',bonus,bonus,{liabilityId:earned.liabilityId});
+      return bonus;
     });
   }
 
@@ -91,12 +217,60 @@ export class DesignerBonusRepository {
       if(!bonus)throw new NotFoundError('Бонус не найден.');
       if(bonus.status==='paid')return bonus;
       if(bonus.status!=='pending')throw new ConflictError('Некорректный статус бонуса.');
-      if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
-      const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-      const received=Math.round(Number(_sum.amount??0)*100),contract=Math.round(Number(project.contractAmount??0)*100);
-      if(!overrideUnmet&&(contract<=0||received<contract))throw new ConflictError('Бонус выплачивается после подтверждённой оплаты договора.');
+      const bonusKopecks = bonusKopecksForCost(bonus.amount);
+      const existingEarned = bonusKopecks > 0n
+        ? await tx.costEvent.findFirst({ where: { sourceType: 'DESIGNER_BONUS_EARNED', sourceId: `designer-bonus:${bonus.id}`, sourceRevision: 1, entryType: 'ORIGINAL' }, select: { id: true } })
+        : null;
+      const qualification=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id},select:{id:true}});
+      let received=0n, contract=toKopecks(project.contractAmount??0);
+      // EARN-02: once the right is earned, payout settlement must not depend on rechecking eligibility.
+      if (!existingEarned && !qualification) {
+        if (!await hasFullAcceptanceCoverage(tx, bonus.projectId)) {
+          throw new ConflictError('Выплата бонуса заблокирована: полное исполнение договора не подтверждено.');
+        }
+        if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
+        const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+        received=toKopecks(_sum.amount??0);
+        if (contract <= 0n || received < contract) {
+          throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
+        }
+      }
+      if (bonusKopecks > 0n) {
+        if (!actorId) throw new ValidationError('Укажите исполнителя для проведения бонуса.');
+        const earned = await ensureDesignerBonusEarned(tx, bonus, actorId);
+        const liability = await tx.performerLiability.findUniqueOrThrow({ where: { id: earned.liabilityId } });
+        if (liability.outstandingKopecks > 0n) {
+          const settleKey = `designer-bonus-paid:${bonus.id}`;
+          const now = new Date();
+          const period = vladivostokBusinessPeriod(now);
+          await tx.financialCommand.create({
+            data: {
+              idempotencyKey: settleKey, commandType: 'PERFORMER_SETTLEMENT', actorId,
+              scopeKind: 'PROJECT', scopeId: bonus.projectId, projectId: bonus.projectId,
+              requestHash: `designer-bonus-paid:${bonus.id}:${liability.outstandingKopecks.toString()}`,
+            },
+          });
+          const ledgerId = randomUUID();
+          const sequence = await tx.performerLiabilityLedger.count({ where: { liabilityId: liability.id } });
+          await tx.performerLiabilityLedger.create({
+            data: {
+              id: ledgerId, liabilityId: liability.id, costEventId: liability.costEventId, kind: 'SETTLE',
+              amountKopecks: -liability.outstandingKopecks, payoutEventId: bonus.id, sequence, commandKey: settleKey,
+              businessDate: period.businessDate, periodKey: period.periodKey, idempotencyKey: settleKey,
+            },
+          });
+          await tx.performerLiability.update({ where: { id: liability.id }, data: { outstandingKopecks: 0n, status: 'SETTLED' } });
+          await tx.financialCommand.update({
+            where: { idempotencyKey: settleKey },
+            data: {
+              status: 'POSTED', completedAt: now, resultKind: 'PERFORMER_LIABILITY', resultId: liability.id,
+              resultJson: { ledgerId, outstandingKopecks: '0', status: 'SETTLED', payoutEventId: bonus.id },
+            },
+          });
+        }
+      }
       const updated=await tx.designerBonus.update({where:{id},data:{status:'paid',paidAt:new Date(),updatedAt:new Date()}});
-      await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:received/100,contractAmount:contract/100});
+      await audit(tx,actorId,'mark_paid',bonus,updated,{overrideUnmet,reason:reason??null,confirmedIncome:Number(received)/100,contractAmount:Number(contract)/100});
       return updated;
     });
   }
@@ -154,6 +328,10 @@ export class DesignerBonusRepository {
   async delete(id: string): Promise<DesignerBonus> {
     return prisma.designerBonus.delete({ where: { id } });
   }
+}
+
+function bonusKopecksForCost(value: unknown): bigint {
+  try { return toKopecks(value ?? 0) } catch { throw new ValidationError('Некорректная сумма бонуса для финансового учёта.') }
 }
 
 export const designerBonuses = new DesignerBonusRepository();

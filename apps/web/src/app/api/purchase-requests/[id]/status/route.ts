@@ -49,7 +49,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
         { status: 400 }
       )
     }
-    const updated = await purchaseRequests.transitionStatus(id, status)
+    const updated = await purchaseRequests.transitionStatus(id, status, {}, { actorId: session.id, reason: body.reason })
     return NextResponse.json({ data: updated })
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access

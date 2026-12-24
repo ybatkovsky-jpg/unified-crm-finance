@@ -1,12 +1,17 @@
 import {prisma} from './prisma'
 import type {Prisma} from '@prisma/client'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {ValidationError,NotFoundError,ConflictError} from './errors'
 import type {SessionUser} from '@/lib/auth/session'
 import {canModify,isAdminOrDirector} from '@/lib/auth/permissions'
 import {canViewAllProjects} from '@/lib/auth/roles'
 import {LogisticsForbidden} from './logistics-access'
 import {objectBody} from './production-lifecycle'
+import {lockFinancialWriter} from './financial-lock-order'
+import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognition'
+import {releaseWipForSignedAct} from './finance-cost'
+import {qualifyDesignerBonusInTx} from './designer-bonus'
+import {enqueueDesignerBonusReconcile,processPendingFinanceOutboxAfterCommit} from './finance-outbox'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -68,10 +73,22 @@ async function checkFile(tx:Prisma.TransactionClient,id:string|null|undefined,ac
  if(!canModify(actor,file.uploadedBy===actor.id))throw new LogisticsForbidden(403)
  if(file.AcceptanceActFile&&file.AcceptanceActFile.id!==actId)throw new ConflictError('Файл уже связан с другим актом.')
 }
+async function nextActNumber(tx:Prisma.TransactionClient,projectId:string):Promise<number>{
+ const rows=await tx.$queryRaw<Array<{lastNumber:number}>>`
+   INSERT INTO "AcceptanceActSequence"
+     ("projectId", "lastNumber")
+   VALUES (${projectId}, 1)
+   ON CONFLICT ("projectId")
+   DO UPDATE SET "lastNumber" =
+     "AcceptanceActSequence"."lastNumber" + 1
+   RETURNING "lastNumber"
+ `
+ return rows[0].lastNumber
+}
 export class AcceptanceActRepository{
  async findByProject(projectId:string,actor?:SessionUser){
   if(actor)await access(db,projectId,actor,'read')
-  return db.acceptanceAct.findUnique({where:{projectId},include})
+  return db.acceptanceAct.findFirst({where:{projectId},orderBy:{number:'asc'},include})
  }
  async findById(id:string){return db.acceptanceAct.findUnique({where:{id},include})}
  async create(projectId:string,value:unknown,actor:SessionUser){
@@ -80,10 +97,39 @@ export class AcceptanceActRepository{
    const tx=extended as unknown as Prisma.TransactionClient
    await lockProject(tx,projectId)
    const project=await access(tx,projectId,actor,'create')
-   const existing=await tx.acceptanceAct.findUnique({where:{projectId},include})
+   const existing=await tx.acceptanceAct.findFirst({where:{projectId},orderBy:{number:'asc'},include})
    if(existing)return {data:existing,created:false}
+   const current=await tx.project.findUnique({where:{id:projectId},select:{status:true}})
+   if(!current||['completed','closed'].includes(current.status))throw new ConflictError('Заказ закрыт.')
    await checkFile(tx,data.actFileId,actor)
-   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:1,status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   return {data:result,created:true}
+  },{isolationLevel:'ReadCommitted'})
+ }
+ async listByProject(projectId:string,actor:SessionUser){
+  await access(db,projectId,actor,'read')
+  return db.acceptanceAct.findMany({where:{projectId},orderBy:{number:'asc'},include})
+ }
+ async createAdditional(projectId:string,requestKey:string,value:unknown,actor:SessionUser){
+  if(typeof requestKey!=='string'||!/^[a-zA-Z0-9_-]{16,128}$/.test(requestKey))throw new ValidationError('Некорректный ключ запроса.')
+  const data=actFields(value,true)
+  const payloadHash=createHash('sha256').update(JSON.stringify(data)).digest('hex')
+  return prisma.$transaction(async extended=>{
+   const tx=extended as unknown as Prisma.TransactionClient
+   await lockProject(tx,projectId)
+   const project=await access(tx,projectId,actor,'create')
+   const previous=await tx.acceptanceActCreation.findUnique({where:{projectId_requestKey:{projectId,requestKey}}})
+   if(previous){
+    if(previous.actorId!==actor.id||previous.payloadHash!==payloadHash)throw new ConflictError('Ключ запроса уже использован.')
+    const existing=await tx.acceptanceAct.findFirst({where:{id:previous.actId,projectId},include})
+    if(!existing)throw new ConflictError('Ранее созданный акт удалён.')
+    return {data:existing,created:false}
+   }
+   const current=await tx.project.findUnique({where:{id:projectId},select:{status:true}})
+   if(!current||['completed','closed'].includes(current.status))throw new ConflictError('Заказ закрыт.')
+   await checkFile(tx,data.actFileId,actor)
+   const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerTypeFromContactType(project.Contact?.type),signMethod:data.signMethod??null,actFileId:data.actFileId??null,notes:data.notes??null,updatedAt:new Date()},include})
+   await tx.acceptanceActCreation.create({data:{projectId,requestKey,actorId:actor.id,payloadHash,actId:result.id}})
    return {data:result,created:true}
   },{isolationLevel:'ReadCommitted'})
  }
@@ -98,12 +144,23 @@ export class AcceptanceActRepository{
  }
  async sign(id:string,value:unknown,actor:SessionUser){
   const input=signFields(value)
-  return prisma.$transaction(async extended=>{
-   const tx=extended as unknown as Prisma.TransactionClient
-   const {act,project}=await lockAct(tx,id,actor,'sign')
-   const now=new Date()
-   return tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
-  },{isolationLevel:'ReadCommitted'})
+   try{
+    const signed=await prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient
+    // Advisory lock must precede Project/act row locks; revenue is posted in this same transaction.
+    await lockFinancialWriter(tx)
+    const {act,project}=await lockAct(tx,id,actor,'sign')
+    const now=new Date()
+    const signed=await tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
+    await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
+    await releaseWipForSignedAct(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
+    await qualifyDesignerBonusInTx(tx,act.projectId,actor.id,now)
+    await enqueueDesignerBonusReconcile(tx,{projectId:act.projectId,actorId:actor.id,eventKey:`acceptance-sign:${id}`,qualifiedAt:now})
+    return signed
+   },{isolationLevel:'ReadCommitted'})
+    await processPendingFinanceOutboxAfterCommit()
+    return signed
+  }catch(e){mapRecognitionError(e)}
  }
  async delete(id:string,actor:SessionUser){
   return prisma.$transaction(async extended=>{

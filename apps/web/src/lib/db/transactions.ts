@@ -12,6 +12,8 @@ import { prisma } from './prisma';
 import type { Transaction, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { ConflictError,NotFoundError } from './errors';
+import {qualifyDesignerBonusInTx} from './designer-bonus';
+import {enqueueDesignerBonusReconcile,processPendingFinanceOutboxAfterCommit} from './finance-outbox';
 type Tx=Prisma.TransactionClient;
 export type TransactionCorrection={actorId:string;reason:string;admin:boolean};
 async function lockManual(tx:Tx,id:string,correction:TransactionCorrection){
@@ -141,36 +143,65 @@ export class TransactionRepository {
     }
 
     if(data.counterpartyId&&!await prisma.counterparty.findFirst({where:{id:data.counterpartyId,deletedAt:null},select:{id:true}}))throw new ConflictError('Контрагент не найден или архивирован.');
-    return prisma.transaction.create({
-      data: {
-        ...data,
-        id: data.id ?? randomUUID(),
-        updatedAt: data.updatedAt ?? new Date(),
-      },
+    const created=await prisma.$transaction(async extended=>{
+      const tx=extended as unknown as Tx;
+      await lockFinancialWriter(tx);
+      if(data.projectId)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${data.projectId} FOR UPDATE`;
+      const row=await tx.transaction.create({
+        data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()},
+      });
+      if(row.type==='income'&&row.status==='confirmed'&&row.projectId&&!row.deletedAt&&row.createdBy){
+        const at=new Date();
+        await qualifyDesignerBonusInTx(tx,row.projectId,row.createdBy,at);
+        await enqueueDesignerBonusReconcile(tx,{projectId:row.projectId,actorId:row.createdBy,eventKey:`manual-transaction:${row.id}:create:${row.updatedAt.getTime()}`,qualifiedAt:at});
+      }
+      return row;
     });
+    await processPendingFinanceOutboxAfterCommit();
+    return created;
   }
 
   /**
    * Update an existing transaction.
    */
   async update(id:string,data:TransactionUpdateInput,correction:TransactionCorrection):Promise<Transaction>{
-    return prisma.$transaction(async extended=>{
+    const result=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
     await lockFinancialWriter(tx)
+      // FINAL-02: lock source/target Projects (stable id order) before taking the Transaction row lock.
+      const reference=await tx.transaction.findUnique({where:{id},select:{projectId:true}});
+      if(!reference)throw new NotFoundError('Транзакция не найдена.');
+      const targetProject=data.projectId===undefined?reference.projectId:data.projectId===null?null:typeof data.projectId==='string'?data.projectId:reference.projectId;
+      const projectIds=[...new Set([reference.projectId,targetProject].filter((x):x is string=>!!x))].sort();
+      for(const projectId of projectIds)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} FOR UPDATE`;
       const old=await lockManual(tx,id,correction);
+      if(old.projectId!==reference.projectId)throw new ConflictError('Привязка транзакции изменилась; повторите операцию.');
       if(data.categoryId!==undefined||data.type!==undefined){
         const cat=await tx.category.findFirst({where:{id:String(data.categoryId??old.categoryId),type:String(data.type??old.type),isActive:true},select:{id:true}});
         if(!cat)throw new ConflictError('Категория не соответствует типу операции.');
       }
       if(data.projectId!==undefined&&data.projectId!==null&&!await tx.project.findFirst({where:{id:String(data.projectId),deletedAt:null},select:{id:true}}))throw new ConflictError('Проект не найден или архивирован.');
       if(data.counterpartyId!==undefined&&data.counterpartyId!==null&&!await tx.counterparty.findFirst({where:{id:String(data.counterpartyId),deletedAt:null},select:{id:true}}))throw new ConflictError('Контрагент не найден или архивирован.');
-      return tx.transaction.update({where:{id},data:{...data,updatedAt:new Date()}});
+      const updated=await tx.transaction.update({where:{id},data:{...data,updatedAt:new Date()}});
+      if(updated.type==='income'&&updated.status==='confirmed'&&updated.projectId&&!updated.deletedAt&&updated.createdBy){
+        await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${updated.projectId} FOR UPDATE`;
+        const at=new Date();
+        await qualifyDesignerBonusInTx(tx,updated.projectId,updated.createdBy,at);
+        await enqueueDesignerBonusReconcile(tx,{projectId:updated.projectId,actorId:updated.createdBy,eventKey:`manual-transaction:${updated.id}:update:${updated.updatedAt.getTime()}`,qualifiedAt:at});
+      }
+      return updated;
     });
+    await processPendingFinanceOutboxAfterCommit();
+    return result;
   }
   async softDelete(id:string,correction:TransactionCorrection):Promise<Transaction>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
     await lockFinancialWriter(tx)
+      // FINAL-02: serialize deletion of a confirmed payment with qualification under the Project lock.
+      const reference=await tx.transaction.findUnique({where:{id},select:{projectId:true}});
+      if(!reference)throw new NotFoundError('Транзакция не найдена.');
+      if(reference.projectId)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${reference.projectId} FOR UPDATE`;
       await lockManual(tx,id,correction);
       return tx.transaction.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}});
     });

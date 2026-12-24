@@ -8,7 +8,7 @@
  */
 type Status={status:string};
 export function summarizeOrderWork(order:{Production:Status[];Delivery:Status[];Installation:Status[]}){
- const production=order.Production.filter(p=>p.status!=='completed').length;
+ const production=order.Production.filter(p=>!['completed','cancelled'].includes(p.status)).length;
  const delivery=order.Delivery.filter(d=>!['delivered','cancelled'].includes(d.status)).length;
  const installation=order.Installation.filter(i=>!['completed','cancelled'].includes(i.status)).length;
  return {production,delivery,installation,ready:production===0&&delivery===0&&installation===0};

@@ -18,13 +18,15 @@ import { CreateChangeOrderModal } from "@/components/projects/create-change-orde
 import { CreateMeasurementTask } from "@/components/projects/create-measurement-task"
 import { StageManager } from "@/components/projects/stage-manager"
 import { AcceptanceActCard } from "@/components/projects/acceptance-act-card"
+import { FinanceRecognitionCard } from "@/components/projects/finance-recognition-card"
 import { DesignerBonusCard } from "@/components/projects/designer-bonus-card"
 import { ProjectPaymentsCard } from "@/components/projects/project-payments-card"
 import { BOMSection } from "@/components/procurement/bom-section"
 import { BudgetWidget } from "@/components/finance/budget-widget"
 import { StatusHistoryCard } from "@/components/projects/status-history-card"
 import { useMe } from "@/components/layout/use-me"
-import { canManageProduction, canWriteBom, hasSection, isRoleCode, canReadDesignerBonus } from "@/lib/auth/roles"
+import { permitsProductionAction } from "@/lib/auth/production-actions"
+import { canWriteBom, hasSection, isRoleCode, canReadDesignerBonus } from "@/lib/auth/roles"
 import { OrderFinanceSummary } from "@/components/projects/order-finance-summary"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -130,7 +132,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const [closeDialogOpen, setCloseDialogOpen] = useState(false)
   const [readiness, setReadiness] = useState<ClosureReadiness | null>(null)
   const [readinessLoading, setReadinessLoading] = useState(false)
-  const { me, isAdmin, isDirector } = useMe()
+  const { me, isAdmin, isDirector, loading: meLoading } = useMe()
   const [deleting, setDeleting] = useState(false)
   const filePreview = useFilePreview()
 
@@ -409,7 +411,9 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   if (!project) return null
   const orderOpen=project.status!=="completed"
-  const canEditProduction = orderOpen && canManageProduction(me?.roleCodes ?? [], project.managerId === me?.id)
+  const productionActor = !meLoading && me?.id ? {id:me.id,roleCodes:(me.roleCodes??[]).filter(isRoleCode)} : null
+  const canViewProduction = !!productionActor && permitsProductionAction(productionActor,"view",project)
+  const canEditProduction = orderOpen && !!productionActor && permitsProductionAction(productionActor,"create",project)
   const roleCodes = me?.roleCodes?.filter(isRoleCode) ?? []
   const canSeeFinances = hasSection(roleCodes, "finance")
   const canSeeDesignerBonus = !!me && canReadDesignerBonus(roleCodes, project.managerId === me.id)
@@ -818,29 +822,31 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           />
 
           {/* Production */}
-          <Card id="order-production" className="scroll-mt-24 border-t-2 border-t-primary/60">
+          {canViewProduction&&<Card id="order-production" className="scroll-mt-24 border-t-2 border-t-primary/60">
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Package className="size-4" />
                   Производство
                 </div>
-                {canEditProduction && <CreateProductionModal
-                  projectId={project.id}
-                  onCreate={() => setProductionRefresh((prev) => prev + 1)}
+              {canEditProduction && me?.id && <CreateProductionModal
+                projectId={project.id}
+                actorId={me.id}
+                onCreate={() => setProductionRefresh((prev) => prev + 1)}
                 />}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <ProductionList
-                key={productionRefresh}
+                key={`${project.id}:${productionRefresh}`}
                 projectId={project.id}
+                projectManagerId={project.managerId}
                 canEdit={canEditProduction}
-                canEditStages={isAdmin&&orderOpen}
+                canEditStages={(isAdmin||isDirector)&&orderOpen}
                 onUpdate={() => setProductionRefresh((prev) => prev + 1)}
               />
             </CardContent>
-          </Card>
+          </Card>}
 
           {/* Installation */}
           <Card id="order-installation" className="scroll-mt-24 border-t-2 border-t-primary/60">
@@ -924,10 +930,28 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 projectId={project.id}
                 contactType={project.contact?.type ?? null}
                 canManage={orderOpen&&(isAdmin||isDirector||project.managerId===me?.id)}
-                onUpdate={() => fetchProject(project.id)}
+                onUpdate={() => { fetchProject(project.id); setFinanceRefresh(value => value + 1) }}
               />
             </CardContent>
           </Card>
+
+          {/* FIN-R01: obligations, allocation and revenue recognition */}
+          {canSeeFinances && <Card data-testid="project-finance-recognition">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileCheck className="size-4" />
+                Признание выручки по актам
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <FinanceRecognitionCard
+                key={`${project.id}:${financeRefresh}`}
+                projectId={project.id}
+                canRecord={isAdmin || isDirector || !!me?.roleCodes?.includes("accountant")}
+                onUpdate={() => fetchProject(project.id)}
+              />
+            </CardContent>
+          </Card>}
 
           {/* Designer Bonus (минимальный след, PROJ-13) */}
           {canSeeDesignerBonus && <Card data-testid="project-designer-bonus">

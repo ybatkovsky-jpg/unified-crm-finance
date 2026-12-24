@@ -31,8 +31,9 @@ export async function requireContract(id:string){
 export async function canUseContact(actor:SessionUser,id:string){
   return !!await prisma.contact.findFirst({where:{id,...contactScope(actor)},select:{id:true}});
 }
-export async function canAttachFile(actor:SessionUser,id:string){
-  return !!await prisma.fileEntity.findFirst({where:{id,...(isAdmin(actor)?{}:{uploadedBy:actor.id})},select:{id:true}});
+export async function canAttachFile(actor:SessionUser,id:string,db?:Prisma.TransactionClient){
+  const client=db??(prisma as unknown as Prisma.TransactionClient);
+  return !!await client.fileEntity.findFirst({where:{id,...(isAdmin(actor)?{}:{uploadedBy:actor.id})},select:{id:true}});
 }
 
 export async function canUseDeal(actor:SessionUser,id:string){

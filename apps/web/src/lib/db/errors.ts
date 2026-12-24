@@ -28,3 +28,12 @@ export class ConflictError extends Error {
     this.name = 'ConflictError';
   }
 }
+
+/** The idempotent operation already happened, but its target was deleted. */
+export class GoneError extends Error {
+  statusCode = 410;
+  constructor(message: string) {
+    super(message);
+    this.name = 'GoneError';
+  }
+}

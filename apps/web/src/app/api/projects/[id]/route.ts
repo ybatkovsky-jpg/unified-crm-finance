@@ -72,6 +72,7 @@ export async function GET(
         User: { select: { id: true, name: true, email: true } },
         SpecFile: true,
         AcceptanceAct: {
+          orderBy: { number: 'asc' },
           include: {
             SignedBy: { select: { id: true, name: true, email: true } },
             ActFile: true,
@@ -118,6 +119,8 @@ export async function GET(
     return NextResponse.json({
       data: {
         ...projectRest,
+        AcceptanceAct: project.AcceptanceAct[0] ?? null,
+        AcceptanceActs: project.AcceptanceAct,
         // Keep the existing Prisma relation for API consumers and expose the typed UI contract.
         stages: project.ProjectStage,
         ...(canReadDesignerBonus(session.roleCodes, project.managerId === session.id) ? { DesignerBonus: designerBonus } : {}),

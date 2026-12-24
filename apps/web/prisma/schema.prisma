@@ -58,6 +58,8 @@ model BOM {
 }
 
 model BOMItem {
+  productionAllocations ProductionMaterialAllocation[]
+  workshopWipMovements WorkshopWipMovement[] @relation("WorkshopWipBOMItem")
   id                   String                 @id
   bomId                String
   rowNumber            Int
@@ -246,6 +248,7 @@ model Contract {
   ContractVersion  ContractVersion[]
   Deal             Deal?             @relation(fields: [dealId], references: [id])
   ChangeOrder      ChangeOrder[]
+  financeObligations ContractObligation[]
 
   @@index([dealId])
   @@index([status])
@@ -460,6 +463,7 @@ model Delivery {
   fromLocation   String?
   toLocation     String?
   cost           Decimal?     @db.Decimal(15, 2)
+  costAllocationId String?
   estimatedDate  DateTime?
   actualDate     DateTime?
   notes          String?
@@ -468,8 +472,11 @@ model Delivery {
   Invoice        Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   Counterparty   Counterparty @relation(fields: [supplierId], references: [id])
   Project        Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  costAllocation AcceptanceAllocation? @relation("DeliveryCostAllocation", fields: [costAllocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseItemReceipts PurchaseItemReceipt[]
 
   @@index([projectId])
+  @@index([costAllocationId])
 }
 
 model EmailLog {
@@ -609,6 +616,7 @@ model InvoiceItem {
   mismatchReason String?
   BOMItem        BOMItem? @relation(fields: [bomItemId], references: [id], onDelete: Restrict)
   Invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  purchaseItemReceipts PurchaseItemReceipt[]
 
   @@index([invoiceId])
 }
@@ -710,8 +718,17 @@ model Project {
   ProjectPayment       ProjectPayment[]
   ProjectStatusHistory ProjectStatusHistory[]
   Deal                 Deal?                  @relation(fields: [dealId], references: [id])
-  AcceptanceAct        AcceptanceAct?
+  AcceptanceAct        AcceptanceAct[]
+  AcceptanceActSequence AcceptanceActSequence?
+  AcceptanceActCreation AcceptanceActCreation[]
   DesignerBonus        DesignerBonus?
+  financeObligations   ContractObligation[]
+  financeRevenueRecognitions RevenueRecognition[]
+  financeCostEvents    CostEvent[]
+  financeCostRecognitions CostRecognition[]
+  financeCommands      FinancialCommand[]
+  workshopWipMovements WorkshopWipMovement[] @relation("WorkshopWipProject")
+  workshopWipOperations WorkshopWipOperation[] @relation("WorkshopWipOperationProject")
 
   @@index([contractId])
   @@index([dealId])
@@ -724,7 +741,7 @@ model Project {
 /// физлицо → монтажник подписывает на объекте; юрлицо → менеджер (ЭДО/бумага).
 model AcceptanceAct {
   id         String      @id
-  projectId  String      @unique
+  projectId  String
   number     Int
   /// draft | signed
   status     String      @default("draft")
@@ -741,9 +758,31 @@ model AcceptanceAct {
   Project    Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   SignedBy   User?       @relation("AcceptanceAct_SignedBy", fields: [signedById], references: [id])
   ActFile    FileEntity? @relation("AcceptanceAct_ActFile", fields: [actFileId], references: [id], onDelete: Restrict)
+  financeAllocations AcceptanceAllocation[]
+  financeRevenueRecognitions RevenueRecognition[]
 
   @@index([projectId])
   @@index([status])
+  @@unique([projectId, number])
+}
+
+model AcceptanceActSequence {
+  projectId  String @id
+  lastNumber Int
+  Project    Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+}
+
+model AcceptanceActCreation {
+  projectId   String
+  requestKey  String
+  actorId     String
+  payloadHash String
+  actId       String @unique
+  createdAt   DateTime @default(now())
+
+  Project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, requestKey])
 }
 
 /// Бонус дизайнеру по проекту (минимальный след для PROJ-13; полная логика выплат/долга — FIN-06, Phase 8).
@@ -761,10 +800,32 @@ model DesignerBonus {
   updatedAt  DateTime
   Project    Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
   Designer   User?     @relation("DesignerBonus_Designer", fields: [designerId], references: [id])
+  qualification DesignerBonusQualification?
 
   @@index([projectId])
   @@index([status])
   @@index([designerId])
+}
+
+/// Immutable proof that the bonus earning conditions first became satisfied.
+/// Financial accrual later consumes this record; subsequent refunds/reversals do not erase it.
+model DesignerBonusQualification {
+  id                      String   @id
+  bonusId                 String   @unique
+  projectId               String
+  qualifiedAt             DateTime @db.Timestamptz(6)
+  businessDate            DateTime @db.Date
+  periodKey               String   @db.Char(7)
+  amountKopecks           BigInt
+  performerId             String?
+  contractKopecks         BigInt
+  confirmedPaymentKopecks BigInt
+  proof                   Json
+  actorId                 String
+  createdAt               DateTime @default(now()) @db.Timestamptz(6)
+  bonus                   DesignerBonus @relation(fields: [bonusId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([projectId, qualifiedAt])
 }
 
 model ProjectMember {
@@ -800,6 +861,9 @@ model ProjectStage {
 }
 
 model Production {
+  materialAllocations ProductionMaterialAllocation[]
+  WarehouseReservation WarehouseReservation[]
+  ProductionCancellation ProductionCancellation?
   id               String            @id
   projectId        String
   title            String?
@@ -808,6 +872,7 @@ model Production {
   materialMode     String?           @default("our_materials")
   materialsReceivedAt DateTime?
   partnerConfirmedAt DateTime?
+  partnerMaterialsConfirmedAt DateTime?
   /// Тип производства: PLATE (плитные материалы) | COUNTERTOP (столешницы).
   /// Ранее хранился в attributes.type — вынесен в типизированное поле.
   type             String?
@@ -826,6 +891,8 @@ model Production {
   ProductionStage  ProductionStage[]
   ProductionMail   ProductionMail[]
   WarehouseTransaction WarehouseTransaction[]
+  workshopWipMovements WorkshopWipMovement[] @relation("WorkshopWipProduction")
+  workshopWipOperations WorkshopWipOperation[] @relation("WorkshopWipOperationProduction")
 
   @@index([status])
   @@index([deletedAt])
@@ -901,14 +968,17 @@ model Installation {
   advancePercent     Float                @default(30)
   advanceAmount      Decimal?             @db.Decimal(15, 2)
   cost               Decimal?             @db.Decimal(15, 2)
+  costAllocationId   String?
   notes              String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime
   Project            Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   InstallationWorker InstallationWorker[]
+  costAllocation     AcceptanceAllocation? @relation("InstallationCostAllocation", fields: [costAllocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([projectId, number])
   @@index([status])
+  @@index([costAllocationId])
 }
 
 model InstallationWorker {
@@ -979,11 +1049,35 @@ model PurchaseRequestItem {
   availableQty    Float           @default(0)
   deliveryDays    Int             @default(0)
   notes           String?
+  receivedQuantityMicros BigInt  @default(0)
+  receivedValueKopecks BigInt   @default(0)
+  receiptAccountingStatus PurchaseReceiptAccountingStatus @default(LEGACY)
+  receipts        PurchaseItemReceipt[]
   BOMItem         BOMItem         @relation(fields: [bomItemId], references: [id])
   PurchaseRequest PurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
 
   @@index([requestId])
   @@index([itemStatus])
+  @@unique([requestId, bomItemId])
+}
+
+/// Durable idempotency history for purchase-request creation.
+/// Intentionally has no cascade relation to PurchaseRequest: deleting a request
+/// must not erase the key (a repeated key is answered with 410 without a new request).
+model PurchaseRequestIdempotency {
+  id             String   @id
+  actorId        String
+  operation      String
+  idempotencyKey String
+  requestHash    String
+  projectId      String
+  requestId      String?
+  resultSnapshot Json?
+  createdAt      DateTime @default(now())
+
+  @@unique([actorId, operation, idempotencyKey])
+  @@index([requestId])
+  @@index([projectId])
 }
 
 model RefreshToken {
@@ -1443,6 +1537,11 @@ model User {
   GoogleCalendarConnection                          GoogleCalendarConnection?
   LearningAssignment                                LearningAssignment[]
   TaskCalendarEvent                                 TaskCalendarEvent[]
+  financeCommands                                   FinancialCommand[]
+  purchaseItemReceipts                              PurchaseItemReceipt[] @relation("PurchaseItemReceiptActor")
+  workshopWipMovements                              WorkshopWipMovement[] @relation("WorkshopWipActor")
+  workshopWipOperationsActor                        WorkshopWipOperation[] @relation("WorkshopWipOperationActor")
+  workshopWipOperationsApproved                     WorkshopWipOperation[] @relation("WorkshopWipOperationApprover")
 
   @@index([deletedAt])
   @@index([isActive])
@@ -1474,6 +1573,9 @@ model WarehouseItem {
   createdAt            DateTime               @default(now())
   updatedAt            DateTime
   WarehouseTransaction WarehouseTransaction[]
+  inventoryValuation   InventoryValuation?
+  purchaseItemReceipts PurchaseItemReceipt[]
+  workshopWipMovements WorkshopWipMovement[] @relation("WorkshopWipWarehouseItem")
 
   @@index([name])
   @@index([article])
@@ -1486,7 +1588,8 @@ model WarehouseTransaction {
   warehouseItemId String
   bomItemId       String?
   projectId       String?
-  purchaseRequestItemId String? @unique
+  purchaseRequestItemId String?
+  purchaseItemReceipt PurchaseItemReceipt?
   productionId String?
   reservationId String?
   type            String
@@ -1499,11 +1602,13 @@ model WarehouseTransaction {
   WarehouseItem   WarehouseItem @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict)
 
   Production      Production?   @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  workshopWipMovement WorkshopWipMovement? @relation("WorkshopWipWarehouseTransaction")
 
   @@index([productionId])
   @@unique([deliveryId, deliveryInvoiceItemId])
   @@index([warehouseItemId])
   @@index([projectId])
+  @@index([purchaseRequestItemId])
 }
 
 /// Выписка банка, загруженная как файл/парсинг (zakuppro: bank statement import).
@@ -1658,15 +1763,37 @@ model DealNumberSequence {
 }
 
 model WarehouseReservation {
+  productionId String?
+  Production Production? @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  @@index([productionId, warehouseItemId])
   id String @id
-  purchaseRequestItemId String @unique
+  purchaseRequestItemId String? @unique
   warehouseItemId String
-  projectId String
-  bomItemId String
+  projectId String?
+  bomItemId String?
   quantity Float
   remaining Float
+  source String @default("purchase_request")
+  createdBy String?
+  reason String?
   createdAt DateTime @default(now())
   @@index([warehouseItemId, bomItemId])
+}
+
+/// Durable idempotency history for warehouse stock operations.
+model WarehouseOperationIdempotency {
+  id             String   @id
+  actorId        String
+  operation      String
+  idempotencyKey String
+  requestHash    String
+  warehouseItemId String
+  transactionId  String?  @unique
+  resultSnapshot Json?
+  createdAt      DateTime @default(now())
+
+  @@unique([actorId, operation, idempotencyKey])
+  @@index([warehouseItemId])
 }
 
 // A published program revision is immutable. Assignments retain the exact revision.
@@ -2012,4 +2139,542 @@ model OrgProjectTemplate {
   updatedBy String
   updatedAt DateTime @updatedAt
   deletedAt DateTime?
+}
+
+/// OPS-FIX-03B: durable result of production-order creation per actor/key.
+model ProductionOperationIdempotency {
+  id             String   @id
+  actorId        String
+  operation      String
+  idempotencyKey String
+  requestHash    String
+  projectId      String
+  productionId   String?  @unique
+  createdAt      DateTime @default(now())
+  @@unique([actorId, operation, idempotencyKey])
+  @@index([productionId])
+}
+
+/// Transactional outbox for production -> deal-workflow synchronization.
+model ProductionWorkflowOutbox {
+  id          String    @id
+  eventKey    String    @unique
+  operation   String
+  productionId String
+  projectId   String
+  actorId     String
+  status      String    @default("pending")
+  leaseToken  String?
+  attempts    Int       @default(0)
+  lastError   String?
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  @@index([status, availableAt])
+  @@index([productionId])
+}
+
+// Append-only journal, no cascading relations.
+model ProductionHistory {
+  id            BigInt   @id @default(autoincrement())
+  productionId  String?
+  entity        String
+  entityId      String
+  actorId       String
+  action        String
+  operation     String
+  transactionId BigInt
+  changedFields String[]
+  beforeState   Json?
+  afterState    Json?
+  createdAt     DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+
+  @@index([productionId, id])
+  @@index([entity, entityId, id])
+}
+
+model ProductionCancellation {
+  productionId String @id
+  actorId String
+  reason String
+  previousStatus String
+  idempotencyKey String
+  createdAt DateTime @default(now())
+  Production Production @relation(fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([actorId, idempotencyKey])
+  @@index([createdAt])
+}
+
+model ProductionMaterialAllocation {
+  productionId String
+  bomItemId String
+  quantityMicros BigInt
+  createdBy String
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  Production Production @relation(fields: [productionId], references: [id], onDelete: Restrict)
+  BOMItem BOMItem @relation(fields: [bomItemId], references: [id], onDelete: Restrict)
+  history ProductionMaterialAllocationHistory[]
+  @@id([productionId, bomItemId])
+  @@index([bomItemId])
+}
+
+model ProductionMaterialAllocationHistory {
+  id BigInt @id @default(autoincrement())
+  productionId String
+  bomItemId String
+  beforeQuantityMicros BigInt?
+  afterQuantityMicros BigInt
+  actorId String
+  createdAt DateTime @default(now())
+  operation String
+  allocation ProductionMaterialAllocation @relation(fields: [productionId, bomItemId], references: [productionId, bomItemId], onDelete: Restrict, onUpdate: Restrict)
+  @@index([productionId, bomItemId, id], map: "allocation_history_production_bom_id_idx")
+}
+
+// FIN-R01S1-B1 additive finance foundation (design contract; runtime activation HOLD).
+enum FinanceEntryType {
+  ORIGINAL
+  REVERSAL
+}
+
+enum FinanceCostClass {
+  MATERIALS
+  DELIVERY
+  INSTALLATION
+  DESIGNER_BONUS
+  DIRECT_LABOR
+  CLAIM_MATERIAL
+  CLAIM_WORK
+  WARRANTY
+  SCRAP
+  WRITE_OFF
+  OTHER_APPROVED
+}
+
+enum FinanceCostSourceType {
+  MATERIAL_CONSUMPTION
+  DELIVERY_PERFORMED
+  INSTALLATION_PERFORMED
+  DESIGNER_BONUS_EARNED
+  DIRECT_LABOR_TIME
+  CLAIM_COST
+  SCRAP
+  WORKSHOP_WRITE_OFF
+  OTHER_APPROVED
+}
+
+enum FinanceCostLocation {
+  WIP
+  COGS
+}
+
+enum FinanceCommandStatus {
+  IN_PROGRESS
+  POSTED
+}
+
+model ContractObligation {
+  id            String                 @id
+  contractId    String
+  projectId     String
+  code          String
+  title         String?
+  amountKopecks BigInt
+  currency      String                 @default("RUB")
+  status        String                 @default("OPEN")
+  createdAt     DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime               @updatedAt @db.Timestamptz(6)
+  contract      Contract               @relation(fields: [contractId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project       Project                @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocations   AcceptanceAllocation[]
+
+  @@unique([contractId, code])
+  @@index([projectId, status])
+}
+
+model AcceptanceAllocation {
+  id                  String               @id
+  acceptanceActId     String
+  obligationId        String
+  amountKopecks       BigInt
+  scopeDescription    String?
+  createdAt           DateTime             @default(now()) @db.Timestamptz(6)
+  acceptanceAct       AcceptanceAct        @relation(fields: [acceptanceActId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  obligation          ContractObligation   @relation(fields: [obligationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revenueRecognitions RevenueRecognition[]
+  costEvents          CostEvent[]
+  costRecognitions    CostRecognition[]
+  deliveryCostAllocations Delivery[]          @relation("DeliveryCostAllocation")
+  installationCostAllocations Installation[]  @relation("InstallationCostAllocation")
+  workshopWipOperations WorkshopWipOperation[] @relation("WorkshopWipOperationAllocation")
+
+  @@unique([acceptanceActId, obligationId])
+  @@index([obligationId])
+}
+
+model RevenueRecognition {
+  id                    String               @id
+  projectId             String
+  acceptanceActId       String
+  allocationId          String
+  recognitionGeneration Int                  @default(1)
+  amountKopecks         BigInt
+  entryType             FinanceEntryType
+  reversalOfId          String?              @unique
+  reasonCode            String?
+  businessDate          DateTime             @db.Date
+  periodKey             String               @db.Char(7)
+  occurredAt            DateTime             @db.Timestamptz(6)
+  commandKey            String
+  entryKey              String               @unique
+  createdAt             DateTime             @default(now()) @db.Timestamptz(6)
+  project               Project              @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  acceptanceAct         AcceptanceAct        @relation(fields: [acceptanceActId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation            AcceptanceAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command               FinancialCommand     @relation(fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf            RevenueRecognition?  @relation("RevenueRecognitionReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal              RevenueRecognition?  @relation("RevenueRecognitionReversal")
+  costRecognitions      CostRecognition[]
+
+  @@index([projectId, businessDate])
+  @@index([periodKey, projectId])
+  @@index([allocationId])
+  @@index([commandKey])
+}
+
+model CostEvent {
+  id               String                @id
+  projectId        String
+  allocationId     String?
+  costClass        FinanceCostClass
+  sourceType       FinanceCostSourceType
+  sourceId         String
+  sourceRevision   Int                   @default(1)
+  amountKopecks    BigInt
+  entryType        FinanceEntryType
+  reversalOfId     String?               @unique
+  occurredAt       DateTime              @db.Timestamptz(6)
+  businessDate     DateTime              @db.Date
+  periodKey        String                @db.Char(7)
+  commandKey       String
+  entryKey         String                @unique
+  createdAt        DateTime              @default(now()) @db.Timestamptz(6)
+  project          Project               @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation       AcceptanceAllocation? @relation(fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command          FinancialCommand      @relation(fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf       CostEvent?            @relation("CostEventReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal         CostEvent?            @relation("CostEventReversal")
+  costRecognitions CostRecognition[]
+  workshopWipMovement WorkshopWipMovement? @relation("WorkshopWipCostEvent")
+  performerLiability PerformerLiability?
+  performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCost")
+
+  @@index([projectId, businessDate])
+  @@index([allocationId, sourceType, sourceId])
+  @@index([periodKey, projectId])
+  @@index([commandKey])
+  @@index([sourceType, sourceId, sourceRevision])
+}
+
+model PerformerLiability {
+  id                  String   @id
+  costEventId         String   @unique
+  performerId         String?
+  amountKopecks       BigInt
+  outstandingKopecks  BigInt
+  status              String   @default("OPEN")
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+  costEvent           CostEvent @relation(fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ledgerRows          PerformerLiabilityLedger[]
+
+  @@index([performerId, status])
+  @@index([status])
+}
+
+model PerformerLiabilityLedger {
+  id             String   @id
+  liabilityId    String
+  costEventId    String
+  kind           String
+  amountKopecks  BigInt
+  payoutEventId  String?
+  sequence       Int      @default(0)
+  commandKey     String
+  businessDate   DateTime @db.Date
+  periodKey      String   @db.Char(7)
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  liability      PerformerLiability @relation(fields: [liabilityId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  costEvent      CostEvent @relation("PerformerLiabilityLedgerCost", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command        FinancialCommand @relation("PerformerLiabilityLedgerCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([liabilityId, createdAt])
+  @@index([costEventId])
+  @@index([commandKey])
+  @@index([liabilityId, createdAt, sequence])
+  @@unique([liabilityId, sequence])
+}
+
+model CostRecognition {
+  id                   String                @id
+  costEventId          String
+  projectId            String
+  allocationId         String?
+  costClass            FinanceCostClass
+  location             FinanceCostLocation
+  amountKopecks        BigInt
+  entryType            FinanceEntryType
+  reversalOfId         String?               @unique
+  revenueRecognitionId String?
+  businessDate         DateTime              @db.Date
+  periodKey            String                @db.Char(7)
+  commandKey           String
+  entryKey             String                @unique
+  createdAt            DateTime              @default(now()) @db.Timestamptz(6)
+  costEvent            CostEvent             @relation(fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project              Project               @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation           AcceptanceAllocation? @relation(fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revenueRecognition   RevenueRecognition?   @relation(fields: [revenueRecognitionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command              FinancialCommand      @relation(fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf           CostRecognition?      @relation("CostRecognitionReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal             CostRecognition?      @relation("CostRecognitionReversal")
+
+  @@index([projectId, allocationId, location, businessDate])
+  @@index([periodKey, location, projectId])
+  @@index([costEventId])
+  @@index([revenueRecognitionId])
+  @@index([commandKey])
+}
+
+model FinancialCommand {
+  idempotencyKey      String               @id
+  commandType         String
+  actorId             String
+  scopeKind           String
+  scopeId             String?
+  projectId           String?
+  requestHash         String
+  status              FinanceCommandStatus @default(IN_PROGRESS)
+  resultKind          String?
+  resultId            String?
+  resultJson          Json?
+  createdAt           DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @db.Timestamptz(6)
+  completedAt         DateTime?            @db.Timestamptz(6)
+  actor               User                 @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project             Project?             @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revenueRecognitions RevenueRecognition[]
+  costEvents          CostEvent[]
+  costRecognitions    CostRecognition[]
+  performerLiabilityLedgerRows PerformerLiabilityLedger[] @relation("PerformerLiabilityLedgerCommand")
+  inventoryValuationLedgerRows InventoryValuationLedger[] @relation("InventoryValuationLedgerCommand")
+  purchaseItemReceipts PurchaseItemReceipt[] @relation("PurchaseItemReceiptCommand")
+
+  @@index([actorId, createdAt])
+  @@index([commandType, resultId])
+  @@index([scopeKind, scopeId])
+  @@index([projectId, createdAt])
+}
+
+model FinanceOutbox {
+  id          String   @id
+  topic       String
+  dedupeKey   String   @unique
+  payload     Json
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  lastError   String?
+  availableAt DateTime @default(now()) @db.Timestamptz(6)
+  processedAt DateTime? @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([topic, status, availableAt])
+}
+
+enum InventoryValuationStatus {
+  UNINITIALIZED
+  ACTIVE
+}
+
+enum InventoryValuationKind {
+  OPENING
+  RECEIPT
+  ISSUE
+  WIP_RETURN
+}
+
+/// FIN-B.1 current moving-average pool for one existing warehouse stock card.
+model InventoryValuation {
+  id               String                    @id
+  warehouseItemId  String                    @unique
+  quantityMicros   BigInt
+  valueKopecks     BigInt
+  status           InventoryValuationStatus  @default(UNINITIALIZED)
+  activatedAt      DateTime?                 @db.Timestamptz(6)
+  createdAt        DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                  @updatedAt @db.Timestamptz(6)
+  WarehouseItem    WarehouseItem             @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ledgerRows       InventoryValuationLedger[]
+}
+
+/// FIN-B.1 immutable valuation movements. Quantity is micro-units, value is integer kopecks.
+model InventoryValuationLedger {
+  id                    String                  @id
+  valuationId           String
+  warehouseTransactionId String?                @unique
+  kind                  InventoryValuationKind
+  quantityDeltaMicros   BigInt
+  valueDeltaKopecks     BigInt
+  quantityAfterMicros   BigInt
+  valueAfterKopecks     BigInt
+  sequence              Int
+  sourceEntryId         String?
+  commandKey            String
+  entryKey              String                  @unique
+  businessDate          DateTime                @db.Date
+  periodKey             String                  @db.Char(7)
+  createdAt             DateTime                @default(now()) @db.Timestamptz(6)
+  valuation             InventoryValuation      @relation(fields: [valuationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command               FinancialCommand        @relation("InventoryValuationLedgerCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+  purchaseItemReceipt   PurchaseItemReceipt?
+  workshopWipMovement   WorkshopWipMovement? @relation("WorkshopWipValuationLedger")
+
+  @@unique([valuationId, sequence])
+  @@index([commandKey])
+  @@index([periodKey])
+}
+
+enum WorkshopMovementKind {
+  ISSUE_TO_WORKSHOP
+  CONSUMPTION
+  RETURN_TO_WAREHOUSE
+  SCRAP
+  WRITE_OFF
+}
+
+/// FIN-B.4 append-only idempotency/grouping header for workshop WIP outflows.
+model WorkshopWipOperation {
+  id             String              @id
+  kind           WorkshopMovementKind
+  productionId   String
+  projectId      String
+  allocationId   String?
+  reason         String?
+  approvedBy     String?
+  actorId        String
+  idempotencyKey String              @unique
+  requestHash    String
+  businessDate   DateTime            @db.Date
+  periodKey      String              @db.Char(7)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  production     Production          @relation("WorkshopWipOperationProduction", fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project             @relation("WorkshopWipOperationProject", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocation     AcceptanceAllocation? @relation("WorkshopWipOperationAllocation", fields: [allocationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  approver       User?               @relation("WorkshopWipOperationApprover", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor          User                @relation("WorkshopWipOperationActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  movements      WorkshopWipMovement[] @relation("WorkshopWipMovementOperation")
+
+  @@index([productionId, kind])
+  @@index([projectId, periodKey])
+  @@index([allocationId])
+}
+
+/// FIN-B.3 append-only valued transfer of inventory into production WIP.
+/// FIN-B.4 adds original-lot outflows; balances are derived by SUM.
+model WorkshopWipMovement {
+  id                         String                    @id
+  kind                       WorkshopMovementKind      @default(ISSUE_TO_WORKSHOP)
+  warehouseTransactionId     String?                   @unique
+  inventoryValuationLedgerId String?                   @unique
+  operationId                String?
+  sourceIssueMovementId      String?
+  costEventId                String?                   @unique
+  warehouseItemId            String
+  productionId               String
+  projectId                  String
+  bomItemId                  String
+  quantityMicros             BigInt
+  valueKopecks               BigInt
+  businessDate               DateTime                  @db.Date
+  periodKey                  String                    @db.Char(7)
+  createdBy                  String
+  createdAt                  DateTime                  @default(now()) @db.Timestamptz(6)
+  warehouseTransaction       WarehouseTransaction?     @relation("WorkshopWipWarehouseTransaction", fields: [warehouseTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  valuationLedger            InventoryValuationLedger? @relation("WorkshopWipValuationLedger", fields: [inventoryValuationLedgerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operation                  WorkshopWipOperation?     @relation("WorkshopWipMovementOperation", fields: [operationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceIssueMovement        WorkshopWipMovement?      @relation("WorkshopWipSourceIssue", fields: [sourceIssueMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceOutflows             WorkshopWipMovement[]     @relation("WorkshopWipSourceIssue")
+  sourceLot                  WorkshopWipLot?           @relation("WorkshopWipLotSource")
+  costEvent                  CostEvent?                @relation("WorkshopWipCostEvent", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseItem              WarehouseItem             @relation("WorkshopWipWarehouseItem", fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  production                 Production                @relation("WorkshopWipProduction", fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  project                    Project                   @relation("WorkshopWipProject", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  bomItem                    BOMItem                   @relation("WorkshopWipBOMItem", fields: [bomItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor                      User                      @relation("WorkshopWipActor", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([productionId, warehouseItemId])
+  @@index([projectId, periodKey])
+  @@index([operationId])
+  @@index([sourceIssueMovementId])
+}
+
+/// FIN-B.4 internal per-lot remaining quantity/value row. The append-only
+/// WorkshopWipMovement journal remains authoritative; this row locks/serializes
+/// concurrent outflows and is reconciled by DB triggers.
+model WorkshopWipLot {
+  sourceIssueMovementId  String             @id
+  remainingQuantityMicros BigInt
+  remainingValueKopecks  BigInt
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(6)
+  sourceIssueMovement    WorkshopWipMovement @relation("WorkshopWipLotSource", fields: [sourceIssueMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+}
+
+enum PurchaseReceiptAccountingStatus {
+  LEGACY
+  ACTIVE
+}
+
+enum PurchaseItemReceiptSourceKind {
+  DIRECT
+  DELIVERY
+}
+
+/// FIN-B.2 immutable journal of actual purchase-item receipts and their actual cost.
+model PurchaseItemReceipt {
+  id                       String                       @id
+  purchaseRequestItemId    String
+  warehouseItemId          String
+  warehouseTransactionId   String                       @unique
+  inventoryValuationLedgerId String                     @unique
+  quantityMicros           BigInt
+  valueKopecks             BigInt
+  sourceKind               PurchaseItemReceiptSourceKind
+  deliveryId               String?
+  invoiceLineId            String?
+  sourceDocumentRef        String?
+  actorId                  String
+  commandKey               String
+  entryKey                 String                       @unique
+  businessDate             DateTime                     @db.Date
+  periodKey                String                       @db.Char(7)
+  createdAt                DateTime                     @default(now()) @db.Timestamptz(6)
+  purchaseRequestItem      PurchaseRequestItem           @relation(fields: [purchaseRequestItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseItem            WarehouseItem                @relation(fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseTransaction     WarehouseTransaction         @relation(fields: [warehouseTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  valuationLedger          InventoryValuationLedger     @relation(fields: [inventoryValuationLedgerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  delivery                 Delivery?                    @relation(fields: [deliveryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  invoiceLine              InvoiceItem?                 @relation(fields: [invoiceLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor                    User                         @relation("PurchaseItemReceiptActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  command                  FinancialCommand             @relation("PurchaseItemReceiptCommand", fields: [commandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([purchaseRequestItemId])
+  @@index([warehouseItemId])
+  @@index([deliveryId])
+  @@index([invoiceLineId])
+  @@index([commandKey])
+  @@index([periodKey])
 }

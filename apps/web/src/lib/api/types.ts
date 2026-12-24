@@ -678,6 +678,7 @@ export interface ProductionListParams extends ProductionFilters, PaginationOptio
  */
 export interface ProductionCreateInput {
   projectId: string;
+  idempotencyKey?: string;
   title?: string | null;
   partnerId?: string | null;
   status?: string | null;
@@ -698,6 +699,7 @@ export interface ProductionCreateInput {
 export interface ProductionUpdateInput {
   status?: string | null;
   materialsReceived?: boolean;
+  partnerMaterialsConfirmed?: true;
   partnerId?: string | null;
   materialMode?: string | null;
   type?: string | null;
@@ -782,6 +784,7 @@ export interface InstallationCreateInput {
   advancePercent?: number | null;
   advanceAmount?: number | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   notes?: string | null;
 }
 
@@ -790,6 +793,7 @@ export interface InstallationUpdateInput {
   advancePercent?: number | null;
   advanceAmount?: number | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   notes?: string | null;
 }
 
@@ -1102,6 +1106,8 @@ export interface PurchaseRequestListParams {
 export interface PurchaseRequestCreateInput {
   projectId: string;
   supplierId: string;
+  /** Server-side replay key; reuse the same value when retrying an identical payload. */
+  idempotencyKey: string;
   number?: string;
   emailTo?: string | null;
   emailSubject?: string | null;
@@ -1287,6 +1293,7 @@ export interface WarehouseItemUpdateInput {
 export interface WarehouseTransactionInput {
   type: WarehouseTransactionType;
   quantity: number;
+  idempotencyKey?: string;
   bomItemId?: string;
   productionId?: string;
   notes?: string;
@@ -1322,6 +1329,7 @@ export interface DeliveryCreateInput {
   fromLocation?: string;
   toLocation?: string;
   cost?: number;
+  costAllocationId?: string | null;
   estimatedDate?: string | null;
   notes?: string | null;
 }
@@ -1334,6 +1342,7 @@ export interface DeliveryUpdateInput {
   fromLocation?: string | null;
   toLocation?: string | null;
   cost?: number | null;
+  costAllocationId?: string | null;
   estimatedDate?: string | null;
   notes?: string | null;
 }

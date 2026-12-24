@@ -40,6 +40,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
+  const idempotencyKeysRef = useRef<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<PurchaseRequestData[] | null>(null)
 
@@ -50,6 +51,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
     setCreated(null)
     setLoading(false)
     setCreating(false)
+    idempotencyKeysRef.current = {}
   }
 
   /**
@@ -69,6 +71,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
     setLoading(true)
     setError(null)
     setCreated(null)
+    idempotencyKeysRef.current = {}
     try {
       const bomRes = await bomApi.getBOM(projectId.trim())
       const groupRes = await purchaseRequestsApi.groupBOM(bomRes.data.id)
@@ -108,10 +111,13 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
     try {
       const results: PurchaseRequestData[] = []
       for (const g of groups) {
+        const idempotencyKey = idempotencyKeysRef.current[g.supplierId] ?? crypto.randomUUID()
+        idempotencyKeysRef.current[g.supplierId] = idempotencyKey
         // Create PR
         const res = await purchaseRequestsApi.createPurchaseRequest({
           projectId: projectId.trim(),
           supplierId: g.supplierId,
+          idempotencyKey,
           items: g.items.map((it, i) => {
             const wh = g.warehouseItems[i]
             return {
@@ -126,6 +132,7 @@ export function PurchaseRequestCreateDialog({ open, onOpenChange, onSuccess }: P
           }),
         })
         results.push(res.data)
+        delete idempotencyKeysRef.current[g.supplierId]
 
         // Each supplier request and its reservations commit together.
         setGroups(prev=>prev?.filter(group=>group.supplierId!==g.supplierId)??null)

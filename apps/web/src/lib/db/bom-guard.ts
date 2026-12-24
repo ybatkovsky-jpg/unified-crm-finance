@@ -4,12 +4,16 @@ import {requireBomAccess} from '@/lib/auth/bom-access'
 export class BomAccessError extends Error {
  constructor(public response:Response){super('BOM access denied')}
 }
-export async function lockBom(tx:Prisma.TransactionClient,id:string,action:'write'|'delete'='write'){
+export async function lockBomRows(tx:Prisma.TransactionClient,id:string){
  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
  await tx.$queryRaw`SELECT id FROM "BOM" WHERE id=${id} FOR UPDATE`
  const row=await tx.bOM.findUnique({where:{id}})
  if(!row)throw new NotFoundError('Спецификация не найдена.')
  await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${row.projectId} FOR UPDATE`
+ return row
+}
+export async function lockBom(tx:Prisma.TransactionClient,id:string,action:'write'|'delete'='write'){
+ const row=await lockBomRows(tx,id)
  const denied=await requireBomAccess({bomId:id},action,tx)
  if(denied)throw new BomAccessError(denied)
  return row
