@@ -1,0 +1,1 @@
+﻿RT16: filled107 BEFORE Transaction=4 ProjectPayment=4 Invoice=0 Revenue sum=500000, unique movement index=0. After final108 identical rows 4,4,0,500000; FinanceCashDocument/Credit/Movement rows=0,0,0; unique index=1; migrate exit0.

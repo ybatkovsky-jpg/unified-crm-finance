@@ -1,0 +1,15 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_c52r8up_001600", schema "public" at "localhost:5432"
+
+108 migrations found in prisma/migrations
+
+Applying migration `20261224260000_finance_credit_lock_and_command_identity`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261224260000_finance_credit_lock_and_command_identity/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
