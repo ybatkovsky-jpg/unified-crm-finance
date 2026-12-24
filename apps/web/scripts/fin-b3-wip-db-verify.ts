@@ -941,6 +941,23 @@ async function main() {
   assert(!clRetry.replayed && clRetry.valueKopecks === 40_000n && clLotAfter.remainingQuantityMicros === 600_000n && clLotAfter.remainingValueKopecks === 60_000n && await root.costEvent.count({ where: { projectId, costClass: 'MATERIALS' } }) === clCostBefore + 1, 'WCR-18 reopened period posts B4 consumption exactly once')
   console.log('WCR18_CLOSED_PERIOD_B4_ROLLBACK_AND_REOPEN_PASS')
 
+  const avMat = await addMaterial('b4-wcr05-29', 2, 2, 200_000)
+  const avProd = await addProduction('b4-wcr05-29', { allocations: [{ part: avMat, qty: 2 }] })
+  await reserve(avProd.id, avMat, 2)
+  await issue(avProd.id, avMat, 1, `${RUN}-b4-wcr05-issue-0001`)
+  const avLot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: avProd.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  await root.$transaction(tx => warehouse.applyTransaction(avMat.stockId, { type: 'in', quantity: 1, notes: 'WCR-05/29 later receipt changes average' }, tx as any, undefined, undefined, undefined, {
+    actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr05-later-receipt-0001`, valuation: { valueKopecks: 200_000n, businessDate: now },
+  }))
+  const avBeforeReturn = await valuation(avMat.stockId)
+  assert(avBeforeReturn.quantityMicros === 2n * M && avBeforeReturn.valueKopecks === 300_000n, 'WCR-05/29 current warehouse average changed to 150000 per unit')
+  const avRet = await returnWorkshopWipToWarehouse({ productionId: avProd.id, sourceIssueMovementId: avLot.id, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr05-return-0001`, businessDate: now, reason: 'WCR-05/29 old lot return' })
+  const avAfterReturn = await valuation(avMat.stockId)
+  const avLedger = await root.inventoryValuationLedger.findFirstOrThrow({ where: { warehouseTransactionId: avRet.warehouseTransactionId } })
+  assert(avRet.valueKopecks === 100_000n && avLedger.kind === 'WIP_RETURN' && avLedger.valueDeltaKopecks === 100_000n, 'WCR-05/29 return restores original issue-lot cost100000, not current average150000')
+  assert(avAfterReturn.quantityMicros === 3n * M && avAfterReturn.valueKopecks === 400_000n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: avMat.stockId } })).quantity === 3, 'WCR-29 stock/valuation after explicit original-cost return is exact 3 units/400000')
+  console.log('WCR05_WCR29_RETURN_USES_ORIGINAL_LOT_AFTER_AVERAGE_CHANGE_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
