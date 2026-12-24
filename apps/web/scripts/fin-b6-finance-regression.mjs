@@ -3,8 +3,10 @@
  * FIN-B.6 unified finance regression on disposable PostgreSQL databases.
  * Run from apps/web after npx prisma generate:
  *   node scripts/fin-b6-finance-regression.mjs --out ../../evidence/fin-b6-logs
- * Requirements: PostgreSQL tools (psql), local DATABASE_URL with CREATEDB-capable user, .env secrets.
- * Never prints DATABASE_URL/password. Each script gets a fresh database; all temporary DBs are dropped.
+ * Requirements: PostgreSQL tools (psql), explicit FIN_B6_DATABASE_URL for a disposable test server
+ * with CREATEDB-capable user, .env secrets for app/runtime verification. The normal DATABASE_URL
+ * is never used as the runner/admin connection. Never prints URL/password. Each script gets a
+ * fresh database; only databases successfully created by this run are dropped.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -47,6 +49,10 @@ const SCRIPT_LABELS = {
 const args = process.argv.slice(2)
 const outIndex = args.indexOf('--out')
 const outDir = outIndex >= 0 ? resolve(args[outIndex + 1]) : join(WEB, '.fin-b6-logs')
+const onlyIndex = args.indexOf('--only')
+const only = onlyIndex >= 0 ? args[onlyIndex + 1] : null
+const selected = only ? SCRIPTS.filter(s => s === only) : SCRIPTS
+if (!selected.length) throw new Error('--only must name one registered finance script')
 mkdirSync(outDir, { recursive: true })
 
 // Load .env into child processes without logging any value. Existing environment wins.
@@ -58,8 +64,8 @@ for (const line of envText.split(/\r?\n/)) {
   if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1)
   process.env[m[1]] = v
 }
-if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing in apps/web/.env')
-const baseUrl = new URL(process.env.DATABASE_URL)
+if (!process.env.FIN_B6_DATABASE_URL) throw new Error('FIN_B6_DATABASE_URL is required: provide a separate disposable test-server connection (normal DATABASE_URL is never used)')
+const baseUrl = new URL(process.env.FIN_B6_DATABASE_URL)
 if (!['localhost', '127.0.0.1', '::1'].includes(baseUrl.hostname)) throw new Error('FIN-B.6 runner refuses non-local PostgreSQL host')
 const adminUrl = new URL(baseUrl); adminUrl.pathname = '/postgres'
 const psql = process.env.FIN_B6_PSQL || (process.platform === 'win32' && existsSync('D:\\CLAUDE\\tools\\pgsql\\bin\\psql.exe') ? 'D:\\CLAUDE\\tools\\pgsql\\bin\\psql.exe' : 'psql')
@@ -80,15 +86,17 @@ function urlFor(dbName) {
 }
 const results = []
 let failed = 0
-console.log(`FIN-B.6 finance regression: ${SCRIPTS.length} isolated PostgreSQL databases, output=${outDir}`)
-for (const script of SCRIPTS) {
+console.log(`FIN-B.6 finance regression: ${selected.length} isolated PostgreSQL databases, output=${outDir}`)
+for (const script of selected) {
   const name = script.replace(/\.ts$/, '')
   const db = `unified_crm_fin_b6_${stamp}_${results.length + 1}`.toLowerCase()
   const log = []
   let status = 'FAIL', detail = ''
+  let created = false
   const started = Date.now()
   try {
     sql('postgres', `CREATE DATABASE "${db}"`)
+    created = true
     const env = { ...process.env, DATABASE_URL: urlFor(db), PGVAR: name, PRCRUN: `${name}_${stamp}`, COST_RUN_ID: `b6cost-${stamp}`, BONUS_RUN_ID: `b6bonus-${stamp}`, R01_RUN_ID: `b6r01-${stamp}`, LOCK07_RUN_ID: `b6lock07-${stamp}`, B5_RUN_ID: `b6b5-${stamp}`, SESSION_COOKIE_SECURE: 'false' }
     const migrate = run(process.execPath, [prismaCli, 'migrate', 'deploy'], env)
     log.push(`$ npx prisma migrate deploy\n${migrate.stdout || ''}${migrate.stderr || ''}`)
@@ -102,7 +110,9 @@ for (const script of SCRIPTS) {
     detail = String(e?.message || e).slice(0, 240)
     failed++
   } finally {
-    try { sql('postgres', `DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`) } catch (e) { log.push(`cleanup failed: ${String(e?.message || e)}`); if (status === 'PASS') { status = 'FAIL'; failed++ } }
+    if (created) {
+      try { sql('postgres', `DROP DATABASE IF EXISTS "${db}" WITH (FORCE)`) } catch (e) { log.push(`cleanup failed: ${String(e?.message || e)}`); if (status === 'PASS') { status = 'FAIL'; failed++ } }
+    }
   }
   const ms = Date.now() - started
   const fileName = `fin-b6-${String(results.length + 1).padStart(2, '0')}-${name}.log`
