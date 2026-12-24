@@ -1,0 +1,33 @@
+FIN_C3_DB START run=_fin_c3_221942
+C3_T01_PARTIAL_PAYOUT_CREATES_ONE_LINKED_CASH_LEDGER_COMMAND_PASS
+C3_T02_FINAL_MARKPAID_SECOND_CASH_LINK_PAID_DEBT_ZERO_PASS
+C3_T13_CASH_REPORT_TWO_PAYOUTS_ONE_ACCRUAL_PROFIT_UNCHANGED_PASS
+C3_T03_REPLAY_SAME_CASH_CHANGED_PAYLOAD_CONFLICT_PASS
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-liability.ts:109:26
+
+  106   },
+  107 })
+  108 const cashTransactionId = randomUUID()
+→ 109 await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C3_T04_MISSING_CATEGORY_CLOSED_PERIOD_FULL_ROLLBACK_PASS
+C3_T12_REPLAY_AFTER_REVOKED_AUTH_DENIED_RESTORED_REPLAY_SAME_PASS
+C3_T06_CONCURRENT_PAYOUTS_SINGLE_CASH_AND_LEDGER_PASS
+C3_T09_LINKED_CASH_TRANSACTION_UPDATE_DELETE_DENIED_PASS
+C3_T05_CASH_LINK_UNIQUE_AND_NEW_NULL_SETTLE_DENIED_PASS
+prisma:error 
+Invalid `tx.performerLiabilityLedger.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-liability.ts:117:39
+
+  114     updatedAt: now,
+  115   },
+  116 })
+→ 117 await tx.performerLiabilityLedger.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "INJECT_C3_AFTER_CASH", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C3_T10_FAILURE_AFTER_CASH_CREATION_FULL_ROLLBACK_PASS
+C3_T08_DB_REJECTS_CASH_LEDGER_AMOUNT_PROJECT_PERIOD_MISMATCH_PASS
+FIN_C3_DB CORE PASS (T01-T10,T12-T13; T11 upgrade103-104 separate)
