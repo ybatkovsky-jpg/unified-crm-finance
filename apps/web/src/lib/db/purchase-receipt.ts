@@ -8,6 +8,7 @@ import { lockProjectBomForUpdate } from './purchase-demand'
 import { createHash } from 'node:crypto'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { microsToQuantity } from './warehouse'
+import { initializeInventoryValuation } from './inventory-valuation'
 
 export class ReceiptForbiddenError extends Error {}
 
@@ -124,7 +125,9 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     if(matches.length>1)throw new ConflictError('Неоднозначная складская карточка: уточните наименование и артикул.')
     let stock=matches[0]
     if(stock&&(stock.unit!==part.unit||(stock.article&&part.article&&stock.article!==part.article)))throw new ConflictError('Складская карточка не соответствует единице или артикулу.')
+    const createdStock=!stock
     if(!stock)stock=await warehouse.create({name:part.name,article:part.article,category:part.category,unit:part.unit},tx)
+    if(createdStock)await initializeInventoryValuation(tx,{warehouseItemId:stock.id,actorId:actor.id,entryKey:`purchase-receipt-opening:${requestKey}`,quantityMicros:0n,valueKopecks:0n,businessDate:at})
     const classification=await tx.inventoryValuation.findUnique({where:{warehouseItemId:stock.id},select:{status:true}})
     if(classification?.status==='ACTIVE'){
       const applied=await warehouse.applyTransaction(stock.id,{type:'in',quantity:microsToQuantity(Number(quantityMicros)),bomItemId:item.bomItemId,notes:`Частичная приёмка по PR ${item.PurchaseRequest.number}`},tx,at,{projectId,unitCost:null,purchaseRequestItemId:id},undefined,{actorId:actor.id,idempotencyKey:requestKey,valuation:{entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at}})
