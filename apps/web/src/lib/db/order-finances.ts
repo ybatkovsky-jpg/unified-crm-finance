@@ -43,7 +43,9 @@ export async function getOrderFinances(projectId: string, db: Pick<Prisma.Transa
   const receipts = operations.filter(operation => operation.type === 'income')
   const { contract: contractAmount, received, outstanding: receivable, overpayment } = receivableBalance(project.contractAmount, receipts)
   const spent = sumKopecks(operations.filter(operation => operation.type === 'expense'), operation => nonNegativeKopecks(operation.amount))
-  const invoiceBalances = project.Invoice.map(invoice => ({ invoice, balance: supplierBalance(invoice) }))
+  const offsetRows = (prisma as any).financeCreditMovement?.groupBy ? await (prisma as any).financeCreditMovement.groupBy({ by: ['targetInvoiceId'], where: { targetInvoiceId: { in: project.Invoice.map(i => i.id) }, targetType: 'INVOICE', kind: 'OFFSET' }, _sum: { amountKopecks: true } }) : []
+  const offsetByInvoice = new Map<string, bigint>(offsetRows.map((r: any) => [r.targetInvoiceId, r._sum.amountKopecks ?? 0n]))
+  const invoiceBalances = project.Invoice.map(invoice => ({ invoice, balance: supplierBalance({ ...invoice, offsetKopecks: offsetByInvoice.get(invoice.id) ?? 0n }) }))
   const bills = invoiceBalances.filter(({ balance }) => balance.outstanding > 0n).map(({ invoice, balance }) => ({
     id: invoice.id, number: invoice.number, partner: invoice.Counterparty.name,
     dueDate: invoice.dueDate, outstanding: balance.outstanding,
