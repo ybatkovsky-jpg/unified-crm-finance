@@ -1160,6 +1160,37 @@ async function main() {
   assert(await root.warehouseTransaction.count({ where: { warehouseItemId: t02mat.stockId, type: 'in' } }) === 3, 'T02 exactly three IN movements (initial stock, purchase, return) no duplicates')
   console.log('FINALT02_CONCURRENT_PURCHASE_RECEIPT_AND_WIP_RETURN_PASS')
 
+  // FINAL-T03: concurrent consumption (10000 to a draft-act allocation) and signing; both orders end COGS10000/WIP0, no double.
+  const runT03 = async (tag: string, signFirst: boolean) => {
+    const act = await acceptanceActs.createAdditional(projectId, `${RUN}-b4-t03-${tag}-act`, {}, actor)
+    const ob = await financeRecognition.createObligation(projectId, { code: `OB-B4-T03-${tag}-${RUN}`, amountKopecks: '10000' }, actor)
+    const alloc = await financeRecognition.createAllocation(projectId, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '10000' }, actor)
+    const item = await addMaterial(`b4-t03-${tag}`, 1, 1, 10_000)
+    const prod = await addProduction(`b4-t03-${tag}`, { allocations: [{ part: item, qty: 1 }] })
+    await reserve(prod.id, item, 1)
+    await issue(prod.id, item, 1, `${RUN}-b4-t03-${tag}-issue-0001`)
+    const lot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+    const consumeP = () => consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: prod.id, sourceIssueMovementId: lot.id, allocationId: alloc.id, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b4-t03-${tag}-consume-0001`, businessDate: now })
+    const signP = () => acceptanceActs.sign(act.data.id, {}, actor)
+    let results: PromiseSettledResult<any>[]
+    if (signFirst) { const s = signP(); await new Promise(r => setTimeout(r, 20)); results = await Promise.allSettled([s, consumeP()]) }
+    else { const c = consumeP(); await new Promise(r => setTimeout(r, 20)); results = await Promise.allSettled([c, signP()]) }
+    assert(results.every(r => r.status === 'fulfilled'), `T03 ${tag} concurrent consumption/sign both settle fulfilled (${results.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
+    const cval = (results[signFirst ? 1 : 0] as PromiseFulfilledResult<any>).value
+    const recs = await root.costRecognition.findMany({ where: { costEventId: cval.costEventId } })
+    const cogs = recs.filter(r => r.location === 'COGS').reduce((s, r) => s + r.amountKopecks, 0n)
+    const wip = recs.filter(r => r.location === 'WIP').reduce((s, r) => s + r.amountKopecks, 0n)
+    assert(cogs === 10_000n && wip === 0n, `T03 ${tag} final COGS10000/WIP0 no double (COGS${cogs}, WIP${wip})`)
+    return { recs, tag }
+  }
+  const t03first = await runT03('first', false)
+  console.log(`WCR-T03_CONCURRENT_CONSUME_SIGN_ORDER_A_PASS recognitions=${t03first.recs.length}`)
+  const t03second = await runT03('second', true)
+  console.log(`WCR-T03_CONCURRENT_CONSUME_SIGN_ORDER_B recognitions=${t03second.recs.length}`)
+  assert(t03first.recs.some(r => r.entryType === 'ORIGINAL' && r.location === 'WIP') || t03first.recs.some(r => r.location === 'WIP' && r.amountKopecks < 0n), 'T03 first scenario recorded consumption-to-release or direct COGS path')
+  assert(t03second.recs.length > 0 && t03second.recs.filter(r => r.location === 'COGS').reduce((s, r) => s + r.amountKopecks, 0n) === 10_000n, 'T03 second scenario ends COGS10000 exactly once')
+  console.log('FINALT03_CONCURRENT_CONSUMPTION_ACT_SIGN_BOTH_ORDERS_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
