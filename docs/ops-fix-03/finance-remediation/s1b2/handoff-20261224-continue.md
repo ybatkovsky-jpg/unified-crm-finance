@@ -1,6 +1,6 @@
-# Continue — CRM finance: FIN‑B.3 CLOSED; FIN‑B.4 design CONDITIONAL APPROVE, revised design awaiting confirmation
+# Continue — CRM finance: FIN‑B.3 CLOSED; FIN‑B.4 design APPROVED / implementation GO — start migration99
 
-**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.3 CLOSED (FINAL APPROVE на `938bec62...`). FIN‑B.4 design получил CONDITIONAL APPROVE и обязательные B4-D01..D06; они внесены в design doc, ждём подтверждения перед migration99/runtime.
+**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.3 CLOSED (FINAL APPROVE `938bec62...`). FIN‑B.4 design получил FINAL DESIGN APPROVE / IMPLEMENTATION GO на revised design `54f11aae...`; следующий шаг — B4.1 migration99, затем B4.2–B4.6 без повторного согласования архитектуры.
 
 ## Где мы
 
@@ -36,7 +36,8 @@
 - Vera design review: `fin-b4-wip/vera-design-review-conditional-approve-20261224.md` — architecture accepted with mandatory clarifications B4-D01..D06 and WCR-27..37; implementation allowed after revised design includes them.
 - Revised design already incorporates: separate WIP_RETURN; mandatory source lot/FIFO; unallocated production costs allowed without act (no auto-select act); cost/location rules; SCRAP/WRITE_OFF mandatory reason/approver; manual recordCost forbidden for automatic sources with DB 1:1 integrity; fresh auth + all financial commands claimed before domain locks + deterministic lot lock order.
 - Evidence commit `57dd3812` contains initial design; next evidence commit records conditional approval + revised design. Runtime `wip/fin-b4-consumption-returns` still at accepted `938bec62` with NO B4 code/migration99.
-- Next: send revised-design confirmation note to Vera and wait for implementation GO; only then start B4.1 migration99.
+- Revised design accepted: `fin-b4-wip/vera-final-design-approve-54f11aae.md` — FIN-B.4 FINAL DESIGN APPROVE / IMPLEMENTATION GO; all B4-D01..D06 and WCR01..37 approved. Vera explicitly: «Все шесть обязательных уточнений приняты. Разрешаю реализацию FIN-B.4, начиная с migration99.»
+- Next: implement B4.1 migration99/schema/DB invariants on branch `wip/fin-b4-consumption-returns`; after successful B4.1 present exact SHA/diff, prisma validate/generate, fresh PG99, filled upgrade98→99, existing ISSUE preservation, negative integrity tests, tsc + full Vitest. Then continue B4.2–B4.6 without new architecture approval unless model changes.
 
 ## FIN‑B.2 — что закрыто и где evidence
 
