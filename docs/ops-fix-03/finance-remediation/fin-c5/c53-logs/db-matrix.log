@@ -1,0 +1,25 @@
+FIN_C53 START fin_c53_003935
+C53_T01_ORDINARY_PARTIAL_PASS
+C53_T02_FULL_PAYMENT_PASS
+C53_T03_OVERPAYMENT_SPLIT_PASS
+C53_T08_REPLAY_AND_CHANGED_PAYLOAD_PASS
+C53_T11_NO_PNL_MUTATION_PASS
+C53_T04_UNALLOCATED_IN_CONTRACT_ADVANCE_PASS
+C53_T05_OFFSET_NO_CASH_PASS
+C53_T06_DIRECT_AFTER_OFFSET_AND_CAPACITY_PASS
+C53_T09_REVOKED_AUTHORITY_PASS
+C53_T07_CONCURRENT_DIRECT_AND_OFFSET_PASS
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:206:46
+
+  203 const category=await tx.category.findFirst({where:{type:'income',isActive:true},orderBy:[{order:'asc'},{id:'asc'}],select:{id:true}});
+  204 if(!category)throw new ConflictError('Нет активной доходной категории.');
+  205 await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'CLIENT_RECEIPT',actorId:fresh.id,scopeKind:'PROJECT',scopeId:stage.projectId,projectId:stage.projectId,requestHash}});
+→ 206 const transaction=await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C53_T10_CLOSED_PERIOD_FULL_ROLLBACK_PASS
+C53_T12_LEGACY_PAYMENT_COMPATIBLE_NO_RECLASSIFICATION_PASS
+C53_T13_OFFSET_NO_REPEATED_BONUS_ACCRUAL_PASS
+FIN_C53_DB PASS
