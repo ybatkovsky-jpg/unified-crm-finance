@@ -78,6 +78,9 @@ export class FinanceCostRepository {
   async recordCost(projectId: string, rawIdempotencyKey: unknown, value: unknown, actor: Actor) {
     const idempotencyKey = parseFinanceIdempotencyKey(rawIdempotencyKey)
     const data = parseCostInput(value)
+    if (data.sourceType === 'MATERIAL_CONSUMPTION' || data.sourceType === 'SCRAP' || (data.sourceType as string) === 'WORKSHOP_WRITE_OFF') {
+      throw new ConflictError('Автоматические материальные затраты проводятся только через FIN-B.4 WorkshopWipMovement.')
+    }
     try {
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Tx

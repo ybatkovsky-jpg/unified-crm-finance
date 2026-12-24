@@ -42,7 +42,7 @@ async function main() {
   })
 
   await check('COST-01 draft act records positive MATERIALS CostEvent + WIP CostRecognition in one POSTED command', async () => {
-    const r = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
+    const r = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
     assert(!r.replayed && r.data.event.amountKopecks === '9000000' && r.data.event.entryType === 'ORIGINAL', 'event serialized positive original')
     assert(r.data.recognitions.length === 1 && r.data.recognitions[0].location === 'WIP' && r.data.recognitions[0].amountKopecks === '9000000', 'WIP recognition positive')
     assert(r.data.recognitions[0].entryType === 'ORIGINAL' && r.data.recognitions[0].revenueRecognitionId === null, 'original before act')
@@ -53,10 +53,10 @@ async function main() {
   })
 
   await check('COST-02 same idempotency key/hash replays same event, changed hash rejected', async () => {
-    const replay = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
+    const replay = await financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED', sourceId: 'material-001', amountKopecks: '9000000' }, actor)
     assert(replay.replayed && replay.data.event.id === materialId, 'same event replay')
     assert(await root.costEvent.count({ where: { projectId: p } }) === 1, 'one cost event row')
-    await reject('COST-02 changed amount under same key rejected', () => financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000001' }, actor), 'Ключ идемпотентности уже использован')
+    await reject('COST-02 changed amount under same key rejected', () => financeCost.recordCost(p, m1key, { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED', sourceId: 'material-001', amountKopecks: '9000001' }, actor), 'Ключ идемпотентности уже использован')
     return 'replay same id; changed payload conflict'
   })
 
@@ -81,7 +81,7 @@ async function main() {
     return 'pre-sign MATERIALS WIP9000000 → sign releases WIP−9000000/COGS+9000000 → post-sign DELIVERY COGS+1500000; WIP0/COGS10500000'
   })
 
-  await reject('COST-04 duplicate original source with new key rejected by natural uniqueness', () => financeCost.recordCost(p, key('DUP'), { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'MATERIAL_CONSUMPTION', sourceId: 'material-001', amountKopecks: '9000000' }, actor), 'Источник затрат уже проведён')
+    await reject('COST-04 duplicate original source with new key rejected by natural uniqueness', () => financeCost.recordCost(p, key('DUP'), { allocationId: al.id, costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED', sourceId: 'material-001', amountKopecks: '9000000' }, actor), 'Источник затрат уже проведён')
 
   await check('COST-05 after rejected duplicates database has exactly two events/recognitions', async () => {
     assert(await root.costEvent.count({ where: { projectId: p } }) === 2, 'events2')
