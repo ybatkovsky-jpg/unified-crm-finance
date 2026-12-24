@@ -1,6 +1,6 @@
-﻿# FIN-B.2 partial procurement receipts — WIP status round168
+# FIN-B.2 partial procurement receipts — WIP status round180
 
-Runtime wip/fin-b2-procurement HEAD10fd9cb5 (test-only later commits may exist), based on accepted FIN-B.1 candidate202e8f22. FIN-A/FIN-B.1 CLOSED. B2 still HOLD/not submitted for acceptance.
+Runtime `wip/fin-b2-procurement` HEAD **`c0a0004f`** (`27520248` core engine + `c0a0004f` DELIVERY/invoice integration), based on accepted FIN-B.1 candidate `202e8f22`. FIN-A/FIN-B.1 CLOSED. B2 **WIP — submitted for Vera review, not APPROVED**.
 
 Done WIP: schema PurchaseItemReceipt + cumulative fields/status; migration95 plus migration96 OPENING0 fix; pure document-value allocation helper; direct receivePurchaseItemPartial service with FinancialCommand claim/replay retry P2002, over-receipt/status; API route requires Idempotency-Key/body qty/value; realPG fresh96 basic PRC01-10,14,16,17 pass incl concurrent identical key retry and concurrent over-receipt; full Vitest141 files/1710 tests pass; build exit0; filled94→95 upgrade PASS earlier.
 Not done: DELIVERY/invoice integration and double receipt protection; multi-line rollback; PRC15 supplier payment invariance; DB rounding distribution; LEGACY with prior reject; two receipts one tx; preclaim valuation before domain locks; HTTP route integration test; final full review. No main/fix/prod/deploy touched.
@@ -10,3 +10,10 @@ Not done: DELIVERY/invoice integration and double receipt protection; multi-line
 
 ## Round176-179 preclaim before domain locks for existing active stock
 - Runtime b5b02c7d: warehouse accepts valuation preclaim + deterministic warehouseValuedTransactionId; purchase service pre-reads existing active stock and preclaims valuation RECEIPT before domain locks, verifies scope after locks. RealPG fresh96 full suite PASS. Full Vitest1710 pass, build0, tsc0. NEW-CARD path still initializes OPENING/claims after domain locks; full prepare/post and DELIVERY/PRC15/18/21 pending.
+
+## Round180 — core prepare/post, new-card early preclaims, DELIVERY/invoice, remaining PRCs
+- Runtime **`27520248`**: `preparePurchaseReceiptBatch` / `postPurchaseItemReceiptInTx` split; existing ACTIVE receipts and new-card OPENING0+RECEIPT valuation claims all happen before BOM/Request/Item locks. New-card id is deterministic from normalized article (fallback unique request-item id); posting revalidates and retries snapshot races. Same-transaction two receipts for one item supported. Legacy `receivePurchaseItem` now always fails closed.
+- Runtime **`c0a0004f`** (HEAD): linked invoice deliveries use the shared receipt journal, support partial/multiple invoices, actual confirmed-line Decimal value, multi-line rollback, opposite DIRECT/DELIVERY exclusion; request becomes partial/closed. Route unit tests added (8) and legacy test replaced.
+- Evidence: `lev-fin-b2-round180-report-20261224.md`, `realpg-partial-final-20261224.log` PASS, `realpg-delivery-prc-final-20261224.log` FIN_B2_DELIVERY PASS, `vitest-full-final-20261224.log` 142 files/1710 tests pass, `next-build-final-20261224.log` exit0, `tsc-final-20261224.log` exit0. No migration added.
+- Covered in round180 realPG: PRC-15/INV-25 payment valuation invariance, confirmed value rounding (1.10→110; 0.333333×1.00→33 kopecks), PRC-21 same-tx receipts, concurrent DIRECT/DELIVERY, ownership-revoked replay, early new-card preclaim-before-card. Not yet Vera-reviewed.
+- Reviewer notes: payment path exercised at DB/approval core, not live HTTP POST; Delivery schema still has no per-line delivered quantity so one invoice line is received in full by its one Delivery (partial invoice relative to request is supported).

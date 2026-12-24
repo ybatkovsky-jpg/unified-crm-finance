@@ -1,70 +1,62 @@
-# Continue — CRM finance: FIN‑B.2 partial procurement receipts (WIP)
+# Continue — CRM finance: FIN‑B.2 valued procurement receipts (WIP, submitted for Vera review)
 
-**Обновлено:** 2026‑12‑24, Asia/Vladivostok. Handoff после длинной автономной сессии; предыдущее содержимое `continue.md` (Google Calendar, декабрь 19) устарело.
+**Обновлено:** 2026-12-24, Asia/Vladivostok. Предыдущий хэндоф с `preparePurchaseReceipt` / DELIVERY / оставшимися PRC как «следующими действиями» выполнен; ниже актуальное состояние.
 
 ## Где мы
 
-- Рабочий репозиторий: `unified-crm-finance`, ветка **`wip/fin-b2-procurement`**, последний runtime HEAD **`b5b02c7d`** (запушена).
-- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**, HEAD **`09d2efb0`**.
-- **FIN‑A — CLOSED.** Замороженный тег `candidate/fin-a-20261224` → `0a39e269e3f3e30b69c5addc07a53db0b70b2c50`.
-- **FIN‑B.1 — CLOSED, FINAL APPROVE Веры.** Замороженный тег `candidate/fin-b1-20261224` → `202e8f222f37d64d89baaf10c656fe783b8417bb`, база миграций 94. Evidence: `e8471dc9`, файл `docs/ops-fix-03/finance-remediation/s1b2/fin-b1-inventory-valuation/vera-final-approval-fin-b1-round156.md`.
-- **FIN‑B.2 — WIP, не сдан.** Вера дала GO на B2 и промежуточное ревью (не APPROVE). FIN‑B.3–B.6 — WAITING/HOLD.
-- `main`, fix/production/deploy не тронуты. Production deploy — только отдельное решение владельца. Финальная консолидация в main и план по кванту — только после всего финансового плана и зелёной финальной регрессии.
+- Рабочий репозиторий: `unified-crm-finance`, ветка **`wip/fin-b2-procurement`**, runtime HEAD **`c0a0004f`** (`c0a0004fd7a31c7f6d7661b93f2f23811d25e5e4`).
+  - `27520248` — core: prepare/post, early new-card OPENING+RECEIPT preclaims, retry, legacy fail-closed.
+  - `c0a0004f` — DELIVERY/invoice integration, partial/multiple invoices, PRC tests/docs.
+- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. Новые артефакты — в `docs/ops-fix-03/finance-remediation/s1b2/fin-b2-partial-procurement/` (`lev-fin-b2-round180-report-20261224.md`, финальные логи).
+- **FIN‑A — CLOSED.** `candidate/fin-a-20261224` → `0a39e269e3f3e30b69c5addc07a53db0b70b2c50`.
+- **FIN‑B.1 — CLOSED, FINAL APPROVE Веры.** `candidate/fin-b1-20261224` → `202e8f222f37d64d89baaf10c656fe783b8417bb`.
+- **FIN‑B.2 — WIP, отправлен Вере на ревью, её APPROVE ещё НЕТ.** FIN‑B.3–B.6 не начинать до APPROVE. `main`, production, deploy, merge/rebase не тронуты. Финальная консолидация в main — только после всего финансового плана и зелёной финальной регрессии.
 
-## Что уже работает в FIN‑B.2
+## Что реализовано в FIN‑B.2
 
-- Migration95 `20261224120000_purchase_partial_receipt_foundation`: `PurchaseItemReceipt` (immutable journal), у `PurchaseRequestItem` поля `receivedQuantityMicros BigInt`, `receivedValueKopecks BigInt`, `receiptAccountingStatus LEGACY|ACTIVE`; `WarehouseTransaction.purchaseRequestItemId` больше не unique. CHECK/append-only/period/deferred totals/status/over-receipt triggers.
-- Migration96 `20261224123000_inventory_opening_zero_fix`: разрешён явный `OPENING 0/0` для активации новой пустой складской карточки.
-- `apps/web/src/lib/finance/purchase-receipt-cost.ts` — pure cumulative allocation фактической стоимости документа (33/34/33 и остаток); unit tests 2 PASS.
-- `apps/web/src/lib/db/purchase-receipt.ts`:
-  - `receivePurchaseItemPartial(id,{requestKey,quantityMicros,valueKopecks,businessDate?,sourceDocumentRef?},actor)` — DIRECT частичная приёмка; FinancialCommand claim/replay + retry P2002; procurement advisory lock; ownership; LEGACY‑guard; unrelated delivery guard; strict quantity; фактическая стоимость; атомарный warehouse.applyTransaction + valuation + PurchaseItemReceipt + totals/status.
-  - Для существующей ACTIVE‑карточки valuation preclaim уже выполняется ДО Project/BOM/Request/Item locks через `preclaimInventoryMovement` и детерминированный `warehouseValuedTransactionId`; после блокировок scope проверяется.
-  - Для новой пустой карточки автоматически делается `OPENING 0/0` + RECEIPT, но пока **после доменных блокировок** (незакрытый P0).
-- `apps/web/src/lib/db/inventory-valuation.ts`: B1 сервис OPENING/RECEIPT/ISSUE + `preclaimInventoryMovement`; `warehouse.ts` принимает `context.valuation.preclaim`.
-- API `PATCH /api/purchase-requests/items/[id]/receive` теперь требует заголовок `Idempotency-Key` и JSON `{quantityMicros:"...", valueKopecks:"...", businessDate?, sourceDocumentRef?}`; старый запрос без тела больше не принимает остаток. Legacy‑функция `receivePurchaseItem` ещё лежит в коде для внутренних тестов, но маршрут её не использует — проверить отсутствие иных обходных путей.
+- Миграции 95 (`PurchaseItemReceipt`, cumulative fields, LEGACY/ACTIVE, CHECK/append-only/period/deferred totals/status/over-receipt) и 96 (явный `OPENING 0/0`). **Новых миграций в раунде 180 нет.**
+- `purchase-receipt.ts`:
+  - `preparePurchaseReceiptBatch` / `preparePurchaseReceipt` + `postPurchaseItemReceiptInTx` — одна транзакция, общий путь для DIRECT и DELIVERY.
+  - Подготовка: U-authorization read → F3 shared financial advisory → claim `PURCHASE_ITEM_RECEIPT` → procurement advisory `19261216,401` → valuation preclaims. Все C4 preclaims до Project/BOM/Request/Item locks.
+  - Существующая ACTIVE-карточка: early preclaim valuation RECEIPT.
+  - Новая карточка: детерминированный id (`purchase-receipt-stock-…`) из нормализованного уникального article (fallback — id позиции заявки, если article нет); early preclaim `INVENTORY_OPENING` 0/0 и `INVENTORY_RECEIPT` до создания `WarehouseItem`. После блокировок карточка создаётся с этим id, valuation инициализируется из preclaim.
+  - После блокировок — revalidation owner/stock/valuation/legacy/historical delivery/invoice/opposite source; race → `ReceiptPreparationRaceError`, whole-tx retry; P2002 тоже retry (4 попытки).
+  - `receivePurchaseItemsInTx` — многолинейная приёмка в одной транзакции; две приёмки одной позиции в одной транзакции (PRC‑21) работают, включая новую карточку (один OPENING + два RECEIPT ledger).
+  - Legacy `receivePurchaseItem` теперь всегда бросает `ConflictError` («Легаси-приёмка отключена…»), обходного пути нет; route использует только `receivePurchaseItemPartial`.
+- `inventory-valuation.ts`: `preclaimInventoryOpening`, `initializeInventoryValuation(..., {preclaim})`; `InventoryPreclaim` поддерживает OPENING/RECEIPT/ISSUE. `warehouse.ts`: `warehouse.create` принимает стабильный `id`.
+- API `PATCH /api/purchase-requests/items/[id]/receive` требует `Idempotency-Key` и JSON строковые `quantityMicros`/`valueKopecks`; DIRECT-путь без тела больше не принимает остаток. Добавлен Vitest route test (8 тестов).
+- `invoices.ts`: связанный счёт теперь может покрывать часть неполученного остатка заявки; допускаются несколько одобренных счетов на заявку (раньше второй блокировался). Проверки matching/approve/recomputeStatus используют `quantity <= remaining` и явные BOMItem связи.
+- `deliveries.ts`: `transitionStatus('delivered')` для связанного счёта:
+  - до BOM/Delivery/Project/Invoice locks — prepare preclaims по строкам счёта;
+  - затем lock BOM → Delivery → Project → Invoice → `postPurchaseItemReceiptInTx` (BOM reentrant → PurchaseRequest → Item → stock/valuation);
+  - `PurchaseItemReceipt.sourceKind='DELIVERY'`, `deliveryId`, `invoiceLineId`, складское движение/ledger связаны; двойной приход DIRECT+DELIVERY блокируется, multi-line падение откатывает всё, request становится `partial`/`closed`;
+  - фактическая стоимость строки — `InvoiceItem.totalPrice` если задан, иначе half-up округление `priceKopecks * quantityMicros / 1e6`; используется `allocateDocumentReceiptValue`.
 
-## Проверки (фактические)
+## Проверки (свежие, на runtime HEAD `c0a0004f`)
 
-- Real‑PG fresh DB, все 96 миграций: `apps/web/scripts/fin-b2-partial-receipt-db-verify.ts`, `FIN_B2_PARTIAL_DIRECT PASS`. Покрыто: 40/35/25 ед., факт. стоимость 2 080 000/1 890 000/1 230 000 коп., итог 100 ед./5 200 000 коп.; статусы partial→partial→received; valuation 100/5 200 000; identical replay; changed replay reject; sequential over‑receipt; concurrent same‑key retry (оба fulfilled, одна приёмка); concurrent 35+35 при остатке 60 (один проходит, второй reject); closed period rollback + reopen; immutable UPDATE; уменьшение заказа ниже принятого; LEGACY с prior receipt reject; новая карточка auto OPENING0+RECEIPT.
-- Filled upgrade 94→95 PASS (seed counts preserved). Fresh DB95 deploy PASS; после migration96 fresh DB96 сценарий PASS.
-- Полный Vitest после preclaim refactor: **141 files passed / 7 skipped, 1710 tests passed / 10 skipped / 0 failed** (`b5b02c7d`). `tsc --noEmit` exit0. `next build` exit0 после preclaim refactor. После тестовых правок скриптов tsc/build не перезапускались, но скрипты выполнялись.
-- Лог последнего real‑PG прогона лежит в evidence `docs/ops-fix-03/finance-remediation/s1b2/fin-b2-partial-procurement/realpg-preclaim-before-domains-existing-stock.log`.
+- `npx tsc --noEmit` (в `apps/web`) — exit 0, диагностик нет.
+- `npx vitest run` — **142 files passed / 7 skipped, 1710 tests passed / 10 skipped / 0 failed**.
+- `npx next build` — exit 0; после билда `git checkout -- apps/web/next-env.d.ts` (сделано). `npm run build` не существует.
+- Fresh PostgreSQL (96 миграций, временные `unified_crm_fin_*`, после теста БД удалена, роль `crm_finance_runtime` удалена):
+  - `apps/web/scripts/fin-b2-partial-receipt-db-verify.ts` → `FIN_B2_PARTIAL_DIRECT PASS` (лог evidence `realpg-partial-final-20261224.log`).
+  - `apps/web/scripts/fin-b2-delivery-db-verify.ts` → `FIN_B2_DELIVERY PASS` (лог `realpg-delivery-prc-final-20261224.log`).
+- Delivery/PRC script покрывает: две частичные invoice/delivery-волны по двум позициям; накопленные qty/value; partial→closed; несколько счетов; reverse double receipt (DIRECT→DELIVERY reject, DIRECT blocked when invoice linked); multi-line rollback (вторая строка LEGACY с prior) без остатка receipt/FinancialCommand/stock; PRC‑15/INV‑25 оплата поставщику (approval service + Invoice lock + Transaction + syncInvoiceCashflow + paidAt) не меняет InventoryValuation/ledger/receipt journal; округление totalPrice 1.10→110 коп. и fallback 0.333333×1.00 ₽→33 коп.; PRC‑21 две приёмки одной позиции в одной tx (новый склад, OPENING0+2 RECEIPT); concurrent DIRECT+DELIVERY (DIRECT reject, DELIVERY succeed, одна запись); ownership-revoked replay reject; prepare-only показывает early claims до создания WarehouseItem и откатывается без остатка.
+- HTTP PATCH test: 401, обязательный Idempotency‑Key, строгие BigInt-строки, точные аргументы сервиса, 403 mapping. Полный live Next-server HTTP smoke не запускался.
+- PRC‑15 проверен на DB payment core (approval service + фактические payment Transaction/paidAt/cashflow), не через live HTTP POST с cookie.
 
-## Следующее конкретное действие
+## Замечания для ревью Веры / открытые вопросы
 
-1. Дочитать/освежить промежуточное ревью Веры (сохранено в переписке; кратко — ниже). Не переписывать migration95/96; при необходимости новых DB‑ограничений — только migration97.
-2. Закрыть **главный оставшийся P0**: полный `preparePurchaseReceipt(tx,input,actor)` + `postPurchaseItemReceiptInTx(tx,prepared)` внутри одной транзакции:
-   - до доменных блокировок предварительно определить/прочитать складскую карточку;
-   - для новой карточки заранее определить стабильный ID (по уникальному бизнес‑ключу, не случайный временный);
-   - заявить PurchaseReceipt command, procurement advisory lock, **OPENING и valuation RECEIPT preclaim** до Project/BOM/Request/Item locks;
-   - после блокировок повторно проверить карточку/данные; при гонке откатить и повторить подготовку;
-   - `warehouse.applyTransaction` уже умеет принимать готовый valuation preclaim — использовать это и для новой карточки.
-   - Ветка новой карточки сейчас auto OPENING+RECEIPT после locks; её нужно перевести на ранний preclaim.
-3. Затем подключить DELIVERY/invoice (`deliveries.ts`, `updateWarehouseFromInvoice`) к тому же внутреннему сервису: запрет двойного прихода DIRECT+DELIVERY, частичные строки, multi‑line rollback, факт. стоимость из подтверждённой строки счёта и корректное распределение остатка копеек (pure helper уже есть).
-4. Добавить оставшиеся PRC: PRC‑15/INV‑25 реальная оплата поставщику не меняет InventoryValuation; DB‑округление распределения фактической стоимости; две приёмки одной позиции в одной транзакции (PRC‑21); HTTP-тест нового маршрута; проверка, что старый `receivePurchaseItem` недоступен в обход журнала; конкурентный DIRECT/DELIVERY; отзыв прав перед replay.
-5. После этого — целевые real‑PG, полный Vitest, tsc, build, evidence и отправить FIN‑B.2 Вере на ревью. До её APPROVE B3 не начинать.
-
-## P0/замечания Веры из промежуточного ревью (round170)
-
-- Уже исправлено в `e7c6dba5`: B2‑P0‑01 replay должен проверять актуальные права/ownership; B2‑P0‑02 procurement advisory lock `19261216,401`; B2‑P0‑03 контекст warehouse.applyTransaction projectId/purchaseRequestItemId; B2‑P0‑04 проверка исторического несвязанного delivery‑прихода; B2‑P0‑05 строгая точность micros/quantity. Ещё позже: auto OPENING0 для новой карточки (`11d1f039`), тест (`6ac3ea64`), ранний preclaim существующей ACTIVE‑карточки (`b5b02c7d`).
-- Осталось: структурный `preparePurchaseReceipt` + `postPurchaseItemReceiptInTx` и ранний preclaim для **ветки новой карточки** (OPENING + valuation RECEIPT), см. выше.
-- Вера требует порядок: U0/U1 авторизация → F3 financial advisory → C4 preclaim всех команд → P8 Project → E9 Invoice → E10 PurchaseRequest → E11 PurchaseRequestItem → E12 WarehouseItem → E13 InventoryValuation → ledger; однотипные записи в стабильном порядке ID. Исключение FIN‑A P8→C4 на B2 не распространять.
-- Старый legacy `receivePurchaseItem` проверить на альтернативные обходные маршруты.
+- Главный P0 прошлого хэндофа закрыт структурно: prepare/post + early preclaim новой карточки.
+- `Delivery.invoiceId` в схеме unique, у Delivery нет построчных количеств. В этом раунде «частичные строки» = строка подтверждённого счёта покрывает часть остатка заявки; несколько частичных счетов/доставок идут последовательно. Одна строка счёта принимается целиком одним Delivery. Если Вера ожидает несколько DELIVERY на одну строку счёта с последовательным распределением остатка копеек — нужен отдельный line-quantity дизайн/миграция, сейчас не реализовано.
+- Если Вера потребует настоящий HTTP payment smoke или доработки — делать после её ревью; B3+ не начинать.
 
 ## Полезные команды/ловушки
 
-- Не печатать и не коммитить `.env`, `AUTH_SECRET`, `DATABASE_URL` с паролем. Для проверок читать URL из `apps/web/.env` программно, создавать только временные БД `unified_crm_fin_*`, не трогать `unified_crm`.
-- После `next build` вернуть `apps/web/next-env.d.ts` (`git checkout -- apps/web/next-env.d.ts`), иначе грязный tracked diff.
-- Не путать evidence worktree с runtime. Runtime repo: `D:\CLAUDE\Project\unified-crm-finance`. Evidence worktree: `.crm-monitor\wt-opsfix03g-evidence`.
-- Известные untracked preexisting runtime files: `apps/web/.next-vera-check/`, этот `continue.md`, `start-prod.bat` — не коммитить.
-- Запуск проверки: из `apps/web` создавать fresh temp PostgreSQL, `npx prisma migrate deploy` с env DATABASE_URL, затем `npx tsx scripts/fin-b2-partial-receipt-db-verify.ts` с `PRCRUN=...`; в конце drop DB/role `crm_finance_runtime`. Для `npx tsc --noEmit`/vitest/build рабочая директория обязательно `apps/web`.
-- Реальные ожидаемые ошибки Prisma в логах (P2002 на конкурентном FinancialCommand и `CRM_PERIOD_CLOSED` при тесте closed period) нормальны; смотреть exit code и `FIN_B2_PARTIAL_DIRECT PASS`.
-- Вера имеет доступ к тому же ChatGPT-чату; локальные тесты она не запускает. В этой сессии её лимит восстановился, она дала FINAL APPROVE B1 и промежуточное ревью B2. Запросы к ней формулировать с точными SHA/логами. Не заявлять её APPROVE для B2 без ответа.
-
-## Open threads / возможные ловушки
-
-- В `purchase-receipt.ts` сейчас одновременно legacy `receivePurchaseItem` и новый `receivePurchaseItemPartial`; маршрут использует новый. Не удалять legacy без проверки внутренних тестов/ссылок; проверить обходные пути.
-- `warehouse.applyTransaction` теперь принимает `context.valuation.preclaim`; если preclaim не передан, старое поведение само заявляет valuation command после domain locks. Для всех B2 путей нужно передавать ранний preclaim.
-- Filled upgrade 96→97 ещё не требовался. При добавлении migration97 — проверить fresh deploy и filled upgrade.
-- В B1 есть P1 follow-up: `FinancialCommand.createdAt` используется как каноническая бизнес‑дата; не менять без отдельной migration/плана.
-- Background jobs: активных нет; все временные БД/роли после тестов дропались. Перепроверить `git status` и `Get-Job/ps` при продолжении.
+- Не печатать и не коммитить `.env`, `AUTH_SECRET`, `DATABASE_URL` с паролем. Для real-PG читать URL из `apps/web/.env` программно, создавать только временные БД `unified_crm_fin_*`, не трогать `unified_crm`; в конце DROP DATABASE и DROP ROLE `crm_finance_runtime`, если на роль нет зависимостей.
+- Запуск из `apps/web`: `npx prisma migrate deploy` с env `DATABASE_URL` временной БД, затем `npx tsx scripts/fin-b2-partial-receipt-db-verify.ts` (или `fin-b2-delivery-db-verify.ts`) с `PRCRUN=...`.
+- `next build` меняет `apps/web/next-env.d.ts` — вернуть `git checkout -- apps/web/next-env.d.ts`.
+- Известные untracked preexisting runtime files: `apps/web/.next-vera-check/`, этот `continue.md`, `start-prod.bat` — не коммитить. `continue.md` намеренно остаётся untracked в runtime; его копия коммитится в evidence.
+- Временные логи проверок лежат в `D:\CLAUDE\Project\acl-recovery-unified-crm\`; финальные копии — в evidence `fin-b2-partial-procurement`.
+- Ожидаемые ошибки в логах: P2002 на конкурентном FinancialCommand, `CRM_PERIOD_CLOSED` в closed-period тесте, `EXPECTED_CONCURRENT_DIRECT_REJECT` в concurrent DIRECT+DELIVERY тесте — нормальны при exit code 0 и PASS.
+- Не путать runtime repo и evidence worktree. Runtime: `D:\CLAUDE\Project\unified-crm-finance`; evidence: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`.
+- После получения FINAL APPROVE Веры по B2 — зафиксировать тег/кандидат и только затем переходить к FIN‑B.3 по её указаниям; до этого `main`/production не трогать.
