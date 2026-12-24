@@ -25,7 +25,13 @@ async function main(){
  const replay=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor);assert(replay.replayed===true,'PRC07 replay')
  let changed='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_001n,sourceDocumentRef:'UPD 125'},actor)}catch(e){changed=String((e as any)?.message||e)};assert(changed.includes('другими параметрами'),'PRC08 changed replay payload rejected')
  let over='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-over-0001`,quantityMicros:70n*M,valueKopecks:1n},actor)}catch(e){over=String((e as any)?.message||e)};assert(over.includes('превышает'),'PRC04 over-receipt rejected')
- const b=await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-b-0001`,quantityMicros:35n*M,valueKopecks:1_890_000n},actor);assert(b.itemStatus==='partial'&&b.remainingQuantityMicros==='25000000'&&b.receivedValueKopecks==='3970000','PRC02 second35 partial remaining25')
+ const conc=await Promise.allSettled([
+  receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-b1-0001`,quantityMicros:35n*M,valueKopecks:1_890_000n},actor),
+  receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-b2-0001`,quantityMicros:35n*M,valueKopecks:1_890_000n},actor),
+ ])
+ const won=conc.find(r=>r.status==='fulfilled'),lost=conc.find(r=>r.status==='rejected');if(lost)console.error('EXPECTED_CONCURRENT_OVER_REJECT',String((lost as any).reason?.message||lost.reason))
+ assert(won&&lost,'PRC10 two concurrent35 against remaining60: exactly one succeeds one rejected');const b=(won as PromiseFulfilledResult<any>).value
+ assert(b.itemStatus==='partial'&&b.remainingQuantityMicros==='25000000'&&b.receivedValueKopecks==='3970000','PRC02 winner second35 partial remaining25')
  const closed=await periodCloses.close({period:vladivostokBusinessPeriod(now).periodKey,note:'PRC14 closed period'},actor.id)
  let closedErr='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-c-0001`,quantityMicros:25n*M,valueKopecks:1_230_000n},actor)}catch(e){closedErr=String((e as any)?.message||e)};assert(closedErr.length>0&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})===2,'PRC14 closed period rejects final receipt')
  const midItem=await root.purchaseRequestItem.findUniqueOrThrow({where:{id:itemId}});const midV=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:stockId}});assert(midItem.itemStatus==='partial'&&midItem.receivedQuantityMicros===75n*M&&await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})===2&&await root.financialCommand.findUnique({where:{idempotencyKey:`purchase-receipt:${RUN}-receipt-c-0001`}})===null,'PRC13/14 closed ledger failure rolls back receipt/command/status')
