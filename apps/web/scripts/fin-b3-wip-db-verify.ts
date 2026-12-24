@@ -1066,6 +1066,16 @@ async function main() {
   assert(shVal.quantityMicros === 4n * M && shVal.valueKopecks === 400_000n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: shMat.stockId } })).quantity === 4 && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: shLot1.id } })).remainingQuantityMicros === 0n && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: shLot2.id } })).remainingQuantityMicros === 0n, 'WCR-17 shared warehouse valuation/quantity and both WIP lots reconcile exactly')
   console.log('WCR17_TWO_PRODUCTIONS_SHARED_WAREHOUSE_ITEM_RETURN_SERIALIZATION_PASS')
 
+  const mix = await newHundredLot('b4-wcr16-mixed')
+  const mixResults = await Promise.allSettled([
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: mix.prod.id, sourceIssueMovementId: mix.lot.id, quantityMicros: 30n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr16-consume` }),
+    returnWorkshopWipToWarehouse({ productionId: mix.prod.id, sourceIssueMovementId: mix.lot.id, quantityMicros: 30n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr16-return`, businessDate: now, reason: 'WCR-16 mixed outflow' }),
+  ])
+  assert(mixResults.every(r => r.status === 'fulfilled'), `WCR-16 concurrent consumption+return same production/item both reconcile (${mixResults.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
+  const mixLot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: mix.lot.id } })
+  assert(mixLot.remainingQuantityMicros === 40n * M && (await root.warehouseItem.findUniqueOrThrow({ where: { id: mix.mat.stockId } })).quantity === 30 && await root.workshopWipMovement.count({ where: { productionId: mix.prod.id, kind: 'CONSUMPTION' } }) === 1 && await root.workshopWipMovement.count({ where: { productionId: mix.prod.id, kind: 'RETURN_TO_WAREHOUSE' } }) === 1, 'WCR-16 concurrent mixed outflow leaves lot40, stock30, one movement per kind')
+  console.log('WCR16_CONCURRENT_MIXED_OUTFLOW_SAME_PRODUCTION_RECONCILES_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
