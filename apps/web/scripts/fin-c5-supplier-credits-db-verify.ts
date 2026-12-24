@@ -4,6 +4,7 @@ import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { debts } from '@/lib/db/debts'
 const root=new PrismaClient(), RUN=process.env.C54_RUN_ID||`c54-${Date.now()}`, now=new Date(), actorId=`${RUN}-admin`
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(`C54_ASSERT: ${m}`)}
 async function main(){
@@ -36,6 +37,9 @@ async function main(){
   const offsets=await root.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice},_sum:{amountKopecks:true}})
   assert(c.remainingKopecks===0n&&c.status==='CLOSED'&&inv.paidAt===null&&offsets._sum.amountKopecks===5_000_000n&&await root.transaction.count({where:{projectId:project}})===1&&await root.costEvent.count({where:{projectId:project}})===0,'T02 second offset closes credit, invoice still owes130000, exactly one cash50000, no cost')
   console.log('C54_T02_PARTIAL_FULL_OFFSET_NO_CASH_NO_COST_PASS')
+  const summary=await debts.getSummary(actorId,false),payable=summary.payables.find((p:any)=>p.refId===invoice)
+  assert(!!payable&&payable.amount===130000&&!summary.invoicePaymentMismatches.some((m:any)=>m.refId===invoice),'T10 real DB debt summary invoice180k shows offsets50k direct0 outstanding130k no mismatch')
+  console.log('C54_T10_REAL_DB_SUPPLIER_PAYABLE_OFFSET_AWARE_PASS')
   console.log(`C54_SERVICE_ORACLE creditRemaining=${c.remainingKopecks} invoiceTotal=180000 directCash=50000 offset=50000 expectedOutstanding=130000 transactionCount=${await root.transaction.count({where:{projectId:project}})} costEvents=${await root.costEvent.count({where:{projectId:project}})}`)
   // T05/T06 scope and approved-only guards.
   const adv2=await financeSupplierCredits.createAdvance({projectId:project,counterpartyId:`${RUN}-supplier`,amount:10000,idempotencyKey:`${RUN}-advance-2-key`,description:'C54 guard advance'},actorId)
