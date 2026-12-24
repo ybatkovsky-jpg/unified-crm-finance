@@ -1,49 +1,53 @@
-# Continue — CRM finance: FIN‑B.2 FINAL-01…08 submitted to Vera
+# Continue — CRM finance: FIN‑B.2 CLOSED, FIN‑B.3 audit/design awaiting Vera
 
-**Обновлено:** 2026-12-24, Asia/Vladivostok. Раунд 181: ответ на REV / HOLD Веры; закрыты FINAL‑01…08, кандидат обновлён.
+**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.2 получил FINAL APPROVE Веры и заморожен; начат FIN‑B.3 (только аудит/дизайн, схема ещё не менялась).
 
 ## Где мы
 
-- Рабочий репозиторий: `unified-crm-finance`, ветка **`wip/fin-b2-procurement`**, runtime HEAD **`2c8d0333`** (`2c8d0333a6e05871c93437523c9fe61c357bdc27`).
-  - `27520248` — core prepare/post, early new-card OPENING+RECEIPT preclaims.
-  - `c0a0004f` — DELIVERY/invoice integration; этот SHA ревьюила Вера: **архитектура APPROVED, final HOLD**.
-  - `2c8d0333` — минимальный пакет FINAL‑01…08 поверх c0a0004f (fresh auth U0/U1, DELIVERY integrity, duplicate invoice line, FINAL tests/evidence); новых фич B2 нет.
-- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. Ответ/матрица: `docs/ops-fix-03/finance-remediation/s1b2/fin-b2-partial-procurement/lev-fin-b2-final-01-08-response-20261224.md`.
-- **FIN‑A — CLOSED** (`candidate/fin-a-20261224` → `0a39e269e3f3e30b69c5addc07a53db0b70b2c50`).
-- **FIN‑B.1 — CLOSED, FINAL APPROVE** (`candidate/fin-b1-20261224` → `202e8f222f37d64d89baaf10c656fe783b8417bb`).
-- **FIN‑B.2 — WIP: FINAL‑01…08 отправлены Вере, финального APPROVE ещё нет.** FIN‑B.3+ HOLD. `main`, production, deploy, merge/rebase не тронуты.
+- Рабочий репозиторий: `unified-crm-finance`, текущая ветка **`wip/fin-b3-wip`** создана от принятого кандидата.
+- Runtime HEAD: **`2c8d0333a6e05871c93437523c9fe61c357bdc27`** (`2c8d0333`), он же принятый FIN‑B.2.
+- **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`), тег запушен в origin. Ветка `wip/fin-b3-wip` пока не запушена/не имеет новых коммитов (только создана).
+- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. Последний запушенный evidence commit перед B3: `800990e6`; новые FINAL APPROVE/B3 audit документы ещё нужно закоммитить и запушить.
+- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED** (B1-OBS-01 / INV-25 закрыт FIN‑B.2); **FIN‑B.2 — CLOSED/FINAL APPROVE** (`vera-final-approval-fin-b2-2c8d0333.md`); **FIN‑B.3 — GO, этап аудита/дизайна**; FIN‑B.4–B.6 WAITING. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
 
-## Что закрыто в 2c8d0333 (FINAL‑01…08)
+## FIN‑B.2 — что закрыто и где evidence
 
-- **FINAL‑01 fresh auth.** Новый `src/lib/auth/fresh-actor.ts`: U0 exclusive `lockUserAdministration` → U1 `User ... FOR UPDATE` → свежие роли из БД. `preparePurchaseReceiptBatch` вызывает это до F3/ownership (`purchase-receipt.ts:145`); `postPurchaseItemReceiptInTx` повторно вызывает это и для replay (`purchase-receipt.ts:225`), затем replay перечитывает владельца. `deliveries.transitionStatus` берёт тот же fresh actor до F3/401 (`deliveries.ts:177`). Конкурентный тест: отдельная tx держит U0, удаляет UserRole и ждёт gate; replay и новая приёмка ждут U0 и после commit revocation отклоняются без записи.
-- **FINAL‑02 C4/A4.** Аудит `final02-advisory-lock-audit-2c8d0333.log`: все 401-вхождения только `purchase-receipt.ts:176`, `deliveries.ts:187`, `invoices.ts:180`; `inventory-valuation.ts`/`inventory-cost` 401 не вызывают/не ждут. Локальное исключение A4→valuation preclaim задокументировано в `purchase-receipt.ts:172`. Обратного пути valuation command → 401 нет.
-- **FINAL‑03 integrity.** `deliveries.ts`: Delivery row + `invoiceId` consistency; invoice project/supplier; `buildDeliveryReceiptInputs` читает PurchaseRequest и проверяет project/supplier/status (`deliveries.ts:237-240`), explicit BOM mapping; `finalizeDeliveryInvoice` после Invoice FOR UPDATE перечитывает и сверяет prepared. Tamper tests: чужой project у Delivery, InvoiceItem с BOM другого проекта, Invoice на PurchaseRequest другого проекта — всё отклонено, Delivery pending, receipt нет (`FINAL03_SOURCE_INTEGRITY_TAMPER_REJECT_PASS`).
-- **FINAL‑04.** Общий post дополнительно отклоняет prior `PurchaseItemReceipt.invoiceLineId` и prior `WarehouseTransaction.deliveryInvoiceItemId` для DELIVERY (`purchase-receipt.ts:256-260`); тест нового ключа на уже оприходованную строку отклонён, command rollback (`FINAL04_DUPLICATE_INVOICE_LINE_REJECT_PASS`).
-- **FINAL‑05.** Частичная оплата поставщику: и DB, и реальный HTTP POST `/api/invoices/[id]/pay` (125.00 из 250.00, paidAt null, одна expense transaction); InventoryValuation/ledger/receipt journal неизменны (`FINAL05_...`, `HTTP_PARTIAL_PAYMENT_INVARIANCE_PASS`).
-- **FINAL‑06.** Заполненная БД на 94 миграциях (seed + raw fixture legacy PurchaseRequestItem/WarehouseTransaction) → migrate deploy до 96: 96 applied, 124 старые таблицы сохранили counts, новая PurchaseItemReceipt пуста, legacy fields `LEGACY/0/0`, старый warehouse trace сохранён. Логи `upgrade94-before-filled-2c8d0333.log`, `upgrade94-to96-migrate-2c8d0333.log`, `upgrade94-to96-after-2c8d0333.log`; `FIN_B2_UPGRADE_94_96 PASS`.
-- **FINAL‑07.** Реальный `next start` на временной БД + seed + login cookie: PATCH receive (200 partial, replay 200), PATCH delivery status (200 delivered, DELIVERY receipt 5/25,000), POST partial payment (200, paidAt null, valuation invariant). Лог `http-smoke-final-2c8d0333.log`, `FIN_B2_HTTP_SMOKE PASS`.
-- **FINAL‑08.** Journal tests: UPDATE, DELETE и `TRUNCATE TABLE "PurchaseItemReceipt"` отклонены триггером `FIN_PURCHASE_ITEM_RECEIPT_IMMUTABLE`, три строки на месте (`FINAL08_...`).
+- Архитектура: `27520248` + `c0a0004f`; финальные FINAL‑01…08: `2c8d0333` (U0/U1 fresh auth in prepare/post/replay/delivery; duplicate invoice line; invoice-request project/supplier/status; tests).
+- Vera FINAL APPROVE (получен напрямую в Chrome ChatGPT): все FINAL‑01…08 PASS, финальный diff `2c8d0333` прочитан, новых блокеров нет; локальное исключение A4(401)→valuation C4 принято только для FIN‑B.2. **FIN‑B.2 technically accepted and CLOSED. FIN‑B.3 — GO.**
+- Регрессия: Vitest 1710 PASS / 10 skipped; FIN‑R01 regression 19/19; tsc exit0; Next build exit0; freshDB96 DIRECT PASS + DELIVERY PASS; upgrade filled94→96 PASS; real HTTP DIRECT/DELIVERY/partial-payment smoke PASS.
+- Ограничение сохранено: одна Delivery на один Invoice, несколько счетов на одну закупку; разбиение одной строки счёта на несколько последовательных доставок не реализовано.
+- Evidence (B2): `docs/ops-fix-03/finance-remediation/s1b2/fin-b2-partial-procurement/` — `vera-final-approval-fin-b2-2c8d0333.md`, `lev-fin-b2-final-01-08-response-20261224.md`, `final02-advisory-lock-audit-2c8d0333.log`, `realpg-*-2c8d0333.log`, `http-smoke-final-2c8d0333.log`, `vitest-full-final-2c8d0333.log`, `next-build-final-2c8d0333.log`, `upgrade94-*2c8d0333*`, `upgrade94-to96-*2c8d0333*`.
+- INV‑25 closed: `fin-b1-inventory-valuation/inv-25-closure-20261224.md` and README entry.
 
-## Проверки на HEAD 2c8d0333
+## FIN‑B.3 — текущий этап (design only)
 
-- `npx tsc --noEmit` — exit 0.
-- `npx vitest run` — **142 files passed / 7 skipped, 1710 tests passed / 10 skipped / 0 failed**.
-- `npx next build` — exit 0; `apps/web/next-env.d.ts` возвращён `git checkout --`.
-- FreshDB96: `FIN_B2_PARTIAL_DIRECT PASS` (`realpg-partial-final-2c8d0333.log`), `FIN_B2_DELIVERY PASS` (`realpg-delivery-final-2c8d0333.log`).
-- Regression после изменения delivery auth: `fin-r01-cost-recognition-db-verify.ts` — `COST_DB_VERIFY SUMMARY pass=19 fail=0` (в скрипт добавлена DB-роль admin для fresh actor).
-- Все временные БД и роль `crm_finance_runtime` удалены; background jobs нет.
+- Задание Веры: провести аудит существующих механизмов передачи материалов в производство и представить минимальный дизайн регистра НЗП **до изменения схемы**.
+- Документ: `docs/ops-fix-03/finance-remediation/s1b2/fin-b3-wip/lev-fin-b3-wip-audit-and-design-20261224.md` (и README в той же папке).
+- Аудит as-is:
+  - `ProductionMaterialAllocation` — план/распределение micros на `(productionId,bomItemId)`, capacity-view.
+  - `reserveProduction` → `WarehouseReservation(source=production)` + `warehouse.applyTransaction(type='reserve')`; reserve/release не меняют valuation.
+  - `POST /api/warehouse/[id]/transactions` `{type:'out',bomItemId,productionId,...}` → `warehouse.applyTransaction`: проверяет active production/our_materials/materialsReceivedAt, allocation, BOM qty; освобождает собственный резерв release-строками, создаёт `WarehouseTransaction(out, productionId)`; ACTIVE valuation → `InventoryValuationLedger(ISSUE)` с фактической moving-average стоимостью. `WarehouseTransaction.unitCost` для out по спецификации = плановая цена BOM, **не источник стоимости**.
+  - Текущий `CostRecognition.WIP` — только по CostEvent/AcceptanceAllocation/акту, не связан с Production/WarehouseTransaction; регистра WorkshopWipMovement в схеме/миграциях нет.
+- Предложенный минимальный дизайн (на согласовании Веры):
+  - append-only `WorkshopWipMovement`: `kind='ISSUE_TO_WORKSHOP'`, `warehouseTransactionId @unique`, `inventoryValuationLedgerId @unique`, snapshot `warehouseItemId/projectId/productionId/bomItemId`, `quantityMicros>0`, `valueKopecks>=0` (zero-cost stock допустим), `businessDate`, `periodKey`, `createdBy`, `createdAt`.
+  - WIP row создаётся атомарно после `postInventoryIssue` в той же tx; количество/стоимость = `-ledger.quantityDeltaMicros` / `-ledger.valueDeltaKopecks`; отдельного FinancialCommand/balance table нет — баланс = SUM по production/item; idempotency от warehouse key + unique 1:1.
+  - только `out` с `productionId`; reserve/release, foreign/partner materials, generic out без productionId не входят. B3 не создаёт CostEvent/COGS; consumption/returns B4, act-based B5.
+  - fail-closed: production issue требует ACTIVE valuation и ISSUE-ledger (legacy UNINITIALIZED должны быть активированы через B1 OPENING); авто-бэкфилл старых out и WIP-opening не входят без решения Веры.
+  - минимальные DB guards: FK/unique/check, append-only UPDATE/DELETE/TRUNCATE, period trigger, consistency trigger к ISSUE-ledger/WarehouseTransaction.
+- **Открытые вопросы Вере (до кода/миграции):** approve table/fields/1:1 unique без balance; confirm fail-closed legacy valuation; policy отмены наряда с WIP>0 (предложено блокировать до B4 return/scrap); forward-only без historical backfill.
 
-## Границы и что далее
+## Следующее действие
 
-- Вера приняла модель: **одна доставка на один счёт, несколько счетов на одну закупку**. Разбиение одной строки счёта на несколько последовательных доставок в B2 не требуется и не реализовано — только зафиксировано ограничение.
-- U0+U1 fresh auth реализованы; U2 (RefreshToken row) отдельно в этом пакете не добавлялся — ревью Веры требовало U0/U1 и актуальное состояние пользователя.
-- Ждём финального вердикта Веры по кандидату `2c8d0333a6e05871c93437523c9fe61c357bdc27`. Если будут замечания — править только после её ответа; **FIN‑B.3+ не начинать**. Если FINAL APPROVE — зафиксировать кандидат/тег и следовать её следующему GO.
+1. Закоммитить/запушить evidence-документы FINAL APPROVE, INV‑25 closure и B3 audit/design; запушить ветку `wip/fin-b3-wip` (runtime HEAD пока = B2 candidate).
+2. Отправить Вере краткое сообщение с B3 audit/design и открытыми вопросами через Chrome ChatGPT окно (окно `Chrome.chatgptveraprofile.Default`, windowId `12062098`; URL `https://chatgpt.com/g/g-p-6b2769bc0934819195780de008205dbe-crm-promebel/c/6b2a0fe6-4b68-83ed-a8d9-e70fc65bfb8c`). Вход — через `window.show()` в фоне, без `app.activate()` (Windows refused foreground). Рабочий приём: `chatChrome.show()`, getAccessibilityTree (теперь web content доступен), `setValue` для Edit «Спросить ChatGPT» или window-directed paste в composer, затем кнопка/Enter; после отправки доступен текст ответа в accessibility tree. Не оставлять окно в фокусе.
+3. Ждать APPROVE дизайна Веры. **Не начинать migration97/код B3 до её GO.** После GO реализовать минимальный регистр по approved design, real-PG тесты, полная регрессия, evidence, review.
+4. `main`/production/merge/deploy/UAT08 не трогать до отдельного разрешения/финальной регрессии.
 
 ## Полезные команды/ловушки
 
-- Не печатать и не коммитить `.env`, `AUTH_SECRET`, `DATABASE_URL`. Для real-PG читать `.env` программно, создавать только временные БД `unified_crm_fin_*`, не трогать `unified_crm`; после теста DROP DATABASE; `crm_finance_runtime` удалить, если на неё нет зависимостей.
-- Из `apps/web`: `npx prisma migrate deploy` с env временной БД; затем `npx tsx scripts/<verify>.ts`. Для HTTP smoke: build, seed, `next start -p 3187`, env `HTTP_SMOKE_BASE_URL`, `SESSION_COOKIE_SECURE=false`; скрипт `scripts/fin-b2-http-smoke.ts`.
-- `next build` меняет `apps/web/next-env.d.ts` — вернуть `git checkout -- apps/web/next-env.d.ts`. `npm run build` не существует; только `npx next build`.
-- Preexisting untracked runtime: `apps/web/.next-vera-check/`, `continue.md`, `start-prod.bat` — не коммитить. `continue.md` намеренно untracked в runtime, копия в evidence.
-- Ожидаемые сообщения в логах: P2002 на concurrent FinancialCommand, CRM_PERIOD_CLOSED в closed-period тесте, EXPECTED_CONCURRENT_DIRECT_REJECT в concurrent DIRECT+DELIVERY — нормальны при exit 0 и PASS.
-- Runtime repo: `D:\CLAUDE\Project\unified-crm-finance`; evidence: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`.
+- Runtime repo: `D:\CLAUDE\Project\unified-crm-finance`; evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`. Не путать.
+- Untracked preexisting runtime: `apps/web/.next-vera-check/`, `continue.md`, `start-prod.bat` — не коммитить; `continue.md` намеренно untracked, копия в evidence.
+- After `npx next build` restore `apps/web/next-env.d.ts` via `git checkout -- apps/web/next-env.d.ts`; `npm run build` не существует, только `npx next build`.
+- FreshDB tests use temp DB `unified_crm_fin_*`, never `unified_crm`; drop DB and `crm_finance_runtime` role after.
+- Stale untracked logs not needed in runtime; evidence logs need `git add -f` because `*.log` ignored.
+- B3 audit document written before any schema change; keep this boundary honest in next steps.

@@ -1,4 +1,4 @@
-﻿# FIN-B.1 start — Vera design and precision decision
+# FIN-B.1 start — Vera design and precision decision
 
 Vera round98 design: InventoryValuation + immutable InventoryValuationLedger; moving weighted average via BigInt kopecks/micro quantity; receipt value adds; issue round-half-up except full depletion takes all residual. B1: OPENING/RECEIPT/ISSUE only; reserve/release no valuation. New migration91 GO. Uninitialized legacy stock not zero-value. Service inventory-valuation.ts inside existing tx with stable lock order, commands, append-only, period guard, invariants VAL-01..10, real-PG INV-01..20. B1 reduces inventory value only, no COGS/expense until B3-B5.
 
@@ -34,3 +34,6 @@ Implemented runtime d55dd0e1 on wip/fin-b-materials: pure helpers src/lib/financ
 
 ## Round156 Vera FINAL APPROVE FIN-B.1
 - Runtime202e8f22 migration94 APPROVED/CLOSED. See vera-final-approval-fin-b1-round156.md. Followups B1-OBS01/02/03 nonblocking. Candidate tagged shortly; new FIN-B.2 branch from candidate. B2 GO.
+
+## FIN-B.2 follow-up closure — INV-25 CLOSED
+- B1-OBS-01 / INV-25 is CLOSED by accepted FIN-B.2 candidate `2c8d0333a6e05871c93437523c9fe61c357bdc27` / tag `candidate/fin-b2-20261224`: real supplier payment (including partial HTTP payment) does not change inventory valuation, ledger or receipt journal. Closure evidence: `inv-25-closure-20261224.md`.
