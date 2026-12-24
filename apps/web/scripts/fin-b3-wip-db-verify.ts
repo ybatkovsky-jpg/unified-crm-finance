@@ -852,6 +852,15 @@ async function main() {
   assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: rv05.lot.id } })).remainingQuantityMicros === 0n, 'B4.REVIEW-05 full depletion leaves zero without negative/conflict')
   console.log('B4REVIEW05_CONCURRENT_FULL_DEPLETION_REPLAY_PASS')
 
+  const rv05b = await newHundredLot('b4-review05-overdraw')
+  const rv05bResults = await Promise.allSettled([
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rv05b.prod.id, warehouseItemId: rv05b.mat.stockId, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-review05-overdraw-a` }),
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: rv05b.prod.id, warehouseItemId: rv05b.mat.stockId, quantityMicros: 100n * M, actorId: actor.id, idempotencyKey: `${RUN}-b4-review05-overdraw-b` }),
+  ])
+  assert(rv05bResults.filter(r => r.status === 'fulfilled').length === 1 && rv05bResults.filter(r => r.status === 'rejected').length === 1, 'B4.REVIEW-05 concurrent different-key overdraw: exactly one succeeds')
+  assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: rv05b.lot.id } })).remainingQuantityMicros === 0n && await root.workshopWipMovement.count({ where: { productionId: rv05b.prod.id, kind: 'CONSUMPTION' } }) === 1, 'B4.REVIEW-05 losing concurrent request rolls back without negative lot or extra movement')
+  console.log('B4REVIEW05_CONCURRENT_DIFFERENT_KEY_NO_OVERDRAW_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
