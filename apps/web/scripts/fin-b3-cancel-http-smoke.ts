@@ -173,6 +173,31 @@ async function main() {
   console.log(JSON.stringify({ secondRaceWinner: issueOkD ? 'transfer' : 'cancel', issueStatus: issueD.response.status, cancelStatus: cancelD.response.status }))
   console.log('WIP17_CONCURRENT_CANCEL_FIRST_RACE_SAFE_PASS')
 
+  // FIN-B.4.6 real HTTP return + idempotency + consumption through the new outflow route.
+  const b4mat = await addMaterial('b4-http')
+  const b4prod = await addProduction('b4-http', b4mat)
+  await reserve(b4prod, b4mat, 4)
+  const b4issue = await issueHttp(b4prod, b4mat, 1, `${RUN}-B4HTTP-issue-0001`)
+  assert(b4issue.response.status === 201, 'B4 HTTP issue creates source lot')
+  const b4wip = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: b4prod, kind: 'ISSUE_TO_WORKSHOP' } })
+  const b4returnKey = `${RUN}-B4HTTP-return-0001`
+  const b4post = (kind: string, quantity: number, key: string, extra: Record<string, unknown> = {}) => fetch(`${baseUrl}/api/productions/${b4prod}/wip-outflows`, {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie, 'idempotency-key': key },
+    body: JSON.stringify({ kind, sourceIssueMovementId: b4wip.id, quantity, ...extra }),
+  })
+  const b4return = await b4post('RETURN_TO_WAREHOUSE', 0.5, b4returnKey, { reason: 'B4 HTTP smoke return' })
+  const b4returnBody: any = await b4return.json()
+  assert(b4return.status === 200 && b4returnBody.data.replayed === false && b4returnBody.data.valueKopecks === '50000', `B4 HTTP return succeeds at original lot cost (${b4return.status} ${JSON.stringify(b4returnBody).slice(0, 240)})`)
+  const b4replay = await b4post('RETURN_TO_WAREHOUSE', 0.5, b4returnKey, { reason: 'B4 HTTP smoke return' })
+  const b4replayBody: any = await b4replay.json()
+  assert(b4replay.status === 200 && b4replayBody.data.replayed === true && b4replayBody.data.movementId === b4returnBody.data.movementId, 'B4 HTTP same-key return replay returns original')
+  const b4changed = await b4post('RETURN_TO_WAREHOUSE', 0.1, b4returnKey, { reason: 'B4 HTTP smoke return' })
+  assert(b4changed.status === 409, 'B4 HTTP changed payload under same key rejected')
+  const b4consume = await b4post('CONSUMPTION', 0.2, `${RUN}-B4HTTP-consume-0001`)
+  const b4consumeBody: any = await b4consume.json()
+  assert(b4consume.status === 200 && b4consumeBody.data.location === 'WIP' && b4consumeBody.data.valueKopecks === '20000', 'B4 HTTP unallocated consumption posts financial WIP without COGS')
+  console.log('B46_REAL_HTTP_RETURN_REPLAY_CHANGED_CONSUMPTION_PASS')
+
   // FINAL-01: valuation-preclaim replay must not bypass live object authorization.
   const matF = await addMaterial('f')
   const prodF = await addProduction('f', matF)

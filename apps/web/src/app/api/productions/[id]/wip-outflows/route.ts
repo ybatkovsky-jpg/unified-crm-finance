@@ -49,7 +49,8 @@ export async function POST(request: NextRequest, { params }: Params) {
         reason: b.reason as string | undefined, approvedBy: b.approvedBy as string | undefined,
         allocationId: b.allocationId as string | null | undefined, authorize,
       })
-    return NextResponse.json({ data: result }, { status: 200, headers: { 'Cache-Control': 'no-store' } })
+    const data = JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'bigint' ? value.toString() : value))
+    return NextResponse.json({ data }, { status: 200, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     if (error instanceof AccessError) return productionError(error, 'wip outflow')
     return mapErrorToResponse(error, 'wip outflow')
