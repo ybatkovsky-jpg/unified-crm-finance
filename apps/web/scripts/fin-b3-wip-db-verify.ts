@@ -38,12 +38,12 @@ async function main() {
   const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
   )
-  assert(migrationCount[0].count === 100, 'fresh migration count is 100')
+  assert(migrationCount[0].count === 101, 'fresh migration count is 101')
   const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
   )
   assert(tableCount[0].count === 1, 'WorkshopWipMovement table exists')
-  console.log('WIP01_SCHEMA_FRESH_APPLY_100_PASS')
+  console.log('WIP01_SCHEMA_FRESH_APPLY_101_PASS')
 
   async function addMaterial(tag: string, plannedQty: number, openingQty: number, openingValueKopecks: number, opening = true) {
     const partId = `${RUN}-${tag}-part`, stockId = `${RUN}-${tag}-stock`, article = `B3W-${RUN}-${tag}`, name = `B3 WIP material ${RUN} ${tag}`
@@ -860,6 +860,18 @@ async function main() {
   assert(rv05bResults.filter(r => r.status === 'fulfilled').length === 1 && rv05bResults.filter(r => r.status === 'rejected').length === 1, 'B4.REVIEW-05 concurrent different-key overdraw: exactly one succeeds')
   assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: rv05b.lot.id } })).remainingQuantityMicros === 0n && await root.workshopWipMovement.count({ where: { productionId: rv05b.prod.id, kind: 'CONSUMPTION' } }) === 1, 'B4.REVIEW-05 losing concurrent request rolls back without negative lot or extra movement')
   console.log('B4REVIEW05_CONCURRENT_DIFFERENT_KEY_NO_OVERDRAW_PASS')
+
+  // B4.REVIEW-07: nested attacker-style trigger must not bypass lot immutability via pg_trigger_depth().
+  await root.$executeRawUnsafe('CREATE TABLE "_B4GuardProbe" (id int primary key)')
+  await root.$executeRawUnsafe(`CREATE FUNCTION public._b4_guard_probe_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE "WorkshopWipLot" SET "remainingQuantityMicros"="remainingQuantityMicros"-1 WHERE "sourceIssueMovementId"='${rv05b.lot.id}'; RETURN NEW; END $$`)
+  await root.$executeRawUnsafe('CREATE TRIGGER "_B4GuardProbe_trg" AFTER INSERT ON "_B4GuardProbe" FOR EACH ROW EXECUTE FUNCTION public._b4_guard_probe_fn()')
+  let triggerBypassErr = ''
+  try { await root.$executeRawUnsafe('INSERT INTO "_B4GuardProbe" VALUES (1)') } catch (error) { triggerBypassErr = errText(error) }
+  await root.$executeRawUnsafe('DROP TRIGGER IF EXISTS "_B4GuardProbe_trg" ON "_B4GuardProbe"')
+  await root.$executeRawUnsafe('DROP FUNCTION IF EXISTS public._b4_guard_probe_fn()')
+  await root.$executeRawUnsafe('DROP TABLE IF EXISTS "_B4GuardProbe"')
+  assert(triggerBypassErr.includes('FIN_WORKSHOP_WIP_LOT_IMMUTABLE'), `B4.REVIEW-07 nested trigger cannot mutate lot (${triggerBypassErr})`)
+  console.log('B4REVIEW07_TRIGGER_DEPTH_BYPASS_REJECTED_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
