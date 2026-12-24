@@ -5,7 +5,8 @@ import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { lockProductionRow } from './production-lifecycle'
 import { lockBomRows } from './bom-guard'
 import { lockProjectRow } from './project-open'
-import { postInventoryWipReturn } from './inventory-valuation'
+import { lockFinancialWriter } from './financial-lock-order'
+import { postInventoryWipReturn, preclaimInventoryWipReturn } from './inventory-valuation'
 import { allocateWorkshopWipFifo, calculateWorkshopWipOutflowValue } from '../finance/workshop-wip-cost'
 import { vladivostokBusinessPeriod } from '../finance/business-date'
 
@@ -32,7 +33,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     kind: 'WORKSHOP_WIP_RETURN', productionId: input.productionId, sourceIssueMovementId: input.sourceIssueMovementId ?? null,
     quantityMicros: input.quantityMicros.toString(), businessDate: period.businessDate.toISOString().slice(0, 10), reason: input.reason ?? null,
   })).digest('hex')
-  return prisma.$transaction(async extended => {
+  try { return await prisma.$transaction(async extended => {
     const tx = extended as unknown as Tx
     await input.authorize?.(tx)
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
@@ -64,27 +65,38 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
     if (sources.some(s => s.projectId !== projectId)) throw new ConflictError('Партии НЗП относятся к разным проектам.')
     const partRows = await tx.bOMItem.findMany({ where: { id: { in: [...new Set(sources.map(s => s.bomItemId))] } }, select: { id: true, bomId: true } })
     if (partRows.length !== new Set(sources.map(s => s.bomItemId)).size) throw new NotFoundError('Строка спецификации не найдена.')
-    const operationId = randomUUID()
-    await lockProductionRow(tx, input.productionId)
-    for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
-    await lockProjectRow(tx, projectId)
-    const lotRows = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
-    const byId = new Map(sources.map(s => [s.id, s])), lotById = new Map(lotRows.map(l => [l.sourceIssueMovementId, l]))
+    const byId = new Map(sources.map(s => [s.id, s])), lotRows = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
+    const lotById = new Map(lotRows.map(l => [l.sourceIssueMovementId, l]))
     const orderedLots = sources.map(s => lotById.get(s.id)).filter(l => l && l.remainingQuantityMicros > 0n).map(l => l!)
     const allocationResult = allocateWorkshopWipFifo(orderedLots, input.quantityMicros)
     const totalValueKopecks = allocationResult.totalValueKopecks
+    const operationId = randomUUID()
+    // U1/F3: claim operation and every inventory financial command before domain locks.
+    await lockFinancialWriter(tx)
     await tx.workshopWipOperation.create({ data: {
       id: operationId, kind: 'RETURN_TO_WAREHOUSE', productionId: input.productionId, projectId, actorId: input.actorId,
       reason: input.reason ?? null, idempotencyKey: input.idempotencyKey, requestHash, businessDate: period.businessDate, periodKey: period.periodKey,
     } })
+    const prepared = allocationResult.slices.map((slice, index) => ({ slice, index, source: byId.get(slice.sourceIssueMovementId)!, warehouseTransactionId: randomUUID(), movementId: randomUUID(), preclaim: null as any }))
+    for (const item of prepared) item.preclaim = await preclaimInventoryWipReturn(tx, {
+      warehouseItemId: item.source.warehouseItemId, warehouseTransactionId: item.warehouseTransactionId, actorId: input.actorId,
+      entryKey: `${input.idempotencyKey}:wip-return:${item.index}`, valueKopecks: item.slice.valueKopecks, businessDate: period.businessDate,
+    })
+    await lockProductionRow(tx, input.productionId)
+    for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    await lockProjectRow(tx, projectId)
+    const lockedLots = await tx.workshopWipLot.findMany({ where: { sourceIssueMovementId: { in: sources.map(s => s.id) } } })
+    const lockedById = new Map(lockedLots.map(l => [l.sourceIssueMovementId, l]))
+    const lockedAlloc = allocateWorkshopWipFifo(sources.map(s => lockedById.get(s.id)).filter(l => l && l.remainingQuantityMicros > 0n).map(l => l!), input.quantityMicros)
+    if (JSON.stringify(lockedAlloc.slices.map(s => [s.sourceIssueMovementId, s.quantityMicros.toString(), s.valueKopecks.toString()])) !== JSON.stringify(prepared.map(p => [p.slice.sourceIssueMovementId, p.slice.quantityMicros.toString(), p.slice.valueKopecks.toString()]))) throw new ConflictError('Остатки НЗП изменились во время возврата; повторите операцию.')
     const movements: any[] = []
-    for (const [index, slice] of allocationResult.slices.entries()) {
-      const source = byId.get(slice.sourceIssueMovementId)!
+    for (const preparedItem of prepared) {
+      const { index, slice, source } = preparedItem
       const quantity = Number(slice.quantityMicros) / 1_000_000
       await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${source.warehouseItemId} FOR UPDATE`
       const item = await tx.warehouseItem.findUnique({ where: { id: source.warehouseItemId } })
       if (!item) throw new NotFoundError('Складская позиция исходной партии не найдена.')
-      const warehouseTransactionId = randomUUID(), movementId = randomUUID()
+      const warehouseTransactionId = preparedItem.warehouseTransactionId, movementId = preparedItem.movementId
       await tx.warehouseTransaction.create({ data: {
         id: warehouseTransactionId, warehouseItemId: source.warehouseItemId, bomItemId: source.bomItemId, projectId,
         type: 'in', quantity, notes: input.reason ?? 'Возврат неиспользованного НЗП на склад', createdAt: period.businessDate,
@@ -92,7 +104,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
       await tx.warehouseItem.update({ where: { id: item.id }, data: { quantity: { increment: quantity }, availableQty: { increment: quantity }, updatedAt: new Date() } })
       const posted = await postInventoryWipReturn(tx, {
         warehouseItemId: source.warehouseItemId, warehouseTransactionId, actorId: input.actorId, entryKey: `${input.idempotencyKey}:wip-return:${index}`,
-        valueKopecks: slice.valueKopecks, businessDate: period.businessDate,
+        valueKopecks: slice.valueKopecks, businessDate: period.businessDate, preclaim: preparedItem.preclaim,
       })
       await tx.workshopWipMovement.create({ data: {
         id: movementId, kind: 'RETURN_TO_WAREHOUSE', warehouseTransactionId, inventoryValuationLedgerId: posted.ledgerId,
@@ -108,7 +120,11 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
       inventoryValuationLedgerId: movement.inventoryValuationLedgerId, quantityMicros: input.quantityMicros,
       valueKopecks: totalValueKopecks, periodKey: period.periodKey, movements, totalQuantityMicros: input.quantityMicros, totalValueKopecks,
     }
-  }, { isolationLevel: 'ReadCommitted', timeout: 20000 })
+  }, { isolationLevel: 'ReadCommitted', timeout: 20000 }) } catch (error) {
+    const e = error as any, target = Array.isArray(e?.meta?.target) ? e.meta.target.join(',') : String(e?.meta?.target ?? '')
+    if (e?.code === 'P2002' && target.includes('idempotencyKey')) return returnWorkshopWipToWarehouse(input)
+    throw error
+  }
 }
 
 export interface ConsumeWorkshopWipInput {

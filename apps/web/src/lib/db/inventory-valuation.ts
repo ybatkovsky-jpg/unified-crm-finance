@@ -123,15 +123,29 @@ export async function postInventoryIssue(tx:Tx,input:Omit<PostInput,'valueKopeck
   return {replayed:false,valuationId:v.id,ledgerId,warehouseTransactionId:tr.id}
 }
 
-/** FIN-B.4 return from workshop WIP: explicit original-lot value added to warehouse valuation. */
-export async function postInventoryWipReturn(tx:Tx,input:{warehouseItemId:string;warehouseTransactionId:string;actorId:string;entryKey:string;valueKopecks:bigint;businessDate?:Date}){
-  const value=input.valueKopecks
-  if(value<0n||value>MAX_BIGINT)throw new ValidationError('Некорректная стоимость возврата из НЗП.')
+export async function preclaimInventoryWipReturn(tx:Tx,input:{warehouseItemId:string;warehouseTransactionId:string;actorId:string;entryKey:string;valueKopecks:bigint;businessDate:Date}){
   await lockFinancialWriter(tx)
   const key=commandKey('WIP_RETURN',input.entryKey),existing=await tx.financialCommand.findUnique({where:{idempotencyKey:key},select:{createdAt:true}})
   const at=input.businessDate??existing?.createdAt??new Date(),p=period(at)
-  const requestHash=hash({kind:'WIP_RETURN',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()})
+  const requestHash=hash({kind:'WIP_RETURN',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:input.valueKopecks.toString(),businessDate:p.businessDate.toISOString()})
   const c=await claim(tx,'WIP_RETURN',input.entryKey,input.actorId,input.warehouseItemId,requestHash,at)
+  return {...c,requestHash,actorId:input.actorId,scopeId:input.warehouseItemId,kind:'WIP_RETURN' as const,businessDate:p.businessDate,periodKey:p.periodKey}
+}
+
+/** FIN-B.4 return from workshop WIP: explicit original-lot value added to warehouse valuation. */
+export async function postInventoryWipReturn(tx:Tx,input:{warehouseItemId:string;warehouseTransactionId:string;actorId:string;entryKey:string;valueKopecks:bigint;businessDate?:Date;preclaim?:any}){
+  const value=input.valueKopecks
+  if(value<0n||value>MAX_BIGINT)throw new ValidationError('Некорректная стоимость возврата из НЗП.')
+  await lockFinancialWriter(tx)
+  const key=commandKey('WIP_RETURN',input.entryKey),existing=input.preclaim?null:await tx.financialCommand.findUnique({where:{idempotencyKey:key},select:{createdAt:true}})
+  const at=input.businessDate??existing?.createdAt??new Date(),p=period(at)
+  const requestHash=hash({kind:'WIP_RETURN',warehouseItemId:input.warehouseItemId,warehouseTransactionId:input.warehouseTransactionId,valueKopecks:value.toString(),businessDate:p.businessDate.toISOString()})
+  let c:any
+  if(input.preclaim){
+    const pc=input.preclaim
+    if(pc.key!==key||pc.kind!=='WIP_RETURN'||pc.actorId!==input.actorId||pc.scopeId!==input.warehouseItemId||pc.requestHash!==requestHash)throw new ConflictError('Параметры предварительно заявленной складской оценки изменились.')
+    c=pc
+  }else c=await claim(tx,'WIP_RETURN',input.entryKey,input.actorId,input.warehouseItemId,requestHash,at)
   if(c.replay)return replay(c.result)
   await tx.$queryRaw`SELECT id FROM "WarehouseItem" WHERE id=${input.warehouseItemId} FOR UPDATE`
   await tx.$queryRaw`SELECT id FROM "InventoryValuation" WHERE id=(SELECT id FROM "InventoryValuation" WHERE "warehouseItemId"=${input.warehouseItemId}) FOR UPDATE`
