@@ -5,8 +5,8 @@ Statuses are conservative; PASS means executed evidence covers the stated criter
 | ID | Criterion | Status | Evidence / remaining gap |
 |---|---|---|---|
 | FINAL-T01 | Lock order, no deadlock | PASS | REVIEW-01..04 code review; per-project/per-production advisory + canonical locks; concurrent full-depletion, different-key overdraw, mixed, shared-item, return/consume tests PASS (fresh101 logs). |
-| FINAL-T02 | Concurrent return and warehouse receipt | PARTIAL | concurrent returns/shared item PASS; simultaneous purchase receipt + B4 return through HTTP not explicitly executed. |
-| FINAL-T03 | Concurrent consumption and act signing | PARTIAL | signed-before and sign-after-consumption tests PASS; true concurrent signing race with both commit orders not executed. |
+| FINAL-T02 | Concurrent return and warehouse receipt | PASS | Concurrent purchase receipt+5/6000 and WIP return+3/2400: both succeed, final18/18400, WIP lot zero, exactly3 IN movements; `b4-final-t02-t03-concurrency.log`, harness fcef5091. |
+| FINAL-T03 | Concurrent consumption and act signing | PASS | Managed both orders: consume-first yields3 recognitions (WIP original + release to COGS); sign-first yields1 direct COGS. Both end COGS10000/WIP0 no double; same log. |
 | FINAL-T04 | Foreign production/project | PASS | WCR20 real HTTP unknown production404, wrong source production rejected; route permitsProductionAction object scope; direct DB foreign source negative constraints. |
 | FINAL-T05 | Replay after access revocation | PASS | Real HTTP storekeeper consumption then revoke actor isActive; same-key replay 401/403, operation/movement/command/cost counts and lot unchanged (`b4-final-t05-t07-http.log`, harness a3605544). |
 | FINAL-T06 | approvedBy substitution | PASS | Real HTTP foreign approvedBy ->400; server assigns session id for SCRAP/WRITE_OFF. |
@@ -21,4 +21,4 @@ Statuses are conservative; PASS means executed evidence covers the stated criter
 | FINAL-T15 | FIN-A/B1/B2/B3/R01 regression | PASS | fresh101 all nine real-PG scripts exit0; logs `b4-m101-regression-*`. |
 | FINAL-T16 | Vitest, TypeScript, Next build | PASS | Vitest1718 passed/10 skipped, tsc0, Next build0 on product runtime93fcdd32; HTTP smoke PASS. |
 
-FINAL-T status now 13 PASS / 3 PARTIAL. FIN-B.4 remains HOLD until T02/T03 and T14 (WCR19/23; WCR32 covered by T05 HTTP test) are completed/accepted by Vera.
+FINAL-T status now 15 PASS / 1 PARTIAL. Only T14 remains: WCR19 and WCR23 evidence/to-close or additional targeted tests if Vera requires. FIN-B.4 remains HOLD until final acceptance.
