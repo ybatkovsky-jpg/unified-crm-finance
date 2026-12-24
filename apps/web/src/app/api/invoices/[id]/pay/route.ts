@@ -22,6 +22,8 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 import type { Prisma } from '@prisma/client'
 import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization'
 import { assertInvoicePaymentApproval } from '@/lib/db/payment-fingerprint'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
+import { FinanceForbiddenError } from '@/lib/db/finance-liability'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -75,9 +77,22 @@ export async function POST(
     if (Number.isNaN(date.getTime())) throw new ValidationError('Укажите корректную дату оплаты.')
     const description = body.description ?? `Оплата счёта № ${invoice.number}`
     const projectId = invoice.projectId
+    const transactionId = randomUUID()
+    const commandKey = key === undefined ? `invoice-payment:${id}:${transactionId}` : `invoice-payment:${id}:${key}`
+    const requestHash = `invoice-payment:${id}:${body.amount ?? 'REMAINDER'}:${body.date ?? 'SERVER_NOW'}:${body.description ?? ''}:${body.categoryId ?? ''}`
 
     const result = await prisma.$transaction(async (tx) => {
-    await lockFinancialWriter(tx)
+      const fresh = await lockFreshActorForUpdate(tx as unknown as Prisma.TransactionClient, session.id)
+      if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.')
+      await lockFinancialWriter(tx)
+      const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
+      if (prior) {
+        if (prior.commandType !== 'INVOICE_PAYMENT' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
+        if (!canViewAllProjects(fresh.roleCodes) && !await tx.project.findFirst({ where: { id: prior.projectId ?? '', managerId: fresh.id, deletedAt: null }, select: { id: true } })) throw new FinanceForbiddenError('Проект вне области доступа.')
+        return { transaction: await tx.transaction.findUniqueOrThrow({ where: { id: prior.resultId! } }), payment: null, updatedInvoice: await tx.invoice.findUniqueOrThrow({ where: { id } }) }
+      }
+      await tx.financialCommand.create({ data: { idempotencyKey: commandKey, commandType: 'INVOICE_PAYMENT', actorId: fresh.id, scopeKind: 'PROJECT', scopeId: projectId, projectId, requestHash } })
+      await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} AND "deletedAt" IS NULL FOR UPDATE`
       const [lock] = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE
       `
@@ -93,10 +108,7 @@ export async function POST(
       if (locked.status !== 'approved') throw new ConflictError('Счёт не одобрен.')
       if (locked.paidAt) throw new ConflictError('Счёт уже оплачен.')
       await assertInvoicePaymentApproval(tx as unknown as Prisma.TransactionClient,locked)
-      const externalId = key === undefined ? undefined : `invoice-payment:${id}:${key}`
-      if (externalId && await tx.transaction.findFirst({ where: { source: 'invoice_payment', externalId }, select: { id: true } })) {
-        throw new ConflictError('Этот запрос оплаты уже проведён.')
-      }
+      const externalId = commandKey
       const { _sum } = await tx.transaction.aggregate({
         where: { invoiceId: id, type: 'expense', status: 'confirmed', deletedAt: null },
         _sum: { amount: true },
@@ -104,7 +116,10 @@ export async function POST(
       const total = Math.round(Number(locked.totalAmount) * 100)
       const paid = Math.round(Number(_sum.amount ?? 0) * 100)
       if (!Number.isSafeInteger(total) || !Number.isSafeInteger(paid) || total <= 0 || paid < 0) throw new ConflictError('Некорректный остаток по счёту.')
-      const remainder = total - paid
+      const offsetAgg = await tx.financeCreditMovement.aggregate({ where: { targetInvoiceId: id, targetType: 'INVOICE', kind: 'OFFSET' }, _sum: { amountKopecks: true } })
+      const offsetKopecks = Number(offsetAgg._sum.amountKopecks ?? 0n)
+      if (!Number.isSafeInteger(offsetKopecks) || offsetKopecks < 0) throw new ConflictError('Некорректные зачёты по счёту.')
+      const remainder = total - paid - offsetKopecks
       if (remainder <= 0) throw new ConflictError('Счёт уже оплачен.')
       const amount = body.amount ?? remainder / 100
       if (typeof amount !== 'number' || !Number.isFinite(amount)) throw new ValidationError('Некорректная сумма оплаты.')
@@ -123,7 +138,7 @@ export async function POST(
       if (!category) throw new ValidationError('Выберите категорию расхода.')
       const transaction = await tx.transaction.create({
         data: {
-          id: randomUUID(),
+          id: transactionId,
           date,
           amount,
           type: 'expense',
@@ -149,6 +164,7 @@ export async function POST(
           paidAt: fullyPaid ? date : null,
         },
       })
+      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: { status: 'POSTED', completedAt: new Date(), resultKind: 'INVOICE_PAYMENT', resultId: transactionId, resultJson: { transactionId, paymentId: payment?.id ?? null, invoiceId: id } } })
 
       return { transaction, payment, updatedInvoice }
     })
@@ -180,6 +196,7 @@ export async function POST(
       message: result.updatedInvoice.paidAt ? 'Счёт оплачен.' : 'Частичная оплата записана.',
     })
   } catch (error) {
+    if (error instanceof FinanceForbiddenError) return NextResponse.json({ error: 'Forbidden', message: error.message }, { status: 403 })
     return mapErrorToResponse(error, 'pay invoice')
   }
 }
