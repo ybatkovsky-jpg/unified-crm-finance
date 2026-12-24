@@ -1049,6 +1049,23 @@ async function main() {
   assert(relRecsAfterReplay.filter(r => r.location === 'COGS').reduce((s, r) => s + r.amountKopecks, 0n) === 40_000n && relRecsAfterReplay.length === relRecsBeforeReplay.length, 'WCR-36 repeated signing does not double-recognize COGS')
   console.log('WCR12_WCR36_DRAFT_CONSUMPTION_THEN_SIGN_RELEASES_WIP_TO_COGS_ONCE_PASS')
 
+  const shMat = await addMaterial('b4-wcr17-shared', 4, 4, 400_000)
+  const shP1 = await addProduction('b4-wcr17-a', { allocations: [{ part: shMat, qty: 2 }] })
+  const shP2 = await addProduction('b4-wcr17-b', { allocations: [{ part: shMat, qty: 2 }] })
+  await reserve(shP1.id, shMat, 2); await reserve(shP2.id, shMat, 2)
+  await issue(shP1.id, shMat, 1, `${RUN}-b4-wcr17-a-issue-0001`)
+  await issue(shP2.id, shMat, 1, `${RUN}-b4-wcr17-b-issue-0001`)
+  const shLot1 = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: shP1.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const shLot2 = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: shP2.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const shResults = await Promise.allSettled([
+    returnWorkshopWipToWarehouse({ productionId: shP1.id, sourceIssueMovementId: shLot1.id, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr17-return-a`, businessDate: now, reason: 'WCR-17 shared item return A' }),
+    returnWorkshopWipToWarehouse({ productionId: shP2.id, sourceIssueMovementId: shLot2.id, quantityMicros: M, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr17-return-b`, businessDate: now, reason: 'WCR-17 shared item return B' }),
+  ])
+  assert(shResults.every(r => r.status === 'fulfilled'), `WCR-17 two productions returning shared warehouse item both succeed without deadlock (${shResults.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
+  const shVal = await valuation(shMat.stockId)
+  assert(shVal.quantityMicros === 4n * M && shVal.valueKopecks === 400_000n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: shMat.stockId } })).quantity === 4 && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: shLot1.id } })).remainingQuantityMicros === 0n && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: shLot2.id } })).remainingQuantityMicros === 0n, 'WCR-17 shared warehouse valuation/quantity and both WIP lots reconcile exactly')
+  console.log('WCR17_TWO_PRODUCTIONS_SHARED_WAREHOUSE_ITEM_RETURN_SERIALIZATION_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
