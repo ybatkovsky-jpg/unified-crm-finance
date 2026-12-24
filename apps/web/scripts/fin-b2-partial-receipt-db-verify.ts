@@ -48,6 +48,12 @@ async function main(){
  assert(v.quantityMicros===100n*M&&v.valueKopecks===5_200_000n&&v.ledgerRows.length===4,'stock valuation100 units5,200,000 with opening+3 receipts')
  assert(rs.length===3&&rs.reduce((s,r)=>s+r.valueKopecks,0n)===5_200_000n,'three immutable receipt rows sum actual')
  let immutable='';try{await root.purchaseItemReceipt.update({where:{id:rs[0].id},data:{valueKopecks:1n}})}catch(e){immutable=String((e as any)?.message||e)};assert(immutable.includes('FIN_PURCHASE_ITEM_RECEIPT_IMMUTABLE'),'PRC17 receipt journal UPDATE rejected')
+ // PRC-20: LEGACY item with historical stock receipt cannot be reopened as ACTIVE partial.
+ const legacyPart=`${RUN}-legacy-part`,legacyItem=`${RUN}-legacy-item`,legacyTr=`${RUN}-legacy-tr`
+ await root.bOMItem.create({data:{id:legacyPart,bomId,rowNumber:2,name:`PRC legacy ${RUN}`,article:`LEG-${RUN}`,quantity:5,unit:'шт',price:20,isFromWarehouse:true,updatedAt:now}})
+ await root.purchaseRequestItem.create({data:{id:legacyItem,requestId:reqId,bomItemId:legacyPart,quantity:5,price:20,itemStatus:'ordered',receiptAccountingStatus:'LEGACY'}})
+ await root.warehouseTransaction.create({data:{id:legacyTr,warehouseItemId:stockId,purchaseRequestItemId:legacyItem,type:'in',quantity:1,notes:'historical legacy receipt'}})
+ let legacyErr='';try{await receivePurchaseItemPartial(legacyItem,{requestKey:`${RUN}-legacy-0001`,quantityMicros:M,valueKopecks:20_000n},actor)}catch(e){legacyErr=String((e as any)?.message||e)};assert(legacyErr.includes('LEGACY-позиция'),'PRC20 legacy item with prior receipt rejected')
  console.log(JSON.stringify({run:RUN,receipts:rs.map(r=>({q:r.quantityMicros.toString(),v:r.valueKopecks.toString(),source:r.sourceKind})),itemStatus:item.itemStatus,receivedQuantityMicros:item.receivedQuantityMicros.toString(),receivedValueKopecks:item.receivedValueKopecks.toString(),stockQuantityMicros:v.quantityMicros.toString(),stockValueKopecks:v.valueKopecks.toString(),replayed:replay.replayed}))
  console.log('FIN_B2_PARTIAL_DIRECT PASS')
 }
