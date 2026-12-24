@@ -20,7 +20,7 @@
 
 ## Текущий статус (на 2026-12-25)
 
-- FIN-A/B, FIN-C.1–C.5.3 — CLOSED.
-- **FIN-C.5.4 — VERIFICATION / awaiting Vera verdict, НЕ закрыт.** Продуктовый код: `927cc93aba79c358ee1f68a0ac5a9197ecf88304` (migration109 + SQL-инвариант). Финальный runtime HEAD: `d9cda16bc7a4b9ddfa66b646d3c7390197808617` (только test-only сверх продукта).
-- C5.5–C5.6, FIN-C.6, FIN-D/E/F — HOLD. Согласование аванса директором — обязательный gate C5.5 (не дефект C5.4).
-- main/merge/deploy/production не тронуты.
+- FIN-A/B, FIN-C.1–C.5.4 — CLOSED. **FIN-C.5.4 — FINAL ACCEPTANCE Веры: ACCEPTED / CLOSED** (см. [VERA-FINAL-ACCEPTANCE-C5-4.md](VERA-FINAL-ACCEPTANCE-C5-4.md), evidence пакета `90a46c5bad1448293932734bbefc0d0d40851494`).
+- FIN-C.5.4: продуктовый код `927cc93aba79c358ee1f68a0ac5a9197ecf88304` (migration109 + SQL-инвариант); финальный runtime HEAD `d9cda16bc7a4b9ddfa66b646d3c7390197808617` (только test-only сверх продукта).
+- **FIN-C.5.5 — GO**, начиная с C5.5.1 (аудит/архитектура возвратов и согласований). Реализация C5.5.2–C5.5.6 — HOLD до утверждения архитектуры. C5.6, FIN-C.6, FIN-D/E/F — HOLD.
+- main/merge/deploy/production не тронуты; коммерческая готовность не подтверждена.

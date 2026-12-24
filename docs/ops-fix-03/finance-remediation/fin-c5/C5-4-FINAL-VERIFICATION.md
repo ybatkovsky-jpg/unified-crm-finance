@@ -1,6 +1,6 @@
 # FIN-C.5.4 — итоговая проверка (RT04, RT07, RT08, RT09A/B, RT10–RT12, финальная сборка)
 
-**Статус:** пакет проверки передан Вере; самостоятельный PASS/CLOSED не заявляется. C5.4 — VERIFICATION / awaiting technical verdict. C5.5+ HOLD; main/merge/deploy/production не тронуты.
+**Статус:** Вера дала **FIN-C.5.4 — FINAL ACCEPTANCE: ACCEPTED / CLOSED** (2026-12-25; см. [VERA-FINAL-ACCEPTANCE-C5-4.md](VERA-FINAL-ACCEPTANCE-C5-4.md)). Ниже — принятая доказательная база. После вердикта: **FIN-C.5.5 — GO** с C5.5.1 (архитектура); реализация C5.5.2–C5.5.6, C5.6, main/merge/deploy/production — HOLD. Самостоятельный PASS/CLOSED не заявлялся.
 
 ## SHA
 
@@ -82,7 +82,8 @@
 
 ## Ограничения / HOLD
 
-- C5.4 — VERIFICATION; окончательный verdict за Верой. Настоящий документ не является закрытием или PASS-вердиктом.
+- Обновление после вердикта: C5.4 — FINAL ACCEPTANCE Веры, ACCEPTED / CLOSED; C5.5.1 — GO (только аудит/архитектура); реализация C5.5.2–C5.5.6 — HOLD. Вера независимо проверила SQL109 и продуктный diff; сырые логи самостоятельно не изучались, тесты самостоятельно не запускались; коммерческая готовность не подтверждена.
+- На момент подготовки пакета C5.4 был в VERIFICATION; настоящий документ не является PASS-вердиктом — вердикт дан Верой отдельно (см. VERA-FINAL-ACCEPTANCE-C5-4.md).
 - Согласование аванса директором — обязательный gate C5.5 и дефектом C5.4 не считается. До реализации approvals production запрещён.
 - C5.5–C5.6, FIN-C.6, FIN-D/E/F — HOLD до отдельного разрешения после C5.4.
 - main, merge/rebase, deploy, production не тронуты; runtime HEAD только в `wip/fin-b4-consumption-returns`, evidence — в `acceptance/opsfix-03g-evidence`.

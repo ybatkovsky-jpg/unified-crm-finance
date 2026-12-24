@@ -31,5 +31,12 @@
     "rt12": { "result": "PASS", "logs": ["c54rt12-before.log", "c54rt12-before.json", "c54rt12-deploy108.log", "c54rt12-fill108.log", "c54rt12-deploy109.log", "c54rt12-after.log"], "marker": "C54_RT12_UPGRADE_108_TO_109_DATA_PRESERVED_PASS" },
     "rt13": { "result": "PASS", "log": "c54-t01-service-db-verify.log", "marker": "C54_RT13_DIRECT_PLAN_DML_GUARD_PASS" }
   },
-  "hold": ["FIN-C.5.4 final verdict pending Vera", "C5.5+ HOLD", "director approval gate C5.5", "main/merge/deploy/production untouched"]
+  "verdict": {
+    "by": "Vera",
+    "result": "FIN-C.5.4 FINAL ACCEPTANCE: ACCEPTED / CLOSED",
+    "date": "2026-12-25",
+    "next": "FIN-C.5.5 GO starting C5.5.1 audit/architecture",
+    "verdictFile": "c54-4-vera-verdict-20261225.txt"
+  },
+  "hold": ["C5.5.2-C5.5.6 implementation HOLD until architecture approved", "FIN-C.6 HOLD", "main/merge/deploy/production untouched", "commercial readiness not confirmed"]
 }
