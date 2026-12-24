@@ -40,7 +40,7 @@ export interface MatchSummary {
 /** Pure candidate selection: exact remaining balance, no amount tolerance.
  * A partial payment can only be a weak/manual candidate; no automatic allocation.
  */
-export function chooseInvoiceCandidate(amount:bigint, invoices:readonly {id:string;totalAmount:unknown;status?:string;paidAt?:Date|null;Transaction:readonly {amount:unknown}[]}[], supplierKnown:boolean) {
+export function chooseInvoiceCandidate(amount:bigint, invoices:readonly {id:string;totalAmount:unknown;status?:string;paidAt?:Date|null;Transaction:readonly {amount:unknown}[];offsetKopecks?:bigint}[], supplierKnown:boolean) {
   const available=invoices.flatMap(invoice=>{
     const b=supplierBalance(invoice);
     return b.outstanding>0n&&!b.paymentMarkerMismatch?[{id:invoice.id,remaining:b.outstanding}]:[];
@@ -79,7 +79,10 @@ export async function matchBankTransactions(statementId:string):Promise<MatchSum
         where:{status:{not:'cancelled'},Project:{deletedAt:null},...(supplier?{supplierId:supplier.id}:{}),totalAmount:{gte:bankStoredAmount(amount)}},
         select:{id:true,totalAmount:true,status:true,paidAt:true,Transaction:{where:{type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}}},
       }):[];
-      const selection=suppliers.length>1?{invoiceId:null,candidateInvoiceIds:[],confidence:0,method:'ambiguous_supplier'}:chooseInvoiceCandidate(amount,invoices,!!supplier);
+      const offsetRows=invoices.length?await tx.financeCreditMovement.groupBy({by:['targetInvoiceId'],where:{targetInvoiceId:{in:invoices.map(i=>i.id)},targetType:'INVOICE',kind:'OFFSET'},_sum:{amountKopecks:true}}):[];
+      const offsets=new Map(offsetRows.map(r=>[r.targetInvoiceId,r._sum.amountKopecks??0n]));
+      const invoiceViews=invoices.map(invoice=>({...invoice,offsetKopecks:offsets.get(invoice.id)??0n}));
+      const selection=suppliers.length>1?{invoiceId:null,candidateInvoiceIds:[],confidence:0,method:'ambiguous_supplier'}:chooseInvoiceCandidate(amount,invoiceViews,!!supplier);
       const matched=selection.confidence===1&&!!selection.invoiceId;
       const matchedBy=supplier?(matched?'ИНН '+bt.counterpartyInn+' + точный остаток':'ИНН '+bt.counterpartyInn):null;
       const reason=selection.method==='ambiguous'||selection.method==='ambiguous_supplier'?'Несколько равноценных кандидатов':selection.method==='partial_manual'?'Возможная частичная оплата — требуется выбор счёта':'Нет однозначного точного остатка';
@@ -184,7 +187,8 @@ export async function confirmMatch(
         if (!locked || locked.status === 'cancelled') throw new ConflictError('Этот счёт недоступен для оплаты.');
         if (locked.projectId !== invoice.projectId || locked.supplierId !== invoice.supplierId) throw new ConflictError('Реквизиты счёта изменились. Повторите сверку.');
         const payments=await tx.transaction.findMany({where:{invoiceId:invoice.id,type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}});
-        const balance=supplierBalance({...locked,Transaction:payments});
+        const offsetAgg=await tx.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice.id,targetType:'INVOICE',kind:'OFFSET'},_sum:{amountKopecks:true}});
+        const balance=supplierBalance({...locked,Transaction:payments,offsetKopecks:offsetAgg._sum.amountKopecks??0n});
         if(balance.paymentMarkerMismatch)throw new ConflictError('Отметка оплаты счёта не согласована с проводками. Требуется сверка.');
         const remainder=balance.outstanding;
         if(kopecks>remainder)throw new ConflictError(`Сумма банковской операции превышает остаток по счёту (${bankStoredAmount(remainder)} ₽). Операция сохранена в выписке без проведения; требуется решение по переплате.`);
