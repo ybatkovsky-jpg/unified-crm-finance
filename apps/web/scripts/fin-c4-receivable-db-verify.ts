@@ -48,7 +48,7 @@ async function main() {
   await projectPayments.recordPayment(p.advance!, { amount: 2000, paymentMethod: 'bank', description: 'C4 advance' }, actor.id)
   await expectPos(p.id, 'T01_ADVANCE_BEFORE_ACT', { contractRemainderKopecks: '300000', recognizedRevenueKopecks: '0', receivedKopecks: '200000', clientAdvanceKopecks: '200000', receivableKopecks: '0', contractualOverdueKopecks: '0', futureScheduledKopecks: '300000' })
   // R-T02: unrelated confirmed project income (supplier refund / other income) is not a client receipt.
-  await root.transaction.create({ data: { id: `${RUN}-c4-unclassified-income`, projectId: p.id, categoryId: `${RUN}-income-cat`, createdBy: actor.id, date: now, amount: '777.00', type: 'income', status: 'confirmed', source: 'supplier_refund', description: 'C4-R-T02 unrelated refund', updatedAt: now } })
+  await root.transaction.create({ data: { id: `${RUN}-c4-unclassified-income`, projectId: p.id, categoryId: `${RUN}-income-cat`, createdBy: actor.id, date: now, amount: '777.00', type: 'income', status: 'confirmed', source: 'other_income', description: 'C4-R-T02 unrelated other income', updatedAt: now } })
   const polluted = await expectPos(p.id, 'R_T02_UNRELATED_INCOME_NOT_CLIENT_RECEIPT', { receivedKopecks: '200000', clientAdvanceKopecks: '200000', receivableKopecks: '0', contractRemainderKopecks: '300000', unclassifiedIncomeKopecks: '77700' })
   assert(polluted.anomalies.includes('UNCLASSIFIED_PROJECT_INCOME'), 'R-T02 ambiguous/non-client income exposed as anomaly, not silently spent')
   assert(polluted.positionKind === 'CURRENT' && polluted.positionDate === vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10), 'R-T03 current position uses Vladivostok business date only; no historical asOf API')

@@ -177,6 +177,71 @@ async function main() {
   })) } catch (e) { e9 = er(e) }
   assert(e9.length > 0 && await root.transaction.findUnique({ where: { id: badCmdTx } }) === null && await root.financeCashDocument.findUnique({ where: { id: badCmdDoc } }) === null, `RT09 wrong-purpose command rejected deferred and rolled back (${e9.slice(0, 250)})`)
   console.log('C5_2_RT09_FOREIGN_COMMAND_PURPOSE_DENIED_PASS')
+  // R08/RT12: credit registered by accountant A, offset by accountant B is allowed (movement actor=B).
+  const actorB = `${RUN}-accountant-b`, actorC = `${RUN}-accountant-c`
+  for (const id of [actorB, actorC]) await root.user.create({ data: { id, email: `${id}@invalid`, name: id, passwordHash: 'not-login', updatedAt: now } })
+  const key12 = key('rt12-actor-b-offset'), mov12 = `${RUN}-rt12-mov`
+  await root.$transaction(async tx => {
+    await tx.financialCommand.create({ data: { idempotencyKey: key12, commandType: 'FINANCE_CREDIT_OFFSET', actorId: actorB, scopeKind: 'PROJECT', scopeId: projectId, projectId, requestHash: `hash:${key12}` } })
+    await tx.financeCreditMovement.create({ data: { id: mov12, creditId, kind: 'OFFSET', amountKopecks: 1_000n, targetType: 'PAYMENT_STAGE', targetPaymentId: stageId, businessDate, periodKey: period, commandKey: key12, createdBy: actorB } })
+    await tx.financeCredit.update({ where: { id: creditId }, data: { remainingKopecks: 4_000n, status: 'PARTIAL', updatedAt: now } })
+    await tx.financialCommand.update({ where: { idempotencyKey: key12 }, data: { status: 'POSTED', completedAt: now, resultKind: 'FINANCE_CREDIT_OFFSET', resultId: mov12, resultJson: { test: true } } })
+  })
+  assert((await root.financeCredit.findUniqueOrThrow({ where: { id: creditId } })).remainingKopecks === 4_000n && (await root.financeCreditMovement.findUniqueOrThrow({ where: { id: mov12 } })).createdBy === actorB, 'RT12 different actor offset PASS')
+  console.log('C5_2_RT12_DIFFERENT_ACTOR_OFFSET_PASS')
+  // RT13: movement createdBy C cannot use B's POSTED command; deferred mismatch rolls back balance.
+  const key13 = key('rt13-command-b'), mov13 = `${RUN}-rt13-mov`
+  await root.$transaction(async tx => {
+    await tx.financialCommand.create({ data: { idempotencyKey: key13, commandType: 'FINANCE_CREDIT_OFFSET', actorId: actorB, scopeKind: 'PROJECT', scopeId: projectId, projectId, requestHash: `hash:${key13}` } })
+    await tx.financialCommand.update({ where: { idempotencyKey: key13 }, data: { status: 'POSTED', completedAt: now, resultKind: 'FINANCE_CREDIT_OFFSET', resultId: 'preposted-b', resultJson: { test: true } } })
+  })
+  let e13 = ''
+  try { await root.$transaction(async tx => {
+    await tx.financeCreditMovement.create({ data: { id: mov13, creditId, kind: 'OFFSET', amountKopecks: 1_000n, targetType: 'PAYMENT_STAGE', targetPaymentId: stageId, businessDate, periodKey: period, commandKey: key13, createdBy: actorC } })
+    await tx.financeCredit.update({ where: { id: creditId }, data: { remainingKopecks: 3_000n, status: 'PARTIAL', updatedAt: now } })
+  }) } catch (e) { e13 = er(e) }
+  assert(e13.length > 0 && await root.financeCreditMovement.findUnique({ where: { id: mov13 } }) === null && (await root.financeCredit.findUniqueOrThrow({ where: { id: creditId } })).remainingKopecks === 4_000n, `RT13 actor mismatch denied and rolled back (${e13.slice(0, 250)})`)
+  console.log('C5_2_RT13_MOVEMENT_ACTOR_MISMATCH_DENIED_PASS')
+  // RT14: refund movement commandKey/actor must equal its cash document command; mismatched second command denied.
+  const refA = key('rt14-refund-cash-a'), refB = key('rt14-refund-move-b'), refTx14 = `${RUN}-rt14-tx`, refDoc14 = `${RUN}-rt14-doc`
+  const before14 = (await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })).remainingKopecks
+  await root.$transaction(async tx => posted(tx, refB, 'SUPPLIER_REFUND', async () => 'preposted-refund-b'))
+  let e14 = ''
+  try { await root.$transaction(async tx => posted(tx, refA, 'SUPPLIER_REFUND', async () => {
+    await tx.transaction.create({ data: { id: refTx14, projectId, counterpartyId: supplierId, categoryId: catIncome, createdBy: actorId, date: new Date('2026-12-24T05:00:00Z'), amount: '1.00', type: 'income', status: 'confirmed', source: 'supplier_refund', externalId: refA, updatedAt: now } })
+    await tx.financeCashDocument.create({ data: { id: refDoc14, transactionId: refTx14, kind: 'SUPPLIER_REFUND', projectId, counterpartyId: supplierId, amountKopecks: 100n, businessDate, periodKey: period, commandKey: refA, createdBy: actorId } })
+    await tx.financeCreditMovement.create({ data: { id: `${RUN}-rt14-mov`, creditId: advCredit, kind: 'REFUND', amountKopecks: 100n, cashDocumentId: refDoc14, businessDate, periodKey: period, commandKey: refB, createdBy: actorId } })
+    await tx.financeCredit.update({ where: { id: advCredit }, data: { remainingKopecks: before14 - 100n, status: 'PARTIAL', updatedAt: now } })
+    return refDoc14
+  })) } catch (e) { e14 = er(e) }
+  assert(e14.length > 0 && await root.transaction.findUnique({ where: { id: refTx14 } }) === null && await root.financeCashDocument.findUnique({ where: { id: refDoc14 } }) === null && (await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })).remainingKopecks === before14, `RT14 refund command mismatch denied and rolled back (${e14.slice(0, 250)})`)
+  console.log('C5_2_RT14_REFUND_COMMAND_MISMATCH_DENIED_PASS')
+  // RT15: completed command already used for an earlier movement cannot be reused for a new movement.
+  const before15 = await root.financeCreditMovement.count({ where: { creditId } })
+  let e15 = ''
+  try { await root.financeCreditMovement.create({ data: { id: randomUUID(), creditId, kind: 'OFFSET', amountKopecks: 500n, targetType: 'PAYMENT_STAGE', targetPaymentId: stageId, businessDate, periodKey: period, commandKey: offKey, createdBy: actorId } }) } catch (e) { e15 = er(e) }
+  assert(e15.length > 0 && await root.financeCreditMovement.count({ where: { creditId } }) === before15 && (await root.financeCredit.findUniqueOrThrow({ where: { id: creditId } })).remainingKopecks === 4_000n, `RT15 command reuse denied by unique commandKey (${e15.slice(0, 250)})`)
+  console.log('C5_2_RT15_COMPLETED_COMMAND_REUSE_DENIED_PASS')
+  // RT11: two different supplier credits concurrently offset same approved invoice; target-first lock serializes capacity, no deadlock.
+  const adv2Key = key('rt11-second-advance'), adv2Tx = `${RUN}-rt11-adv2-tx`, adv2Doc = `${RUN}-rt11-adv2-doc`, credit2 = `${RUN}-rt11-credit2`, inv11 = `${RUN}-rt11-invoice`
+  await root.$transaction(async tx => posted(tx, adv2Key, 'SUPPLIER_ADVANCE', async () => {
+    await tx.transaction.create({ data: { id: adv2Tx, projectId, counterpartyId: supplierId, categoryId: catExpense, createdBy: actorId, date: new Date('2026-12-24T04:00:00Z'), amount: '1000.00', type: 'expense', status: 'confirmed', source: 'supplier_advance', externalId: adv2Key, updatedAt: now } })
+    await tx.financeCashDocument.create({ data: { id: adv2Doc, transactionId: adv2Tx, kind: 'SUPPLIER_ADVANCE', projectId, counterpartyId: supplierId, amountKopecks: 100_000n, businessDate, periodKey: period, commandKey: adv2Key, createdBy: actorId } })
+    await tx.financeCredit.create({ data: { id: credit2, kind: 'SUPPLIER_ADVANCE', projectId, counterpartyId: supplierId, originalKopecks: 100_000n, remainingKopecks: 100_000n, status: 'OPEN', sourceCashDocumentId: adv2Doc, commandKey: adv2Key, createdBy: actorId, updatedAt: now } })
+    return adv2Doc
+  }))
+  await root.invoice.create({ data: { id: inv11, number: `C5-RT11-${RUN}`, projectId, supplierId, totalAmount: '1000.00', status: 'approved', updatedAt: now } })
+  const k11a = key('rt11-offset-a'), k11b = key('rt11-offset-b')
+  for (const k of [k11a, k11b]) await root.$transaction(async tx => posted(tx, k, 'FINANCE_CREDIT_OFFSET', async () => 'preposted-rt11'))
+  const offsetRace = (k: string, cid: string) => root.$transaction(async tx => {
+    const mid = randomUUID()
+    await tx.financeCreditMovement.create({ data: { id: mid, creditId: cid, kind: 'OFFSET', amountKopecks: 60_000n, targetType: 'INVOICE', targetInvoiceId: inv11, businessDate, periodKey: period, commandKey: k, createdBy: actorId } })
+    await tx.financeCredit.update({ where: { id: cid }, data: { remainingKopecks: 40_000n, status: 'PARTIAL', updatedAt: now } })
+  })
+  const raced11 = await Promise.allSettled([offsetRace(k11a, advCredit), offsetRace(k11b, credit2)])
+  const applied11 = await root.financeCreditMovement.aggregate({ where: { targetInvoiceId: inv11 }, _sum: { amountKopecks: true } })
+  assert(raced11.filter(r => r.status === 'fulfilled').length === 1 && (applied11._sum.amountKopecks ?? 0n) === 60_000n, `RT11 concurrent target-locked offsets no deadlock/overapply outcomes=${raced11.map(r => r.status).join('/')}`)
+  console.log('C5_2_RT11_CONCURRENT_TARGET_LOCK_NO_DEADLOCK_PASS')
   console.log('FIN_C5_FOUNDATION_DB PASS')
 }
 main().catch(e => { console.error('FIN_C5_FOUNDATION FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
