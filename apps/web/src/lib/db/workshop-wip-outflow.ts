@@ -18,6 +18,7 @@ export interface ReturnWorkshopWipInput {
   idempotencyKey: string
   businessDate?: Date
   reason?: string
+  authorize?: (tx: Tx) => Promise<void>
 }
 
 /** B4.3 unused material return to warehouse at source-lot original cost. */
@@ -33,6 +34,7 @@ export async function returnWorkshopWipToWarehouse(input: ReturnWorkshopWipInput
   })).digest('hex')
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as Tx
+    await input.authorize?.(tx)
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (replay) {
       if (replay.kind !== 'RETURN_TO_WAREHOUSE' || replay.requestHash !== requestHash || replay.actorId !== input.actorId
@@ -95,6 +97,7 @@ export interface ConsumeWorkshopWipInput {
   reason?: string
   approvedBy?: string
   businessDate?: Date
+  authorize?: (tx: Tx) => Promise<void>
 }
 
 /** B4.4 actual consumption / scrap / write-off from source-lot WIP. */
@@ -110,6 +113,7 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
   })).digest('hex')
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as Tx
+    await input.authorize?.(tx)
     const replay = await tx.workshopWipOperation.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
     if (replay) {
       if (replay.kind !== input.kind || replay.requestHash !== requestHash || replay.actorId !== input.actorId || replay.productionId !== input.productionId) throw new ConflictError('Ключ операции уже использован с другими параметрами.')
