@@ -17,6 +17,8 @@ async function main(){
   await root.contract.create({data:{id:contract,number:`C54H-${RUN}`,contactId:contact,title:'C54 HTTP',amount:'180000.00',status:'signed',signedAt:now,updatedAt:now}})
   await root.project.create({data:{id:project,externalNumber:`C54H-${RUN}`,name:'C54 HTTP project',contractId:contract,contactId:contact,contractAmount:'180000.00',managerId:admin.id,updatedAt:now}})
   await root.invoice.create({data:{id:invoice,number:`C54H-INV-${RUN}`,projectId:project,supplierId:`${RUN}-supplier`,totalAmount:'180000.00',status:'approved',updatedAt:now}})
+  const approvedInvoice=await root.invoice.findUniqueOrThrow({where:{id:invoice}})
+  await root.approvalRequest.create({data:{id:`${RUN}-approval`,type:'payment',entityId:invoice,status:'approved',amount:'180000.00',paymentFingerprint:await currentPaymentFingerprint(root as any,approvedInvoice),requestedBy:admin.id,decidedBy:admin.id,decidedAt:now}})
   const advancePath='/api/finance-supplier-advances',advKey=`${RUN}-advance-http-key`,advBody={projectId:project,counterpartyId:`${RUN}-supplier`,amount:50000,idempotencyKey:advKey,description:'C54 HTTP advance'}
   assert((await call(advancePath,advBody)).status===401,'advance anonymous401')
   const email=`${RUN}-sk@local`,pass='Temp-c54-sk-123!',sk=`${RUN}-sk`,role=await root.role.findUniqueOrThrow({where:{code:'storekeeper'}})
@@ -38,8 +40,6 @@ async function main(){
   assert(cEnd.status==='CLOSED'&&cEnd.remainingKopecks===0n&&invEnd.paidAt===null&&sum._sum.amountKopecks===5_000_000n&&await root.transaction.count({where:{projectId:project}})===1&&await root.costEvent.count({where:{projectId:project}})===0,'offset HTTP no extra cash/cost, invoice remains130k outstanding')
   console.log('C54_HTTP_OFFSET_SCOPE_REPLAY_NO_CASH_PASS')
   // Approved full invoice fingerprint; only130k remains after offsets50k.
-  const fingerprint=await currentPaymentFingerprint(root as any,invEnd)
-  await root.approvalRequest.create({data:{id:`${RUN}-approval`,type:'payment',entityId:invoice,status:'approved',amount:'180000.00',paymentFingerprint:fingerprint,requestedBy:admin.id,decidedBy:admin.id,decidedAt:now}})
   const payPath=`/api/invoices/${invoice}/pay`,payKey=`${RUN}-direct-remainder-key`,payBody={amount:130000,idempotencyKey:payKey,description:'C54 direct remainder after offsets'}
   const payResp=await call(payPath,payBody,cookie);assert(payResp.status===200,`direct130 after offsets200 got${payResp.status} ${payResp.text}`)
   const direct=await root.transaction.findFirstOrThrow({where:{invoiceId:invoice,source:'invoice_payment'}}),invPaid=await root.invoice.findUniqueOrThrow({where:{id:invoice}}),allCash=await root.transaction.aggregate({where:{projectId:project},_sum:{amount:true}})

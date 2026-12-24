@@ -5,6 +5,7 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { debts } from '@/lib/db/debts'
+import { currentPaymentFingerprint } from '@/lib/db/payment-fingerprint'
 const root=new PrismaClient(), RUN=process.env.C54_RUN_ID||`c54-${Date.now()}`, now=new Date(), actorId=`${RUN}-admin`
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(`C54_ASSERT: ${m}`)}
 async function main(){
@@ -18,6 +19,8 @@ async function main(){
   await root.contract.create({data:{id:contract,number:`C54-${RUN}`,contactId:contact,title:'C54',amount:'180000.00',status:'signed',signedAt:now,updatedAt:now}})
   await root.project.create({data:{id:project,externalNumber:`C54-${RUN}`,name:'C54 project',contractId:contract,contactId:contact,contractAmount:'180000.00',managerId:actorId,updatedAt:now}})
   await root.invoice.create({data:{id:invoice,number:`C54-INV-${RUN}`,projectId:project,supplierId:`${RUN}-supplier`,totalAmount:'180000.00',status:'approved',updatedAt:now}})
+  const invoiceRow=await root.invoice.findUniqueOrThrow({where:{id:invoice}})
+  await root.approvalRequest.create({data:{id:`${RUN}-approval`,type:'payment',entityId:invoice,status:'approved',amount:'180000.00',paymentFingerprint:await currentPaymentFingerprint(root as any,invoiceRow),requestedBy:actorId,decidedBy:actorId,decidedAt:now}})
   const advanceKey=`${RUN}-supplier-advance-key`
   const adv=await financeSupplierCredits.createAdvance({projectId:project,counterpartyId:`${RUN}-supplier`,amount:50000,idempotencyKey:advanceKey,description:'C54 advance'},actorId)
   const tx=await root.transaction.findMany({where:{projectId:project}}), doc=await root.financeCashDocument.findUniqueOrThrow({where:{transactionId:adv.transactionId}}),credit=await root.financeCredit.findUniqueOrThrow({where:{id:adv.creditId}})
