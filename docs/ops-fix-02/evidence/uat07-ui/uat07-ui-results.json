@@ -1,0 +1,99 @@
+{
+  "item": {
+    "id": "b25c6a0e-81b2-45c0-b262-2e130beb9a93",
+    "name": "UAT07 UI 852809",
+    "article": "UAT07-UI-852809",
+    "tag": "852809"
+  },
+  "results": [
+    {
+      "id": "UI-list-360",
+      "ok": true,
+      "detail": "{\"vw\":360,\"scrollW\":360,\"bodyW\":360,\"title\":\"ПРО Мебель — система управления\",\"rowLinks\":47,\"searchPresent\":true}"
+    },
+    {
+      "id": "UI-list-768",
+      "ok": true,
+      "detail": "{\"vw\":768,\"scrollW\":768,\"bodyW\":768,\"title\":\"ПРО Мебель — система управления\",\"rowLinks\":47,\"searchPresent\":true}"
+    },
+    {
+      "id": "UI-list-1440",
+      "ok": true,
+      "detail": "{\"vw\":1440,\"scrollW\":1440,\"bodyW\":1440,\"title\":\"ПРО Мебель — система управления\",\"rowLinks\":47,\"searchPresent\":true}"
+    },
+    {
+      "id": "UI-search-1440",
+      "ok": true,
+      "detail": "[{\"t\":\"UAT07 UI 852809\",\"href\":\"/procurement/warehouse/b25c6a0e-81b2-45c0-b262-2e130beb9a93\"}]"
+    },
+    {
+      "id": "UI-empty-1440",
+      "ok": true,
+      "detail": "{\"rows\":0,\"text\":\"ПРО Мебель\\nСИСТЕМА УПРАВЛЕНИЯ\\nЗаказы\\nЗадачи\\nКалендарь\\nОрг-платформа\\nЗакупки\\nФинансы\\nАналитика\\nОбучение\\nСвернуть\\nЗакупки\\nКонтрагенты\\nЗаявки\\nСчета\\nСогласование\\nСклад\\nПоставки\\n?\\nТест Снабженец\\n\\nСНАБЖЕНИЕ\\n\\nСклад\\nПоиск\\nТолько низкий остаток\\n\\nПозиции не найдены\"}"
+    },
+    {
+      "id": "UI-detail-360",
+      "ok": true,
+      "detail": "{\"vw\":360,\"scrollW\":360,\"bodyW\":360,\"title\":\"ПРО Мебель — система управления\",\"hasHistory\":true,\"controls\":{\"type\":true,\"qty\":true,\"apply\":true}}"
+    },
+    {
+      "id": "UI-detail-768",
+      "ok": true,
+      "detail": "{\"vw\":768,\"scrollW\":768,\"bodyW\":768,\"title\":\"ПРО Мебель — система управления\",\"hasHistory\":true,\"controls\":{\"type\":true,\"qty\":true,\"apply\":true}}"
+    },
+    {
+      "id": "UI-detail-1440",
+      "ok": true,
+      "detail": "{\"vw\":1440,\"scrollW\":1440,\"bodyW\":1440,\"title\":\"ПРО Мебель — система управления\",\"hasHistory\":true,\"controls\":{\"type\":true,\"qty\":true,\"apply\":true}}"
+    },
+    {
+      "id": "UI-form-Приём",
+      "ok": true,
+      "detail": "{\"expected\":[7,0,7],\"actual\":{\"quantity\":7,\"reservedQty\":0,\"availableQty\":7,\"tx\":[{\"type\":\"in\",\"quantity\":2,\"notes\":\"UAT07 UI приход 2\"},{\"type\":\"in\",\"quantity\":5,\"notes\":\"Начальный остаток\"}]}}"
+    },
+    {
+      "id": "UI-form-Резерв",
+      "ok": true,
+      "detail": "{\"expected\":[7,2,5],\"actual\":{\"quantity\":7,\"reservedQty\":2,\"availableQty\":5,\"tx\":[{\"type\":\"reserve\",\"quantity\":2,\"notes\":\"UAT07 UI производственный резерв\"},{\"type\":\"in\",\"quantity\":2,\"notes\":\"UAT07 UI приход 2\"},{\"type\":\"in\",\"quantity\":5,\"notes\":\"Начальный остаток\"}]}}"
+    },
+    {
+      "id": "UI-form-Расход",
+      "ok": true,
+      "detail": "{\"expected\":[6,2,4],\"actual\":{\"quantity\":6,\"reservedQty\":2,\"availableQty\":4,\"tx\":[{\"type\":\"out\",\"quantity\":1,\"notes\":\"UAT07 UI списание 1\"},{\"type\":\"reserve\",\"quantity\":2,\"notes\":\"UAT07 UI производственный резерв\"},{\"type\":\"in\",\"quantity\":2,\"notes\":\"UAT07 UI приход 2\"},{\"type\":\"in\",\"quantity\":5,\"notes\":\"Начальный остаток\"}]}}"
+    },
+    {
+      "id": "UI-form-Разрезерв",
+      "ok": true,
+      "detail": "{\"expected\":[6,1,5],\"actual\":{\"quantity\":6,\"reservedQty\":1,\"availableQty\":5,\"tx\":[{\"type\":\"release\",\"quantity\":1,\"notes\":\"UAT07 UI освобождение 1\"},{\"type\":\"out\",\"quantity\":1,\"notes\":\"UAT07 UI списание 1\"},{\"type\":\"reserve\",\"quantity\":2,\"notes\":\"UAT07 UI производственный резерв\"},{\"type\":\"in\",\"quantity\":2,\"notes\":\"UAT07 UI приход 2\"},{\"type\":\"in\",\"quantity\":5,\"notes\":\"Начальный остаток\"}]}}"
+    },
+    {
+      "id": "UI-insufficient-1440",
+      "ok": true,
+      "detail": "{\"unchanged\":true,\"errorLine\":\"ПРО Мебель\\nСИСТЕМА УПРАВЛЕНИЯ\\nЗаказы\\nЗадачи\\nКалендарь\\nОрг-платформа\\nЗакупки\\nФинансы\\nАналитика\\nОбучение\\nСвернуть\\nЗакупки\\nКонтрагенты\\nЗаявки\\nСчета\\nСогласование\\nСклад\\nПоставки\\n?\\nТест Снабженец\\nК списку позиций\\nUAT07 UI 852809\\n\\nInsufficient available stock: have 5, \"}"
+    },
+    {
+      "id": "UI-accountant-detail",
+      "ok": true,
+      "detail": "{\"loginStatus\":200,\"hasApply\":false,\"textTail\":\"ЛЕНИЯ\\nЗадачи\\nКалендарь\\nОрг-платформа\\nЗакупки\\nФинансы\\nУчёт\\nАналитика\\nОбучение\\nСвернуть\\nЗакупки\\nКонтрагенты\\nЗаявки\\nСчета\\nСогласование\\nСклад\\nПоставки\\n?\\n1\\nТест Бухгалтер\\nК списку позиций\\nUAT07 UI 852809\\nОстатки\\nВсего\\n6 шт\\nРезерв\\n1\\nДоступно\\n5\\nМинимум\\n0\\nАртикул\\nUAT07-UI-852809\\nКатегория\\n—\\nМесто\\n—\\nИстория операций\\nДата\\tТип\\tКол-во\\tКомментарий\\n21.12.2026, 21:34:20\\tРазрезерв\\t1\\tUAT07 UI освобождение 1\\n21.12.2026, 21:34:16\\tРасход\\t1\\tUAT07 UI списание 1\\n21.12.2026, 21:34:13\\tРезерв\\t2\\tUAT07 UI производственный резерв\\n21.12.2026, 21:34:09\\tПриём\\t2\\tUAT07 UI приход 2\\n21.12.2026, 21:33:29\\tПриём\\t5\\tНачальный остаток\"}"
+    }
+  ],
+  "logs": [
+    {
+      "method": "Log.entryAdded",
+      "detail": "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "method": "Log.entryAdded",
+      "detail": "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "method": "Log.entryAdded",
+      "detail": "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    },
+    {
+      "method": "Log.entryAdded",
+      "detail": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    }
+  ],
+  "violations": []
+}

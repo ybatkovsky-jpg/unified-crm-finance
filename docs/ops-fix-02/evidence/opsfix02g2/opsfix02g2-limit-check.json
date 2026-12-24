@@ -1,0 +1,31 @@
+{
+  "note": "First4.4 probe was intentionally too large and correctly rejected at used1.0; next0.000001 correctly accepted below limit; corrected remaining3.999999 then excess1micro.",
+  "beforeRows": [
+    "0.1",
+    "0.2",
+    "0.3",
+    "0.4",
+    "0.000001"
+  ],
+  "atLimitRows": [
+    "0.1",
+    "0.2",
+    "0.3",
+    "0.4",
+    "0.000001",
+    "3.999999"
+  ],
+  "afterRejectRows": [
+    "0.1",
+    "0.2",
+    "0.3",
+    "0.4",
+    "0.000001",
+    "3.999999"
+  ],
+  "atLimitStatus": 201,
+  "excessStatus": 409,
+  "exactTotal": "5.000000",
+  "pass": true,
+  "excessBody": "{\"error\":\"Conflict\",\"message\":\"Превышено количество по спецификации с учётом предыдущих списаний.\"}"
+}

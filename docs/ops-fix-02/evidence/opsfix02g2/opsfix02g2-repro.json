@@ -1,0 +1,26 @@
+{
+  "bomItemId": "87c2ef0d-39f4-4039-a938-55331b3ae3e8",
+  "stockItemId": "7a46a61b-78d9-46d8-9064-30eeddd4ffce",
+  "responses": [
+    {
+      "q": 0.1,
+      "status": 201,
+      "body": "{\"data\":{\"deliveryId\":null,\"deliveryInvoiceItemId\":null,\"id\":\"4d5a4689-b634-4b9d-8b32-10a09b04a081\",\"warehouseItemId\":\"7a46a61b-78d9-46d8-9064-30eeddd4ffce\",\"bomItemId\":\"87c2ef0d-39f4-4039-a938-55331b3ae3e8\",\"projectId\":\"6d1c2ddf-54cc-4723-b152-d874a204cbf3\",\"purchaseRequestItemId\":null,\"productionId\":null,\"reservationId\":null,\"type\":\"out\",\"quantit"
+    },
+    {
+      "q": 0.2,
+      "status": 201,
+      "body": "{\"data\":{\"deliveryId\":null,\"deliveryInvoiceItemId\":null,\"id\":\"02ab9474-1574-45d9-b7b7-4638af82c21a\",\"warehouseItemId\":\"7a46a61b-78d9-46d8-9064-30eeddd4ffce\",\"bomItemId\":\"87c2ef0d-39f4-4039-a938-55331b3ae3e8\",\"projectId\":\"6d1c2ddf-54cc-4723-b152-d874a204cbf3\",\"purchaseRequestItemId\":null,\"productionId\":null,\"reservationId\":null,\"type\":\"out\",\"quantit"
+    },
+    {
+      "q": 0.3,
+      "status": 201,
+      "body": "{\"data\":{\"deliveryId\":null,\"deliveryInvoiceItemId\":null,\"id\":\"9fbdfcb1-2b40-4b9d-8c25-0e4a307419df\",\"warehouseItemId\":\"7a46a61b-78d9-46d8-9064-30eeddd4ffce\",\"bomItemId\":\"87c2ef0d-39f4-4039-a938-55331b3ae3e8\",\"projectId\":\"6d1c2ddf-54cc-4723-b152-d874a204cbf3\",\"purchaseRequestItemId\":null,\"productionId\":null,\"reservationId\":null,\"type\":\"out\",\"quantit"
+    }
+  ],
+  "dbOutQuantities": [
+    0.1,
+    0.2,
+    0.3
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "stamp": "22130841a8",
+  "items": {
+    "main": "b3faa033-fe30-4ac8-af39-c4c6d747d251",
+    "rcpt": "ca79d078-9f0f-438c-a830-846db0717a3a",
+    "own": "820c8871-994a-47e4-9caf-8729983013d1",
+    "pa": "01c22717-4ab2-472b-849d-6911b952e2a1",
+    "pb": "4b9b0cc0-f821-4a28-b8ad-6688eb04e2be",
+    "idem": "e4ed24fd-7c65-48c6-a1d5-2330d40086c7",
+    "race1": "00d2fe6f-de27-4ade-8fe7-639fab70ac6f",
+    "race2": "cd9358e6-83a3-4e1c-8dfb-4fdf99c8f82a",
+    "rel": "9e38fcc4-417c-46d3-9046-f53f0696cb9b",
+    "period": "bfdbd16a-6650-476b-9329-2801e4430847",
+    "roles": "53437a4e-31d7-4684-8a91-c03c155e5219"
+  },
+  "fp": {
+    "pid": "9ba66551-d535-400d-b3f1-ebe2765e7a09",
+    "dealId": "d7f0c0a5-3c98-4f02-b290-d856aac2705a",
+    "bid": "997ae1b7-df90-4083-982d-4bd8090f7221",
+    "supplier": "93a6f943-c3de-4f52-aafd-bd8a30fe9828",
+    "items": {
+      "UAT07 Receipt 22130841a8": "bf0db1a7-8a43-45ef-be56-44fdda15eea3",
+      "UAT07 Own 22130841a8": "42c5acd9-2960-4762-b35d-c43dfe8ba0c1",
+      "UAT07 PartA 22130841a8": "7f2b1414-6440-451c-8082-b9a6489c733a",
+      "UAT07 PartB 22130841a8": "ef5d512d-820d-4650-a413-938477472c8e"
+    }
+  },
+  "rcptPr": "264ba217-1d00-4b97-8e90-b8f4a1d5f5d6",
+  "rcptItem": "18f38af9-4bca-445e-be12-371bfd5abe74",
+  "ownPr": "8a78ce85-c9d6-4ee1-94b7-c343197649fa",
+  "ownItem": "2ca1371b-b43d-4b0c-a480-b246cda45da3",
+  "ownIssue": 201,
+  "ownIssueBody": {
+    "data": {
+      "deliveryId": null,
+      "deliveryInvoiceItemId": null,
+      "id": "4ae3f8b5-0969-4ba5-a4b7-49448a7dd9d7",
+      "warehouseItemId": "820c8871-994a-47e4-9caf-8729983013d1",
+      "bomItemId": "42c5acd9-2960-4762-b35d-c43dfe8ba0c1",
+      "projectId": "9ba66551-d535-400d-b3f1-ebe2765e7a09",
+      "purchaseRequestItemId": null,
+      "productionId": null,
+      "reservationId": null,
+      "type": "out",
+      "quantity": 4,
+      "unitCost": 25,
+      "notes": "UAT07 own issue",
+      "createdAt": "2026-12-21T12:13:16.758Z"
+    },
+    "item": {
+      "id": "820c8871-994a-47e4-9caf-8729983013d1",
+      "name": "UAT07 Own 22130841a8",
+      "article": "UAT07-OWN-22130841a8",
+      "category": "UAT07",
+      "quantity": 6,
+      "reservedQty": 1,
+      "availableQty": 5,
+      "minQuantity": 0,
+      "unit": "шт",
+      "location": "UAT07-изолированный",
+      "createdAt": "2026-12-21T12:13:14.584Z",
+      "updatedAt": "2026-12-21T12:13:16.755Z"
+    }
+  },
+  "fpforeign": {
+    "pid": "781507ef-0a4c-4f3d-a9bc-5bf764e632e3",
+    "dealId": "e38ad58c-df68-4416-97cb-a2e078054882",
+    "bid": "903eeb14-9d83-489a-8b22-f02d1be100d0",
+    "supplier": "93a6f943-c3de-4f52-aafd-bd8a30fe9828",
+    "items": {
+      "UAT07 Own 22130841a8": "9aab2853-444e-4f07-b894-7f74a376d06f"
+    }
+  },
+  "fpForeign": {
+    "pid": "781507ef-0a4c-4f3d-a9bc-5bf764e632e3",
+    "dealId": "e38ad58c-df68-4416-97cb-a2e078054882",
+    "bid": "903eeb14-9d83-489a-8b22-f02d1be100d0",
+    "supplier": "93a6f943-c3de-4f52-aafd-bd8a30fe9828",
+    "items": {
+      "UAT07 Own 22130841a8": "9aab2853-444e-4f07-b894-7f74a376d06f"
+    }
+  },
+  "foreignAttempt": {
+    "status": 400,
+    "body": {
+      "error": "Validation failed",
+      "message": "Insufficient available stock including own reservation"
+    }
+  },
+  "cancelPr": "a0969855-3590-49dd-bdba-64e07dd6a0d2",
+  "cancelLines": {
+    "7f2b1414-6440-451c-8082-b9a6489c733a": "a59ca56b-4ad4-45ec-8a07-7a4f7a6f7f9d",
+    "ef5d512d-820d-4650-a413-938477472c8e": "ada8bc15-9df6-49dc-9536-656bda52f53f"
+  },
+  "roleMatrix": [
+    {
+      "email": "admin@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 201
+    },
+    {
+      "email": "director@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 201
+    },
+    {
+      "email": "manager-a@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 403
+    },
+    {
+      "email": "manager-b@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 403
+    },
+    {
+      "email": "supply@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 201
+    },
+    {
+      "email": "accountant@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 403
+    },
+    {
+      "email": "storekeeper@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 201
+    },
+    {
+      "email": "technologist@local",
+      "readList": 200,
+      "readDetail": 200,
+      "writeReserve": 201
+    },
+    {
+      "email": "installer@local",
+      "readList": 403,
+      "readDetail": 403,
+      "writeReserve": 403
+    }
+  ]
+}

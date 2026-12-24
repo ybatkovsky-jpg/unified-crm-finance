@@ -1,0 +1,40 @@
+{
+  "stamp": "8552355c26",
+  "checks": [
+    {
+      "id": "G.1 reject 7th decimal 1000000000.0000005",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"Некорректное количество: quantity (не более 6 знаков после запятой).\"} state={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1"
+    },
+    {
+      "id": "G.1 reject unsafe max 9007199254.740991",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"Некорректное количество: quantity (не более 6 знаков после запятой).\"} state={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1"
+    },
+    {
+      "id": "G.1 reject boolean true",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"type and quantity are required\"} state={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1"
+    },
+    {
+      "id": "G.1 reject exponential overflow 1e15",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"Некорректное количество: quantity (не более 6 знаков после запятой).\"} state={'quantity': 10.0, 'reservedQty': 0.0, 'availableQty': 10.0} tx=1"
+    },
+    {
+      "id": "REV01 missing key rejected",
+      "ok": true,
+      "detail": "http400 {\"error\":\"Validation failed\",\"message\":\"idempotencyKey is required.\"}"
+    },
+    {
+      "id": "G.1 valid large six-decimal accepted exactly",
+      "ok": true,
+      "detail": "http201 itemQty=9007199254.74099 txQty=None expected=9007199254.74099 itemId=e5bc3ada-bc59-4d09-b239-8ba94eb147f0 | DB item={'quantity': 9007199254.74099, 'reservedQty': 0.0, 'availableQty': 9007199254.74099} transactions=[{'type': 'in', 'quantity': 9007199254.74099}]"
+    },
+    {
+      "id": "REV concurrent normalized article one wins one409 sanitized",
+      "ok": true,
+      "detail": "statuses=[409, 201] count=1 conflictBody=['{\"error\":\"Conflict\",\"message\":\"Артикул уже используется другой складской карточкой.\"}']"
+    }
+  ]
+}
