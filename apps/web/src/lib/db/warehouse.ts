@@ -101,7 +101,8 @@ async function assertUniqueArticle(tx: Pick<Prisma.TransactionClient, '$queryRaw
   if (rows.length) throw new ConflictError('Артикул уже используется другой складской карточкой.');
 }
 
-export type WarehouseApplyContext = { actorId: string; idempotencyKey?: string; valuation?: { entryKey?: string; valueKopecks?: bigint; businessDate?: Date }; authorizeSession?: (tx: Prisma.TransactionClient) => Promise<void>; authorizeObject?: (tx: Prisma.TransactionClient) => Promise<void> };
+export type WarehouseApplyContext = { actorId: string; idempotencyKey?: string; valuation?: { entryKey?: string; valueKopecks?: bigint; businessDate?: Date; preclaim?: Awaited<ReturnType<typeof preclaimInventoryMovement>> }; authorizeSession?: (tx: Prisma.TransactionClient) => Promise<void>; authorizeObject?: (tx: Prisma.TransactionClient) => Promise<void> };
+export function warehouseValuedTransactionId(actorId:string,key:string){return `warehouse:${createHash('sha256').update(`${actorId}:${key}`).digest('hex').slice(0,40)}`}
 
 export const warehouseIssueSelect = {
   where: { type: 'out' },
@@ -295,17 +296,18 @@ export class WarehouseRepository {
       await context?.authorizeSession?.(tx);
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
       // FIN-B.1: claim valuation command after F3 but before any Project/BOM/WarehouseItem lock.
-      const transactionId=context?.idempotencyKey?`warehouse:${createHash('sha256').update(`${context.actorId}:${context.idempotencyKey}`).digest('hex').slice(0,40)}`:randomUUID();
+      const transactionId=context?.idempotencyKey?warehouseValuedTransactionId(context.actorId,context.idempotencyKey):randomUUID();
       const valuation=await tx.inventoryValuation.findUnique({where:{warehouseItemId:itemId},select:{status:true}});
       const activeValuation=valuation?.status==='ACTIVE';
-      let valuationPreclaim: Awaited<ReturnType<typeof preclaimInventoryMovement>>|undefined;
-      if(activeValuation&&(input.type==='in'||input.type==='out')){
+      let valuationPreclaim: Awaited<ReturnType<typeof preclaimInventoryMovement>>|undefined=context?.valuation?.preclaim;
+      if(activeValuation&&(input.type==='in'||input.type==='out')&&!valuationPreclaim){
         if(!context?.actorId)throw new ValidationError('Для стоимостной складской операции требуется исполнитель.');
         const entryKey=context.valuation?.entryKey??context.idempotencyKey??`warehouse:${transactionId}`;
         if(input.type==='in'&&context.valuation?.valueKopecks===undefined)throw new ValidationError('Для прихода активного стоимостного учёта укажите подтверждённую стоимость.');
         valuationPreclaim=await preclaimInventoryMovement(tx,{kind:input.type==='in'?'RECEIPT':'ISSUE',warehouseItemId:itemId,warehouseTransactionId:transactionId,actorId:context.actorId,entryKey,valueKopecks:input.type==='in'?context.valuation?.valueKopecks:undefined,businessDate:context.valuation?.businessDate??effectiveDate});
         if(valuationPreclaim.replay){const prior=await tx.warehouseTransaction.findUnique({where:{id:String(valuationPreclaim.result?.warehouseTransactionId)}});const current=await tx.warehouseItem.findUnique({where:{id:itemId}});if(prior&&current)return {item:current,transaction:prior};throw new ConflictError('Повтор стоимостной складской команды не найден.');}
       }
+      if(valuationPreclaim&&(!activeValuation||(input.type!=='in'&&input.type!=='out')))throw new ConflictError('Предзаявленная стоимостная команда не соответствует операции.');
       await context?.authorizeObject?.(tx);
       const readReplay = async () => {
         if (!context?.idempotencyKey) return null;

@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { microsToQuantity } from './warehouse'
 import { initializeInventoryValuation } from './inventory-valuation'
+import { preclaimInventoryMovement } from './inventory-valuation'
+import { warehouseValuedTransactionId } from './warehouse'
 
 export class ReceiptForbiddenError extends Error {}
 
@@ -97,6 +99,14 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     }
     await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'PURCHASE_ITEM_RECEIPT',actorId:actor.id,scopeKind:'GLOBAL',scopeId:id,requestHash,createdAt:at}})
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
+    const pre=await tx.purchaseRequestItem.findUnique({where:{id},include:{BOMItem:true,PurchaseRequest:{select:{projectId:true}}}})
+    if(!pre)throw new NotFoundError('PurchaseRequestItem not found')
+    const preMatches=await tx.warehouseItem.findMany({where:{OR:[{name:pre.BOMItem.name},...(pre.BOMItem.article?[{article:pre.BOMItem.article}]:[])]},orderBy:{id:'asc'},take:2})
+    let preparedValuation:Awaited<ReturnType<typeof preclaimInventoryMovement>>|undefined
+    if(preMatches.length===1){
+      const pv=await tx.inventoryValuation.findUnique({where:{warehouseItemId:preMatches[0].id},select:{status:true}})
+      if(pv?.status==='ACTIVE')preparedValuation=await preclaimInventoryMovement(tx,{kind:'RECEIPT',warehouseItemId:preMatches[0].id,warehouseTransactionId:warehouseValuedTransactionId(actor.id,requestKey),actorId:actor.id,entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at})
+    }
     const ref=await tx.purchaseRequestItem.findUnique({where:{id},select:{requestId:true,PurchaseRequest:{select:{projectId:true}}}})
     if(!ref)throw new NotFoundError('PurchaseRequestItem not found')
     await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId)
@@ -127,10 +137,11 @@ export async function receivePurchaseItemPartial(id:string,input:{requestKey:str
     if(stock&&(stock.unit!==part.unit||(stock.article&&part.article&&stock.article!==part.article)))throw new ConflictError('Складская карточка не соответствует единице или артикулу.')
     const createdStock=!stock
     if(!stock)stock=await warehouse.create({name:part.name,article:part.article,category:part.category,unit:part.unit},tx)
+    if(preparedValuation&&preparedValuation.scopeId!==stock.id)throw new ConflictError('Складская карточка изменилась во время приёмки; повторите операцию.')
     if(createdStock)await initializeInventoryValuation(tx,{warehouseItemId:stock.id,actorId:actor.id,entryKey:`purchase-receipt-opening:${requestKey}`,quantityMicros:0n,valueKopecks:0n,businessDate:at})
     const classification=await tx.inventoryValuation.findUnique({where:{warehouseItemId:stock.id},select:{status:true}})
     if(classification?.status==='ACTIVE'){
-      const applied=await warehouse.applyTransaction(stock.id,{type:'in',quantity:microsToQuantity(Number(quantityMicros)),bomItemId:item.bomItemId,notes:`Частичная приёмка по PR ${item.PurchaseRequest.number}`},tx,at,{projectId,unitCost:null,purchaseRequestItemId:id},undefined,{actorId:actor.id,idempotencyKey:requestKey,valuation:{entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at}})
+      const applied=await warehouse.applyTransaction(stock.id,{type:'in',quantity:microsToQuantity(Number(quantityMicros)),bomItemId:item.bomItemId,notes:`Частичная приёмка по PR ${item.PurchaseRequest.number}`},tx,at,{projectId,unitCost:null,purchaseRequestItemId:id},undefined,{actorId:actor.id,idempotencyKey:requestKey,valuation:{entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at,preclaim:preparedValuation}})
       const ledger=await tx.inventoryValuationLedger.findUnique({where:{warehouseTransactionId:applied.transaction.id}})
       if(!ledger)throw new ConflictError('Складское движение не получило стоимость.')
       const receiptId=`purchase-item-receipt:${requestKey}`,status=newQty===orderedMicros?'received':'partial'
