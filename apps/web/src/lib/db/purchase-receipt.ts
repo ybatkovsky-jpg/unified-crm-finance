@@ -5,6 +5,9 @@ import { ConflictError, NotFoundError, ValidationError } from './errors'
 import { canModify } from '@/lib/auth/permissions'
 import type { SessionUser } from '@/lib/auth/session'
 import { lockProjectBomForUpdate } from './purchase-demand'
+import { createHash } from 'node:crypto'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { microsToQuantity } from './warehouse'
 
 export class ReceiptForbiddenError extends Error {}
 
@@ -64,5 +67,67 @@ export async function receivePurchaseItem(id:string, actor:SessionUser) {
       notes:'Приёмка по PR '+item.PurchaseRequest.number+' / позиция '+id},tx,now,
       {projectId,unitCost:null,purchaseRequestItemId:id})
     return tx.purchaseRequestItem.update({where:{id},data:{itemStatus:'received'},include:{BOMItem:true}})
+  },{isolationLevel:'ReadCommitted'})
+}
+
+const RECEIPT_KEY=/^[A-Za-z0-9_-]{16,128}$/
+function purchaseReceiptHash(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex')}
+
+/** FIN-B.2 partial DIRECT receipt. WIP: route/API and DELIVERY integration are separate. */
+export async function receivePurchaseItemPartial(id:string,input:{requestKey:string;quantityMicros:bigint;valueKopecks:bigint;businessDate?:Date;sourceDocumentRef?:string},actor:SessionUser){
+  const {requestKey,quantityMicros,valueKopecks}=input
+  if(!RECEIPT_KEY.test(requestKey))throw new ValidationError('Некорректный ключ идемпотентности приёмки.')
+  if(quantityMicros<=0n||quantityMicros>9223372036854775807n)throw new ValidationError('Количество приёмки должно быть положительным.')
+  if(valueKopecks<0n||valueKopecks>9223372036854775807n)throw new ValidationError('Укажите подтверждённую фактическую стоимость партии.')
+  return prisma.$transaction(async extended=>{
+    const tx=extended as unknown as Prisma.TransactionClient
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
+    const commandKey=`purchase-receipt:${requestKey}`
+    const previous=await tx.financialCommand.findUnique({where:{idempotencyKey:commandKey}})
+    const at=input.businessDate??previous?.createdAt??new Date(),period=vladivostokBusinessPeriod(at)
+    const requestHash=purchaseReceiptHash({purchaseRequestItemId:id,quantityMicros:quantityMicros.toString(),valueKopecks:valueKopecks.toString(),businessDate:period.businessDate.toISOString(),sourceDocumentRef:input.sourceDocumentRef??null})
+    if(previous){
+      if(previous.requestHash!==requestHash||previous.actorId!==actor.id||previous.commandType!=='PURCHASE_ITEM_RECEIPT'||previous.scopeKind!=='GLOBAL'||previous.scopeId!==id)throw new ConflictError('Ключ приёмки уже использован с другими параметрами.')
+      if(previous.status!=='POSTED'||!previous.resultJson)throw new ConflictError('Приёмка ещё выполняется.')
+      return {...(previous.resultJson as any),replayed:true}
+    }
+    await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'PURCHASE_ITEM_RECEIPT',actorId:actor.id,scopeKind:'GLOBAL',scopeId:id,requestHash,createdAt:at}})
+    const ref=await tx.purchaseRequestItem.findUnique({where:{id},select:{requestId:true,PurchaseRequest:{select:{projectId:true}}}})
+    if(!ref)throw new NotFoundError('PurchaseRequestItem not found')
+    await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId)
+    await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${ref.requestId} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM "PurchaseRequestItem" WHERE id=${id} FOR UPDATE`
+    const item=await tx.purchaseRequestItem.findUnique({where:{id},include:{BOMItem:{include:{BOM:true}},PurchaseRequest:{include:{Project:{select:{managerId:true}}}}}})
+    if(!item)throw new NotFoundError('PurchaseRequestItem not found')
+    if(!canModify(actor,item.PurchaseRequest.Project.managerId===actor.id))throw new ReceiptForbiddenError()
+    const part=item.BOMItem,projectId=item.PurchaseRequest.projectId
+    if(part.BOM.projectId!==projectId)throw new ConflictError('Позиция спецификации относится к другому проекту.')
+    if(['cancelled','closed'].includes(item.PurchaseRequest.status))throw new ConflictError('Заявка закрыта или отменена.')
+    if(item.itemStatus==='received')throw new ConflictError('Позиция уже принята полностью.')
+    if(item.receiptAccountingStatus!=='ACTIVE'&&(await tx.warehouseTransaction.findFirst({where:{purchaseRequestItemId:id},select:{id:true}}))){
+      throw new ConflictError('LEGACY-позиция уже имеет исторические поступления и не открывается для частичной приёмки.')
+    }
+    const invoice=await tx.invoice.findFirst({where:{OR:[{purchaseRequestId:item.requestId},{purchaseRequestId:null,projectId,supplierId:item.PurchaseRequest.supplierId,InvoiceItem:{some:{bomItemId:item.bomItemId}}}]},select:{id:true}})
+    if(invoice)throw new ConflictError('Приёмка выполняется по поставке/счёту. DIRECT для этой позиции запрещён.')
+    const orderedMicros=BigInt(Math.round(item.quantity*1_000_000)),newQty=item.receivedQuantityMicros+quantityMicros,newValue=item.receivedValueKopecks+valueKopecks
+    if(newQty>orderedMicros||newQty>9223372036854775807n||newValue>9223372036854775807n)throw new ConflictError('Приёмка превышает заказанное количество.')
+    const matches=await tx.warehouseItem.findMany({where:{OR:[{name:part.name},...(part.article?[{article:part.article}]:[])]},orderBy:{id:'asc'},take:2})
+    if(matches.length>1)throw new ConflictError('Неоднозначная складская карточка: уточните наименование и артикул.')
+    let stock=matches[0]
+    if(stock&&(stock.unit!==part.unit||(stock.article&&part.article&&stock.article!==part.article)))throw new ConflictError('Складская карточка не соответствует единице или артикулу.')
+    if(!stock)stock=await warehouse.create({name:part.name,article:part.article,category:part.category,unit:part.unit},tx)
+    const classification=await tx.inventoryValuation.findUnique({where:{warehouseItemId:stock.id},select:{status:true}})
+    if(classification?.status==='ACTIVE'){
+      const applied=await warehouse.applyTransaction(stock.id,{type:'in',quantity:microsToQuantity(Number(quantityMicros)),bomItemId:item.bomItemId,notes:`Частичная приёмка по PR ${item.PurchaseRequest.number}`},tx,at,undefined,undefined,{actorId:actor.id,idempotencyKey:requestKey,valuation:{entryKey:`purchase-item-receipt:${requestKey}`,valueKopecks,businessDate:at}})
+      const ledger=await tx.inventoryValuationLedger.findUnique({where:{warehouseTransactionId:applied.transaction.id}})
+      if(!ledger)throw new ConflictError('Складское движение не получило стоимость.')
+      const receiptId=`purchase-item-receipt:${requestKey}`,status=newQty===orderedMicros?'received':'partial'
+      await tx.purchaseItemReceipt.create({data:{id:receiptId,purchaseRequestItemId:id,warehouseItemId:stock.id,warehouseTransactionId:applied.transaction.id,inventoryValuationLedgerId:ledger.id,quantityMicros,valueKopecks,sourceKind:'DIRECT',sourceDocumentRef:input.sourceDocumentRef??null,actorId:actor.id,commandKey,entryKey:`purchase-item-receipt:${requestKey}:entry`,businessDate:period.businessDate,periodKey:period.periodKey}})
+      await tx.purchaseRequestItem.update({where:{id},data:{receivedQuantityMicros:newQty,receivedValueKopecks:newValue,receiptAccountingStatus:'ACTIVE',itemStatus:status}})
+      const result={receiptId,receivedQuantityMicros:newQty.toString(),remainingQuantityMicros:(orderedMicros-newQty).toString(),receivedValueKopecks:newValue.toString(),itemStatus:status,replayed:false}
+      await tx.financialCommand.update({where:{idempotencyKey:commandKey},data:{status:'POSTED',completedAt:new Date(),resultKind:'PURCHASE_ITEM_RECEIPT',resultId:receiptId,resultJson:result}})
+      return result
+    }
+    throw new ConflictError('Для частичной приёмки активируйте стоимостной учёт складской позиции (B1 OPENING).')
   },{isolationLevel:'ReadCommitted'})
 }
