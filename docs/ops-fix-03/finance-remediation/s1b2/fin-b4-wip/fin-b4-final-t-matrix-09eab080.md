@@ -1,4 +1,4 @@
-# FIN-B.4 FINAL-T01..16 evidence matrix — harness 09eab0809992138c48684139347fd9e06dd457d6, product runtime 93fcdd32ce3e515ce7af2a01f83463e22e4c2b96
+# FIN-B.4 FINAL-T01..16 evidence matrix — final harness 5d4c6666bab472dd67bb19d5b2ca07e6bcd044d1, final product runtime 8ee594e24806a0d0c9d14b86549a198bc5f23fb3, final evidence 88effaa263b9b7ce2e36988f18b192959a9bb7bf
 
 Statuses are conservative; PASS means executed evidence covers the stated criterion. Logs are in this directory; newest HTTP/WCR logs `b4-wcr20-35-http.log`, `sec102a2-limited-fifo-http.log`, `b4-m103-fresh101-SEC10201.log`.
 
@@ -18,7 +18,7 @@ Statuses are conservative; PASS means executed evidence covers the stated criter
 | FINAL-T12 | Failure on second lot rolls back first | PASS | Two lots10000/5000; injected second-slice CostEvent failure rolls back first processed slice and both lots, no operation/command/cost remains; log `b4-final-t12-second-lot.log`, harness956d640f. |
 | FINAL-T13 | WorkshopWipLot direct/nested trigger protection | PASS | migration101/102/103; actual crm_b4_test_login cannot DML lot, spoof token, SET ROLE guard; nested trigger denied. |
 | FINAL-T14 | WCR-01..37 all confirmed | PASS | WCR19 cross-project allocation real HTTP404 no changes (fixed product8ee594e2); WCR23A/B forged wrong warehouse/BOM return rejected by DB invariant no changes; WCR20 role/32 revocation PASS; remaining WCR evidence in matrix/progress logs. |
-| FINAL-T15 | FIN-A/B1/B2/B3/R01 regression | PASS | fresh101 all nine real-PG scripts exit0; logs `b4-m101-regression-*`. |
-| FINAL-T16 | Vitest, TypeScript, Next build | PASS | Vitest1718 passed/10 skipped, tsc0, Next build0 on product runtime93fcdd32; HTTP smoke PASS. |
+| FINAL-T15 | FIN-A/B1/B2/B3/R01 regression | PASS | final product8ee594e2: all nine FIN-A/B1/B2/B3/R01 real-PG scripts exit0; logs `final8ee594e2-*.log`. |
+| FINAL-T16 | Vitest, TypeScript, Next build | PASS | final product8ee594e2: Vitest1718 passed/10 skipped, tsc0, Next build0, HTTP smoke PASS; logs `final8ee594e2-vitest.log`, `final8ee594e2-build.log`. |
 
 FINAL-T status now 16 PASS / 0 PARTIAL on final product 8ee594e24806a0d0c9d14b86549a198bc5f23fb3 / tests tip5d4c6666bab472dd67bb19d5b2ca07e6bcd044d1. Final regression: nine FIN-A/B1/B2/B3/R01 real-PG scripts PASS; tsc0; Vitest1718 passed/10 skipped; Next build0; real HTTP smoke PASS. FIN-B.4 pending Vera final acceptance.
