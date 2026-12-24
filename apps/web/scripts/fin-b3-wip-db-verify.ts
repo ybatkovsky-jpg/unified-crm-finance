@@ -671,6 +671,36 @@ async function main() {
   assert(await root.workshopWipMovement.findUnique({ where: { id: fakeMov } }) === null, 'substituted CostEvent transaction rolled back')
   console.log('DB9906_COSTEVENT_SOURCE_SUBSTITUTION_REJECTED_PASS')
 
+  // B4.1 FINAL-01: multiple updates to one lot in a single tx reconcile against the final row.
+  const finalLotFixture = await newHundredLot('b4-final01-lot')
+  await root.$transaction(async tx => {
+    for (const suffix of ['a', 'b']) {
+      const opId = `${RUN}-b4-final01-${suffix}-op`
+      await tx.workshopWipOperation.create({ data: {
+        id: opId, kind: 'CONSUMPTION', productionId: finalLotFixture.prod.id, projectId, actorId: actor.id,
+        idempotencyKey: `${RUN}-b4-final01-${suffix}-key`, requestHash: `final01-${suffix}`,
+        businessDate: finalLotFixture.lot.businessDate, periodKey: finalLotFixture.lot.periodKey,
+      } })
+      await tx.workshopWipMovement.create({ data: {
+        id: `${RUN}-b4-final01-${suffix}-mov`, kind: 'CONSUMPTION', warehouseTransactionId: null, inventoryValuationLedgerId: null,
+        operationId: opId, sourceIssueMovementId: finalLotFixture.lot.id, costEventId: null,
+        warehouseItemId: finalLotFixture.mat.stockId, productionId: finalLotFixture.prod.id, projectId, bomItemId: finalLotFixture.mat.partId,
+        quantityMicros: 10n * M, valueKopecks: 0n, businessDate: finalLotFixture.lot.businessDate, periodKey: finalLotFixture.lot.periodKey, createdBy: actor.id,
+      } })
+    }
+  })
+  const finalLotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })
+  assert(finalLotAfter.remainingQuantityMicros === 80n * M && finalLotAfter.remainingValueKopecks === 0n, 'two consumption movements in one tx update/reconcile lot to 80 units')
+  console.log('B41_FINAL01_TWO_CONSUMPTIONS_ONE_LOT_ONE_TX_PASS')
+
+  let finalLotUpdateErr = '', finalLotDeleteErr = '', finalLotTruncateErr = ''
+  try { await root.workshopWipLot.update({ where: { sourceIssueMovementId: finalLotFixture.lot.id }, data: { remainingQuantityMicros: 70n * M } }) } catch (error) { finalLotUpdateErr = errText(error) }
+  try { await root.workshopWipLot.delete({ where: { sourceIssueMovementId: finalLotFixture.lot.id } }) } catch (error) { finalLotDeleteErr = errText(error) }
+  try { await root.$executeRawUnsafe('TRUNCATE TABLE "WorkshopWipLot"') } catch (error) { finalLotTruncateErr = errText(error) }
+  assert(finalLotUpdateErr.includes('FIN_WORKSHOP_WIP_LOT_IMMUTABLE') && finalLotDeleteErr.includes('FIN_WORKSHOP_WIP_LOT_IMMUTABLE') && finalLotTruncateErr.includes('FIN_WORKSHOP_WIP_LOT_IMMUTABLE'), 'direct lot UPDATE/DELETE/TRUNCATE rejected')
+  assert((await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: finalLotFixture.lot.id } })).remainingQuantityMicros === 80n * M, 'lot remains intact after rejected direct mutations')
+  console.log('B41_FINAL01_LOT_DIRECT_UPDATE_DELETE_TRUNCATE_REJECTED_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
