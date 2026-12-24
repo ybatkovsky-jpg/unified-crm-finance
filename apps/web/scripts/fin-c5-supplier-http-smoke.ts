@@ -47,6 +47,18 @@ async function main(){
   const payReplay=await call(payPath,payBody,cookie);assert(payReplay.status===200&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===1,'invoice pay replay200 no duplicate')
   const payChanged=await call(payPath,{...payBody,amount:100,categoryId:undefined},cookie);assert(payChanged.status===409&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===1,`invoice pay changed payload409 got${payChanged.status}`)
   console.log('C54_T03_T11_HTTP_CONTROL_180K_EXACT_PASS')
+  // T04 concurrent direct invoice payment vs advance offset: exactly one may consume the same 60k capacity.
+  const invoice2=`${RUN}-invoice-race`,advBody2={...advBody,amount:100000,idempotencyKey:`${RUN}-advance-race-key`,description:'C54 race advance'}
+  await root.invoice.create({data:{id:invoice2,number:`C54H-RACE-${RUN}`,projectId:project,supplierId:`${RUN}-supplier`,totalAmount:'100000.00',status:'approved',updatedAt:now}})
+  const inv2=await root.invoice.findUniqueOrThrow({where:{id:invoice2}}),fp2=await currentPaymentFingerprint(root as any,inv2)
+  await root.approvalRequest.create({data:{id:`${RUN}-approval2`,type:'payment',entityId:invoice2,status:'approved',amount:'100000.00',paymentFingerprint:fp2,requestedBy:admin.id,decidedBy:admin.id,decidedAt:now}})
+  const adv2=await call(advancePath,advBody2,cookie);assert(adv2.status===201,`race advance201 got${adv2.status} ${adv2.text}`)
+  const credit2=adv2.json.data.creditId,offsetPath2=`/api/finance-credits/${credit2}/offset-invoice`
+  const race=await Promise.all([call(`/api/invoices/${invoice2}/pay`,{amount:60000,idempotencyKey:`${RUN}-race-direct-key`},cookie),call(offsetPath2,{invoiceId:invoice2,amount:60000,idempotencyKey:`${RUN}-race-offset-key`},cookie)])
+  const directCount=await root.transaction.count({where:{invoiceId:invoice2,source:'invoice_payment'}}),offAgg=await root.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice2},_sum:{amountKopecks:true}}),c2=await root.financeCredit.findUniqueOrThrow({where:{id:credit2}}),inv2After=await root.invoice.findUniqueOrThrow({where:{id:invoice2}})
+  const covered=(directCount?60_000_00:0)+(Number(offAgg._sum.amountKopecks??0n))
+  assert(race.filter(r=>r.status===200).length===1&&covered===60_000_00&&inv2After.paidAt===null&&((directCount===1&&c2.remainingKopecks===10_000_000n)||(directCount===0&&c2.remainingKopecks===4_000_000n)),`T04 concurrent direct/offset exactly one wins, coverage60k not120k statuses=${race.map(r=>r.status).join('/')}`)
+  console.log(`C54_T04_HTTP_CONCURRENT_DIRECT_OFFSET_NO_OVERCOVER_PASS winner=${directCount?'direct':'offset'}`)
   console.log('FIN_C54_HTTP PASS')
 }
 main().catch(e=>{console.error('FIN_C54_HTTP FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
