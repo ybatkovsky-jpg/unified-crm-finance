@@ -90,6 +90,55 @@ async function main() {
   }))
   assert((await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })).remainingKopecks === 3_000_000n, 'supplier advance refund reduces available credit only')
   console.log('C5_FOUNDATION_SUPPLIER_ADVANCE_PARTIAL_REFUND_PASS')
+  // C52-RT01: refund cash document without REFUND movement rejected at COMMIT.
+  let e1 = ''; const badRefKey = key('bad-refund'), badRefTx = `${RUN}-bad-refund-tx`
+  try { await root.$transaction(async tx => posted(tx, badRefKey, 'SUPPLIER_REFUND', async () => {
+    await tx.transaction.create({ data: { id: badRefTx, projectId, counterpartyId: supplierId, categoryId: catIncome, createdBy: actorId, date: new Date('2026-12-24T05:00:00Z'), amount: '1.00', type: 'income', status: 'confirmed', source: 'supplier_refund', externalId: badRefKey, updatedAt: now } })
+    await tx.financeCashDocument.create({ data: { id: `${RUN}-bad-refund-doc`, transactionId: badRefTx, kind: 'SUPPLIER_REFUND', projectId, counterpartyId: supplierId, amountKopecks: 100n, businessDate, periodKey: period, commandKey: badRefKey, createdBy: actorId } })
+    return badRefTx
+  })) } catch (e) { e1 = er(e) }
+  assert(e1.includes('FIN_REFUND_MOVEMENT_REQUIRED') && await root.transaction.findUnique({ where: { id: badRefTx } }) === null, `RT01 refund without movement commit denied (${e1})`)
+  console.log('C5_2_RT01_REFUND_WITHOUT_MOVEMENT_DENIED_PASS')
+  // RT02/03: supplier advance without exact-amount credit rejected.
+  let e2 = ''; const badAdvKey = key('bad-adv-no-credit')
+  try { await root.$transaction(async tx => posted(tx, badAdvKey, 'SUPPLIER_ADVANCE', async () => {
+    const id = `${RUN}-bad-adv-tx`, k = badAdvKey
+    await tx.transaction.create({ data: { id, projectId, counterpartyId: supplierId, categoryId: catExpense, createdBy: actorId, date: new Date('2026-12-24T04:00:00Z'), amount: '2.00', type: 'expense', status: 'confirmed', source: 'supplier_advance', externalId: k, updatedAt: now } })
+    await tx.financeCashDocument.create({ data: { id: `${RUN}-bad-adv-doc`, transactionId: id, kind: 'SUPPLIER_ADVANCE', projectId, counterpartyId: supplierId, amountKopecks: 200n, businessDate, periodKey: period, commandKey: k, createdBy: actorId } })
+    return id
+  })) } catch (e) { e2 = er(e) }
+  assert(e2.includes('FIN_SUPPLIER_ADVANCE_CREDIT_REQUIRED') && await root.transaction.findUnique({ where: { id: `${RUN}-bad-adv-tx` } }) === null, `RT02 supplier advance without credit denied (${e2})`)
+  console.log('C5_2_RT02_ADVANCE_WITHOUT_CREDIT_DENIED_PASS')
+  let e3 = ''; const badAdvSmallKey = key('bad-adv-small')
+  try { await root.$transaction(async tx => posted(tx, badAdvSmallKey, 'SUPPLIER_ADVANCE', async () => {
+    const id = `${RUN}-bad-adv-small-tx`, k = badAdvSmallKey
+    await tx.transaction.create({ data: { id, projectId, counterpartyId: supplierId, categoryId: catExpense, createdBy: actorId, date: new Date('2026-12-24T04:00:00Z'), amount: '5.00', type: 'expense', status: 'confirmed', source: 'supplier_advance', externalId: k, updatedAt: now } })
+    await tx.financeCashDocument.create({ data: { id: `${RUN}-bad-adv-small-doc`, transactionId: id, kind: 'SUPPLIER_ADVANCE', projectId, counterpartyId: supplierId, amountKopecks: 500n, businessDate, periodKey: period, commandKey: k, createdBy: actorId } })
+    await tx.financeCredit.create({ data: { id: `${RUN}-bad-small-credit`, kind: 'SUPPLIER_ADVANCE', projectId, counterpartyId: supplierId, originalKopecks: 300n, remainingKopecks: 300n, status: 'OPEN', sourceCashDocumentId: `${RUN}-bad-adv-small-doc`, commandKey: k, createdBy: actorId, updatedAt: now } })
+    return id
+  })) } catch (e) { e3 = er(e) }
+  assert(e3.length > 0 && await root.financeCredit.findUnique({ where: { id: `${RUN}-bad-small-credit` } }) === null && await root.financeCashDocument.findUnique({ where: { id: `${RUN}-bad-adv-small-doc` } }) === null && await root.transaction.findUnique({ where: { id: `${RUN}-bad-adv-small-tx` } }) === null, `RT03 supplier advance/credit amount mismatch denied and fully rolled back (${e3.slice(0, 250)})`)
+  console.log('C5_2_RT03_ADVANCE_CREDIT_AMOUNT_MISMATCH_DENIED_PASS')
+  // RT04 linked Transaction update/delete denied (existing protect + explicit document guard).
+  let e4u = '', e4d = ''
+  try { await root.$executeRawUnsafe(`UPDATE "Transaction" SET amount=1 WHERE id='${receiptTx}'`) } catch (e) { e4u = er(e) }
+  try { await root.$executeRawUnsafe(`DELETE FROM "Transaction" WHERE id='${receiptTx}'`) } catch (e) { e4d = er(e) }
+  assert((e4u.includes('FIN_CASH_DOCUMENT_CASH_IMMUTABLE') || e4u.includes('immutable')) && (e4d.includes('FIN_CASH_DOCUMENT_CASH_IMMUTABLE') || e4d.includes('immutable')) && (await root.transaction.findUniqueOrThrow({ where: { id: receiptTx } })).amount.toString() === '5500', 'RT04 linked receipt Transaction update/delete denied')
+  console.log('C5_2_RT04_LINKED_CASH_IMMUTABLE_PASS')
+  // RT06/07: unapproved invoice offset and invalid date/period denied before change.
+  const invId = `${RUN}-unapproved-inv`
+  await root.invoice.create({ data: { id: invId, number: `C5-INV-${RUN}`, projectId, supplierId, totalAmount: '100.00', status: 'received', updatedAt: now } })
+  let e6 = ''; const badOff6 = key('bad-offset-unapproved')
+  try { await root.$transaction(async tx => posted(tx, badOff6, 'FINANCE_CREDIT_OFFSET', async () => {
+    const m = `${RUN}-bad-offset-unapproved-mov`; await tx.financeCreditMovement.create({ data: { id: m, creditId: advCredit, kind: 'OFFSET', amountKopecks: 10_000n, targetType: 'INVOICE', targetInvoiceId: invId, businessDate, periodKey: period, commandKey: badOff6, createdBy: actorId } }); return m
+  })) } catch (e) { e6 = er(e) }
+  assert(e6.length > 0 && await root.financeCreditMovement.findUnique({ where: { id: `${RUN}-bad-offset-unapproved-mov` } }) === null && (await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })).remainingKopecks === 3_000_000n, `RT06 unapproved invoice offset denied no movement/balance change (${e6.slice(0, 250)})`)
+  let e7 = ''; const badOff7 = key('bad-period-offset')
+  try { await root.$transaction(async tx => posted(tx, badOff7, 'FINANCE_CREDIT_OFFSET', async () => {
+    const m = `${RUN}-bad-period-mov`; await tx.financeCreditMovement.create({ data: { id: m, creditId: advCredit, kind: 'OFFSET', amountKopecks: 10_000n, targetType: 'INVOICE', targetInvoiceId: invId, businessDate: new Date('2026-12-23T00:00:00Z'), periodKey: period, commandKey: badOff7, createdBy: actorId } }); return m
+  })) } catch (e) { e7 = er(e) }
+  assert(e7.length > 0 && await root.financeCreditMovement.findUnique({ where: { id: `${RUN}-bad-period-mov` } }) === null && (await root.financeCredit.findUniqueOrThrow({ where: { id: advCredit } })).remainingKopecks === 3_000_000n, `RT07 mismatched business date/period denied no movement/balance change (${e7.slice(0, 250)})`)
+  console.log('C5_2_RT06_RT07_INVALID_TARGET_PERIOD_DENIED_PASS')
   console.log('FIN_C5_FOUNDATION_DB PASS')
 }
 main().catch(e => { console.error('FIN_C5_FOUNDATION FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
