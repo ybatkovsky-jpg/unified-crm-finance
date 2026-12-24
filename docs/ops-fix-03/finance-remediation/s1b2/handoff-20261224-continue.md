@@ -1,14 +1,14 @@
-# Continue — CRM finance: FIN‑B.3 FINAL FIX submitted for Vera verdict
+# Continue — CRM finance: FIN‑B.3 CLOSED; FIN‑B.4 DESIGN GO
 
-**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.2 FINAL APPROVE и заморожен. FIN‑B.3 implementation `4c218b5f` Вера приняла по архитектуре, но вернула FINAL REVIEW / HOLD с двумя P0. Оба P0 исправлены в `938bec62cfc6f6209778b41a6580a053fab6f404` (migration98 + replay auth); ждём verdict Веры по fix. FIN‑B.3 ещё НЕ закрыт.
+**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.3 FINAL APPROVE получен от Веры на `938bec62cfc6f6209778b41a6580a053fab6f404`: технически принят и CLOSED. FIN‑B.4 — DESIGN GO; migration99/runtime B4 не начинать до approve дизайна.
 
 ## Где мы
 
-- Рабочий репозиторий: `unified-crm-finance`, текущая ветка **`wip/fin-b3-wip`** создана от принятого кандидата.
-- Runtime HEAD: **`938bec62cfc6f6209778b41a6580a053fab6f404`** (`938bec62`), parent `4c218b5f...`.
+- Рабочий репозиторий: `unified-crm-finance`, принятый B3 `938bec62...`; следующая ветка **`wip/fin-b4-consumption-returns`** создаётся от этого кандидата. B4 — только аудит/дизайн до одобрения Верой.
+- Принятый B3 SHA: **`938bec62cfc6f6209778b41a6580a053fab6f404`** (`938bec62`), parent `4c218b5f...`; annotated tag `candidate/fin-b3-20261224` создаётся/пушится на этом SHA.
 - **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`). Ветка `wip/fin-b3-wip` содержит implementation `4c218b5f` + FINAL fix `938bec62`.
-- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. B3 implementation evidence `06565bce`; FINAL fix evidence — новый коммит после него (см. `fin-b3-wip/lev-fin-b3-final-fix-report-938bec62.md`).
-- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED**; **FIN‑B.2 — CLOSED/FINAL APPROVE**; **FIN‑B.3 — FINAL FIX submitted, ждёт verdict Веры**; FIN‑B.4–B.6 HOLD. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
+- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. B3 implementation evidence `06565bce`; FINAL fix evidence `baa31e92`; closure/FINAL APPROVE docs — новый коммит после него (`fin-b3-wip/vera-final-approval-fin-b3-938bec62.md`).
+- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED**; **FIN‑B.2 — CLOSED**; **FIN‑B.3 — CLOSED/FINAL APPROVE**; **FIN‑B.4 — DESIGN GO (аудит/дизайн, без кода)**; FIN‑B.5–B.6 HOLD. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
 
 ## FIN‑B.3 — implementation submitted (`4c218b5f`)
 
@@ -25,7 +25,13 @@
 - FINAL-01: `warehouse.ts` valuation-preclaim replay now calls live `authorizeObject` before returning prior; unit `warehouse-valuation-replay-auth.test.ts`; realPG + real HTTP revocation tests.
 - FINAL-02/03/04: new migration98 `20261224150000_workshop_wip_source_integrity` (migration97 untouched): SQL WIP validator joins valuation and rejects wrong warehouseItemId; InventoryValuation.warehouseItemId immutable; posted WarehouseTransaction UPDATE/DELETE/TRUNCATE rejected by `FIN_WAREHOUSE_TRANSACTION_IMMUTABLE`.
 - Final report/evidence: `fin-b3-wip/lev-fin-b3-final-fix-report-938bec62.md`, logs suffix `938bec62`: `fix-wip-fresh-938bec62.log` (fresh PG98 WIP01..21), `fix-final-integrity-938bec62.log` (FINAL01..04), `fix-upgrade97-after-938bec62.log` (FINAL06 filled97→98), `fix-upgrade96-after-938bec62.log` (96→98 no backfill), `fix-cancel-http-938bec62.log`, `fix-vitest-full-938bec62.log` (1713 passed / 10 skipped), `fix-next-build-938bec62.log`, `fix-tsc-938bec62.log`, 8 `fix-regression-*.log`.
-- Next: push runtime `938bec62` and evidence, send Vera concise final-fix report, read her verdict. B3 remains open/HOLD until her FINAL APPROVE. No B4/B5; main/deploy/UAT08 untouched.
+- Vera FINAL APPROVE on `938bec62`: `fin-b3-wip/vera-final-approval-fin-b3-938bec62.md` — FINAL-01..06 PASS, architecture and closure accepted, no blocking defects. FIN-B.3 CLOSED. FIN-B.4 DESIGN GO.
+
+## FIN‑B.4 — DESIGN GO (current stage, audit/design only)
+
+- Vera's required B4 design principles: return at original transfer cost (not current warehouse average); forbid consumption/return above available WIP; preserve quantity precision and residual kopecks; separate scrap/write-off attribution; consumption must not create COGS prematurely; corrections only via new movements, never editing history.
+- Task: audit existing consumption/return/scrap/write-off mechanisms; present movement model, financial invariants, lock order, test matrix. Do NOT start migration99 or runtime B4 code before Vera approves the design.
+- Likely design worktree branch: `wip/fin-b4-consumption-returns` from accepted `938bec62`; evidence folder to create under `finance-remediation/s1b2/fin-b4-wip/`.
 
 ## FIN‑B.2 — что закрыто и где evidence
 
