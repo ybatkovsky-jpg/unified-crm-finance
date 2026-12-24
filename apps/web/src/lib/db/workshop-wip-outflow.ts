@@ -147,18 +147,18 @@ export async function consumeWorkshopWip(input: ConsumeWorkshopWipInput) {
     const source = await tx.workshopWipMovement.findUnique({ where: { id: input.sourceIssueMovementId } })
     if (!source || source.kind !== 'ISSUE_TO_WORKSHOP' || source.productionId !== input.productionId) throw new NotFoundError('Исходная партия НЗП не найдена.')
     let location: 'WIP' | 'COGS' = 'WIP'
-    if (input.allocationId) {
-      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId: source.projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
-      if (!allocation) throw new NotFoundError('Распределение затрат не найдено.')
-      if (allocation.acceptanceAct.status === 'signed') location = 'COGS'
-      else if (allocation.acceptanceAct.status !== 'draft') throw new ConflictError('Недопустимый статус акта для затрат.')
-    }
     const part = await tx.bOMItem.findUnique({ where: { id: source.bomItemId }, select: { bomId: true } })
     if (!part) throw new NotFoundError('Строка спецификации не найдена.')
     const operationId = randomUUID(), movementId = randomUUID(), commandKey = `workshop-wip:${input.idempotencyKey}`
     await lockProductionRow(tx, input.productionId)
     await lockBomRows(tx, part.bomId)
     await lockProjectRow(tx, source.projectId)
+    if (input.allocationId) {
+      const allocation = await tx.acceptanceAllocation.findFirst({ where: { id: input.allocationId, acceptanceAct: { projectId: source.projectId } }, select: { id: true, acceptanceAct: { select: { status: true } } } })
+      if (!allocation) throw new NotFoundError('Распределение затрат не найдено.')
+      if (allocation.acceptanceAct.status === 'signed') location = 'COGS'
+      else if (allocation.acceptanceAct.status !== 'draft') throw new ConflictError('Недопустимый статус акта для затрат.')
+    }
     const lot = await tx.workshopWipLot.findUnique({ where: { sourceIssueMovementId: source.id } })
     if (!lot || input.quantityMicros > lot.remainingQuantityMicros) throw new ConflictError('Недостаточно доступного НЗП.')
     const valueKopecks = calculateWorkshopWipOutflowValue(lot.remainingQuantityMicros, lot.remainingValueKopecks, input.quantityMicros)
