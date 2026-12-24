@@ -127,6 +127,61 @@ model CashFlowPayment {
   @@index([projectId, date])
 }
 
+/// FIN-C.5 explicit classification of a confirmed cash Transaction. No parallel money register.
+model FinanceCashDocument {
+  id              String   @id
+  transactionId   String   @unique
+  kind            String
+  projectId       String
+  counterpartyId  String?
+  amountKopecks   BigInt
+  currency        String   @default("RUB")
+  businessDate    DateTime @db.Date
+  periodKey       String   @db.Char(7)
+  commandKey      String   @unique
+  createdBy       String
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  @@index([projectId, kind])
+  @@index([counterpartyId, kind])
+}
+
+/// FIN-C.5 available client overpayment / supplier advance credit balance.
+model FinanceCredit {
+  id                    String   @id
+  kind                  String
+  projectId             String
+  counterpartyId        String?
+  originalKopecks       BigInt
+  remainingKopecks      BigInt
+  status                String   @default("OPEN")
+  sourceCashDocumentId  String   @unique
+  commandKey            String   @unique
+  createdBy             String
+  createdAt             DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt
+  @@index([projectId, kind, status])
+  @@index([counterpartyId, status])
+}
+
+/// FIN-C.5 append-only credit usage: cash refund or non-cash obligation offset.
+model FinanceCreditMovement {
+  id              String   @id
+  creditId        String
+  kind            String
+  amountKopecks   BigInt
+  cashDocumentId  String?  @unique
+  targetType      String?
+  targetPaymentId String?
+  targetInvoiceId String?
+  businessDate    DateTime @db.Date
+  periodKey       String   @db.Char(7)
+  commandKey      String
+  createdBy       String
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  @@index([creditId, createdAt])
+  @@index([commandKey])
+}
+
 model Category {
   id                 String               @id
   name               String
