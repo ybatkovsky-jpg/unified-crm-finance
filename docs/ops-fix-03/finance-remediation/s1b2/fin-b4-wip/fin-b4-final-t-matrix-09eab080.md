@@ -1,0 +1,24 @@
+# FIN-B.4 FINAL-T01..16 evidence matrix — harness 09eab0809992138c48684139347fd9e06dd457d6, product runtime 93fcdd32ce3e515ce7af2a01f83463e22e4c2b96
+
+Statuses are conservative; PASS means executed evidence covers the stated criterion. Logs are in this directory; newest HTTP/WCR logs `b4-wcr20-35-http.log`, `sec102a2-limited-fifo-http.log`, `b4-m103-fresh101-SEC10201.log`.
+
+| ID | Criterion | Status | Evidence / remaining gap |
+|---|---|---|---|
+| FINAL-T01 | Lock order, no deadlock | PASS | REVIEW-01..04 code review; per-project/per-production advisory + canonical locks; concurrent full-depletion, different-key overdraw, mixed, shared-item, return/consume tests PASS (fresh101 logs). |
+| FINAL-T02 | Concurrent return and warehouse receipt | PARTIAL | concurrent returns/shared item PASS; simultaneous purchase receipt + B4 return through HTTP not explicitly executed. |
+| FINAL-T03 | Concurrent consumption and act signing | PARTIAL | signed-before and sign-after-consumption tests PASS; true concurrent signing race with both commit orders not executed. |
+| FINAL-T04 | Foreign production/project | PASS | WCR20 real HTTP unknown production404, wrong source production rejected; route permitsProductionAction object scope; direct DB foreign source negative constraints. |
+| FINAL-T05 | Replay after access revocation | PARTIAL | B4 route reauthorizes live actor/project before replay; generic FINAL01 replay revocation smoke exists, but B4-specific revoked replay with unchanged registers not yet executed. |
+| FINAL-T06 | approvedBy substitution | PASS | Real HTTP foreign approvedBy ->400; server assigns session id for SCRAP/WRITE_OFF. |
+| FINAL-T07 | Unauthorized scrap/write-off | PARTIAL | route requires canRecordFinance(live) in addition to issue scope; no real HTTP non-finance role denial test yet. |
+| FINAL-T08 | Concurrent identical key incl full depletion | PASS | B46/B4REVIEW05 same-key full depletion and different-key overdraw; one operation/replay. |
+| FINAL-T09 | Next-day replay keeps original business date | PARTIAL | replay hash uses stored original businessDate code; no clock-shifted next-day real-PG run yet. |
+| FINAL-T10 | Initial and replay responses identical | PASS | isDeepStrictEqual consumption and return initial vs replay except replayed, canonical snapshot in FinancialCommand. |
+| FINAL-T11 | Multi-lot FIFO, no material mixing | PASS | B47 FIFO consumption/return values; limited-role real HTTP two-lot FIFO100000+50000 PASS. |
+| FINAL-T12 | Failure on second lot rolls back first | PARTIAL | injected CostEvent/WIP_RETURN failure rollback PASS; explicitly failing second slice after first slice not yet executed. |
+| FINAL-T13 | WorkshopWipLot direct/nested trigger protection | PASS | migration101/102/103; actual crm_b4_test_login cannot DML lot, spoof token, SET ROLE guard; nested trigger denied. |
+| FINAL-T14 | WCR-01..37 all confirmed | PARTIAL | matrix/history shows most PASS; WCR19/23/32 remain to complete, WCR20 role-level case maybe needed. |
+| FINAL-T15 | FIN-A/B1/B2/B3/R01 regression | PASS | fresh101 all nine real-PG scripts exit0; logs `b4-m101-regression-*`. |
+| FINAL-T16 | Vitest, TypeScript, Next build | PASS | Vitest1718 passed/10 skipped, tsc0, Next build0 on product runtime93fcdd32; HTTP smoke PASS. |
+
+FIN-B.4 remains HOLD until remaining PARTIAL items and WCR19/23/32 are completed/accepted by Vera.
