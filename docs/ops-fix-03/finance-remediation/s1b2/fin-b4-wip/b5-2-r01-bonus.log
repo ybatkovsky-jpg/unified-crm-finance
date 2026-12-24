@@ -1,0 +1,30 @@
+BONUS_DB_VERIFY START run=bonus-1798111033385
+BONUS_PASS BONUS-00 payment after fully signed coverage automatically earns OPEN liability without settlement :: recordPayment hook auto-earned: pending bonus, COGS10000, OPEN outstanding10000 ACCRUE only; qualification frozen amount/performer/date/proof, UPDATE rejected
+BONUS_PASS BONUS-00b signed final act with full payment already received automatically earns OPEN liability :: acceptanceActs.sign hook auto-earned after coverage met: pending bonus, COGS5000, OPEN outstanding5000 ACCRUE only
+BONUS_PASS BONUS-00c earned right survives revenue reversal/refund evidence and markPaid only settles it (EARN-02) :: after earned: revenue reversed, income soft-deleted; markPaid still settles OPEN obligation without new expense
+BONUS_PASS BONUS-00d direct markPaid without prior earn creates OPEN then SETTLED in one transaction (deferred trigger fix) :: ensureEarned OPEN+liability then update SETTLED0 in same tx committed; trigger reads current liability at commit
+BONUS_PASS BONUS-00e earned bonus in multi-allocation project is direct project expense without arbitrary allocation :: two allocations: bonus COGS10000 allocationId null, liability OPEN10000, project profit unaffected
+BONUS_PASS BONUS-00f transactional outbox rows from auto hooks are drained to PROCESSED :: rows=2 PROCESSED; sign and payment topics present
+node.exe : [finance] designer bonus outbox item failed {
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([finance] desig...x item failed {:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  id: 'bonus-1798111033385-outbox-retry-test',
+  message: 'Invalid designer-bonus outbox payload'
+}
+BONUS_PASS BONUS-00g failed outbox item stays PENDING with attempts/lastError and succeeds on retry :: failure kept task PENDING attempts1 lastError; corrected payload retried PROCESSED attempts2
+BONUS_PASS BONUS-00h qualification freezes bonus; manual earn works after revenue reversal/refund before accrual :: qualification froze amount(upsert60 rejected); unposted qualification blocked period close; after reversal+soft-deleted income manual earn accrued frozen5000 at qualifiedAt; then period close succeeded and reopened for remaining tests
+BONUS_PASS BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout :: event=9ff936fb COGS10000; pending; liability OPEN outstanding10000; ledger ACCRUE+10000 only
+BONUS_PASS BONUS-01b markPaid after earn settles OPEN liability without second expense :: event still1 COGS10000; liability SETTLED0; ledger ACCRUE+10000/SETTLE−10000; settlement command POSTED
+BONUS_PASS BONUS-02 repeat markPaid idempotent no duplicate cost :: cost events remain1
+BONUS_PASS BONUS-03 FREEZE-04: revenue reversal does NOT auto reverse designer bonus cost/WIP :: revenue0; bonus COGS10000 retained; WIP0
+BONUS_PASS BONUS-04 generic reversal of bonus rejected ::  Бонус дизайнеру не сторнируется автоматически; корректировка только отдельным согласованным действием.
+BONUS_PASS BONUS-05 partial performer settlement7000, replay same key, changed payload rejected :: SETTLE−7000; outstanding13000 PARTIAL; replay same ledger; changed payload conflict
+BONUS_PASS BONUS-06 remaining13000 fully settles liability; ledger equals accrued20000 :: SETTLE−13000; outstanding0 SETTLED; ledger rows3 ACCRUE+20000/SETTLE−7000/SETTLE−13000 sum0
+BONUS_PASS BONUS-07 overpayment on settled liability rejected without new ledger row :: settled liability overpay rejected; no row
+BONUS_PASS BONUS-08 hardened ledger rejects UPDATE and DELETE at database level :: UPDATE and DELETE rejected by trigger
+BONUS_PASS BONUS-09 same external settlement key on a different liability is independent (FINAL-03) :: same requestKey used on second liability settles5000 outstanding5000 without touching first
+BONUS_DB_VERIFY SUMMARY pass=18 fail=0

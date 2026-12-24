@@ -1,0 +1,18 @@
+B5_2_DB_VERIFY START run=fin_b52_211442
+B5_2_G03_MULTIPLE_ALLOCATIONS_RELEASE_OWN_COSTS_PASS
+B5_2_G05_REPEAT_SIGN_NO_DUPLICATE_RECOGNITION_PASS
+B5_2_G09_FULLY_REVERSED_PRE_SIGN_WIP_RELEASES_NOTHING_PASS
+B5_2_G11_CROSS_PROJECT_RELEASE_ISOLATION_PASS
+prisma:error 
+Invalid `tx.revenueRecognition.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-recognition.ts:322:33
+
+  319 const revenueIds: string[] = []
+  320 for (const allocation of allocations) {
+  321   const id = randomUUID()
+→ 322   await tx.revenueRecognition.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+B5_2_G06_CLOSED_PERIOD_FULL_ROLLBACK_REOPEN_SIGN_ONCE_PASS
+B5_2_G08_CONTROL_ORACLE_REVENUE500000_COST240000_GROSS260000_MARGIN52_PAYMENT_NO_RECOST_PASS
+FIN_B5_2_DB PASS
