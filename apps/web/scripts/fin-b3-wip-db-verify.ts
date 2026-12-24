@@ -5,6 +5,7 @@ import { initializeInventoryValuation, postInventoryIssue, preclaimInventoryMove
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { isDeepStrictEqual } from 'node:util'
 import { getProductionWipBalance, postWorkshopWipIssue } from '@/lib/db/workshop-wip'
 import { consumeWorkshopWip, returnWorkshopWipToWarehouse } from '@/lib/db/workshop-wip-outflow'
 import { lockProductionRow } from '@/lib/db/production-lifecycle'
@@ -800,11 +801,12 @@ async function main() {
   await issue(fifoProd.id, fifoMat, 1, `${RUN}-b4-fifo-issue-0001`)
   await issue(fifoProd.id, fifoMat, 1, `${RUN}-b4-fifo-issue-0002`)
   const fifoKey = `${RUN}-b4-fifo-consume-0001`
-  const fifoResult = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: fifoProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: fifoKey, businessDate: now })
+  const fifoResult = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: fifoProd.id, warehouseItemId: fifoMat.stockId, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: fifoKey, businessDate: now })
   assert(fifoResult.movements.length === 2 && fifoResult.valueKopecks === 150_000n && fifoResult.movements[0].quantityMicros === M && fifoResult.movements[0].valueKopecks === 100_000n && fifoResult.movements[1].quantityMicros === 500_000n && fifoResult.movements[1].valueKopecks === 50_000n, 'B4.7 default FIFO consumes first lot fully then half of second at original costs')
   assert((fifoResult.movements as any[]).every(m => !!m.costEventId), 'B4.7 FIFO operation creates per-slice CostEvents')
-  const fifoReplay = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: fifoProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: fifoKey, businessDate: now })
+  const fifoReplay = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: fifoProd.id, warehouseItemId: fifoMat.stockId, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: fifoKey, businessDate: now })
   assert(fifoReplay.replayed && fifoReplay.movements.length === 2 && fifoReplay.recognitionIds.length === 2 && fifoReplay.valueKopecks === 150_000n, 'B4.7 FIFO replay returns all movements and recognitions')
+  assert(isDeepStrictEqual({ ...fifoResult, replayed: undefined }, { ...fifoReplay, replayed: undefined }), 'B4.REVIEW-02 consumption initial and replay responses are identical except replayed flag')
   console.log('B47_FIFO_MULTILOT_SERVICE_AND_REPLAY_PASS')
 
   const frMat = await addMaterial('b4-fifo-return', 4, 4, 400_000)
@@ -813,10 +815,11 @@ async function main() {
   await issue(frProd.id, frMat, 1, `${RUN}-b4-fr-issue-0001`)
   await issue(frProd.id, frMat, 1, `${RUN}-b4-fr-issue-0002`)
   const frKey = `${RUN}-b4-fr-return-0001`
-  const frResult = await returnWorkshopWipToWarehouse({ productionId: frProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: frKey, businessDate: now, reason: 'B4.7 FIFO return test' })
+  const frResult = await returnWorkshopWipToWarehouse({ productionId: frProd.id, warehouseItemId: frMat.stockId, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: frKey, businessDate: now, reason: 'B4.7 FIFO return test' })
   assert((frResult.movements as any[]).length === 2 && frResult.valueKopecks === 150_000n && (frResult.movements as any[])[0].valueKopecks === 100_000n && (frResult.movements as any[])[1].valueKopecks === 50_000n, 'B4.7 default FIFO return touches two source lots at original cost')
-  const frReplay = await returnWorkshopWipToWarehouse({ productionId: frProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: frKey, businessDate: now, reason: 'B4.7 FIFO return test' })
+  const frReplay = await returnWorkshopWipToWarehouse({ productionId: frProd.id, warehouseItemId: frMat.stockId, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: frKey, businessDate: now, reason: 'B4.7 FIFO return test' })
   assert(frReplay.replayed && (frReplay.movements as any[]).length === 2 && frReplay.totalValueKopecks === 150_000n, 'B4.7 FIFO return replay returns all movements')
+  assert(isDeepStrictEqual({ ...frResult, replayed: undefined }, { ...frReplay, replayed: undefined }), 'B4.REVIEW-02 return initial and replay responses are identical except replayed flag')
   console.log('B47_FIFO_MULTILOT_RETURN_AND_REPLAY_PASS')
 
   // B4 FINAL-06: concurrent identical requests must yield one operation and identical replay result.
@@ -826,8 +829,8 @@ async function main() {
   await issue(skProd.id, skMat, 1, `${RUN}-b4-sk-issue-0001`)
   const skKey = `${RUN}-b4-samekey-consume-0001`
   const skResults = await Promise.allSettled([
-    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: skProd.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: skKey }),
-    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: skProd.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: skKey }),
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: skProd.id, warehouseItemId: skMat.stockId, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: skKey }),
+    consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: skProd.id, warehouseItemId: skMat.stockId, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: skKey }),
   ])
   assert(skResults.every(r => r.status === 'fulfilled'), `B4.6 both concurrent same-key requests fulfilled (${skResults.map(r => r.status === 'rejected' ? String((r as any).reason) : 'ok').join(';')})`)
   const skOk = skResults.map(r => (r as PromiseFulfilledResult<any>).value)

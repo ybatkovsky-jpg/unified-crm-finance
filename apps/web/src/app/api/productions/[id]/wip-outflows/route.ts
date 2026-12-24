@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
-import { requireSectionWrite } from '@/lib/auth/permissions'
+import { canRecordFinance, requireSectionWrite } from '@/lib/auth/permissions'
 import { permitsProductionAction, productionActionScope } from '@/lib/auth/production-actions'
 import { AccessError, freshProductionActor, productionError } from '@/lib/db/production-lifecycle'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
@@ -36,20 +36,23 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (b.approvedBy !== undefined && b.approvedBy !== null && typeof b.approvedBy !== 'string') throw new ValidationError('Некорректный утвердивший.')
     if (b.approvedBy !== undefined && b.approvedBy !== null && b.approvedBy !== session.id) throw new ValidationError('Утвердивший назначается сервером; чужой идентификатор запрещён.')
     if (b.allocationId !== undefined && b.allocationId !== null && typeof b.allocationId !== 'string') throw new ValidationError('Некорректное распределение.')
+    if (b.warehouseItemId !== undefined && (typeof b.warehouseItemId !== 'string' || !b.warehouseItemId)) throw new ValidationError('Некорректный идентификатор материала.')
+    if (b.bomItemId !== undefined && (typeof b.bomItemId !== 'string' || !b.bomItemId)) throw new ValidationError('Некорректная строка спецификации.')
     const authorize = async (tx: any) => {
       const live = await freshProductionActor(tx, session.id)
       const access = requireSectionWrite(live, 'procurement')
       if (access) throw new AccessError(access.status)
       if (productionActionScope(live.roleCodes, 'issue') === 'none') throw new AccessError(403)
+      if ((kind === 'SCRAP' || kind === 'WRITE_OFF') && !canRecordFinance(live)) throw new AccessError(403)
       const production = await tx.production.findFirst({ where: { id: productionId, deletedAt: null }, select: { projectId: true } })
       const project = production ? await tx.project.findFirst({ where: { id: production.projectId, deletedAt: null }, select: { managerId: true } }) : null
       if (!production || !project || !permitsProductionAction(live, 'issue', { managerId: project.managerId })) throw new AccessError(404)
     }
     const quantityMicros = BigInt(microsNumber)
     const result = kind === 'RETURN_TO_WAREHOUSE'
-      ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize })
+      ? await returnWorkshopWipToWarehouse({ productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, warehouseItemId: b.warehouseItemId as string | undefined, bomItemId: b.bomItemId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey, reason: b.reason as string | undefined, authorize })
       : await consumeWorkshopWip({
-        kind, productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey,
+        kind, productionId, sourceIssueMovementId: b.sourceIssueMovementId as string | undefined, warehouseItemId: b.warehouseItemId as string | undefined, bomItemId: b.bomItemId as string | undefined, quantityMicros, actorId: session.id, idempotencyKey,
         reason: b.reason as string | undefined, approvedBy: kind === 'SCRAP' || kind === 'WRITE_OFF' ? session.id : undefined,
         allocationId: b.allocationId as string | null | undefined, authorize,
       })
