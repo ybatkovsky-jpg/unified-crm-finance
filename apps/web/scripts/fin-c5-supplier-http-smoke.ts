@@ -2,6 +2,7 @@
 import { PrismaClient } from '@prisma/client'
 import { hashPassword } from '@/lib/auth/password'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { currentPaymentFingerprint } from '@/lib/db/payment-fingerprint'
 const root=new PrismaClient(),base=(process.env.HTTP_SMOKE_BASE_URL||'http://127.0.0.1:3180').replace(/\/$/,''),RUN=process.env.HTTP_SMOKE_RUN||`c54h-${Date.now()}`,now=new Date()
 function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(`C54_HTTP_ASSERT: ${m}`)}
 function cookieOf(r:Response){const raw=(r.headers as any).getSetCookie?.()??[r.headers.get('set-cookie')||''];return raw.flatMap((v:string)=>v.split(/,(?=\s*pro_session=)/)).find((v:string)=>v.trim().startsWith('pro_session='))?.split(';')[0].trim()||''}
@@ -36,6 +37,16 @@ async function main(){
   const cEnd=await root.financeCredit.findUniqueOrThrow({where:{id:creditId}}),invEnd=await root.invoice.findUniqueOrThrow({where:{id:invoice}}),sum=await root.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice},_sum:{amountKopecks:true}})
   assert(cEnd.status==='CLOSED'&&cEnd.remainingKopecks===0n&&invEnd.paidAt===null&&sum._sum.amountKopecks===5_000_000n&&await root.transaction.count({where:{projectId:project}})===1&&await root.costEvent.count({where:{projectId:project}})===0,'offset HTTP no extra cash/cost, invoice remains130k outstanding')
   console.log('C54_HTTP_OFFSET_SCOPE_REPLAY_NO_CASH_PASS')
+  // Approved full invoice fingerprint; only130k remains after offsets50k.
+  const fingerprint=await currentPaymentFingerprint(root as any,invEnd)
+  await root.approvalRequest.create({data:{id:`${RUN}-approval`,type:'payment',entityId:invoice,status:'approved',amount:'180000.00',paymentFingerprint:fingerprint,requestedBy:admin.id,decidedBy:admin.id,decidedAt:now}})
+  const payPath=`/api/invoices/${invoice}/pay`,payKey=`${RUN}-direct-remainder-key`,payBody={amount:130000,idempotencyKey:payKey,description:'C54 direct remainder after offsets'}
+  const payResp=await call(payPath,payBody,cookie);assert(payResp.status===200,`direct130 after offsets200 got${payResp.status} ${payResp.text}`)
+  const direct=await root.transaction.findFirstOrThrow({where:{invoiceId:invoice,source:'invoice_payment'}}),invPaid=await root.invoice.findUniqueOrThrow({where:{id:invoice}}),allCash=await root.transaction.aggregate({where:{projectId:project},_sum:{amount:true}})
+  assert(direct.amount.toString()==='130000'&&invPaid.paidAt!==null&&allCash._sum.amount?.toString()==='180000'&&await root.costEvent.count({where:{projectId:project}})===0,'T03/T11 HTTP direct130+advance50 totalcash exactly180k invoice paid no cost')
+  const payReplay=await call(payPath,payBody,cookie);assert(payReplay.status===200&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===1,'invoice pay replay200 no duplicate')
+  const payChanged=await call(payPath,{...payBody,amount:100,categoryId:undefined},cookie);assert(payChanged.status===409&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===1,`invoice pay changed payload409 got${payChanged.status}`)
+  console.log('C54_T03_T11_HTTP_CONTROL_180K_EXACT_PASS')
   console.log('FIN_C54_HTTP PASS')
 }
 main().catch(e=>{console.error('FIN_C54_HTTP FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
