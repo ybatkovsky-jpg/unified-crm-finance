@@ -1191,6 +1191,34 @@ async function main() {
   assert(t03second.recs.length > 0 && t03second.recs.filter(r => r.location === 'COGS').reduce((s, r) => s + r.amountKopecks, 0n) === 10_000n, 'T03 second scenario ends COGS10000 exactly once')
   console.log('FINALT03_CONCURRENT_CONSUMPTION_ACT_SIGN_BOTH_ORDERS_PASS')
 
+  // T14-23A/B: forged return WT/ledger with wrong warehouse or wrong BOM card must be rejected by DB invariant, no changes.
+  const t1423mat = await addMaterial('b4-t14-23', 1, 1, 100_000)
+  const t1423prod = await addProduction('b4-t14-23', { allocations: [{ part: t1423mat, qty: 1 }] })
+  await reserve(t1423prod.id, t1423mat, 1)
+  await issue(t1423prod.id, t1423mat, 1, `${RUN}-b4-t14-23-issue-0001`)
+  const t1423source = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: t1423prod.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const t1423wrongVal = await valuation(matA.stockId)
+  const t1423srcVal = await valuation(t1423mat.stockId)
+  const forgeReturn = async (label: string, wrongWarehouse: boolean) => {
+    const opId = `${RUN}-b4-t14-23-${label}-op`, wtId = `${RUN}-b4-t14-23-${label}-wt`, ledId = `${RUN}-b4-t14-23-${label}-ledger`
+    const vals = wrongWarehouse ? t1423wrongVal : t1423srcVal
+    let err = ''
+    try {
+      await root.$transaction(async tx => {
+        await tx.workshopWipOperation.create({ data: { id: opId, kind: 'RETURN_TO_WAREHOUSE', productionId: t1423prod.id, projectId, actorId: actor.id, idempotencyKey: `${RUN}-b4-t14-23-${label}-key`, requestHash: `t1423-${label}`, businessDate: t1423source.businessDate, periodKey: t1423source.periodKey } })
+        await tx.warehouseTransaction.create({ data: { id: wtId, warehouseItemId: wrongWarehouse ? matA.stockId : t1423mat.stockId, bomItemId: wrongWarehouse ? t1423source.bomItemId : matA.partId, projectId, type: 'in', quantity: 1, notes: `T14-23 forged ${label}`, createdAt: now } })
+        await tx.inventoryValuationLedger.create({ data: { id: ledId, valuationId: vals.id, warehouseTransactionId: wtId, kind: 'WIP_RETURN', quantityDeltaMicros: M, valueDeltaKopecks: 100_000n, quantityAfterMicros: vals.quantityMicros + M, valueAfterKopecks: vals.valueKopecks + 100_000n, sequence: 999, commandKey: ledgerA1.commandKey, entryKey: `${RUN}-b4-t14-23-${label}-ledger-entry`, businessDate: t1423source.businessDate, periodKey: t1423source.periodKey } })
+        await tx.workshopWipMovement.create({ data: { id: `${RUN}-b4-t14-23-${label}-mov`, kind: 'RETURN_TO_WAREHOUSE', warehouseTransactionId: wtId, inventoryValuationLedgerId: ledId, operationId: opId, sourceIssueMovementId: t1423source.id, costEventId: null, warehouseItemId: t1423source.warehouseItemId, productionId: t1423prod.id, projectId, bomItemId: t1423source.bomItemId, quantityMicros: M, valueKopecks: 100_000n, businessDate: t1423source.businessDate, periodKey: t1423source.periodKey, createdBy: actor.id } })
+      })
+    } catch (error) { err = errText(error) }
+    assert(err.includes('FIN_WORKSHOP_WIP_RETURN_WAREHOUSE_MISMATCH'), `T14-23 ${label} forged return rejected by warehouse/BOM invariant (${err})`)
+  }
+  await forgeReturn('wrong-warehouse', true)
+  await forgeReturn('wrong-bom', false)
+  const t1423lot = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: t1423source.id } })
+  assert(t1423lot.remainingQuantityMicros === M && t1423lot.remainingValueKopecks === 100_000n && await root.workshopWipMovement.count({ where: { productionId: t1423prod.id } }) === 1, 'T14-23 both forged returns rolled back; WIP quantity/value and movement count unchanged; no partial WT/ledger/CostEvent')
+  console.log('T14_23A_23B_FORGED_RETURN_WRONG_WAREHOUSE_AND_BOM_REJECTED_NO_CHANGE_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
