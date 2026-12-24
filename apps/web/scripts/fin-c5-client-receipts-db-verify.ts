@@ -4,6 +4,10 @@ import { randomUUID } from 'node:crypto'
 import { projectPayments } from '@/lib/db/project-payments'
 import { financeCredits } from '@/lib/db/finance-credits'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { periodCloses } from '@/lib/db/period-closes'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { acceptanceActs } from '@/lib/db/acceptance-act'
+import { financeRecognition } from '@/lib/db/finance-recognition'
 const root = new PrismaClient(), RUN = process.env.C53_RUN_ID || `c53-${Date.now()}`
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C53_ASSERT: ${m}`) }
 const now = new Date(), actorId = `${RUN}-admin`
@@ -75,6 +79,48 @@ async function main() {
   assert(denied.length > 0 && await root.transaction.count({ where: { projectId: p9.id } }) === 0 && await root.financeCashDocument.count({ where: { projectId: p9.id } }) === 0, 'T09 revoked actor denied no cash rows')
   await root.user.update({ where: { id: actorId }, data: { isActive: true } })
   console.log('C53_T09_REVOKED_AUTHORITY_PASS')
+  // T07 concurrent direct payment and credit offset on same future stage (F3 serializes; both valid).
+  const p7 = await fixture('t07', '5000.00', [[`${RUN}-t07-a`, '3000.00'], [`${RUN}-t07-b`, '2000.00']])
+  await projectPayments.recordPayment(p7.stages[0], { amount: 3500, paymentMethod: 'bank', idempotencyKey: `${RUN}-t07-seed-key` }, actorId)
+  const c7 = await root.financeCredit.findFirstOrThrow({ where: { projectId: p7.id } })
+  const race7 = await Promise.allSettled([
+    projectPayments.recordPayment(p7.stages[1], { amount: 1500, paymentMethod: 'bank', idempotencyKey: `${RUN}-t07-direct-key` }, actorId),
+    financeCredits.offsetClientCreditToStage(c7.id, { stageId: p7.stages[1], amount: 500, idempotencyKey: `${RUN}-t07-offset-key` }, actorId),
+  ])
+  const stage7 = await root.projectPayment.findUniqueOrThrow({ where: { id: p7.stages[1] } }), c7after = await root.financeCredit.findUniqueOrThrow({ where: { id: c7.id } })
+  const used7 = await root.financeCreditMovement.aggregate({ where: { targetPaymentId: p7.stages[1] }, _sum: { amountKopecks: true } })
+  assert(race7.every(r => r.status === 'fulfilled') && stage7.receivedAmount.toString() === '1500' && stage7.status === 'paid' && c7after.remainingKopecks === 0n && c7after.status === 'CLOSED' && used7._sum.amountKopecks === 50_000n && await root.transaction.count({ where: { projectId: p7.id } }) === 2, `T07 concurrent direct1500+offset500 settle stage2000 without double cash ${race7.map(r => r.status).join('/')}`)
+  console.log('C53_T07_CONCURRENT_DIRECT_AND_OFFSET_PASS')
+  // T10 closed period rejects whole receipt command and rolls back all rows.
+  const p10 = await fixture('t10', '5000.00', [[`${RUN}-t10-stage`, '5000.00']]); const pre10 = (await snapshot(p10.id)).tx
+  const period10 = vladivostokBusinessPeriod(now).periodKey
+  const cp10 = await root.periodClose.upsert({ where: { period: period10 }, update: { isClosed: true, closedAt: now, closedBy: actorId }, create: { id: `${RUN}-t10-close`, period: period10, isClosed: true, closedAt: now, closedBy: actorId, updatedAt: now } })
+  let closedErr = ''; try { await projectPayments.recordPayment(p10.stages[0], { amount: 5000, paymentMethod: 'bank', idempotencyKey: `${RUN}-t10-closed-key` }, actorId) } catch (e) { closedErr = String(e) }
+  assert(closedErr.length > 0 && await root.transaction.count({ where: { projectId: p10.id } }) === pre10 && await root.financeCashDocument.count({ where: { projectId: p10.id } }) === 0 && await root.financialCommand.count({ where: { projectId: p10.id } }) === 0 && (await root.projectPayment.findUniqueOrThrow({ where: { id: p10.stages[0] } })).receivedAmount.toString() === '0', 'T10 closed period full rollback')
+  await periodCloses.reopen(cp10.id, { reason: 'C53 T10 cleanup' }, actorId)
+  console.log('C53_T10_CLOSED_PERIOD_FULL_ROLLBACK_PASS')
+  // T12 legacy manual payment remains unchanged and same-key replay returns it without duplicate.
+  const p12 = await fixture('t12', '5000.00', [[`${RUN}-t12-stage`, '5000.00']]); const legacyTx = `${RUN}-t12-legacy-tx`, legacyKey = `${RUN}-t12-legacy-key`
+  await root.transaction.create({ data: { id: legacyTx, projectId: p12.id, categoryId: `${RUN}-income`, createdBy: actorId, date: now, amount: '5000.00', type: 'income', status: 'confirmed', source: 'manual', externalId: `client-payment:${p12.stages[0]}:${legacyKey}`, paymentType: 'other', updatedAt: now } })
+  await root.projectPayment.update({ where: { id: p12.stages[0] }, data: { receivedAmount: '5000.00', transactionId: legacyTx, status: 'paid', receivedAt: now } })
+  const old12 = await root.transaction.findUniqueOrThrow({ where: { id: legacyTx } })
+  st = await projectPayments.recordPayment(p12.stages[0], { amount: 5000, paymentMethod: 'bank', idempotencyKey: legacyKey }, actorId)
+  assert(st.transactionId === legacyTx && (await root.transaction.findUniqueOrThrow({ where: { id: legacyTx } })).source === 'manual' && await root.transaction.count({ where: { projectId: p12.id } }) === 1 && await root.financeCashDocument.count({ where: { projectId: p12.id } }) === 0 && (await root.transaction.findUniqueOrThrow({ where: { id: legacyTx } })).externalId === old12.externalId, 'T12 legacy manual untouched, replay no duplicate/reclassification')
+  console.log('C53_T12_LEGACY_PAYMENT_COMPATIBLE_NO_RECLASSIFICATION_PASS')
+  // T13 receipt may earn once; offset creates no cash/no second bonus accrual.
+  const p13 = await fixture('t13', '100000.00', [[`${RUN}-t13-stage`, '100000.00']])
+  const actorObj: any = { id: actorId, email: `${RUN}@invalid`, name: 'C53 admin', roleCodes: ['admin'], isActive: true }
+  const a13 = await acceptanceActs.create(p13.id, {}, actorObj), ob13 = await financeRecognition.createObligation(p13.id, { code: `OB-${p13.id}`, amountKopecks: '10000000' }, actorObj)
+  await financeRecognition.createAllocation(p13.id, { acceptanceActId: a13.data.id, obligationId: ob13.id, amountKopecks: '10000000' }, actorObj)
+  await acceptanceActs.sign(a13.data.id, {}, actorObj)
+  await root.designerBonus.create({ data: { id: `${RUN}-t13-bonus`, projectId: p13.id, designerId: actorId, percent: 0.1, amount: '100.00', status: 'pending', updatedAt: now } })
+  await projectPayments.recordPayment(p13.stages[0], { amount: 110000, paymentMethod: 'bank', idempotencyKey: `${RUN}-t13-overpay-key` }, actorId)
+  const bonusBefore = await root.costEvent.findMany({ where: { projectId: p13.id, sourceType: 'DESIGNER_BONUS_EARNED' } }), c13 = await root.financeCredit.findFirstOrThrow({ where: { projectId: p13.id } })
+  const future13 = `${RUN}-t13-future`; await root.projectPayment.create({ data: { id: future13, projectId: p13.id, paymentType: 'other', plannedPercent: 0, plannedAmount: '20000.00', receivedAmount: '0.00', status: 'planned', updatedAt: now } })
+  assert(bonusBefore.length === 1, 'T13 receipt earned exactly one bonus accrual')
+  await financeCredits.offsetClientCreditToStage(c13.id, { stageId: future13, amount: 1000, idempotencyKey: `${RUN}-t13-offset-key` }, actorId)
+  assert((await root.costEvent.count({ where: { projectId: p13.id, sourceType: 'DESIGNER_BONUS_EARNED' } })) === bonusBefore.length && await root.transaction.count({ where: { projectId: p13.id } }) === 1 && await root.designerBonusQualification.count({ where: { projectId: p13.id } }) === 1, 'T13 offset no new Transaction/no repeated bonus accrual')
+  console.log('C53_T13_OFFSET_NO_REPEATED_BONUS_ACCRUAL_PASS')
   console.log('FIN_C53_DB PASS')
 }
 main().catch(e => { console.error('FIN_C53 FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
