@@ -1,14 +1,14 @@
-# Continue — CRM finance: FIN‑B.3 implementation submitted for Vera review
+# Continue — CRM finance: FIN‑B.3 FINAL FIX submitted for Vera verdict
 
-**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.2 FINAL APPROVE и заморожен. FIN‑B.3 design APPROVED Верой; migration97 и реализация закоммичены и запушены в `wip/fin-b3-wip` (candidate `4c218b5f0639b0b68a39c5b7d9a343592668142f`); отправлен отчёт Вере, ждём final implementation verdict. FIN‑B.3 ещё НЕ закрыт.
+**Обновлено:** 2026-12-24, Asia/Vladivostok. FIN‑B.2 FINAL APPROVE и заморожен. FIN‑B.3 implementation `4c218b5f` Вера приняла по архитектуре, но вернула FINAL REVIEW / HOLD с двумя P0. Оба P0 исправлены в `938bec62cfc6f6209778b41a6580a053fab6f404` (migration98 + replay auth); ждём verdict Веры по fix. FIN‑B.3 ещё НЕ закрыт.
 
 ## Где мы
 
 - Рабочий репозиторий: `unified-crm-finance`, текущая ветка **`wip/fin-b3-wip`** создана от принятого кандидата.
-- Runtime HEAD: **`4c218b5f0639b0b68a39c5b7d9a343592668142f`** (`4c218b5f`), parent — принятый FIN‑B.2 `2c8d0333...`.
-- **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`), тег запушен в origin. Ветка `wip/fin-b3-wip` содержит FIN‑B.3 implementation commit `4c218b5f`; запушить в origin после обновления evidence.
-- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. FINAL APPROVE/INV‑25 closure/B3 audit/design закоммичены и запушены: evidence commit **`7c4b9ce1`**. B3 implementation evidence — новый коммит этой сессии (см. `fin-b3-wip/lev-fin-b3-wip-implementation-report-4c218b5f.md`).
-- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED**; **FIN‑B.2 — CLOSED/FINAL APPROVE**; **FIN‑B.3 design APPROVED, implementation submitted — ждёт final review Веры**; FIN‑B.4–B.6 WAITING. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
+- Runtime HEAD: **`938bec62cfc6f6209778b41a6580a053fab6f404`** (`938bec62`), parent `4c218b5f...`.
+- **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`). Ветка `wip/fin-b3-wip` содержит implementation `4c218b5f` + FINAL fix `938bec62`.
+- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. B3 implementation evidence `06565bce`; FINAL fix evidence — новый коммит после него (см. `fin-b3-wip/lev-fin-b3-final-fix-report-938bec62.md`).
+- **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED**; **FIN‑B.2 — CLOSED/FINAL APPROVE**; **FIN‑B.3 — FINAL FIX submitted, ждёт verdict Веры**; FIN‑B.4–B.6 HOLD. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
 
 ## FIN‑B.3 — implementation submitted (`4c218b5f`)
 
@@ -17,7 +17,15 @@
 - Migration97 `20261224140000_workshop_wip_movement_foundation`; append-only `WorkshopWipMovement`, period guard, immutable journal, immediate source validation, deferred bidirectional ISSUE↔WIP checks, unique FKs RESTRICT, checks and indexes.
 - `postWorkshopWipIssue` runs in existing warehouse tx after `postInventoryIssue`; production out fail-closed without ACTIVE valuation; reserve/release/generic out no WIP; replay idempotent and changed payload rejected; cancellation/delete guards use WIP SUM quantity OR value.
 - Evidence logs: `wip-fresh-4c218b5f.log` (WIP-01..21), `upgrade96-before/after-4c218b5f.log` (WIP-19), `wip-cancel-http-4c218b5f.log` (WIP-16/17 real HTTP including both concurrent winners and zero-value WIP), `vitest-full-b3-4c218b5f.log` (1711 passed / 10 skipped), `next-build-b3-4c218b5f.log` exit0, `tsc-b3-4c218b5f.log` exit0 empty, plus 8 `regression-*.log` FIN-A/B1/B2/R01.
-- Next: push runtime commit `4c218b5f` and evidence commit, send Vera a concise report, read her verdict. Do not merge/main/deploy/UAT08. Only after Vera FINAL APPROVE mark FIN-B.3 closed; then await next GO (B4 not started).
+- Historical first-submission state: `4c218b5f` and evidence `06565bce` were pushed and Vera returned HOLD — see FINAL FIX below.
+
+## FIN‑B.3 — FINAL FIX (`938bec62`) after Vera HOLD
+
+- Vera review: `fin-b3-wip/vera-final-review-hold-4c218b5f.md` — FINAL REVIEW / HOLD; architecture/WIP01..21 accepted; two P0 required.
+- FINAL-01: `warehouse.ts` valuation-preclaim replay now calls live `authorizeObject` before returning prior; unit `warehouse-valuation-replay-auth.test.ts`; realPG + real HTTP revocation tests.
+- FINAL-02/03/04: new migration98 `20261224150000_workshop_wip_source_integrity` (migration97 untouched): SQL WIP validator joins valuation and rejects wrong warehouseItemId; InventoryValuation.warehouseItemId immutable; posted WarehouseTransaction UPDATE/DELETE/TRUNCATE rejected by `FIN_WAREHOUSE_TRANSACTION_IMMUTABLE`.
+- Final report/evidence: `fin-b3-wip/lev-fin-b3-final-fix-report-938bec62.md`, logs suffix `938bec62`: `fix-wip-fresh-938bec62.log` (fresh PG98 WIP01..21), `fix-final-integrity-938bec62.log` (FINAL01..04), `fix-upgrade97-after-938bec62.log` (FINAL06 filled97→98), `fix-upgrade96-after-938bec62.log` (96→98 no backfill), `fix-cancel-http-938bec62.log`, `fix-vitest-full-938bec62.log` (1713 passed / 10 skipped), `fix-next-build-938bec62.log`, `fix-tsc-938bec62.log`, 8 `fix-regression-*.log`.
+- Next: push runtime `938bec62` and evidence, send Vera concise final-fix report, read her verdict. B3 remains open/HOLD until her FINAL APPROVE. No B4/B5; main/deploy/UAT08 untouched.
 
 ## FIN‑B.2 — что закрыто и где evidence
 
