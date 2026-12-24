@@ -1,0 +1,30 @@
+FINAL-02 — static audit of advisory 401 reverse edges
+runtime SHA: 2c8d0333a6e05871c93437523c9fe61c357bdc27
+
+command: git grep -n '19261216,401' -- apps/web/src
+apps/web/src/lib/db/deliveries.ts:187:        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
+apps/web/src/lib/db/invoices.ts:180:      if(data.purchaseRequestId)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
+apps/web/src/lib/db/purchase-receipt.ts:176:  if(drafts.some(d=>d&&!d.replayed))await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`
+
+command: git grep -n '19261216,401' -- apps/web/src/lib/db/inventory-valuation.ts apps/web/src/lib/finance/inventory-cost.ts
+exit: 1 (no matches)
+
+valuation claim entry points only call lockFinancialWriter(tx) (shared F3) and FinancialCommand claim:
+apps/web/src/lib/db/inventory-valuation.ts:26 preclaimInventoryMovement
+apps/web/src/lib/db/inventory-valuation.ts:29   await lockFinancialWriter(tx)
+apps/web/src/lib/db/inventory-valuation.ts:40 preclaimInventoryOpening
+apps/web/src/lib/db/inventory-valuation.ts:44   await lockFinancialWriter(tx)
+
+preparePurchaseReceiptBatch order at HEAD:
+U0 lockUserAdministration -> U1 User FOR UPDATE + fresh roles
+-> F3 lockFinancialWriter
+-> purchase PURCHASE_ITEM_RECEIPT FinancialCommand
+-> A4 advisory 401 (purchase-receipt.ts:176)
+-> OPENING FinancialCommand -> RECEIPT FinancialCommand (valuation module; only F3/FinancialCommand, never 401)
+-> P8/domain locks in postPurchaseItemReceiptInTx (BOM -> PurchaseRequest -> PurchaseRequestItem -> WarehouseItem/InventoryValuation/ledger)
+
+delivery/invoice path:
+deliveries.ts:177 U0/U1 -> lockFinancialWriter F3 -> advisory 401:187 -> preparePurchaseReceiptBatch preclaims -> BOM -> Delivery -> Project -> Invoice -> PurchaseRequest items -> stock/valuation.
+fail-closed duplicate invoice line in shared post: purchase-receipt.ts:258-260.
+
+There is no reverse valuation-claim -> advisory 401 call/wait path. Local documented exception is recorded beside purchase-receipt.ts:172.
