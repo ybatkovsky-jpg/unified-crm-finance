@@ -21,6 +21,8 @@ export class ReceivablePositionRepository {
     // C5.3: explicit CLIENT_RECEIPT documents identify new client cash; legacy manual+paymentType
     // remains read-compatible without reclassification. Other income stays an anomaly.
     const documents = await prisma.financeCashDocument.findMany({ where: { transactionId: { in: project.Transaction.map(t => t.id) }, kind: 'CLIENT_RECEIPT' }, select: { transactionId: true } })
+    const offsetRows = await prisma.financeCreditMovement.groupBy({ by: ['targetPaymentId'], where: { targetPaymentId: { in: project.ProjectPayment.map(s => s.id) }, targetType: 'PAYMENT_STAGE', kind: 'OFFSET' }, _sum: { amountKopecks: true } })
+    const offsets = new Map(offsetRows.map(r => [r.targetPaymentId, r._sum.amountKopecks ?? 0n]))
     const explicit = new Set(documents.map(d => d.transactionId))
     const isClientReceipt = (t: (typeof project.Transaction)[number]) => explicit.has(t.id) || (t.source === 'manual' && t.paymentType !== null)
     const clientReceipts = project.Transaction.filter(isClientReceipt)
@@ -30,7 +32,7 @@ export class ReceivablePositionRepository {
       revenues: project.financeRevenueRecognitions.map(r => ({ amountKopecks: r.amountKopecks, entryType: r.entryType })),
       receipts: clientReceipts.map(t => ({ amountKopecks: toKopecks(t.amount) })),
       unclassifiedIncomeKopecks,
-      stages: project.ProjectPayment.map(s => ({ id: s.id, paymentType: s.paymentType, status: s.status, plannedKopecks: toKopecks(s.plannedAmount), receivedKopecks: toKopecks(s.receivedAmount), dueDate: s.dueDate })),
+      stages: project.ProjectPayment.map(s => ({ id: s.id, paymentType: s.paymentType, status: s.status, plannedKopecks: toKopecks(s.plannedAmount), receivedKopecks: toKopecks(s.receivedAmount), offsetKopecks: offsets.get(s.id) ?? 0n, dueDate: s.dueDate })),
       asOf: now,
     })
     return {
@@ -40,7 +42,7 @@ export class ReceivablePositionRepository {
       overpaymentKopecks: raw.overpaymentKopecks.toString(), contractualOverdueKopecks: raw.contractualOverdueKopecks.toString(), dueTodayKopecks: raw.dueTodayKopecks.toString(),
       earnedOverdueKopecks: raw.earnedOverdueKopecks, futureScheduledKopecks: raw.futureScheduledKopecks.toString(), unclassifiedIncomeKopecks: raw.unclassifiedIncomeKopecks.toString(),
       undatedOutstandingKopecks: raw.undatedOutstandingKopecks.toString(), schedulePlannedKopecks: raw.schedulePlannedKopecks.toString(), anomalies: raw.anomalies,
-      schedule: raw.schedule.map(s => ({ ...s, plannedKopecks: s.plannedKopecks.toString(), receivedKopecks: s.receivedKopecks.toString(), outstandingKopecks: s.outstandingKopecks.toString() })),
+      schedule: raw.schedule.map(s => ({ ...s, plannedKopecks: s.plannedKopecks.toString(), receivedKopecks: s.receivedKopecks.toString(), offsetKopecks: s.offsetKopecks.toString(), outstandingKopecks: s.outstandingKopecks.toString() })),
     }
   }
 }

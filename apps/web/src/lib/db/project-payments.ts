@@ -180,6 +180,7 @@ export class ProjectPaymentRepository {
       const prior=await tx.financialCommand.findUnique({where:{idempotencyKey:commandKey}});
       if(prior){
         if(prior.commandType!=='CLIENT_RECEIPT'||prior.actorId!==fresh.id||prior.requestHash!==requestHash||prior.status!=='POSTED')throw new ConflictError('Идентификатор запроса уже использован с другими данными.');
+        if(!canViewAllProjects(fresh.roleCodes)){const still=await tx.project.findFirst({where:{id:prior.projectId??'',managerId:fresh.id,deletedAt:null},select:{id:true}});if(!still)throw new FinanceForbiddenError('Проект вне области доступа.');}
         replay=true;
         return tx.projectPayment.findUniqueOrThrow({where:{id}});
       }
@@ -188,21 +189,26 @@ export class ProjectPaymentRepository {
         if(legacy){
           const owner=await tx.projectPayment.findUniqueOrThrow({where:{id}});
           if(owner.projectId!==legacy.projectId||owner.transactionId!==legacy.id)throw new ConflictError('Идентификатор запроса уже использован.');
+          if(!canViewAllProjects(fresh.roleCodes)){const still=await tx.project.findFirst({where:{id:owner.projectId,managerId:fresh.id,deletedAt:null},select:{id:true}});if(!still)throw new FinanceForbiddenError('Проект вне области доступа.');}
           replay=true;
           return owner;
         }
       }
+      const preview=await tx.projectPayment.findUnique({where:{id},select:{projectId:true}});
+      if(!preview)throw new NotFoundError('Этап оплаты не найден.');
+      await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'CLIENT_RECEIPT',actorId:fresh.id,scopeKind:'PROJECT',scopeId:preview.projectId,projectId:preview.projectId,requestHash}});
+      const projectRows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE`;
+      if(!projectRows.length)throw new NotFoundError('Проект не найден.');
       const stage=await lockProjectPayment(tx,id);
       if(!canViewAllProjects(fresh.roleCodes)&&stage.Project.managerId!==fresh.id)throw new FinanceForbiddenError('Проект вне области доступа.');
       const planned=Math.round(Number(stage.plannedAmount)*100),paid=Math.round(Number(stage.receivedAmount)*100);
       const offsets=await tx.financeCreditMovement.aggregate({where:{targetPaymentId:id,targetType:'PAYMENT_STAGE',kind:'OFFSET'},_sum:{amountKopecks:true}});
       const credited=Number(offsets._sum.amountKopecks??0n),remainder=planned-paid-credited;
-      if(remainder<=0)throw new ConflictError('Этап уже оплачен или полностью покрыт зачётом.');
+      if(remainder<0)throw new ConflictError('Некорректное покрытие этапа.');
       if(amount<remainder&&!input.idempotencyKey)throw new ValidationError('Для частичной оплаты нужен уникальный ключ запроса.');
-      const applied=amount<remainder?amount:remainder,excess=amount-applied;
+      const applied=remainder<=0?0:Math.min(amount,remainder),excess=amount-applied;
       const category=await tx.category.findFirst({where:{type:'income',isActive:true},orderBy:[{order:'asc'},{id:'asc'}],select:{id:true}});
       if(!category)throw new ConflictError('Нет активной доходной категории.');
-      await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'CLIENT_RECEIPT',actorId:fresh.id,scopeKind:'PROJECT',scopeId:stage.projectId,projectId:stage.projectId,requestHash}});
       const transaction=await tx.transaction.create({data:{
         id:transactionId,projectId:stage.projectId,categoryId:category.id,createdBy:fresh.id,date,amount:input.amount,type:'income',status:'confirmed',
         description:input.description??projectPaymentDescription(stage.paymentType),source:'client_receipt',externalId:commandKey,
@@ -212,7 +218,7 @@ export class ProjectPaymentRepository {
       const cashDocumentId=randomUUID(),creditId=excess>0?randomUUID():null;
       await tx.financeCashDocument.create({data:{id:cashDocumentId,transactionId:transaction.id,kind:'CLIENT_RECEIPT',projectId:stage.projectId,counterpartyId:null,amountKopecks:BigInt(amount),currency:'RUB',businessDate:period.businessDate,periodKey:period.periodKey,commandKey,createdBy:fresh.id}});
       if(creditId)await tx.financeCredit.create({data:{id:creditId,kind:'CLIENT_OVERPAYMENT',projectId:stage.projectId,counterpartyId:null,originalKopecks:BigInt(excess),remainingKopecks:BigInt(excess),status:'OPEN',sourceCashDocumentId:cashDocumentId,commandKey,createdBy:fresh.id,updatedAt:now}});
-      const updated=await tx.projectPayment.update({where:{id},data:{
+      const updated=applied===0?stage:await tx.projectPayment.update({where:{id},data:{
         receivedAmount:(paid+applied)/100,transactionId:transaction.id,paymentMethod:input.paymentMethod??stage.paymentMethod,
         status:remainder-applied<=0?'paid':'partial',receivedAt:remainder-applied<=0?date:null,updatedAt:now,
       }});
@@ -247,7 +253,9 @@ export class ProjectPaymentRepository {
     const tx=extended as unknown as Prisma.TransactionClient;
     await lockFinancialWriter(tx)
     const stage=await lockProjectPayment(tx,id);
-    if((Number(stage.receivedAmount)>0||stage.transactionId!==null) &&
+    const offsetAgg=await tx.financeCreditMovement.aggregate({where:{targetPaymentId:id,targetType:'PAYMENT_STAGE',kind:'OFFSET'},_sum:{amountKopecks:true}});
+    const hasOffsets=(offsetAgg._sum.amountKopecks??0n)>0n;
+    if((Number(stage.receivedAmount)>0||stage.transactionId!==null||hasOffsets) &&
         (data.paymentType!==undefined||data.plannedPercent!==undefined||data.plannedAmount!==undefined))throw new ConflictError('Нельзя менять финансовые условия этапа после поступления оплаты.');
     const contractAmount = Number(stage.Project.contractAmount ?? 0);
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
@@ -275,24 +283,27 @@ export class ProjectPaymentRepository {
    */
   async getCoverage(projectId: string): Promise<PaymentCoverage> {
     const stages = await prisma.projectPayment.findMany({ where: { projectId } });
-    const total = stages.reduce((s, p) => s + Number(p.plannedAmount), 0);
-    const received = stages.reduce((s, p) => s + Number(p.receivedAmount), 0);
+    const movements = await prisma.financeCreditMovement.groupBy({ by: ['targetPaymentId'], where: { targetPaymentId: { in: stages.map(s => s.id) }, targetType: 'PAYMENT_STAGE', kind: 'OFFSET' }, _sum: { amountKopecks: true } });
+    const offsets = new Map(movements.map(m => [m.targetPaymentId, Number(m._sum.amountKopecks ?? 0n) / 100]));
+    const covered = (p: typeof stages[number]) => Math.round((Number(p.receivedAmount) + (offsets.get(p.id) ?? 0)) * 100) / 100;
+    const total = Math.round(stages.reduce((s, p) => s + Math.round(Number(p.plannedAmount) * 100), 0)) / 100;
+    const received = Math.round(stages.reduce((s, p) => s + Math.round(covered(p) * 100), 0)) / 100;
     const prepayment = stages.find((p) => p.paymentType === 'prepayment');
-    const prepaymentReceived = prepayment ? Number(prepayment.receivedAmount) : 0;
+    const prepaymentCovered = prepayment ? covered(prepayment) : 0;
     const prepaymentPlanned = prepayment ? Number(prepayment.plannedAmount) : 0;
-
-    return {
-      total,
-      received,
-      percent: total > 0 ? Math.round((received / total) * 100) : 0,
-      prepaymentMet: prepaymentPlanned > 0 ? prepaymentReceived >= prepaymentPlanned - 0.01 : received > 0,
-      fullyPaid: total > 0 ? received >= total - 0.01 : false,
-    };
+    return { total, received, percent: total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0, prepaymentMet: prepaymentPlanned > 0 ? prepaymentCovered >= prepaymentPlanned - 0.01 : received > 0, fullyPaid: total > 0 ? received >= total - 0.01 : false };
   }
 
   async delete(id: string): Promise<void> {
-    const { count } = await prisma.projectPayment.deleteMany({ where: { id, receivedAmount: 0, transactionId: null } });
-    if (!count) throw new ConflictError('Нельзя удалить этап, по которому зафиксирована оплата.');
+    await prisma.$transaction(async extended => {
+      const tx = extended as any;
+      await lockFinancialWriter(tx);
+      const offsetAgg = await tx.financeCreditMovement.aggregate({ where: { targetPaymentId: id, targetType: 'PAYMENT_STAGE', kind: 'OFFSET' }, _sum: { amountKopecks: true } });
+      if ((offsetAgg._sum.amountKopecks ?? 0n) > 0n) throw new ConflictError('Нельзя удалить этап, по которому есть зачёт аванса или переплаты.');
+      const stage = await lockProjectPayment(tx, id);
+      if ((Number(stage.receivedAmount) > 0 || stage.transactionId !== null)) throw new ConflictError('Нельзя удалить этап, по которому зафиксирована оплата.');
+      await tx.projectPayment.delete({ where: { id } });
+    });
   }
 }
 

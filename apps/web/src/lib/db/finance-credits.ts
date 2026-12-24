@@ -29,10 +29,12 @@ export class FinanceCreditRepository {
       const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
       if (prior) {
         if (prior.commandType !== 'FINANCE_CREDIT_OFFSET' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
+        if (!canViewAllProjects(fresh.roleCodes)) { const still = await tx.project.findFirst({ where: { id: preview.projectId, managerId: fresh.id, deletedAt: null }, select: { id: true } }); if (!still) throw new FinanceForbiddenError('Проект вне области доступа.') }
         const saved = await tx.financeCreditMovement.findFirstOrThrow({ where: { commandKey } })
         return { replay: true, movementId: saved.id, creditId, stageId: input.stageId, amountKopecks: saved.amountKopecks.toString(), creditRemainingKopecks: prior.resultJson && typeof prior.resultJson === 'object' && 'creditRemainingKopecks' in prior.resultJson ? String((prior.resultJson as any).creditRemainingKopecks) : null }
       }
-      // P8 project first, then target ProjectPayment, then FinanceCredit.
+      // C4 command claim before domain rows, then P8 project, target stage, credit.
+      await tx.financialCommand.create({ data: { idempotencyKey: commandKey, commandType: 'FINANCE_CREDIT_OFFSET', actorId: fresh.id, scopeKind: 'PROJECT', scopeId: preview.projectId, projectId: preview.projectId, requestHash } })
       await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE`
       const stage = await lockProjectPayment(tx, input.stageId)
       if (stage.projectId !== preview.projectId) throw new FinanceForbiddenError('Объект вне области зачёта.')
@@ -44,12 +46,12 @@ export class FinanceCreditRepository {
       const used = await tx.financeCreditMovement.aggregate({ where: { targetPaymentId: input.stageId, targetType: 'PAYMENT_STAGE', kind: 'OFFSET' }, _sum: { amountKopecks: true } })
       const outstanding = plan - paid - BigInt(used._sum.amountKopecks ?? 0n)
       if (outstanding < BigInt(amount)) throw new ConflictError('Сумма превышает доступный остаток этапа.')
-      await tx.financialCommand.create({ data: { idempotencyKey: commandKey, commandType: 'FINANCE_CREDIT_OFFSET', actorId: fresh.id, scopeKind: 'PROJECT', scopeId: preview.projectId, projectId: preview.projectId, requestHash } })
       const movementId = randomUUID()
       await tx.financeCreditMovement.create({ data: { id: movementId, creditId, kind: 'OFFSET', amountKopecks: BigInt(amount), targetType: 'PAYMENT_STAGE', targetPaymentId: input.stageId, businessDate: period.businessDate, periodKey: period.periodKey, commandKey, createdBy: fresh.id } })
       const remaining = credit.remainingKopecks - BigInt(amount)
       await tx.financeCredit.update({ where: { id: creditId }, data: { remainingKopecks: remaining, status: remaining === 0n ? 'CLOSED' : 'PARTIAL', updatedAt: now } })
       if (BigInt(amount) === outstanding) await tx.projectPayment.update({ where: { id: input.stageId }, data: { status: 'paid', updatedAt: now } })
+      else if (stage.status !== 'paid') await tx.projectPayment.update({ where: { id: input.stageId }, data: { status: 'partial', updatedAt: now } })
       await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: { status: 'POSTED', completedAt: now, resultKind: 'FINANCE_CREDIT_OFFSET', resultId: movementId, resultJson: { movementId, creditId, stageId: input.stageId, amountKopecks: amount, creditRemainingKopecks: remaining.toString() } } })
       await tx.auditLog.create({ data: { id: randomUUID(), userId: fresh.id, entityType: 'finance_credit', entityId: creditId, action: 'offset_stage', changes: { before: { remainingKopecks: credit.remainingKopecks.toString() }, after: { remainingKopecks: remaining.toString() } }, metadata: { movementId, stageId: input.stageId, amountKopecks: amount, commandKey, description: input.description ?? null } } })
       return { replay: false, movementId, creditId, stageId: input.stageId, amountKopecks: amount.toString(), creditRemainingKopecks: remaining.toString() }

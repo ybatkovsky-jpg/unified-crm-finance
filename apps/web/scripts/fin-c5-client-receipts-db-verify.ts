@@ -8,6 +8,7 @@ import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { acceptanceActs } from '@/lib/db/acceptance-act'
 import { financeRecognition } from '@/lib/db/finance-recognition'
+import { receivablePositions } from '@/lib/db/receivable-positions'
 const root = new PrismaClient(), RUN = process.env.C53_RUN_ID || `c53-${Date.now()}`
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C53_ASSERT: ${m}`) }
 const now = new Date(), actorId = `${RUN}-admin`
@@ -63,15 +64,16 @@ async function main() {
   const future = `${RUN}-t03-future`; await root.projectPayment.create({ data: { id: future, projectId: p3.id, paymentType: 'other', plannedPercent: 0, plannedAmount: '1000.00', receivedAmount: '0.00', status: 'planned', updatedAt: now } })
   const txBefore5 = await snapshot(p3.id), off = await financeCredits.offsetClientCreditToStage(credit3.id, { stageId: future, amount: 500, idempotencyKey: `${RUN}-t05-offset-key`, description: 'T05 offset' }, actorId)
   const after5 = await snapshot(p3.id), stage5 = await root.projectPayment.findUniqueOrThrow({ where: { id: future } })
-  assert(off.creditRemainingKopecks === '0' && after5.tx === txBefore5.tx && after5.rev === txBefore5.rev && after5.cost === txBefore5.cost && after5.credits[0].remainingKopecks === 0n && after5.credits[0].status === 'CLOSED' && stage5.receivedAmount.toString() === '0' && await root.financeCreditMovement.count({ where: { creditId: credit3.id, kind: 'OFFSET' } }) === 1, 'T05 offset no cash/no PNL and cash received unchanged')
+  assert(off.creditRemainingKopecks === '0' && after5.tx === txBefore5.tx && after5.rev === txBefore5.rev && after5.cost === txBefore5.cost && after5.credits[0].remainingKopecks === 0n && after5.credits[0].status === 'CLOSED' && stage5.receivedAmount.toString() === '0' && stage5.status === 'partial' && await root.financeCreditMovement.count({ where: { creditId: credit3.id, kind: 'OFFSET' } }) === 1, 'T05 partial offset marks partial, no cash/no PNL and cash received unchanged')
   const offReplay = await financeCredits.offsetClientCreditToStage(credit3.id, { stageId: future, amount: 500, idempotencyKey: `${RUN}-t05-offset-key`, description: 'T05 offset' }, actorId)
   assert(offReplay.replay === true && offReplay.movementId === off.movementId && await root.financeCreditMovement.count({ where: { creditId: credit3.id } }) === 1, 'T08 offset replay same movement')
   console.log('C53_T05_OFFSET_NO_CASH_PASS')
   st = await projectPayments.recordPayment(future, { amount: 500, paymentMethod: 'bank', idempotencyKey: `${RUN}-t06-direct-after-offset-key` }, actorId)
   assert(st.receivedAmount.toString() === '500' && st.status === 'paid', 'T06 direct500 after offset500 completes stage1000')
-  let covered = ''; try { await projectPayments.recordPayment(future, { amount: 100, paymentMethod: 'bank', idempotencyKey: `${RUN}-t06-overpay-after-offset-key` }, actorId) } catch (e) { covered = String(e) }
-  assert(covered.length > 0 && await root.transaction.count({ where: { projectId: p3.id } }) === 2, 'T06 another direct payment after offset+direct covered denied no new transaction')
-  console.log('C53_T06_DIRECT_AFTER_OFFSET_AND_CAPACITY_PASS')
+  const pure = await projectPayments.recordPayment(future, { amount: 100, paymentMethod: 'bank', idempotencyKey: `${RUN}-t06-pure-overpay-after-covered-key` }, actorId)
+  const pureCredits = await root.financeCredit.findMany({ where: { projectId: p3.id, status: 'OPEN' } })
+  assert(pure.receivedAmount.toString() === '500' && pure.status === 'paid' && pureCredits.length === 1 && pureCredits[0].originalKopecks === 10_000n && pureCredits[0].remainingKopecks === 10_000n && await root.transaction.count({ where: { projectId: p3.id } }) === 3, 'T06 covered stage accepts pure excess100 as credit without changing stage cash/terms')
+  console.log('C53_T06_DIRECT_AFTER_OFFSET_AND_PURE_OVERPAYMENT_PASS')
   // T09 revoked actor cannot record or offset, no rows.
   const p9 = await fixture('t09', '5000.00', [[`${RUN}-t09-stage`, '5000.00']]); const k9 = `${RUN}-t09-payment-key`
   await root.user.update({ where: { id: actorId }, data: { isActive: false } })
@@ -121,6 +123,25 @@ async function main() {
   await financeCredits.offsetClientCreditToStage(c13.id, { stageId: future13, amount: 1000, idempotencyKey: `${RUN}-t13-offset-key` }, actorId)
   assert((await root.costEvent.count({ where: { projectId: p13.id, sourceType: 'DESIGNER_BONUS_EARNED' } })) === bonusBefore.length && await root.transaction.count({ where: { projectId: p13.id } }) === 1 && await root.designerBonusQualification.count({ where: { projectId: p13.id } }) === 1, 'T13 offset no new Transaction/no repeated bonus accrual')
   console.log('C53_T13_OFFSET_NO_REPEATED_BONUS_ACCRUAL_PASS')
+  const cov7 = await projectPayments.getCoverage(p7.id)
+  assert(cov7.total === 5000 && cov7.received === 5000 && cov7.percent === 100 && cov7.fullyPaid === true, `RT02 coverage includes cash1500+offset500 =>100%, got ${JSON.stringify(cov7)}`)
+  console.log('C53_RT02_COVERAGE_DIRECT_PLUS_OFFSET_100_PERCENT_PASS')
+  const pos7 = await receivablePositions.getProjectPosition(p7.id)
+  const posB7 = pos7?.schedule.find(s => s.id === p7.stages[1])
+  assert(!!pos7 && !!posB7 && posB7.offsetKopecks === '50000' && posB7.outstandingKopecks === '0' && posB7.bucket === 'paid' && pos7.contractualOverdueKopecks === '0' && pos7.dueTodayKopecks === '0', 'RT03 C4 subtracts offset, covered stage paid and no false overdue')
+  console.log('C53_RT03_C4_OFFSET_COVERAGE_NO_FALSE_OVERDUE_PASS')
+  let updErr: any = null; try { await projectPayments.update(p7.stages[1], { plannedAmount: 2500 }) } catch (e) { updErr = e }
+  const bAfter = await root.projectPayment.findUniqueOrThrow({ where: { id: p7.stages[1] } })
+  assert(!!updErr && bAfter.plannedAmount.toString() === '2000' && bAfter.paymentType === 'other', 'RT04 stage amount/type change denied after offset')
+  let delErr: any = null; try { await projectPayments.delete(p7.stages[1]) } catch (e) { delErr = e }
+  assert(!!delErr && delErr.constructor?.name === 'ConflictError' && await root.projectPayment.count({ where: { id: p7.stages[1] } }) === 1, `RT05 delete stage with offset controlled ConflictError got ${delErr?.constructor?.name}: ${delErr?.message}`)
+  console.log('C53_RT04_RT05_STAGE_TERMS_PROTECTED_AND_DELETE_DOMAIN_ERROR_PASS')
+  // RT01 fresh authority on replay: remove actor's role after original command; replay must not disclose stored result.
+  await root.userRole.deleteMany({ where: { userId: actorId } })
+  let replayDenied = ''; const txBeforeReplay = await root.transaction.count({ where: { projectId: p1.id } })
+  try { await projectPayments.recordPayment(p1.stages[0], { amount: 1000, paymentMethod: 'bank', idempotencyKey: k1, description: 'T01 partial' }, actorId) } catch (e) { replayDenied = String(e) }
+  assert(replayDenied.length > 0 && await root.transaction.count({ where: { projectId: p1.id } }) === txBeforeReplay && await root.financialCommand.count({ where: { projectId: p1.id } }) === 1, 'RT01 replay denied after fresh authority revoked, no rows/leak')
+  console.log('C53_RT01_REPLAY_FRESH_AUTHORITY_REQUIRED_PASS')
   console.log('FIN_C53_DB PASS')
 }
 main().catch(e => { console.error('FIN_C53 FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

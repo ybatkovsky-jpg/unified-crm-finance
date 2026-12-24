@@ -42,7 +42,7 @@ async function main() {
   const off = await call(offsetPath, { stageId: `${RUN}-b`, amount: 500, idempotencyKey: validKey, description: 'C53 HTTP offset' }, adminCookie)
   assert(off.status === 201 && off.json?.data?.creditRemainingKopecks === '0', `admin offset201 got${off.status} ${off.text}`)
   const stageB = await root.projectPayment.findUniqueOrThrow({ where: { id: `${RUN}-b` } }), credAfter = await root.financeCredit.findUniqueOrThrow({ where: { id: credit.id } })
-  assert(stageB.receivedAmount.toString() === '0' && stageB.status === 'planned' && credAfter.remainingKopecks === 0n && credAfter.status === 'CLOSED' && await root.transaction.count({ where: { projectId: p } }) === 1 && await root.financeCreditMovement.count({ where: { creditId: credit.id } }) === 1, 'HTTP partial offset no cash/splits independent credit/stage')
+  assert(stageB.receivedAmount.toString() === '0' && stageB.status === 'partial' && credAfter.remainingKopecks === 0n && credAfter.status === 'CLOSED' && await root.transaction.count({ where: { projectId: p } }) === 1 && await root.financeCreditMovement.count({ where: { creditId: credit.id } }) === 1, 'HTTP partial offset marks partial, no cash/splits independent credit/stage')
   const offReplay = await call(offsetPath, { stageId: `${RUN}-b`, amount: 500, idempotencyKey: validKey, description: 'C53 HTTP offset' }, adminCookie)
   assert(offReplay.status === 200 && offReplay.json?.data?.replay === true && await root.financeCreditMovement.count({ where: { creditId: credit.id } }) === 1, 'HTTP offset replay200 same movement')
   const offChanged = await call(offsetPath, { stageId: `${RUN}-b`, amount: 100, idempotencyKey: validKey, description: 'C53 HTTP offset' }, adminCookie)

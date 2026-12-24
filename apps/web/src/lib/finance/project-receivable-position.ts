@@ -2,7 +2,7 @@ import { vladivostokBusinessPeriod } from './business-date'
 /** FIN-C.4 derived CURRENT project receivable/advance position. Pure integer-kopeck read arithmetic. */
 export type ReceivableRevenueInput = { amountKopecks: bigint; entryType?: string }
 export type ReceivableReceiptInput = { amountKopecks: bigint }
-export type ReceivableScheduleInput = { id: string; paymentType: string; status: string; plannedKopecks: bigint; receivedKopecks: bigint; dueDate: Date | null }
+export type ReceivableScheduleInput = { id: string; paymentType: string; status: string; plannedKopecks: bigint; receivedKopecks: bigint; offsetKopecks?: bigint; dueDate: Date | null }
 export type ProjectReceivablePosition = {
   contractKopecks: bigint
   recognizedRevenueKopecks: bigint
@@ -20,7 +20,7 @@ export type ProjectReceivablePosition = {
   schedulePlannedKopecks: bigint
   unclassifiedIncomeKopecks: bigint
   anomalies: string[]
-  schedule: Array<{ id: string; paymentType: string; status: string; plannedKopecks: bigint; receivedKopecks: bigint; outstandingKopecks: bigint; dueDate: string | null; bucket: 'overdue' | 'dueToday' | 'future' | 'undated' | 'paid' }>
+  schedule: Array<{ id: string; paymentType: string; status: string; plannedKopecks: bigint; receivedKopecks: bigint; offsetKopecks: bigint; outstandingKopecks: bigint; dueDate: string | null; bucket: 'overdue' | 'dueToday' | 'future' | 'undated' | 'paid' }>
 }
 const positive = (v: bigint) => v > 0n ? v : 0n
 
@@ -45,10 +45,11 @@ export function projectReceivablePosition(input: {
   const recognized = input.revenues.reduce((sum, r) => sum + r.amountKopecks, 0n)
   const received = input.receipts.reduce((sum, r) => sum + r.amountKopecks, 0n)
   const schedule = input.stages.map(stage => {
-    const outstanding = positive(stage.plannedKopecks - stage.receivedKopecks)
+    const offsetKopecks = stage.offsetKopecks ?? 0n
+    const outstanding = positive(stage.plannedKopecks - stage.receivedKopecks - offsetKopecks)
     const dueKey = stage.dueDate ? vladivostokBusinessPeriod(stage.dueDate).businessDate.toISOString().slice(0, 10) : null
     const bucket = outstanding === 0n ? 'paid' as const : dueKey === null ? 'undated' as const : dueKey < today ? 'overdue' as const : dueKey === today ? 'dueToday' as const : 'future' as const
-    return { ...stage, outstandingKopecks: outstanding, dueDate: stage.dueDate ? stage.dueDate.toISOString().slice(0, 10) : null, bucket }
+    return { ...stage, offsetKopecks, outstandingKopecks: outstanding, dueDate: stage.dueDate ? stage.dueDate.toISOString().slice(0, 10) : null, bucket }
   })
   const planned = input.stages.reduce((sum, r) => sum + r.plannedKopecks, 0n)
   const anomalies: string[] = []
