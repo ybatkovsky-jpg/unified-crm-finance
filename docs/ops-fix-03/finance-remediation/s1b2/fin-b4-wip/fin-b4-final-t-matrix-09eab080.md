@@ -8,9 +8,9 @@ Statuses are conservative; PASS means executed evidence covers the stated criter
 | FINAL-T02 | Concurrent return and warehouse receipt | PARTIAL | concurrent returns/shared item PASS; simultaneous purchase receipt + B4 return through HTTP not explicitly executed. |
 | FINAL-T03 | Concurrent consumption and act signing | PARTIAL | signed-before and sign-after-consumption tests PASS; true concurrent signing race with both commit orders not executed. |
 | FINAL-T04 | Foreign production/project | PASS | WCR20 real HTTP unknown production404, wrong source production rejected; route permitsProductionAction object scope; direct DB foreign source negative constraints. |
-| FINAL-T05 | Replay after access revocation | PARTIAL | B4 route reauthorizes live actor/project before replay; generic FINAL01 replay revocation smoke exists, but B4-specific revoked replay with unchanged registers not yet executed. |
+| FINAL-T05 | Replay after access revocation | PASS | Real HTTP storekeeper consumption then revoke actor isActive; same-key replay 401/403, operation/movement/command/cost counts and lot unchanged (`b4-final-t05-t07-http.log`, harness a3605544). |
 | FINAL-T06 | approvedBy substitution | PASS | Real HTTP foreign approvedBy ->400; server assigns session id for SCRAP/WRITE_OFF. |
-| FINAL-T07 | Unauthorized scrap/write-off | PARTIAL | route requires canRecordFinance(live) in addition to issue scope; no real HTTP non-finance role denial test yet. |
+| FINAL-T07 | Unauthorized scrap/write-off | PASS | Real HTTP storekeeper ordinary consumption200; SCRAP and WRITE_OFF403 without finance authority, no operation created (`b4-final-t05-t07-http.log`). |
 | FINAL-T08 | Concurrent identical key incl full depletion | PASS | B46/B4REVIEW05 same-key full depletion and different-key overdraw; one operation/replay. |
 | FINAL-T09 | Next-day replay keeps original business date | PASS | Controlled +24h clock replay without explicit businessDate: same original businessDate/period/result, no duplicate movement or lot decrement; log `b4-final-t09-nextday.log`, harness b8e9beb7. |
 | FINAL-T10 | Initial and replay responses identical | PASS | isDeepStrictEqual consumption and return initial vs replay except replayed, canonical snapshot in FinancialCommand. |
@@ -21,4 +21,4 @@ Statuses are conservative; PASS means executed evidence covers the stated criter
 | FINAL-T15 | FIN-A/B1/B2/B3/R01 regression | PASS | fresh101 all nine real-PG scripts exit0; logs `b4-m101-regression-*`. |
 | FINAL-T16 | Vitest, TypeScript, Next build | PASS | Vitest1718 passed/10 skipped, tsc0, Next build0 on product runtime93fcdd32; HTTP smoke PASS. |
 
-FINAL-T status now 11 PASS / 5 PARTIAL. FIN-B.4 remains HOLD until T02/T03/T05/T07 and T14 (WCR19/23/32) are completed/accepted by Vera.
+FINAL-T status now 13 PASS / 3 PARTIAL. FIN-B.4 remains HOLD until T02/T03 and T14 (WCR19/23; WCR32 covered by T05 HTTP test) are completed/accepted by Vera.
