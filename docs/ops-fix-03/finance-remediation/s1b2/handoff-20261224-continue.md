@@ -7,7 +7,7 @@
 - Рабочий репозиторий: `unified-crm-finance`, текущая ветка **`wip/fin-b3-wip`** создана от принятого кандидата.
 - Runtime HEAD: **`2c8d0333a6e05871c93437523c9fe61c357bdc27`** (`2c8d0333`), он же принятый FIN‑B.2.
 - **FIN‑B.2 кандидат заморожен annotated tag `candidate/fin-b2-20261224`** (tag object `90552bfdcc925891f150906b624f0bc2f1624362` → runtime `2c8d0333...`), тег запушен в origin. Ветка `wip/fin-b3-wip` пока не запушена/не имеет новых коммитов (только создана).
-- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. Последний запушенный evidence commit перед B3: `800990e6`; новые FINAL APPROVE/B3 audit документы ещё нужно закоммитить и запушить.
+- Evidence worktree: `D:\CLAUDE\Project\.crm-monitor\wt-opsfix03g-evidence`, ветка **`acceptance/opsfix-03g-evidence`**. FINAL APPROVE/INV‑25 closure/B3 audit/design закоммичены и запушены: evidence commit **`7c4b9ce1`**.
 - **FIN‑A — CLOSED**; **FIN‑B.1 — CLOSED** (B1-OBS-01 / INV-25 закрыт FIN‑B.2); **FIN‑B.2 — CLOSED/FINAL APPROVE** (`vera-final-approval-fin-b2-2c8d0333.md`); **FIN‑B.3 — GO, этап аудита/дизайна**; FIN‑B.4–B.6 WAITING. `main`, production, deploy, merge/rebase, UAT08 не тронуты.
 
 ## FIN‑B.2 — что закрыто и где evidence
@@ -38,7 +38,7 @@
 
 ## Следующее действие
 
-1. Закоммитить/запушить evidence-документы FINAL APPROVE, INV‑25 closure и B3 audit/design; запушить ветку `wip/fin-b3-wip` (runtime HEAD пока = B2 candidate).
+1. ✅ Закоммитить/запушить evidence-документы FINAL APPROVE, INV‑25 closure и B3 audit/design; запушить ветку `wip/fin-b3-wip` (runtime HEAD пока = B2 candidate).
 2. Отправить Вере краткое сообщение с B3 audit/design и открытыми вопросами через Chrome ChatGPT окно (окно `Chrome.chatgptveraprofile.Default`, windowId `12062098`; URL `https://chatgpt.com/g/g-p-6b2769bc0934819195780de008205dbe-crm-promebel/c/6b2a0fe6-4b68-83ed-a8d9-e70fc65bfb8c`). Вход — через `window.show()` в фоне, без `app.activate()` (Windows refused foreground). Рабочий приём: `chatChrome.show()`, getAccessibilityTree (теперь web content доступен), `setValue` для Edit «Спросить ChatGPT» или window-directed paste в composer, затем кнопка/Enter; после отправки доступен текст ответа в accessibility tree. Не оставлять окно в фокусе.
 3. Ждать APPROVE дизайна Веры. **Не начинать migration97/код B3 до её GO.** После GO реализовать минимальный регистр по approved design, real-PG тесты, полная регрессия, evidence, review.
 4. `main`/production/merge/deploy/UAT08 не трогать до отдельного разрешения/финальной регрессии.
