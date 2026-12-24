@@ -1,0 +1,15 @@
+{
+  "checks": [
+    {
+      "id": "03B forced outbox failure→full rollback no partial rows",
+      "ok": true,
+      "detail": "http500 body={\"error\":\"Failed to create production order\",\"message\":\"\\nInvalid `prisma.productionWorkflowOutbox.create()` invocation:\\n\\n\\nError occurred during query execut productionCount=0 idemRows=0 orphanStages=0"
+    },
+    {
+      "id": "03B revoked rights replay blocked no new production",
+      "ok": true,
+      "detail": "adminPATCH=200 changed=[{'managerId': '01423e63-0a23-44d2-8255-79a93259dcc9'}] replayAfterRevoke=404 body={\"error\":\"Not found\",\"message\":\"Заказ не найден.\"} production 4->4"
+    }
+  ],
+  "note": "Earlier task-trigger attempts did not fire because sync made no Task write; those trial entries excluded. Rollback and revoked-rights checks are valid."
+}
