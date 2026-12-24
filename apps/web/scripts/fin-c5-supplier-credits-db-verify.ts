@@ -35,6 +35,17 @@ async function main(){
   assert(c.remainingKopecks===0n&&c.status==='CLOSED'&&inv.paidAt===null&&offsets._sum.amountKopecks===5_000_000n&&await root.transaction.count({where:{projectId:project}})===1&&await root.costEvent.count({where:{projectId:project}})===0,'T02 second offset closes credit, invoice still owes130000, exactly one cash50000, no cost')
   console.log('C54_T02_PARTIAL_FULL_OFFSET_NO_CASH_NO_COST_PASS')
   console.log(`C54_SERVICE_ORACLE creditRemaining=${c.remainingKopecks} invoiceTotal=180000 directCash=50000 offset=50000 expectedOutstanding=130000 transactionCount=${await root.transaction.count({where:{projectId:project}})} costEvents=${await root.costEvent.count({where:{projectId:project}})}`)
+  // T05/T06 scope and approved-only guards.
+  const adv2=await financeSupplierCredits.createAdvance({projectId:project,counterpartyId:`${RUN}-supplier`,amount:10000,idempotencyKey:`${RUN}-advance-2-key`,description:'C54 guard advance'},actorId)
+  const supplier2=`${RUN}-supplier2`, invSupplier2=`${RUN}-invoice-sup2`, invReceived=`${RUN}-invoice-received`
+  await root.counterparty.create({data:{id:supplier2,name:'C54 other supplier',type:'supplier',updatedAt:now}})
+  await root.invoice.create({data:{id:invSupplier2,number:`C54-S2-${RUN}`,projectId:project,supplierId:supplier2,totalAmount:'100000.00',status:'approved',updatedAt:now}})
+  await root.invoice.create({data:{id:invReceived,number:`C54-RC-${RUN}`,projectId:project,supplierId:`${RUN}-supplier`,totalAmount:'100000.00',status:'received',updatedAt:now}})
+  let wrongSupplier='',wrongApproved='';try{await financeSupplierCredits.offsetSupplierCreditToInvoice(adv2.creditId,{invoiceId:invSupplier2,amount:1000,idempotencyKey:`${RUN}-wrong-supplier-key`},actorId)}catch(e){wrongSupplier=String(e)}
+  try{await financeSupplierCredits.offsetSupplierCreditToInvoice(adv2.creditId,{invoiceId:invReceived,amount:1000,idempotencyKey:`${RUN}-wrong-approved-key`},actorId)}catch(e){wrongApproved=String(e)}
+  let c2=await root.financeCredit.findUniqueOrThrow({where:{id:adv2.creditId}})
+  assert(wrongSupplier.length>0&&wrongApproved.length>0&&c2.remainingKopecks===1_000_000n&&await root.financeCreditMovement.count({where:{creditId:adv2.creditId}})===0, 'T05/T06 wrong supplier and non-approved invoice offsets denied no credit decrease')
+  console.log('C54_T05_T06_SCOPE_AND_APPROVAL_GUARDS_PASS')
   console.log('FIN_C54_DB_PARTIAL PASS')
 }
 main().catch(e=>{console.error('FIN_C54 FAIL',e?.stack||e);process.exitCode=1}).finally(async()=>{try{await root.$disconnect()}catch{}try{await disconnectPrisma()}catch{}})
