@@ -920,6 +920,27 @@ async function main() {
   assert(raceR.results[0].status === 'fulfilled' && raceR.results[1].status === 'rejected' && (await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: raceR.rr.lot.id } })).remainingQuantityMicros === 0n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: raceR.rr.mat.stockId } })).quantity === 100, 'WCR-27 RETURN-first vs CONSUMPTION: return wins atomically, stock restored, consumption rejected, lot zero')
   console.log('WCR27_CONCURRENT_CONSUMPTION_RETURN_RETURN_WINS_PASS')
 
+  const clMat = await addMaterial('b4-wcr18-closed', 1, 1, 100_000)
+  const clProd = await addProduction('b4-wcr18-closed', { allocations: [{ part: clMat, qty: 1 }] })
+  await reserve(clProd.id, clMat, 1)
+  await issue(clProd.id, clMat, 1, `${RUN}-b4-wcr18-issue-0001`)
+  const clLot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: clProd.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const clPeriod = vladivostokBusinessPeriod(now).periodKey
+  const clClosed = await periodCloses.close({ period: clPeriod, note: 'WCR-18 B4 closed-period verification' }, actor.id)
+  const clLotBefore = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: clLot.id } })
+  const clMovBefore = await root.workshopWipMovement.count({ where: { productionId: clProd.id } })
+  const clCostBefore = await root.costEvent.count({ where: { projectId, costClass: 'MATERIALS' } })
+  const clKey = `${RUN}-b4-wcr18-consume-closed`
+  let clErr = ''
+  try { await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: clProd.id, sourceIssueMovementId: clLot.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: clKey, businessDate: now }) } catch (error) { clErr = errText(error) }
+  const clLotClosed = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: clLot.id } })
+  assert(clErr.length > 0 && clLotClosed.remainingQuantityMicros === clLotBefore.remainingQuantityMicros && clLotClosed.remainingValueKopecks === clLotBefore.remainingValueKopecks && await root.workshopWipMovement.count({ where: { productionId: clProd.id } }) === clMovBefore && await root.costEvent.count({ where: { projectId, costClass: 'MATERIALS' } }) === clCostBefore, 'WCR-18 closed period rolls back B4 lot, movement, CostEvent and command')
+  await periodCloses.reopen(clClosed.period.id, { reason: 'WCR-18 retry B4 consumption after reopen' }, actor.id)
+  const clRetry = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: clProd.id, sourceIssueMovementId: clLot.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: clKey, businessDate: now })
+  const clLotAfter = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: clLot.id } })
+  assert(!clRetry.replayed && clRetry.valueKopecks === 40_000n && clLotAfter.remainingQuantityMicros === 600_000n && clLotAfter.remainingValueKopecks === 60_000n && await root.costEvent.count({ where: { projectId, costClass: 'MATERIALS' } }) === clCostBefore + 1, 'WCR-18 reopened period posts B4 consumption exactly once')
+  console.log('WCR18_CLOSED_PERIOD_B4_ROLLBACK_AND_REOPEN_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
