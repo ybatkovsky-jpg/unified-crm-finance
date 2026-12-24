@@ -807,6 +807,18 @@ async function main() {
   assert(fifoReplay.replayed && fifoReplay.movements.length === 2 && fifoReplay.recognitionIds.length === 2 && fifoReplay.valueKopecks === 150_000n, 'B4.7 FIFO replay returns all movements and recognitions')
   console.log('B47_FIFO_MULTILOT_SERVICE_AND_REPLAY_PASS')
 
+  const frMat = await addMaterial('b4-fifo-return', 4, 4, 400_000)
+  const frProd = await addProduction('b4-fifo-return', { allocations: [{ part: frMat, qty: 4 }] })
+  await reserve(frProd.id, frMat, 4)
+  await issue(frProd.id, frMat, 1, `${RUN}-b4-fr-issue-0001`)
+  await issue(frProd.id, frMat, 1, `${RUN}-b4-fr-issue-0002`)
+  const frKey = `${RUN}-b4-fr-return-0001`
+  const frResult = await returnWorkshopWipToWarehouse({ productionId: frProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: frKey, businessDate: now, reason: 'B4.7 FIFO return test' })
+  assert((frResult.movements as any[]).length === 2 && frResult.valueKopecks === 150_000n && (frResult.movements as any[])[0].valueKopecks === 100_000n && (frResult.movements as any[])[1].valueKopecks === 50_000n, 'B4.7 default FIFO return touches two source lots at original cost')
+  const frReplay = await returnWorkshopWipToWarehouse({ productionId: frProd.id, quantityMicros: 1_500_000n, actorId: actor.id, idempotencyKey: frKey, businessDate: now, reason: 'B4.7 FIFO return test' })
+  assert(frReplay.replayed && (frReplay.movements as any[]).length === 2 && frReplay.totalValueKopecks === 150_000n, 'B4.7 FIFO return replay returns all movements')
+  console.log('B47_FIFO_MULTILOT_RETURN_AND_REPLAY_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
