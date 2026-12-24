@@ -102,6 +102,20 @@ ALTER TABLE "WorkshopWipMovement" ADD CONSTRAINT "WorkshopWipMovement_operationI
 ALTER TABLE "WorkshopWipMovement" ADD CONSTRAINT "WorkshopWipMovement_sourceIssueMovementId_fkey" FOREIGN KEY ("sourceIssueMovementId") REFERENCES "WorkshopWipMovement"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE "WorkshopWipMovement" ADD CONSTRAINT "WorkshopWipMovement_costEventId_fkey" FOREIGN KEY ("costEventId") REFERENCES "CostEvent"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
+CREATE TABLE "WorkshopWipLot" (
+  "sourceIssueMovementId" TEXT NOT NULL,
+  "remainingQuantityMicros" BIGINT NOT NULL,
+  "remainingValueKopecks" BIGINT NOT NULL,
+  "updatedAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "WorkshopWipLot_pkey" PRIMARY KEY ("sourceIssueMovementId"),
+  CONSTRAINT "WorkshopWipLot_quantity_nonnegative" CHECK ("remainingQuantityMicros" >= 0),
+  CONSTRAINT "WorkshopWipLot_value_nonnegative" CHECK ("remainingValueKopecks" >= 0),
+  CONSTRAINT "WorkshopWipLot_zero_quantity_zero_value" CHECK ("remainingQuantityMicros" <> 0 OR "remainingValueKopecks" = 0)
+);
+ALTER TABLE "WorkshopWipLot" ADD CONSTRAINT "WorkshopWipLot_sourceIssueMovementId_fkey" FOREIGN KEY ("sourceIssueMovementId") REFERENCES "WorkshopWipMovement"("id") ON DELETE RESTRICT ON UPDATE RESTRICT;
+INSERT INTO "WorkshopWipLot" ("sourceIssueMovementId","remainingQuantityMicros","remainingValueKopecks","updatedAt")
+  SELECT id,"quantityMicros","valueKopecks",CURRENT_TIMESTAMP FROM "WorkshopWipMovement" WHERE "kind"::text='ISSUE_TO_WORKSHOP';
+
 ALTER TABLE "WorkshopWipMovement" DROP CONSTRAINT "WorkshopWipMovement_kind_issue_only";
 ALTER TABLE "WorkshopWipMovement" ADD CONSTRAINT "WorkshopWipMovement_kind_shape" CHECK (
   ("kind"::text='ISSUE_TO_WORKSHOP'
@@ -118,7 +132,11 @@ ALTER TABLE "WorkshopWipMovement" ADD CONSTRAINT "WorkshopWipMovement_kind_shape
 
 ALTER TABLE "InventoryValuationLedger" DROP CONSTRAINT "InventoryValuationLedger_kind_sign";
 ALTER TABLE "InventoryValuationLedger" ADD CONSTRAINT "InventoryValuationLedger_kind_sign" CHECK (
-  ("kind"::text IN ('OPENING','RECEIPT','WIP_RETURN') AND "quantityDeltaMicros" > 0 AND "valueDeltaKopecks" >= 0)
+  ("kind"::text = 'OPENING' AND (
+    ("quantityDeltaMicros" > 0 AND "valueDeltaKopecks" >= 0)
+    OR ("quantityDeltaMicros" = 0 AND "valueDeltaKopecks" = 0)
+  ))
+  OR ("kind"::text IN ('RECEIPT','WIP_RETURN') AND "quantityDeltaMicros" > 0 AND "valueDeltaKopecks" >= 0)
   OR ("kind"::text = 'ISSUE' AND "quantityDeltaMicros" < 0 AND "valueDeltaKopecks" <= 0)
 );
 
@@ -129,9 +147,8 @@ DECLARE
   _production RECORD;
   _operation RECORD;
   _source RECORD;
+  _lot RECORD;
   _cost RECORD;
-  _prev_q BIGINT;
-  _prev_v BIGINT;
   _remaining_q BIGINT;
   _remaining_v BIGINT;
   _expected_v BIGINT;
@@ -178,7 +195,10 @@ BEGIN
   SELECT * INTO _operation FROM "WorkshopWipOperation" WHERE id = NEW."operationId";
   IF NOT FOUND OR _operation.kind::text <> NEW."kind"::text
      OR _operation."productionId" IS DISTINCT FROM NEW."productionId"
-     OR _operation."projectId" IS DISTINCT FROM NEW."projectId" THEN
+     OR _operation."projectId" IS DISTINCT FROM NEW."projectId"
+     OR _operation."businessDate" IS DISTINCT FROM NEW."businessDate"
+     OR _operation."periodKey"::text IS DISTINCT FROM NEW."periodKey"::text
+     OR _operation."actorId" IS DISTINCT FROM NEW."createdBy" THEN
     RAISE EXCEPTION 'FIN_WORKSHOP_WIP_OPERATION_MISMATCH';
   END IF;
   SELECT * INTO _source FROM "WorkshopWipMovement" WHERE id = NEW."sourceIssueMovementId";
@@ -197,6 +217,9 @@ BEGIN
        OR _wt."projectId" IS DISTINCT FROM NEW."projectId"
        OR _wt."bomItemId" IS DISTINCT FROM NEW."bomItemId" THEN
       RAISE EXCEPTION 'FIN_WORKSHOP_WIP_RETURN_WAREHOUSE_MISMATCH';
+    END IF;
+    IF round(_wt.quantity::numeric * 1000000)::bigint <> NEW."quantityMicros" THEN
+      RAISE EXCEPTION 'FIN_WORKSHOP_WIP_RETURN_QUANTITY_MISMATCH';
     END IF;
     SELECT l.*, v."warehouseItemId" AS valuation_warehouse_item_id
       INTO _ledger
@@ -238,18 +261,22 @@ BEGIN
          OR _cost."allocationId" IS DISTINCT FROM _operation."allocationId"
          OR _cost."sourceType"::text <> _expected_source
          OR _cost."costClass"::text <> _expected_class
-         OR _cost."entryType"::text <> 'ORIGINAL' THEN
+         OR _cost."entryType"::text <> 'ORIGINAL'
+         OR _cost."businessDate" IS DISTINCT FROM NEW."businessDate"
+         OR _cost."periodKey"::text IS DISTINCT FROM NEW."periodKey"::text
+         OR _cost."sourceId" IS DISTINCT FROM NEW.id
+         OR _cost."sourceRevision" <> 1 THEN
         RAISE EXCEPTION 'FIN_WORKSHOP_WIP_COST_EVENT_MISMATCH';
       END IF;
     END IF;
   END IF;
 
-  SELECT COALESCE(SUM("quantityMicros"),0), COALESCE(SUM("valueKopecks"),0)
-    INTO _prev_q,_prev_v
-    FROM "WorkshopWipMovement"
-   WHERE "sourceIssueMovementId" = _source.id;
-  _remaining_q := _source."quantityMicros" - _prev_q;
-  _remaining_v := _source."valueKopecks" - _prev_v;
+  SELECT * INTO _lot FROM "WorkshopWipLot" WHERE "sourceIssueMovementId" = _source.id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FIN_WORKSHOP_WIP_LOT_MISSING';
+  END IF;
+  _remaining_q := _lot."remainingQuantityMicros";
+  _remaining_v := _lot."remainingValueKopecks";
   IF _remaining_q <= 0 OR _remaining_v < 0 OR NEW."quantityMicros" > _remaining_q THEN
     RAISE EXCEPTION 'FIN_WORKSHOP_WIP_OVERFLOW';
   END IF;
@@ -261,14 +288,50 @@ BEGIN
   IF NEW."valueKopecks" <> _expected_v THEN
     RAISE EXCEPTION 'FIN_WORKSHOP_WIP_OUTFLOW_VALUE_MISMATCH';
   END IF;
-  IF _remaining_q - NEW."quantityMicros" > 0
-     AND _remaining_v - NEW."valueKopecks" = 0
-     AND _source."valueKopecks" > 0 THEN
-    RAISE EXCEPTION 'FIN_WORKSHOP_WIP_VALUE_DEPLETION_INVALID';
-  END IF;
+  UPDATE "WorkshopWipLot"
+     SET "remainingQuantityMicros" = _remaining_q - NEW."quantityMicros",
+         "remainingValueKopecks" = _remaining_v - NEW."valueKopecks",
+         "updatedAt" = CURRENT_TIMESTAMP
+   WHERE "sourceIssueMovementId" = _source.id;
   RETURN NEW;
 END;
 $$;
+
+CREATE FUNCTION workshop_wip_issue_creates_lot() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."kind"::text = 'ISSUE_TO_WORKSHOP' THEN
+    INSERT INTO "WorkshopWipLot" ("sourceIssueMovementId","remainingQuantityMicros","remainingValueKopecks","updatedAt")
+    VALUES (NEW.id,NEW."quantityMicros",NEW."valueKopecks",CURRENT_TIMESTAMP);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER workshop_wip_issue_creates_lot AFTER INSERT ON "WorkshopWipMovement"
+  FOR EACH ROW EXECUTE FUNCTION workshop_wip_issue_creates_lot();
+
+CREATE FUNCTION workshop_wip_lot_reconcile() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  _q BIGINT;
+  _v BIGINT;
+BEGIN
+  SELECT m."quantityMicros" - COALESCE((
+           SELECT SUM(o."quantityMicros") FROM "WorkshopWipMovement" o WHERE o."sourceIssueMovementId"=m.id
+         ),0),
+         m."valueKopecks" - COALESCE((
+           SELECT SUM(o."valueKopecks") FROM "WorkshopWipMovement" o WHERE o."sourceIssueMovementId"=m.id
+         ),0)
+    INTO _q,_v
+    FROM "WorkshopWipMovement" m
+   WHERE m.id=NEW."sourceIssueMovementId" AND m.kind::text='ISSUE_TO_WORKSHOP';
+  IF _q IS NULL OR _q <> NEW."remainingQuantityMicros" OR _v <> NEW."remainingValueKopecks" THEN
+    RAISE EXCEPTION 'FIN_WORKSHOP_WIP_LOT_RECONCILE_MISMATCH';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER workshop_wip_lot_reconcile
+  AFTER INSERT OR UPDATE ON "WorkshopWipLot" DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION workshop_wip_lot_reconcile();
 
 CREATE OR REPLACE FUNCTION workshop_wip_ledger_requires_wip() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

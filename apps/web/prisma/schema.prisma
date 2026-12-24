@@ -2606,6 +2606,7 @@ model WorkshopWipMovement {
   operation                  WorkshopWipOperation?     @relation("WorkshopWipMovementOperation", fields: [operationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   sourceIssueMovement        WorkshopWipMovement?      @relation("WorkshopWipSourceIssue", fields: [sourceIssueMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   sourceOutflows             WorkshopWipMovement[]     @relation("WorkshopWipSourceIssue")
+  sourceLot                  WorkshopWipLot?           @relation("WorkshopWipLotSource")
   costEvent                  CostEvent?                @relation("WorkshopWipCostEvent", fields: [costEventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   warehouseItem              WarehouseItem             @relation("WorkshopWipWarehouseItem", fields: [warehouseItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   production                 Production                @relation("WorkshopWipProduction", fields: [productionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -2617,6 +2618,17 @@ model WorkshopWipMovement {
   @@index([projectId, periodKey])
   @@index([operationId])
   @@index([sourceIssueMovementId])
+}
+
+/// FIN-B.4 internal per-lot remaining quantity/value row. The append-only
+/// WorkshopWipMovement journal remains authoritative; this row locks/serializes
+/// concurrent outflows and is reconciled by DB triggers.
+model WorkshopWipLot {
+  sourceIssueMovementId  String             @id
+  remainingQuantityMicros BigInt
+  remainingValueKopecks  BigInt
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(6)
+  sourceIssueMovement    WorkshopWipMovement @relation("WorkshopWipLotSource", fields: [sourceIssueMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 }
 
 enum PurchaseReceiptAccountingStatus {

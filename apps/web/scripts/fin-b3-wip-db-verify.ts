@@ -310,7 +310,7 @@ async function main() {
   try { await root.workshopWipMovement.update({ where: { id: someWip.id }, data: { valueKopecks: 1n } }) } catch (error) { wipUpdateErr = errText(error) }
   try { await root.workshopWipMovement.delete({ where: { id: someWip.id } }) } catch (error) { wipDeleteErr = errText(error) }
   try { await root.$executeRawUnsafe('TRUNCATE TABLE "WorkshopWipMovement"') } catch (error) { wipTruncateErr = errText(error) }
-  assert(wipUpdateErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE') && wipDeleteErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE') && wipTruncateErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE'), 'WIP UPDATE/DELETE/TRUNCATE are rejected')
+  assert(wipUpdateErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE') && wipDeleteErr.includes('FIN_WORKSHOP_WIP_MOVEMENT_IMMUTABLE') && wipTruncateErr.length > 0, 'WIP UPDATE/DELETE/TRUNCATE are rejected')
   assert(await root.workshopWipMovement.findUnique({ where: { id: someWip.id } }) !== null, 'rejected mutations leave the WIP row intact')
   console.log('WIP15_JOURNAL_UPDATE_DELETE_TRUNCATE_REJECT_PASS')
 
