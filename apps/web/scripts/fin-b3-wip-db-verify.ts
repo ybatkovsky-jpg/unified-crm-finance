@@ -873,6 +873,28 @@ async function main() {
   assert(triggerBypassErr.includes('FIN_WORKSHOP_WIP_LOT_IMMUTABLE'), `B4.REVIEW-07 nested trigger cannot mutate lot (${triggerBypassErr})`)
   console.log('B4REVIEW07_TRIGGER_DEPTH_BYPASS_REJECTED_PASS')
 
+  const wcMat = await addMaterial('b4-wcr10-11', 1, 1, 100_000)
+  const wcProd = await addProduction('b4-wcr10-11', { allocations: [{ part: wcMat, qty: 1 }] })
+  await reserve(wcProd.id, wcMat, 1)
+  await issue(wcProd.id, wcMat, 1, `${RUN}-b4-wcr10-issue-0001`)
+  const wcLot = (await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: wcProd.id, kind: 'ISSUE_TO_WORKSHOP' } }))
+  const wcr10 = await consumeWorkshopWip({ kind: 'SCRAP', productionId: wcProd.id, sourceIssueMovementId: wcLot.id, quantityMicros: 200_000n, actorId: actor.id, approvedBy: actor.id, reason: 'WCR-10 positive scrap', idempotencyKey: `${RUN}-b4-wcr10-scrap-0001`, businessDate: now })
+  const wcr10ev = await root.costEvent.findUniqueOrThrow({ where: { id: wcr10.costEventId! }, include: { costRecognitions: true } })
+  assert(wcr10.valueKopecks === 20_000n && wcr10ev.costClass === 'SCRAP' && wcr10ev.sourceType === 'SCRAP' && wcr10ev.sourceId === wcr10.movementId && wcr10ev.costRecognitions[0]?.location === 'WIP', 'WCR-10 positive SCRAP posts SCRAP CostEvent/costClass and WIP recognition')
+  console.log('WCR10_POSITIVE_SCRAP_CLASS_AND_WIP_PASS')
+  const wcr11 = await consumeWorkshopWip({ kind: 'WRITE_OFF', productionId: wcProd.id, sourceIssueMovementId: wcLot.id, quantityMicros: 200_000n, actorId: actor.id, approvedBy: actor.id, reason: 'WCR-11 positive write-off', idempotencyKey: `${RUN}-b4-wcr11-writeoff-0001`, businessDate: now })
+  const wcr11ev = await root.costEvent.findUniqueOrThrow({ where: { id: wcr11.costEventId! }, include: { costRecognitions: true } })
+  assert(wcr11.valueKopecks === 20_000n && wcr11ev.costClass === 'WRITE_OFF' && wcr11ev.sourceType === 'WORKSHOP_WRITE_OFF' && wcr11ev.costRecognitions[0]?.costClass === 'WRITE_OFF' && wcr11ev.sourceId === wcr11.movementId, 'WCR-11 positive WRITE_OFF distinct class/source and WIP recognition')
+  console.log('WCR11_POSITIVE_WRITEOFF_DISTINCT_CLASS_PASS')
+  const wcBeforeReturn = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: wcLot.id } })
+  const wcStockBefore = (await root.warehouseTransaction.count({ where: { productionId: wcProd.id, type: 'in' } }))
+  let wcr09Err = ''
+  try { await returnWorkshopWipToWarehouse({ productionId: wcProd.id, sourceIssueMovementId: wcLot.id, quantityMicros: 700_000n, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr09-overreturn`, businessDate: now }) } catch (error) { wcr09Err = errText(error) }
+  assert(wcr09Err.includes('превышает') || wcr09Err.includes('exceeds'), `WCR-09 return above remaining rejected (${wcr09Err})`)
+  const wcAfterReturn = await root.workshopWipLot.findUniqueOrThrow({ where: { sourceIssueMovementId: wcLot.id } })
+  assert(wcAfterReturn.remainingQuantityMicros === wcBeforeReturn.remainingQuantityMicros && wcAfterReturn.remainingValueKopecks === wcBeforeReturn.remainingValueKopecks && await root.warehouseTransaction.count({ where: { productionId: wcProd.id, type: 'in' } }) === wcStockBefore, 'WCR-09 rejected over-return leaves WIP/stock unchanged')
+  console.log('WCR09_RETURN_ABOVE_REMAINING_ATOMIC_REJECT_PASS')
+
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
 }
