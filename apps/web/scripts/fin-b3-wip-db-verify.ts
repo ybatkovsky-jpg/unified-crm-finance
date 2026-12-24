@@ -9,6 +9,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { getProductionWipBalance, postWorkshopWipIssue } from '@/lib/db/workshop-wip'
 import { consumeWorkshopWip, returnWorkshopWipToWarehouse } from '@/lib/db/workshop-wip-outflow'
 import { financeCost } from '@/lib/db/finance-cost'
+import { acceptanceActs } from '@/lib/db/acceptance-act'
+import { financeRecognition } from '@/lib/db/finance-recognition'
 import { lockProductionRow } from '@/lib/db/production-lifecycle'
 import { lockBomRows } from '@/lib/db/bom-guard'
 import { lockProjectRow } from '@/lib/db/project-open'
@@ -1012,6 +1014,40 @@ async function main() {
   const inj2Val = await valuation(inj2Mat.stockId)
   assert(inj2LotAfter.remainingQuantityMicros === M && inj2LotAfter.remainingValueKopecks === 100_000n && (await root.warehouseItem.findUniqueOrThrow({ where: { id: inj2Mat.stockId } })).quantity === 0 && inj2Val.quantityMicros === 0n && inj2Val.valueKopecks === 0n && await root.workshopWipMovement.count({ where: { productionId: inj2Prod.id } }) === 1 && await root.warehouseTransaction.count({ where: { productionId: inj2Prod.id, type: 'in' } }) === 0 && await root.financialCommand.count({ where: { idempotencyKey: `workshop-wip:${inj2Key}` } }) === 0, 'WCR-34 injected return valuation failure rolls back WIP decrease, warehouse IN, stock, ledger and FinancialCommand')
   console.log('WCR34_INJECTED_WIP_RETURN_FAILURE_ATOMIC_ROLLBACK_PASS')
+
+  const signedAct = await acceptanceActs.create(projectId, {}, actor)
+  const signedOb = await financeRecognition.createObligation(projectId, { code: `OB-B4-${RUN}`, amountKopecks: '10000000' }, actor)
+  const signedAlloc = await financeRecognition.createAllocation(projectId, { acceptanceActId: signedAct.data.id, obligationId: signedOb.id, amountKopecks: '10000000' }, actor)
+  await acceptanceActs.sign(signedAct.data.id, {}, actor)
+  const sgMat = await addMaterial('b4-wcr02-signed', 1, 1, 100_000)
+  const sgProd = await addProduction('b4-wcr02-signed', { allocations: [{ part: sgMat, qty: 1 }] })
+  await reserve(sgProd.id, sgMat, 1)
+  await issue(sgProd.id, sgMat, 1, `${RUN}-b4-wcr02-issue-0001`)
+  const sgLot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: sgProd.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const sgConsume = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: sgProd.id, sourceIssueMovementId: sgLot.id, allocationId: signedAlloc.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr02-consume-0001`, businessDate: now })
+  const sgEvent = await root.costEvent.findUniqueOrThrow({ where: { id: sgConsume.costEventId! }, include: { costRecognitions: true } })
+  assert(sgConsume.location === 'COGS' && sgConsume.valueKopecks === 40_000n && sgEvent.allocationId === signedAlloc.id && sgEvent.costRecognitions[0]?.location === 'COGS' && sgEvent.costRecognitions[0]?.amountKopecks === 40_000n, 'WCR-02 consumption allocated to signed act posts COGS at exact WIP value decrease')
+  console.log('WCR02_SIGNED_ACT_CONSUMPTION_COGS_PASS')
+
+  const relAct = await acceptanceActs.createAdditional(projectId, `${RUN}-b4-wcr36-additional-act-0001`, {}, actor)
+  const relOb = await financeRecognition.createObligation(projectId, { code: `OB-B4-REL-${RUN}`, amountKopecks: '10000000' }, actor)
+  const relAlloc = await financeRecognition.createAllocation(projectId, { acceptanceActId: relAct.data.id, obligationId: relOb.id, amountKopecks: '10000000' }, actor)
+  const relMat = await addMaterial('b4-wcr36-release', 1, 1, 100_000)
+  const relProd = await addProduction('b4-wcr36-release', { allocations: [{ part: relMat, qty: 1 }] })
+  await reserve(relProd.id, relMat, 1)
+  await issue(relProd.id, relMat, 1, `${RUN}-b4-wcr36-issue-0001`)
+  const relLot = await root.workshopWipMovement.findFirstOrThrow({ where: { productionId: relProd.id, kind: 'ISSUE_TO_WORKSHOP' } })
+  const relConsume = await consumeWorkshopWip({ kind: 'CONSUMPTION', productionId: relProd.id, sourceIssueMovementId: relLot.id, allocationId: relAlloc.id, quantityMicros: 400_000n, actorId: actor.id, idempotencyKey: `${RUN}-b4-wcr36-consume-0001`, businessDate: now })
+  assert(relConsume.location === 'WIP' && relConsume.valueKopecks === 40_000n, 'WCR-12 draft act B4 consumption posts financial WIP, never COGS before signing')
+  await acceptanceActs.sign(relAct.data.id, {}, actor)
+  const relRecsBeforeReplay = await root.costRecognition.findMany({ where: { costEventId: relConsume.costEventId! } })
+  const relCogs = relRecsBeforeReplay.filter(r => r.location === 'COGS').reduce((s, r) => s + r.amountKopecks, 0n)
+  const relWip = relRecsBeforeReplay.filter(r => r.location === 'WIP').reduce((s, r) => s + r.amountKopecks, 0n)
+  assert(relCogs === 40_000n && relWip === 0n, 'WCR-36 signing act after B4 consumption releases WIP to COGS once, net WIP0/COGS40000')
+  await acceptanceActs.sign(relAct.data.id, {}, actor).catch(() => null)
+  const relRecsAfterReplay = await root.costRecognition.findMany({ where: { costEventId: relConsume.costEventId! } })
+  assert(relRecsAfterReplay.filter(r => r.location === 'COGS').reduce((s, r) => s + r.amountKopecks, 0n) === 40_000n && relRecsAfterReplay.length === relRecsBeforeReplay.length, 'WCR-36 repeated signing does not double-recognize COGS')
+  console.log('WCR12_WCR36_DRAFT_CONSUMPTION_THEN_SIGN_RELEASES_WIP_TO_COGS_ONCE_PASS')
 
   console.log(JSON.stringify({ run: RUN, wipRows: await root.workshopWipMovement.count(), wipValueKopecks: (await root.workshopWipMovement.aggregate({ _sum: { valueKopecks: true } }))._sum.valueKopecks?.toString() }))
   console.log('FIN_B3_WIP_DB PASS')
