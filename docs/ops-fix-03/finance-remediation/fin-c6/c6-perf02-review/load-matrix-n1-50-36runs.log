@@ -1,0 +1,39 @@
+FIN_C6_PERF02_MATRIX START c6perfm-1225-230651 NS=1,2,4,5,6,7,8,10,20,50
+PERF02_MATRIX profile=SAME N=1 run=1 ok=1 fail=0 totalMs=303 okLat={"min":303,"p50":303,"p95":303,"max":303,"avg":303} failLat=null
+PERF02_MATRIX profile=SAME N=1 run=2 ok=1 fail=0 totalMs=37 okLat={"min":37,"p50":37,"p95":37,"max":37,"avg":37} failLat=null
+PERF02_MATRIX profile=SAME N=1 run=3 ok=1 fail=0 totalMs=50 okLat={"min":50,"p50":50,"p95":50,"max":50,"avg":50} failLat=null
+PERF02_MATRIX profile=SAME N=2 run=1 ok=2 fail=0 totalMs=365 okLat={"min":34,"p50":34,"p95":34,"max":365,"avg":200} failLat=null
+PERF02_MATRIX profile=SAME N=2 run=2 ok=2 fail=0 totalMs=77 okLat={"min":33,"p50":33,"p95":33,"max":77,"avg":55} failLat=null
+PERF02_MATRIX profile=SAME N=2 run=3 ok=2 fail=0 totalMs=54 okLat={"min":28,"p50":28,"p95":28,"max":54,"avg":41} failLat=null
+PERF02_MATRIX profile=SAME N=4 run=1 ok=4 fail=0 totalMs=294 okLat={"min":48,"p50":78,"p95":183,"max":294,"avg":151} failLat=null
+PERF02_MATRIX profile=SAME N=4 run=2 ok=4 fail=0 totalMs=103 okLat={"min":29,"p50":51,"p95":78,"max":103,"avg":65} failLat=null
+PERF02_MATRIX profile=SAME N=4 run=3 ok=4 fail=0 totalMs=125 okLat={"min":32,"p50":56,"p95":96,"max":125,"avg":77} failLat=null
+PERF02_MATRIX profile=SAME N=5 run=1 ok=5 fail=0 totalMs=251 okLat={"min":42,"p50":99,"p95":132,"max":251,"avg":119} failLat=null
+PERF02_MATRIX profile=SAME N=5 run=2 ok=5 fail=0 totalMs=165 okLat={"min":38,"p50":104,"p95":130,"max":165,"avg":103} failLat=null
+PERF02_MATRIX profile=SAME N=5 run=3 ok=5 fail=0 totalMs=161 okLat={"min":36,"p50":93,"p95":129,"max":161,"avg":96} failLat=null
+PERF02_MATRIX profile=SAME N=6 run=1 ok=6 fail=0 totalMs=1036 okLat={"min":32,"p50":105,"p95":160,"max":1036,"avg":257} failLat=null
+PERF02_MATRIX profile=SAME N=6 run=2 ok=6 fail=0 totalMs=180 okLat={"min":37,"p50":95,"p95":155,"max":180,"avg":110} failLat=null
+PERF02_MATRIX profile=SAME N=6 run=3 ok=6 fail=0 totalMs=185 okLat={"min":36,"p50":98,"p95":153,"max":185,"avg":110} failLat=null
+PERF02_MATRIX profile=SAME N=7 run=1 ok=7 fail=0 totalMs=1158 okLat={"min":33,"p50":123,"p95":219,"max":1157,"avg":263} failLat=null
+PERF02_MATRIX profile=SAME N=7 run=2 ok=7 fail=0 totalMs=180 okLat={"min":26,"p50":103,"p95":146,"max":179,"avg":102} failLat=null
+PERF02_MATRIX profile=SAME N=7 run=3 ok=7 fail=0 totalMs=180 okLat={"min":31,"p50":112,"p95":159,"max":179,"avg":110} failLat=null
+PERF02_MATRIX profile=SAME N=8 run=1 ok=8 fail=0 totalMs=312 okLat={"min":45,"p50":128,"p95":205,"max":312,"avg":151} failLat=null
+PERF02_MATRIX profile=SAME N=8 run=2 ok=8 fail=0 totalMs=219 okLat={"min":36,"p50":104,"p95":188,"max":219,"avg":123} failLat=null
+PERF02_MATRIX profile=SAME N=8 run=3 ok=8 fail=0 totalMs=228 okLat={"min":31,"p50":113,"p95":202,"max":228,"avg":129} failLat=null
+PERF02_MATRIX profile=SAME N=10 run=1 ok=10 fail=0 totalMs=472 okLat={"min":104,"p50":193,"p95":305,"max":472,"avg":222} failLat=null
+PERF02_MATRIX profile=SAME N=10 run=2 ok=10 fail=0 totalMs=238 okLat={"min":53,"p50":121,"p95":208,"max":238,"avg":134} failLat=null
+PERF02_MATRIX profile=SAME N=10 run=3 ok=10 fail=0 totalMs=259 okLat={"min":53,"p50":145,"p95":236,"max":259,"avg":153} failLat=null
+PERF02_MATRIX profile=SAME N=20 run=1 ok=20 fail=0 totalMs=532 okLat={"min":305,"p50":310,"p95":504,"max":532,"avg":358} failLat=null
+PERF02_MATRIX profile=SAME N=20 run=2 ok=20 fail=0 totalMs=563 okLat={"min":337,"p50":342,"p95":533,"max":563,"avg":389} failLat=null
+PERF02_MATRIX profile=SAME N=20 run=3 ok=20 fail=0 totalMs=577 okLat={"min":350,"p50":354,"p95":547,"max":576,"avg":402} failLat=null
+PERF02_MATRIX profile=SAME N=50 run=1 ok=50 fail=0 totalMs=1498 okLat={"min":1264,"p50":1276,"p95":1404,"max":1498,"avg":1295} failLat=null
+PERF02_MATRIX profile=SAME N=50 run=2 ok=50 fail=0 totalMs=1610 okLat={"min":1367,"p50":1378,"p95":1524,"max":1608,"avg":1398} failLat=null
+PERF02_MATRIX profile=SAME N=50 run=3 ok=50 fail=0 totalMs=1552 okLat={"min":1327,"p50":1339,"p95":1467,"max":1551,"avg":1356} failLat=null
+PERF02_MATRIX profile=CROSS N=4 run=1 ok=4 fail=0 totalMs=112 okLat={"min":31,"p50":59,"p95":84,"max":111,"avg":71} failLat=null
+PERF02_MATRIX profile=CROSS N=4 run=2 ok=4 fail=0 totalMs=116 okLat={"min":33,"p50":64,"p95":90,"max":116,"avg":76} failLat=null
+PERF02_MATRIX profile=CROSS N=4 run=3 ok=4 fail=0 totalMs=117 okLat={"min":31,"p50":58,"p95":89,"max":116,"avg":74} failLat=null
+PERF02_MATRIX profile=CROSS N=8 run=1 ok=8 fail=0 totalMs=237 okLat={"min":33,"p50":121,"p95":205,"max":237,"avg":133} failLat=null
+PERF02_MATRIX profile=CROSS N=8 run=2 ok=8 fail=0 totalMs=275 okLat={"min":81,"p50":166,"p95":250,"max":275,"avg":180} failLat=null
+PERF02_MATRIX profile=CROSS N=8 run=3 ok=8 fail=0 totalMs=218 okLat={"min":32,"p50":112,"p95":191,"max":218,"avg":125} failLat=null
+PERF02_MATRIX_SUMMARY profiles=36 failedRuns=0
+FIN_C6_PERF02_MATRIX COMPLETE
