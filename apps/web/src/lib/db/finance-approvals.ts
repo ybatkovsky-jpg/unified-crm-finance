@@ -413,6 +413,11 @@ export async function requestClientRefundApproval(input: ClientRefundApprovalInp
   if (typeof input.amount !== 'number') throw new ValidationError('Укажите сумму возврата.')
   if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
   if (input.comment !== undefined && typeof input.comment !== 'string') throw new ValidationError('Некорректный комментарий.')
+  if (input.creditId !== undefined && input.creditId !== null && typeof input.creditId !== 'string') throw new ValidationError('Некорректный идентификатор кредита.')
+  if (input.projectId !== undefined && input.projectId !== null && typeof input.projectId !== 'string') throw new ValidationError('Некорректный идентификатор проекта.')
+  if (input.creditRefund !== undefined && typeof input.creditRefund !== 'number') throw new ValidationError('Некорректная сумма возврата кредитной части.')
+  if (input.releases !== undefined && !Array.isArray(input.releases)) throw new ValidationError('Некорректный список releases.')
+  if (input.directRefunds !== undefined && !Array.isArray(input.directRefunds)) throw new ValidationError('Некорректный список directRefunds.')
   const legacy = typeof input.creditId === 'string' && !!input.creditId.trim() && input.creditRefund === undefined && input.releases === undefined && input.directRefunds === undefined
   if (legacy) {
     const creditId = input.creditId as string

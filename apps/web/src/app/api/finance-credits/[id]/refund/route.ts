@@ -18,6 +18,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         (body.description !== undefined && typeof body.description !== 'string')) {
       return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
     }
+    if (body.creditId !== undefined && body.creditId !== null && (typeof body.creditId !== 'string' || body.creditId !== id)) {
+      return NextResponse.json({ error: 'Validation failed', message: 'Идентификатор кредита в теле не совпадает с путём.' }, { status: 400 })
+    }
     const data = await financeCredits.refundClientAdvance({
       amount: body.amount, idempotencyKey: body.idempotencyKey, approvalId: body.approvalId, description: body.description,
       creditId: id, creditRefund: body.creditRefund, releases: body.releases, directRefunds: body.directRefunds,

@@ -154,6 +154,12 @@ export class FinanceCreditRepository {
     if (typeof input.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
     if (typeof input.approvalId !== 'string' || !input.approvalId.trim()) throw new ValidationError('Согласование возврата обязательно.')
     if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
+    if (input.creditId !== undefined && input.creditId !== null && typeof input.creditId !== 'string') throw new ValidationError('Некорректный идентификатор кредита.')
+    if (input.creditRefund !== undefined && typeof input.creditRefund !== 'number') throw new ValidationError('Некорректная сумма возврата кредитной части.')
+    const creditRefundKopecks = input.creditRefund === undefined ? 0 : nonNegativeKopeckAmount(input.creditRefund)
+    const releases = normalizeClientRefundAllocations(input.releases, 'releases')
+    const directRefunds = normalizeClientRefundAllocations(input.directRefunds, 'directRefunds')
+    const creditId = typeof input.creditId === 'string' && input.creditId.trim() ? input.creditId.trim() : null
     const amountKopecks = Math.round(input.amount * 100)
     if (!Number.isFinite(input.amount) || !Number.isSafeInteger(amountKopecks) || amountKopecks <= 0 || Math.abs(amountKopecks / 100 - input.amount) > 0.000001) {
       throw new ValidationError('Некорректная сумма возврата.')
@@ -171,10 +177,6 @@ export class FinanceCreditRepository {
     }
     if (!preview.projectId) throw new NotFoundError('Проект согласования не найден.')
     const projectId = preview.projectId
-    const creditRefundKopecks = input.creditRefund === undefined ? 0 : nonNegativeKopeckAmount(input.creditRefund)
-    const releases = normalizeClientRefundAllocations(input.releases, 'releases')
-    const directRefunds = normalizeClientRefundAllocations(input.directRefunds, 'directRefunds')
-    const creditId = typeof input.creditId === 'string' && input.creditId.trim() ? input.creditId.trim() : null
     if (creditRefundKopecks === 0 && creditId !== null) throw new ValidationError('Кредит указывается только при возврате кредитной части.')
     if (creditRefundKopecks > 0 && creditId === null) throw new ValidationError('Укажите кредит для возврата кредитной части.')
     if (releases.length > 0 && creditRefundKopecks === 0) throw new ValidationError('Освобождение зачёта требует возврата кредитной части.')

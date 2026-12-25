@@ -56,8 +56,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     if (body && body.type === 'client_refund') {
       if (typeof body.amount !== 'number' ||
-          (body.projectId !== undefined && typeof body.projectId !== 'string') ||
-          (body.creditId !== undefined && typeof body.creditId !== 'string') ||
+          (body.projectId !== undefined && body.projectId !== null && typeof body.projectId !== 'string') ||
+          (body.creditId !== undefined && body.creditId !== null && typeof body.creditId !== 'string') ||
           (body.creditRefund !== undefined && typeof body.creditRefund !== 'number') ||
           (body.description !== undefined && typeof body.description !== 'string') ||
           (body.comment !== undefined && typeof body.comment !== 'string')) {

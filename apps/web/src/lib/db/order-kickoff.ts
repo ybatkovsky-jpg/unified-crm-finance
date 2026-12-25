@@ -2,50 +2,63 @@ import type {Prisma} from '@prisma/client'
 import { prisma } from './prisma'
 import { ConflictError, NotFoundError } from './errors'
 
-export async function getOrderKickoff(projectId: string, db: Pick<Prisma.TransactionClient, 'project' | 'contract'> = prisma as unknown as Prisma.TransactionClient) {
-  const project = await db.project.findFirst({
-    where: { id: projectId, deletedAt: null },
-    select: {
-      contractId: true, contractAmount: true,
-      ProjectPayment: {
-        where: { paymentType: 'prepayment' },
-        select: { id: true, plannedAmount: true, receivedAmount: true },
-      },
-    },
-  })
-  if (!project) throw new NotFoundError('Заказ не найден.')
-  const contract = project.contractId ? await db.contract.findFirst({
-    where: { id: project.contractId, deletedAt: null },
-    select: { status: true, signedAt: true },
-  }) : null
-  const signed = contract?.status === 'signed' || (contract?.status === 'active' && !!contract.signedAt)
-  const kopecks = (amount: unknown) => Math.round(Number(amount ?? 0) * 100)
-  const planned = project.ProjectPayment.length
-    ? project.ProjectPayment.reduce((sum, stage) => sum + kopecks(stage.plannedAmount), 0)
-    : Math.round(kopecks(project.contractAmount) * 7 / 10)
-  // FIN-C.5.5.5B: actual coverage of prepayment is received cash + net applied credit (OFFSET - RELEASE).
-  const prepaymentIds = project.ProjectPayment.map((s: any) => s.id).filter((id: any): id is string => typeof id === 'string')
-  const netByStage = new Map<string, bigint>()
-  const creditMovements = (db as any).financeCreditMovement
-  if (prepaymentIds.length && creditMovements?.groupBy) {
-    const rows = await creditMovements.groupBy({
-      by: ['targetPaymentId', 'kind'],
-      where: { targetPaymentId: { in: prepaymentIds }, targetType: 'PAYMENT_STAGE', kind: { in: ['OFFSET', 'RELEASE'] } },
-      _sum: { amountKopecks: true },
-    })
-    for (const row of rows as Array<{ targetPaymentId: string | null; kind: string; _sum: { amountKopecks: bigint | null } }>) {
-      if (!row.targetPaymentId) continue
-      const amount = BigInt(row._sum.amountKopecks ?? 0n)
-      netByStage.set(row.targetPaymentId, (netByStage.get(row.targetPaymentId) ?? 0n) + (row.kind === 'RELEASE' ? -amount : amount))
-    }
-  }
-  const received = project.ProjectPayment.reduce((sum, stage: any) => sum + kopecks(stage.receivedAmount) + Number(netByStage.get(stage.id) ?? 0n), 0)
-  const prepaymentDue = Math.max(0, planned - received) / 100
+type KickoffDb = Pick<Prisma.TransactionClient, '$queryRawUnsafe'>
+
+type KickoffRow = {
+  contractId: string | null
+  contractKopecks: bigint | string | number
+  contractStatus: string | null
+  signedAt: Date | string | null
+  stageCount: number | string | bigint
+  plannedKopecks: bigint | string | number
+  receivedKopecks: bigint | string | number
+  netKopecks: bigint | string | number
+}
+
+/**
+ * FIN-C.5.5.5B (R02/R03): one SQL statement reads Project + Contract + prepayment stages + net
+ * OFFSET−RELEASE movements in a single PostgreSQL snapshot. The DB interface is typed and requires
+ * $queryRawUnsafe; there is no silent fallback that ignores credit coverage.
+ */
+export async function getOrderKickoff(projectId: string, db: KickoffDb = prisma as unknown as Prisma.TransactionClient) {
+  const rows = await db.$queryRawUnsafe<KickoffRow[]>(`
+    SELECT p."contractId" AS "contractId",
+           ROUND(p."contractAmount" * 100)::bigint AS "contractKopecks",
+           c.status AS "contractStatus",
+           c."signedAt" AS "signedAt",
+           COALESCE(st.cnt, 0)::int AS "stageCount",
+           COALESCE(st.planned, 0)::bigint AS "plannedKopecks",
+           COALESCE(st.received, 0)::bigint AS "receivedKopecks",
+           COALESCE(st.net, 0)::bigint AS "netKopecks"
+    FROM "Project" p
+    LEFT JOIN "Contract" c ON c.id = p."contractId" AND c."deletedAt" IS NULL
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*)::int AS cnt,
+             COALESCE(SUM(ROUND(pp."plannedAmount" * 100)), 0)::bigint AS planned,
+             COALESCE(SUM(ROUND(pp."receivedAmount" * 100)), 0)::bigint AS received,
+             COALESCE(SUM(COALESCE((
+               SELECT SUM(CASE WHEN m.kind = 'RELEASE' THEN -m."amountKopecks" ELSE m."amountKopecks" END)
+               FROM "FinanceCreditMovement" m
+               WHERE m."targetPaymentId" = pp.id AND m."targetType" = 'PAYMENT_STAGE' AND m.kind IN ('OFFSET','RELEASE')
+             ), 0)), 0)::bigint AS net
+      FROM "ProjectPayment" pp
+      WHERE pp."projectId" = p.id AND pp."paymentType" = 'prepayment'
+    ) st ON true
+    WHERE p.id = $1 AND p."deletedAt" IS NULL
+  `, projectId)
+  const row = rows[0]
+  if (!row) throw new NotFoundError('Заказ не найден.')
+  const signed = row.contractStatus === 'signed' || (row.contractStatus === 'active' && !!row.signedAt)
+  const contractKopecks = BigInt(row.contractKopecks)
+  const planned = Number(row.stageCount) > 0 ? BigInt(row.plannedKopecks) : (contractKopecks * 7n + 5n) / 10n
+  const received = BigInt(row.receivedKopecks) + BigInt(row.netKopecks)
+  const due = planned > received ? planned - received : 0n
+  const prepaymentDue = Number(due) / 100
   return { signed, prepaymentDue, ready: signed && prepaymentDue === 0 }
 }
 
-export async function requireOrderKickoff(projectId: string, db?: Pick<Prisma.TransactionClient,'project'|'contract'>) {
-  const state = await getOrderKickoff(projectId,db)
+export async function requireOrderKickoff(projectId: string, db?: KickoffDb) {
+  const state = await getOrderKickoff(projectId, db)
   if (!state.signed) throw new ConflictError('Сначала отметьте договор подписанным.')
   if (state.prepaymentDue > 0) throw new ConflictError('Сначала зафиксируйте предоплату клиента.')
 }

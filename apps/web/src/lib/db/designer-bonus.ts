@@ -23,18 +23,18 @@ import { settlePerformerLiabilityInTx, FinanceForbiddenError } from './finance-l
 import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
 import { canRecordFinance } from '@/lib/auth/permissions';
 import { canViewAllProjects } from '@/lib/auth/roles';
+import { loadClientReceiptClassification } from '@/lib/finance/client-receipts';
 type Tx=Prisma.TransactionClient;
 const snapshot=(b:DesignerBonus)=>({designerId:b.designerId,percent:b.percent,amount:Number(b.amount).toFixed(2),status:b.status,paidAt:b.paidAt?.toISOString()??null,notes:b.notes});
 async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${id} AND "deletedAt" IS NULL FOR UPDATE`;if(!rows.length)throw new NotFoundError('Проект не найден.');return tx.project.findUniqueOrThrow({where:{id},select:{managerId:true,contractAmount:true}});}
 async function audit(tx:Tx,actorId:string|undefined,action:string,before:DesignerBonus|null,after:DesignerBonus,metadata?:Prisma.InputJsonValue){await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'designer_bonus',entityId:after.id,action,changes:{before:before?snapshot(before):null,after:snapshot(after)},metadata}});}
 
 /** QUAL-01/02: once-only immutable evidence; freezes amount/recipient/date and proof IDs. */
-/** FIN-C.5.5.5B: qualification uses net confirmed client payment = confirmed income - CLIENT_REFUND documents.
+/** FIN-C.5.5.5B/R01: qualification uses FIN-C.4 classified client receipts minus CLIENT_REFUND documents.
+ * supplier_refund and other unclassified income never count as client payment.
  * Already earned qualifications are immutable and are not automatically reversed by a later refund. */
 async function netConfirmedClientPaymentKopecks(tx:Tx,projectId:string):Promise<bigint>{
-  const {_sum}=await tx.transaction.aggregate({where:{projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-  const refunds=await tx.financeCashDocument.aggregate({where:{projectId,kind:'CLIENT_REFUND'},_sum:{amountKopecks:true}});
-  return toKopecks(_sum.amount??0)-BigInt(refunds._sum.amountKopecks??0n);
+  return (await loadClientReceiptClassification(tx,projectId)).netClientReceiptsKopecks;
 }
 
 async function findOrCreateDesignerBonusQualification(tx:Tx,bonus:DesignerBonus,actorId:string,at:Date){
@@ -46,12 +46,12 @@ async function findOrCreateDesignerBonusQualification(tx:Tx,bonus:DesignerBonus,
   if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))return null;
   const project=await tx.project.findUnique({where:{id:bonus.projectId},select:{contractAmount:true}});
   if(!project)return null;
-  const contractKopecks=toKopecks(project.contractAmount??0), confirmedPaymentKopecks=await netConfirmedClientPaymentKopecks(tx,bonus.projectId);
+  const clientReceipts=await loadClientReceiptClassification(tx,bonus.projectId);
+  const contractKopecks=toKopecks(project.contractAmount??0), confirmedPaymentKopecks=clientReceipts.netClientReceiptsKopecks;
   if(contractKopecks<=0n||confirmedPaymentKopecks<contractKopecks)return null;
-  const [acts,revenues,incomes]=await Promise.all([
+  const [acts,revenues]=await Promise.all([
     tx.acceptanceAct.findMany({where:{projectId:bonus.projectId,status:'signed'},select:{id:true},orderBy:{id:'asc'}}),
     tx.revenueRecognition.findMany({where:{projectId:bonus.projectId,entryType:'ORIGINAL'},select:{id:true},orderBy:{id:'asc'}}),
-    tx.transaction.findMany({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},select:{id:true},orderBy:{id:'asc'}}),
   ]);
   const period=vladivostokBusinessPeriod(at);
   return tx.designerBonusQualification.upsert({
@@ -61,7 +61,7 @@ async function findOrCreateDesignerBonusQualification(tx:Tx,bonus:DesignerBonus,
       id:randomUUID(),bonusId:bonus.id,projectId:bonus.projectId,qualifiedAt:at,
       businessDate:period.businessDate,periodKey:period.periodKey,amountKopecks,
       performerId:bonus.designerId,contractKopecks,confirmedPaymentKopecks,
-      proof:{signedAcceptanceActIds:acts.map(a=>a.id),originalRevenueRecognitionIds:revenues.map(r=>r.id),confirmedIncomeTransactionIds:incomes.map(t=>t.id)},
+      proof:{signedAcceptanceActIds:acts.map(a=>a.id),originalRevenueRecognitionIds:revenues.map(r=>r.id),confirmedIncomeTransactionIds:clientReceipts.receiptTransactions.map(t=>t.id).sort()},
       actorId,
     },
   });

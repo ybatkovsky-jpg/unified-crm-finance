@@ -3,6 +3,7 @@ import { toKopecks } from '@/lib/finance/money'
 import { projectReceivablePosition } from '@/lib/finance/project-receivable-position'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { stageNetAppliedKopecks } from './project-payments'
+import { isClientReceiptTransaction } from '@/lib/finance/client-receipts'
 
 /** Read-only FIN-C.4 project position. managerId scopes the project in the DB predicate. */
 export class ReceivablePositionRepository {
@@ -28,7 +29,7 @@ export class ReceivablePositionRepository {
       // FIN-C.5.5.5B: contractual coverage uses net applied = SUM(OFFSET) - SUM(RELEASE).
       const offsets = await stageNetAppliedKopecks(tx, project.ProjectPayment.map(s => s.id))
       const explicit = new Set(documents.map(d => d.transactionId))
-      const isClientReceipt = (t: (typeof project.Transaction)[number]) => explicit.has(t.id) || (t.source === 'manual' && t.paymentType !== null)
+      const isClientReceipt = (t: (typeof project.Transaction)[number]) => isClientReceiptTransaction(t, explicit, t.id)
       const clientReceipts = project.Transaction.filter(isClientReceipt)
       const unclassifiedIncomeKopecks = project.Transaction.filter(t => !isClientReceipt(t)).reduce((sum, t) => sum + toKopecks(t.amount), 0n)
       // D12/D13: confirmed legacy receipts stay in gross client cash; typed CLIENT_REFUND documents reduce net cash.

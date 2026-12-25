@@ -71,12 +71,13 @@ export function validateProjectPaymentPlan(data: unknown, partial = false): asse
 export async function stageNetAppliedKopecks(tx:any, stageIds:string[]): Promise<Map<string,bigint>> {
   const ids=[...new Set(stageIds)]; const out=new Map<string,bigint>(ids.map(id=>[id,0n]));
   if(!ids.length)return out;
-  const [offsets,releases]=await Promise.all([
-    tx.financeCreditMovement.groupBy({by:['targetPaymentId'],where:{targetPaymentId:{in:ids},targetType:'PAYMENT_STAGE',kind:'OFFSET'},_sum:{amountKopecks:true}}),
-    tx.financeCreditMovement.groupBy({by:['targetPaymentId'],where:{targetPaymentId:{in:ids},targetType:'PAYMENT_STAGE',kind:'RELEASE'},_sum:{amountKopecks:true}}),
-  ]);
-  for(const r of offsets) if(r.targetPaymentId) out.set(r.targetPaymentId,(out.get(r.targetPaymentId)??0n)+BigInt(r._sum.amountKopecks??0n));
-  for(const r of releases) if(r.targetPaymentId) out.set(r.targetPaymentId,(out.get(r.targetPaymentId)??0n)-BigInt(r._sum.amountKopecks??0n));
+  // R02: one groupBy statement reads both OFFSET and RELEASE in a single PostgreSQL snapshot.
+  const rows=await tx.financeCreditMovement.groupBy({by:['targetPaymentId','kind'],where:{targetPaymentId:{in:ids},targetType:'PAYMENT_STAGE',kind:{in:['OFFSET','RELEASE']}},_sum:{amountKopecks:true}});
+  for(const r of rows as Array<{targetPaymentId:string|null;kind:string;_sum:{amountKopecks:bigint|null}}>){
+    if(!r.targetPaymentId)continue;
+    const amount=BigInt(r._sum.amountKopecks??0n);
+    out.set(r.targetPaymentId,(out.get(r.targetPaymentId)??0n)+(r.kind==='RELEASE'?-amount:amount));
+  }
   return out;
 }
 
@@ -297,16 +298,21 @@ export class ProjectPaymentRepository {
    * Покрытие проекта оплатами: общая сумма плана/факта, % выполнения,
    * флаги предоплата-покрыта (70%) и полностью оплачено.
    */
-  async getCoverage(projectId: string): Promise<PaymentCoverage> {
-    const stages = await prisma.projectPayment.findMany({ where: { projectId } });
-    const netApplied = await stageNetAppliedKopecks(prisma, stages.map(s => s.id));
-    const covered = (p: typeof stages[number]) => Math.round((Math.round(Number(p.receivedAmount) * 100) + Number(netApplied.get(p.id) ?? 0n))) / 100;
-    const total = Math.round(stages.reduce((s, p) => s + Math.round(Number(p.plannedAmount) * 100), 0)) / 100;
-    const received = Math.round(stages.reduce((s, p) => s + Math.round(covered(p) * 100), 0)) / 100;
-    const prepayment = stages.find((p) => p.paymentType === 'prepayment');
-    const prepaymentCovered = prepayment ? covered(prepayment) : 0;
-    const prepaymentPlanned = prepayment ? Number(prepayment.plannedAmount) : 0;
-    return { total, received, percent: total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0, prepaymentMet: prepaymentPlanned > 0 ? prepaymentCovered >= prepaymentPlanned - 0.01 : received > 0, fullyPaid: total > 0 ? received >= total - 0.01 : false };
+  async getCoverage(projectId: string, dbOverride?: Prisma.TransactionClient): Promise<PaymentCoverage> {
+    // R02: stages and both movement kinds must come from one consistent snapshot.
+    const calculate = async (tx: any): Promise<PaymentCoverage> => {
+      const stages: any[] = await tx.projectPayment.findMany({ where: { projectId } });
+      const netApplied = await stageNetAppliedKopecks(tx, stages.map(s => s.id));
+      const covered = (p: typeof stages[number]) => Math.round((Math.round(Number(p.receivedAmount) * 100) + Number(netApplied.get(p.id) ?? 0n))) / 100;
+      const total = Math.round(stages.reduce((s, p) => s + Math.round(Number(p.plannedAmount) * 100), 0)) / 100;
+      const received = Math.round(stages.reduce((s, p) => s + Math.round(covered(p) * 100), 0)) / 100;
+      const prepayment = stages.find((p) => p.paymentType === 'prepayment');
+      const prepaymentCovered = prepayment ? covered(prepayment) : 0;
+      const prepaymentPlanned = prepayment ? Number(prepayment.plannedAmount) : 0;
+      return { total, received, percent: total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0, prepaymentMet: prepaymentPlanned > 0 ? prepaymentCovered >= prepaymentPlanned - 0.01 : received > 0, fullyPaid: total > 0 ? received >= total - 0.01 : false };
+    };
+    if (dbOverride) return calculate(dbOverride);
+    return prisma.$transaction(calculate, { isolationLevel: 'RepeatableRead', timeout: 15000 });
   }
 
   async delete(id: string): Promise<void> {
