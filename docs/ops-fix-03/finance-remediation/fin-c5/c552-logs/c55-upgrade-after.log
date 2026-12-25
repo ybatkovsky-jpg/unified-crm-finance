@@ -1,0 +1,2 @@
+C55_UPGRADE_SNAPSHOT phase=after {"migrations":{"total":110,"finished":110,"rolledback":0},"transactions":5,"projectPayments":4,"revenueKopecks":"500000","invoices":0,"approvals":1,"legacyPaymentApprovals":1,"legacyAdvanceCommands":1,"credits":1,"movements":0}
+C55_UPGRADE_109_TO_110_DATA_PRESERVED_AND_LEGACY_APPROVAL_UNTOUCHED_PASS migrations=110 finished=110 rolledBack=0 transactions=5 approvals=1 legacyPaymentApprovals=1 legacyAdvanceCommands=1 credits=1

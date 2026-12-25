@@ -1,0 +1,3 @@
+FIN-B.6 finance regression: 1 isolated PostgreSQL databases, output=D:\CLAUDE\Project\acl-recovery-unified-crm\c552final-1225-1010\fin-b6-b3-recheck
+[PASS] fin-b3-wip-db-verify (16660ms) FIN-B.3 + FIN-B.4 + FIN-B.5.2 WIP release exit0
+FIN_B6_DB SUMMARY pass=1 fail=0 total=1

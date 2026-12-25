@@ -14,16 +14,18 @@
 | **[C5-4-FINAL-VERIFICATION.md](C5-4-FINAL-VERIFICATION.md)** | **Пакет C5.4:** RT04, RT07, RT08, RT09A/B, RT10–RT12, финальные tsc/Vitest/build, canonical FIN-B6 14/14, SHA и матрица T01–T12/RT01–RT13. |
 | [VERA-FINAL-ACCEPTANCE-C5-4.md](VERA-FINAL-ACCEPTANCE-C5-4.md) | Вердикт Веры по C5.4: **ACCEPTED / CLOSED**; C5.5 GO; ограничения. |
 | **[C5-5-ARCHITECTURE-PROPOSAL.md](C5-5-ARCHITECTURE-PROPOSAL.md)** | C5.5.1 первая версия (DESIGN ONLY): аудит ApprovalRequest/возвратов, модель документов и статусов, матрица полномочий, порядок блокировок, migration110/111 proposal, инварианты, тестовая матрица, Q1–Q7. Ревью Веры: CONDITIONAL APPROVAL. |
-| **[C5-5-ARCHITECTURE-REMEDIATION.md](C5-5-ARCHITECTURE-REMEDIATION.md)** | **C5.5.1 remediation (DESIGN ONLY, на утверждение):** решения C55-D01–D06 — возврат прямого клиентского аванса (`ProjectPaymentRefund` + единая команда refund), новая модель уникальности movement.commandKey (partial unique), DB-триггеры согласований/binding/consume/command-link, разделение contractual vs recognized receivable, защита истории по existence, разграничение replay/повтор согласования/самостоятельные операции; обновлённые инварианты, тестовая матрица (G/H) и последовательность. Runtime/миграции не менялись. |
+| **[C5-5-ARCHITECTURE-REMEDIATION.md](C5-5-ARCHITECTURE-REMEDIATION.md)** | C5.5.1 remediation (D01–D06): возврат прямого клиентского аванса (`ProjectPaymentRefund`), новая модель уникальности movement.commandKey, DB-триггеры согласований/binding/consume/command-link, contractual vs recognized receivable, защита истории по existence, разграничение replay/повтор согласования/самостоятельные операции. |
+| [C5-5-1-VERA-ACCEPTANCE.md](C5-5-1-VERA-ACCEPTANCE.md) | Решения Веры по Q1–Q10, обязательные уточнения D07–D13: **C5.5.1 ARCHITECTURE ACCEPTED / CLOSED, C5.5.2 GO**. |
+| **[C5-5-2-APPROVAL-ADVANCE-GATE.md](C5-5-2-APPROVAL-ADVANCE-GATE.md)** | **Пакет C5.5.2:** migration110 (`ApprovalRequest` binding/consumption + DB-триггеры), сервис согласования/отзыва/однократного потребления, обязательный `approvalId` для авансов поставщикам, матрица A01–A09/B01–B06/H01–H03/H07, upgrade 109→110, C5.4 regression, tsc/Vitest/build, canonical 14/14. |
 
 ## Логи
 
-- `c54final-logs/` — финальные логи (ранее не публиковавшиеся): RT04/RT07/RT08/RT09A-B (HTTP), RT07/RT08 (realPG), RT10 (C5.3 DB+HTTP на fresh109), RT11 (B2 HTTP на fresh109), RT12 (108→109), финальные tsc/Vitest/build, canonical FIN-B6 14/14; также перенесены актуальные RT13-логи service-matrix и RT01/RT02/T03/T04 HTTP.
-- `c54r-logs/`, `c54-logs/`, `c53-logs/`, `c53r-logs/`, `c53rr-logs/`, `r07-r08-logs/`, `remediation-logs/`, `logs/` — исторические логи предыдущих итераций (сохранены как история).
+- `c552-logs/` — C5.5.2: approval DB/HTTP smoke, upgrade109→110, C5.4 regression на fresh110, финальные tsc/Vitest/build и canonical FIN-B6 14/14 (final), манифест `c55-final-manifest.json`.
+- `c54final-logs/` — финальные логи C5.4 (RT04/RT07/RT08/RT09A-B, RT10–RT12, tsc/Vitest/build, canonical FIN-B6 14/14, вердикт Веры).
+- `c54r-logs/`, `c54-logs/`, `c53-logs/`, `c53r-logs/`, `c53rr-logs/`, `r07-r08-logs/`, `remediation-logs/`, `logs/` — исторические логи предыдущих итераций.
 
 ## Текущий статус (на 2026-12-25)
 
-- FIN-A/B, FIN-C.1–C.5.4 — CLOSED. **FIN-C.5.4 — FINAL ACCEPTANCE Веры: ACCEPTED / CLOSED** (см. [VERA-FINAL-ACCEPTANCE-C5-4.md](VERA-FINAL-ACCEPTANCE-C5-4.md), evidence пакета `90a46c5bad1448293932734bbefc0d0d40851494`).
-- FIN-C.5.4: продуктовый код `927cc93aba79c358ee1f68a0ac5a9197ecf88304` (migration109 + SQL-инвариант); финальный runtime HEAD `d9cda16bc7a4b9ddfa66b646d3c7390197808617` (только test-only сверх продукта).
-- **FIN-C.5.5.1 — REMEDIATION (архитектура возвратов и согласований)**: первая версия получила CONDITIONAL APPROVAL; подготовлен C5-5-ARCHITECTURE-REMEDIATION.md и передан Вере — ожидает утверждения. Реализация C5.5.2–C5.5.6 — HOLD до утверждения архитектуры. C5.6, FIN-C.6, FIN-D/E/F — HOLD.
-- main/merge/deploy/production не тронуты; коммерческая готовность не подтверждена.
+- FIN-A/B, FIN-C.1–C.5.4 — CLOSED (**C5.4 FINAL ACCEPTANCE Веры**, [VERA-FINAL-ACCEPTANCE-C5-4.md](VERA-FINAL-ACCEPTANCE-C5-4.md)).
+- **FIN-C.5.5.1 — ARCHITECTURE ACCEPTED / CLOSED** (Вера, после remediation D01–D06); **FIN-C.5.5.2 — GO**, реализация и проверки переданы Вере (product `2f096947b607c9260c3c33a62452535f5889f7f2`, runtime HEAD `e8aef87073563640bb47650a7435be888c665a2a`), ожидается verdict.
+- **HOLD:** migration111, C5.5.3–C5.5.6, FIN-C.6, FIN-D/E/F, main/merge/deploy/production. Q1–Q6 — финансовая политика, требует подтверждения собственником до коммерческого запуска; коммерческая готовность не подтверждена.

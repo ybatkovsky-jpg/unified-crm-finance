@@ -1,0 +1,24 @@
+FIN_C54 START c54-1225-093332
+C54_T01_ADVANCE_ONE_CASH_AND_FULL_CREDIT_PASS
+C54_T07_ADVANCE_REPLAY_AND_CHANGED_DENIED_PASS
+C54_RT05_PARTIAL_OFFSET_REDUCES_PLANNED_EXPENSE_PASS
+C54_RT13_DIRECT_PLAN_DML_GUARD_PASS
+C54_T02_PARTIAL_FULL_OFFSET_NO_CASH_NO_COST_PASS
+C54_RT05_PLAN_AFTER_OFFSETS_130K_PASS
+C54_T10_REAL_DB_SUPPLIER_PAYABLE_OFFSET_AWARE_PASS
+C54_SERVICE_ORACLE creditRemaining=0 invoiceTotal=180000 directCash=50000 offset=50000 expectedOutstanding=130000 transactionCount=1 costEvents=0
+C54_T05_T06_SCOPE_AND_APPROVAL_GUARDS_PASS
+C54_RT03_STALE_FINGERPRINT_OFFSET_DENIED_PASS
+C54_RT06_RT06A_FULL_OFFSET_PLAN_CLOSED_NO_DOUBLE_ACTUAL_CASH_PASS
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-supplier-credits.ts:54:28
+
+  51 const category = await tx.category.findFirst({ where: { type: 'expense', isActive: true, ...(input.categoryId ? { id: input.categoryId } : {}) }, orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true } })
+  52 if (!category) throw new ConflictError('Нет активной расходной категории.')
+  53 const transactionId = randomUUID(), docId = randomUUID(), creditId = randomUUID(), period = vladivostokBusinessPeriod(date)
+→ 54 await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C54_T08_CLOSED_PERIOD_ATOMIC_ROLLBACK_PASS
+FIN_C54_DB_PARTIAL PASS

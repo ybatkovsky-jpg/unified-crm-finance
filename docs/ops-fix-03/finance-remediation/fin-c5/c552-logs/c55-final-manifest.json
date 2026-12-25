@@ -1,0 +1,35 @@
+{
+  "stage": "FIN-C.5.5.2 supplier-advance approval gate — verification submitted, awaiting Vera verdict (not closed)",
+  "generatedAt": "2026-12-25T10:30:00+10:00",
+  "runtimeBranch": "wip/fin-b4-consumption-returns",
+  "runtimeHead": "e8aef87073563640bb47650a7435be888c665a2a",
+  "productCommit": "2f096947b607c9260c3c33a62452535f5889f7f2",
+  "testOnlyCommitsAfterProduct": [
+    "41a78dd135325f6dac4fee7b4084f17837723589",
+    "fab74395bd58be4cda1ca27282c0db2a52c75108",
+    "e8aef87073563640bb47650a7435be888c665a2a"
+  ],
+  "productDiffAfterProductCommit": "scripts only",
+  "migrations": 110,
+  "evidenceBranch": "acceptance/opsfix-03g-evidence",
+  "previousEvidenceSha": "fbb3f05dc79c33c6da355faf96452dd9c79ac28b",
+  "checks": {
+    "approvalDbMatrix": { "result": "PASS", "log": "c55-approval-db.log", "ids": ["A01","A02","A03","A04","A05","A06","A07","A08","A09","B01","B02","B03","B04","B05","B06","H01","H02","H03","H07"] },
+    "approvalHttpSmoke": { "result": "PASS", "log": "c55-approval-http.log" },
+    "c54RegressionDb": { "result": "PASS", "log": "c54-regression-db.log" },
+    "c54RtDb": { "result": "PASS", "log": "c54-rt-db.log" },
+    "c54RegressionHttp": { "result": "PASS", "log": "c54-regression-http.log" },
+    "c54RtHttp": { "result": "PASS", "log": "c54-rt-http.log" },
+    "upgrade109to110": { "result": "PASS", "logs": ["c55-upgrade-before.log", "c55-upgrade-before.json", "c55-upgrade-deploy109.log", "c55-upgrade-fill109.log", "c55-upgrade-seed109.log", "c55-upgrade-deploy110.log", "c55-upgrade-after.log"] },
+    "tsc": { "exit": 0, "log": "final-tsc.log" },
+    "vitest": { "exit": 0, "testsPassed": 1728, "testsSkipped": 10, "filesPassed": 145, "filesSkipped": 7, "log": "final-vitest.log" },
+    "nextBuild": { "exit": 0, "productCommit": "2f096947b607c9260c3c33a62452535f5889f7f2", "log": "final-build.log", "nextEnvRestored": true },
+    "canonicalFinB6": { "exit": 0, "passed": 14, "failed": 0, "total": 14, "summary": "fin-b6-summary.json", "runLog": "final-fin-b6-run.log" }
+  },
+  "observations": [
+    "First canonical run on fab74395: 13/14 because fin-b3-wip-db-verify asserted migration count 109; fixed test-only e8aef870 to expect 110; isolated rerun and full rerun PASS 14/14.",
+    "First full Vitest run on 41a78dd1: one unrelated learning/source-refs.test.ts 5s timeout; isolated rerun PASS and full rerun PASS 1728/10 skipped.",
+    "Intermediate tsc error was a typing issue in the new upgrade test script; fixed test-only fab74395; final tsc exit 0."
+  ],
+  "hold": ["FIN-C.5.5.2 verdict pending Vera", "migration111 HOLD", "C5.5.3-C5.5.6 HOLD", "FIN-C.6 HOLD", "main/merge/deploy/production untouched", "Q1-Q6 policy needs owner confirmation before commercial launch"]
+}

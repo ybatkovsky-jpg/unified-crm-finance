@@ -1,0 +1,11 @@
+
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+ ✓ src/__tests__/learning/source-refs.test.ts (22 tests) 1346ms
+     ✓ checks both draft locations, reports drift and updates only after all files resolve  1331ms
+
+ Test Files  1 passed (1)
+      Tests  22 passed (22)
+   Start at  10:10:01
+   Duration  1.94s (transform 121ms, setup 0ms, import 167ms, tests 1.35s, environment 0ms)
+
