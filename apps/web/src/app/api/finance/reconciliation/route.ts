@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (!projectId && !canViewAllProjects(session.roleCodes)) return NextResponse.json({ error: 'Validation failed', message: 'Для пользователя с ограниченной областью проектов укажите projectId.' }, { status: 400 })
     const data = await getReconciliation({ projectId, managerId: canViewAllProjects(session.roleCodes) ? undefined : session.id, period, asOf, codes, limit, offset })
     if (!data) return NextResponse.json({ error: 'Not found', message: 'Проект не найден.' }, { status: 404 })
-    return NextResponse.json({ data })
+    return NextResponse.json({ data }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     if (error instanceof ValidationError) return NextResponse.json({ error: 'Validation failed', message: error.message }, { status: 400 })
     console.error('Failed to run finance reconciliation:', error instanceof Error ? error.message : 'unknown')

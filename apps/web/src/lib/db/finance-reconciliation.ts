@@ -33,13 +33,39 @@ function txPeriodKey(d: Date): string { return vladivostokBusinessPeriod(d).peri
 function lowerDate(a: Date, b: Date): Date { return a.getTime() <= b.getTime() ? a : b }
 function baseFinding(code: string, project: { id: string; name: string } | null, period: string | null, status: ReconciliationFinding['status'], severity: ReconciliationFinding['severity'], opts: {
   expected?: bigint | null; actual?: bigint | null; registryRefs?: RegistryRef[]; integrityUnverified?: boolean;
+  expectedQuantityMicros?: bigint | null; actualQuantityMicros?: bigint | null;
   reason?: { code: string; text: string }; remediation?: ReconciliationFinding['remediation']; limitations?: string[];
 }) {
   return finding({
     code, status, severity, projectId: project?.id, projectName: project?.name, period,
     expected: opts.expected ?? null, actual: opts.actual ?? null, registryRefs: opts.registryRefs,
+    expectedQuantityMicros: opts.expectedQuantityMicros, actualQuantityMicros: opts.actualQuantityMicros,
     integrityUnverified: opts.integrityUnverified, reason: opts.reason, remediation: opts.remediation, limitations: opts.limitations,
   })
+}
+
+/** Independent authoritative FIN-C.4 DB projection inside the caller's snapshot (does not use precomputed net/revenue). */
+async function loadFinC4(tx: any, projectId: string) {
+  const project = await tx.project.findUnique({ where: { id: projectId }, select: { contractAmount: true } })
+  if (!project) return null
+  const revenues = await tx.revenueRecognition.findMany({ where: { projectId }, select: { amountKopecks: true, entryType: true } })
+  const incomes = await tx.transaction.findMany({ where: { projectId, type: 'income', status: 'confirmed', deletedAt: null }, select: { id: true, amount: true, source: true, paymentType: true } })
+  const docs = incomes.length ? await tx.financeCashDocument.findMany({ where: { transactionId: { in: incomes.map((t: any) => t.id) }, kind: 'CLIENT_RECEIPT' }, select: { transactionId: true } }) : []
+  const explicit = new Set<string>(docs.map((d: any) => d.transactionId))
+  const receiptTxs = incomes.filter((t: any) => isClientReceiptTransaction(t, explicit, t.id))
+  const gross: bigint = receiptTxs.reduce((s: bigint, t: any) => s + toKopecks(t.amount), 0n)
+  const unclassified: bigint = incomes.filter((t: any) => !isClientReceiptTransaction(t, explicit, t.id)).reduce((s: bigint, t: any) => s + toKopecks(t.amount), 0n)
+  const refundDocs = await tx.financeCashDocument.findMany({ where: { projectId, kind: 'CLIENT_REFUND' }, select: { amountKopecks: true } })
+  const refunds: bigint = refundDocs.reduce((s: bigint, d: any) => s + d.amountKopecks, 0n)
+  const stages = await tx.projectPayment.findMany({ where: { projectId }, select: { id: true, paymentType: true, status: true, plannedAmount: true, receivedAmount: true, dueDate: true } })
+  const offsets = await stageNetAppliedKopecks(tx, stages.map((s: any) => s.id))
+  const raw = projectReceivablePosition({
+    contractKopecks: toKopecks(project.contractAmount ?? 0), revenues,
+    receipts: [{ amountKopecks: gross - refunds }], unclassifiedIncomeKopecks: unclassified,
+    stages: stages.map((s: any) => ({ id: s.id, paymentType: s.paymentType, status: s.status, plannedKopecks: toKopecks(s.plannedAmount), receivedKopecks: toKopecks(s.receivedAmount), offsetKopecks: offsets.get(s.id) ?? 0n, dueDate: s.dueDate })),
+    asOf: new Date(),
+  })
+  return { net: raw.receivedKopecks, receivable: raw.receivableKopecks, advance: raw.clientAdvanceKopecks, revenues, incomes }
 }
 
 /** Read-only reconciliation. Caller must pass managerId for restricted users (never trust request body). */
@@ -65,7 +91,7 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
   const result = await prisma.$transaction(async tx => {
     await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY')
     const findings: ReconciliationFinding[] = []
-    const push = (f: ReconciliationFinding) => { if (!requested || requested.has(f.code)) findings.push(f) }
+    const push = (f: ReconciliationFinding) => { if (!requested || requested.has(f.code) || (f.code.startsWith('DIAG-') && requested.has('INV-03'))) findings.push(f) }
     const na = (code: string, project: { id: string; name: string } | null, reason: string) => push(baseFinding(code, project, period, 'NOT_APPLICABLE', 'INFO', { reason: { code: 'NOT_APPLICABLE', text: reason }, remediation: { mode: 'NO_ACTION', text: 'Инвариант не применяется к данной области.' } }))
 
     let projects: Array<{ id: string; name: string; contractAmount: any }>
@@ -101,44 +127,54 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
       const revenue = revRows.reduce((s, r) => s + r.amountKopecks, 0n)
       const cogs = costRows.reduce((s, r) => s + r.amountKopecks, 0n)
       const expectedProfit = grossProfit({ revenueKopecks: revenue, cogsKopecks: cogs })
-      // C62-R01: getProjectFinancialResult is cumulative. Compare it only for the current all-time view;
-      // for a period/as-of slice there is no cumulative projection match (avoid false VIOLATION).
-      const actualProfit = rawFinancialResult ? (current ? BigInt(rawFinancialResult.grossProfitKopecks) : expectedProfit) : null
+      // C62-R01: getProjectFinancialResult is cumulative. No independent historical projection exists:
+      // period/as-of slice is HISTORICAL_LIMITATION with actual=null; never assign actual=expected.
+      const actualProfit = current && rawFinancialResult ? BigInt(rawFinancialResult.grossProfitKopecks) : null
       const refs2 = [...revRows.map(r => ({ registry: 'RevenueRecognition', id: r.id, role: 'recognizedRevenue' })), ...costRows.map(c => ({ registry: 'CostRecognition', id: c.id, role: 'recognizedCOGS' }))]
-      if (rawFinancialResult == null) push(baseFinding('INV-02', p, period, 'INSUFFICIENT_DATA', 'HIGH', { reason: { code: 'PROJECT_RESULT_UNAVAILABLE', text: 'Проектная accrual-проекция недоступна.' } }))
+      if (!current) push(baseFinding('INV-02', p, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected: expectedProfit, actual: null, registryRefs: refs2, reason: { code: 'HISTORICAL_ACCRUAL_PROJECTION_NOT_AVAILABLE', text: 'Независимой исторической accrual-проекции нет; period-суммы не сравниваются с накопительным getProjectFinancialResult.' } }))
+      else if (rawFinancialResult == null) push(baseFinding('INV-02', p, period, 'INSUFFICIENT_DATA', 'HIGH', { reason: { code: 'PROJECT_RESULT_UNAVAILABLE', text: 'Проектная accrual-проекция недоступна.' } }))
       else if (actualProfit !== expectedProfit) push(baseFinding('INV-02', p, period, 'VIOLATION', 'CRITICAL', { expected: expectedProfit, actual: actualProfit, registryRefs: refs2, reason: { code: 'GROSS_PROFIT_MISMATCH', text: 'grossProfit не равен признанной выручке минус признанная COGS.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить RevenueRecognition/CostRecognition(COGS) и читатель getProjectFinancialResult; не исправлять автоматически.' } }))
       else push(baseFinding('INV-02', p, period, 'PASS', 'INFO', { expected: expectedProfit, actual: actualProfit, registryRefs: refs2 }))
 
       // INV-03 — net client receipts = gross client receipts − client refunds.
       const incomesAll = await tx.transaction.findMany({ where: { projectId: p.id, type: 'income', status: 'confirmed', deletedAt: null }, select: { id: true, amount: true, source: true, paymentType: true, date: true } })
-      // C62-R07: Transaction.date is a timestamp. Use canonical Vladivostok business date for both asOf and period.
-      const incomes = incomesAll.filter(t => { const bp = vladivostokBusinessPeriod(t.date); return dateKey(bp.businessDate) <= asOf && (!period || bp.periodKey === period) })
-      const receiptDocs = incomes.length ? await tx.financeCashDocument.findMany({ where: { transactionId: { in: incomes.map(t => t.id) }, kind: 'CLIENT_RECEIPT' }, select: { id: true, transactionId: true } }) : []
-      const explicit = new Set(receiptDocs.map(d => d.transactionId))
+      // C62-R07: typed FinanceCashDocument supplies purpose+businessDate; legacy Transaction uses Vladivostok date.
+      const incomeDocs = incomesAll.length ? await tx.financeCashDocument.findMany({ where: { transactionId: { in: incomesAll.map(t => t.id) } }, select: { id: true, transactionId: true, kind: true, businessDate: true } }) : []
+      const docByTx = new Map<string, { id: string; transactionId: string; kind: string; businessDate: Date }>()
+      for (const d of incomeDocs) if (!docByTx.has(d.transactionId)) docByTx.set(d.transactionId, d)
+      const explicit = new Set(incomeDocs.filter(d => d.kind === 'CLIENT_RECEIPT').map(d => d.transactionId))
+      const effective = (t: typeof incomesAll[number]) => { const d = docByTx.get(t.id); if (d) { const s = dateKey(d.businessDate); return { date: s, key: s.slice(0, 7) } }; const bp = vladivostokBusinessPeriod(t.date); return { date: dateKey(bp.businessDate), key: bp.periodKey } }
+      const incomes = incomesAll.filter(t => { const e = effective(t); return e.date <= asOf && (!period || e.key === period) })
       const receiptTxs = incomes.filter(t => isClientReceiptTransaction(t, explicit, t.id))
       const gross = receiptTxs.reduce((s, t) => s + toKopecks(t.amount), 0n)
       const refundDocs = await tx.financeCashDocument.findMany({ where: { projectId: p.id, kind: 'CLIENT_REFUND', ...(pStart ? { businessDate: { gte: pStart, lt: upper } } : { businessDate: { lt: upper } }) }, select: { id: true, amountKopecks: true } })
       const refunds = refundDocs.reduce((s, d) => s + d.amountKopecks, 0n)
       const net = netClientReceipts({ grossReceiptsKopecks: gross, clientRefundsKopecks: refunds })
-      const unclassified = incomes.filter(t => !isClientReceiptTransaction(t, explicit, t.id)).reduce((s, t) => s + toKopecks(t.amount), 0n)
+      // Supplier refund and other typed income are not unclassified client income.
+      const unclassifiedTxs = incomes.filter(t => !isClientReceiptTransaction(t, explicit, t.id) && !docByTx.has(t.id))
+      const unclassified = unclassifiedTxs.reduce((s, t) => s + toKopecks(t.amount), 0n)
       const refs3 = [...receiptTxs.map(t => ({ registry: 'Transaction', id: t.id, role: 'clientReceipt' })), ...refundDocs.map(d => ({ registry: 'FinanceCashDocument', id: d.id, role: 'clientRefund' }))]
-      // C62-R02: independent FIN-C.4 position in the same snapshot for the current view; period slices use raw sums.
-      const finC4 = projectReceivablePosition({ contractKopecks: toKopecks(p.contractAmount ?? 0), revenues: revRows.map(r => ({ amountKopecks: r.amountKopecks })), receipts: [{ amountKopecks: net }], unclassifiedIncomeKopecks: unclassified, stages: [], asOf: asOfDate })
-      const actualNet = current ? finC4.receivedKopecks : net
-      if (net < 0n) push(baseFinding('INV-03', p, period, 'VIOLATION', 'HIGH', { expected: gross - refunds, actual: actualNet, registryRefs: refs3, reason: { code: 'CLIENT_REFUNDS_EXCEED_RECEIPTS', text: 'Возвраты клиенту превышают клиентские поступления.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить классификацию поступлений/возвратов; не считать отрицательные чистые поступления нормой.' } }))
-      else if (actualNet !== gross - refunds) push(baseFinding('INV-03', p, period, 'VIOLATION', 'HIGH', { expected: gross - refunds, actual: actualNet, registryRefs: refs3, reason: { code: 'FIN_C4_NET_RECEIPTS_MISMATCH', text: 'Чистые поступления не совпали с FIN-C.4 позицией в том же снимке.' } }))
-      else push(baseFinding('INV-03', p, period, 'PASS', 'INFO', { expected: gross - refunds, actual: actualNet, registryRefs: refs3, limitations: current ? ['Сверено с расчётной позицией FIN-C.4 в том же RepeatableRead снимке.'] : ['Исторический срез: FIN-C.4 reader — текущая позиция; период сравнен по исходным суммам.'] }))
-      if (unclassified !== 0n) push(baseFinding('DIAG-UNCLASSIFIED_INCOME', p, period, 'VIOLATION', 'MEDIUM', { expected: 0n, actual: unclassified, registryRefs: incomes.filter(t => !isClientReceiptTransaction(t, explicit, t.id)).map(t => ({ registry: 'Transaction', id: t.id, role: 'unclassifiedIncome' })), reason: { code: 'UNCLASSIFIED_PROJECT_INCOME', text: 'Доход проекта не классифицирован как клиентское поступление и не растворён в нуле.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить назначение дохода; не переклассифицировать автоматически.' } }))
+      // C62-R02: actual is loaded by an independent authoritative FIN-C.4 DB read in this same snapshot (never precomputed net/revenue).
+      const finC4 = current ? await loadFinC4(tx, p.id) : null
+      const actualNet = finC4 ? finC4.net : null
+      if (!current) push(baseFinding('INV-03', p, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected: gross - refunds, actual: null, registryRefs: refs3, reason: { code: 'HISTORICAL_FIN_C4_POSITION_NOT_AVAILABLE', text: 'Исторической FIN-C.4 проекции нет; месячный отрицательный оборот не является нарушением.' } }))
+      else if (actualNet == null) push(baseFinding('INV-03', p, period, 'INSUFFICIENT_DATA', 'HIGH', { registryRefs: refs3, reason: { code: 'FIN_C4_PROJECTION_UNAVAILABLE', text: 'Авторитетная FIN-C.4 проекция в снимке недоступна.' } }))
+      else if (net < 0n) push(baseFinding('INV-03', p, period, 'VIOLATION', 'HIGH', { expected: gross - refunds, actual: actualNet, registryRefs: refs3, reason: { code: 'CLIENT_REFUNDS_EXCEED_RECEIPTS', text: 'За всё время возвраты клиенту превышают клиентские поступления.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить классификацию поступлений/возвратов.' } }))
+      else if (actualNet !== gross - refunds) push(baseFinding('INV-03', p, period, 'VIOLATION', 'HIGH', { expected: gross - refunds, actual: actualNet, registryRefs: refs3, reason: { code: 'FIN_C4_NET_RECEIPTS_MISMATCH', text: 'Чистые поступления не совпали с независимой FIN-C.4 позицией в том же снимке.' } }))
+      else push(baseFinding('INV-03', p, period, 'PASS', 'INFO', { expected: gross - refunds, actual: actualNet, registryRefs: refs3 }))
+      if (unclassified !== 0n) push(baseFinding('DIAG-UNCLASSIFIED_INCOME', p, period, 'VIOLATION', 'MEDIUM', { expected: 0n, actual: unclassified, registryRefs: unclassifiedTxs.map(t => ({ registry: 'Transaction', id: t.id, role: 'unclassifiedIncome' })), reason: { code: 'UNCLASSIFIED_PROJECT_INCOME', text: 'Доход без клиентской классификации и без типизированного FinanceCashDocument не растворён в нуле.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить назначение дохода; не переклассифицировать автоматически.' } }))
 
       // INV-04 — recognized revenue − net receipts = receivable − clientAdvance.
       const expectedGap = revenue - net
-      const actualGap = current ? finC4.receivableKopecks - finC4.clientAdvanceKopecks : expectedGap
-      if (revenue < 0n) push(baseFinding('INV-04', p, period, 'VIOLATION', 'CRITICAL', { expected: expectedGap, actual: actualGap, registryRefs: refs2.concat(refs3), reason: { code: 'NEGATIVE_RECOGNIZED_REVENUE', text: 'Отрицательная признанная выручка требует FIN-D корректировки/диагностики.' }, remediation: { mode: 'FIN_D_CORRECTION', text: 'Проверить корректирующие документы FIN-D; автоматически не сторнировать.' } }))
+      const actualGap = finC4 ? finC4.receivable - finC4.advance : null
+      if (!current) push(baseFinding('INV-04', p, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected: expectedGap, actual: null, registryRefs: refs2.concat(refs3), reason: { code: 'HISTORICAL_FIN_C4_POSITION_NOT_AVAILABLE', text: 'Историческая FIN-C.4 позиция не хранится; PASS/VIOLATION по текущей позиции запрещены.' } }))
+      else if (revenue < 0n) push(baseFinding('INV-04', p, period, 'VIOLATION', 'CRITICAL', { expected: expectedGap, actual: actualGap, registryRefs: refs2.concat(refs3), reason: { code: 'NEGATIVE_RECOGNIZED_REVENUE', text: 'Отрицательная признанная выручка требует FIN-D корректировки/диагностики.' }, remediation: { mode: 'FIN_D_CORRECTION', text: 'Проверить корректирующие документы FIN-D; автоматически не сторнировать.' } }))
+      else if (actualGap == null) push(baseFinding('INV-04', p, period, 'INSUFFICIENT_DATA', 'HIGH', { registryRefs: refs2.concat(refs3), reason: { code: 'FIN_C4_PROJECTION_UNAVAILABLE', text: 'Авторитетная FIN-C.4 проекция в снимке недоступна.' } }))
       else if (actualGap !== expectedGap) push(baseFinding('INV-04', p, period, 'VIOLATION', 'HIGH', { expected: expectedGap, actual: actualGap, registryRefs: refs2.concat(refs3), reason: { code: 'FIN_C4_RECEIVABLE_MISMATCH', text: 'Признанная выручка минус чистые поступления не совпали с независимой FIN-C.4 позицией в том же снимке.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить FIN-C.4 позицию и регистры.' } }))
-      else push(baseFinding('INV-04', p, period, 'PASS', 'INFO', { expected: expectedGap, actual: actualGap, registryRefs: refs2.concat(refs3), limitations: current ? ['Сверено с независимой расчётной позицией FIN-C.4 в одном снимке БД.'] : ['Исторический срез: FIN-C.4 — текущая позиция; проверена только арифметика исходных сумм.'] }))
+      else push(baseFinding('INV-04', p, period, 'PASS', 'INFO', { expected: expectedGap, actual: actualGap, registryRefs: refs2.concat(refs3) }))
 
       // INV-05 — credit remaining/status.
-      const credits = await tx.financeCredit.findMany({ where: { projectId: p.id }, select: { id: true, originalKopecks: true, remainingKopecks: true, status: true, kind: true } })
+      const credits = await tx.financeCredit.findMany({ where: { projectId: p.id, createdAt: { lt: upper } }, select: { id: true, originalKopecks: true, remainingKopecks: true, status: true, kind: true } })
       if (!credits.length) na('INV-05', p, 'У проекта нет FinanceCredit.')
       for (const c of credits) {
         const allMvs = await tx.financeCreditMovement.findMany({ where: { creditId: c.id }, select: { id: true, kind: true, amountKopecks: true, businessDate: true } })
@@ -203,21 +239,20 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
         const opening = pStart ? rows.filter(r => r.businessDate < pStart).reduce((s, r) => s + r.valueDeltaKopecks, 0n) : 0n
         const periodDelta = (pStart ? upTo.filter(r => r.businessDate >= pStart) : upTo).reduce((s, r) => s + r.valueDeltaKopecks, 0n)
         const expectedClosing = opening + periodDelta
-        const actualClosing = pStart ? (upTo.length ? upTo[upTo.length - 1].valueAfterKopecks : opening) : v.valueKopecks
+        const actualClosing = current ? v.valueKopecks : (upTo.length ? upTo[upTo.length - 1].valueAfterKopecks : opening)
         const totalDelta = rows.reduce((s, r) => s + r.valueDeltaKopecks, 0n)
-        const storedEq = totalDelta === v.valueKopecks
+        const storedEq = !current || totalDelta === v.valueKopecks
         // C62-R04: quantity micros are reconciled independently (same opening/period/delta rule).
         const qOpening = pStart ? rows.filter(r => r.businessDate < pStart).reduce((s, r) => s + r.quantityDeltaMicros, 0n) : 0n
         const qDelta = (pStart ? upTo.filter(r => r.businessDate >= pStart) : upTo).reduce((s, r) => s + r.quantityDeltaMicros, 0n)
         const qExpectedClosing = qOpening + qDelta
-        const qActualClosing = pStart ? (upTo.length ? upTo[upTo.length - 1].quantityAfterMicros : qOpening) : v.quantityMicros
-        const qStoredEq = rows.reduce((s, r) => s + r.quantityDeltaMicros, 0n) === v.quantityMicros
+        const qActualClosing = current ? v.quantityMicros : (upTo.length ? upTo[upTo.length - 1].quantityAfterMicros : qOpening)
+        const qStoredEq = !current || rows.reduce((s, r) => s + r.quantityDeltaMicros, 0n) === v.quantityMicros
         const qtyBad = qExpectedClosing !== qActualClosing || !qStoredEq
         const refs = [{ registry: 'InventoryValuation', id: v.id, role: 'valuation' }, ...upTo.map(r => ({ registry: 'InventoryValuationLedger', id: r.id, role: r.kind }))]
-        if (!rows.length) push(baseFinding('INV-06', null, period, 'INSUFFICIENT_DATA', 'HIGH', { registryRefs: [{ registry: 'InventoryValuation', id: v.id, role: 'valuation' }], reason: { code: 'NO_VALUATION_LEDGER_ROWS', text: 'Активная valuation без строк журнала — недостаточно данных.' } }))
-        else if (qtyBad) push(baseFinding('INV-06', null, period, 'VIOLATION', 'HIGH', { expected: qExpectedClosing, actual: qActualClosing, registryRefs: refs, reason: { code: 'INVENTORY_QUANTITY_MISMATCH', text: `Количество micros не совпадает с историческими дельтами (expected=${qExpectedClosing}, actual=${qActualClosing}, storedEq=${qStoredEq}).` }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить InventoryValuationLedger; автоматически не корректировать.' } }))
-        else if (expectedClosing !== actualClosing || !storedEq) push(baseFinding('INV-06', null, period, 'VIOLATION', 'HIGH', { expected: expectedClosing, actual: actualClosing, registryRefs: refs, reason: { code: storedEq ? 'INVENTORY_CLOSING_MISMATCH' : 'INVENTORY_STORED_POOL_MISMATCH', text: 'Складской остаток не совпадает с историческими дельтами (OPENING учитывается один раз).' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить InventoryValuationLedger; автоматически не корректировать.' } }))
-        else push(baseFinding('INV-06', null, period, 'PASS', 'INFO', { expected: expectedClosing, actual: actualClosing, registryRefs: refs }))
+        if (!rows.length || (!current && !upTo.length)) push(baseFinding('INV-06', null, period, 'INSUFFICIENT_DATA', 'HIGH', { registryRefs: [{ registry: 'InventoryValuation', id: v.id, role: 'valuation' }], reason: { code: 'NO_VALUATION_LEDGER_ROWS', text: 'Активная valuation без строк журнала на отчётную дату — недостаточно данных.' } }))
+        else if (qtyBad || expectedClosing !== actualClosing || !storedEq) push(baseFinding('INV-06', null, period, 'VIOLATION', 'HIGH', { expected: expectedClosing, actual: actualClosing, expectedQuantityMicros: qExpectedClosing, actualQuantityMicros: qActualClosing, registryRefs: refs, reason: { code: qtyBad ? 'INVENTORY_QUANTITY_MISMATCH' : storedEq ? 'INVENTORY_CLOSING_MISMATCH' : 'INVENTORY_STORED_POOL_MISMATCH', text: `Складской остаток не совпадает с историческими дельтами (OPENING учитывается один раз; quantityExpected=${qExpectedClosing}, quantityActual=${qActualClosing}, qStoredEq=${qStoredEq}).` }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить InventoryValuationLedger; автоматически не корректировать.' } }))
+        else push(baseFinding('INV-06', null, period, 'PASS', 'INFO', { expected: expectedClosing, actual: actualClosing, expectedQuantityMicros: qExpectedClosing, actualQuantityMicros: qActualClosing, registryRefs: refs }))
       }
 
       }
@@ -249,18 +284,21 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
 
     // INV-08 — performer liabilities; also evaluated for project scope where applicable.
     if (need('INV-08')) {
-    const liabilities = await tx.performerLiability.findMany({ where: options.projectId ? { costEvent: { projectId: options.projectId } } : {}, include: { ledgerRows: { orderBy: [{ sequence: 'asc' }] } }, orderBy: { id: 'asc' } })
+    const liabilities = await tx.performerLiability.findMany({ where: { ...(options.projectId ? { costEvent: { projectId: options.projectId } } : {}), createdAt: { lt: upper } }, include: { ledgerRows: { orderBy: [{ sequence: 'asc' }] } }, orderBy: { id: 'asc' } })
     if (!liabilities.length) na('INV-08', projects[0] ?? null, 'Нет PerformerLiability в области.')
     for (const l of liabilities) {
-      const expected = performerOutstandingFromLedger(l.ledgerRows.map(r => r.amountKopecks))
+      const ledgerRows = current ? l.ledgerRows : l.ledgerRows.filter(r => r.businessDate < upper)
+      const expected = performerOutstandingFromLedger(ledgerRows.map(r => r.amountKopecks))
       const actual = l.outstandingKopecks
       const statusBad = (expected === 0n && l.status !== 'SETTLED') || (expected > 0n && l.status === 'SETTLED') || expected < 0n
-      const refs = [{ registry: 'PerformerLiability', id: l.id, role: 'liability' }, ...l.ledgerRows.map(r => ({ registry: 'PerformerLiabilityLedger', id: r.id, role: r.kind }))]
-      if (expected !== actual || statusBad) push(baseFinding('INV-08', null, period, 'VIOLATION', 'HIGH', { expected, actual, registryRefs: refs, reason: { code: 'PERFORMER_LIABILITY_MISMATCH', text: 'Outstanding/status обязательства не соответствуют ledger.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить PerformerLiabilityLedger; автоматически не править.' } }))
+      const refs = [{ registry: 'PerformerLiability', id: l.id, role: 'liability' }, ...ledgerRows.map(r => ({ registry: 'PerformerLiabilityLedger', id: r.id, role: r.kind }))]
+      if (!current) push(baseFinding('INV-08', null, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected, actual: null, registryRefs: refs, reason: { code: 'HISTORICAL_LIABILITY_STATUS_NOT_STORED', text: 'Исторический status/outstanding не хранится; показан ledger до asOf без сравнения с текущим.' } }))
+      else if (expected !== actual || statusBad) push(baseFinding('INV-08', null, period, 'VIOLATION', 'HIGH', { expected, actual, registryRefs: refs, reason: { code: 'PERFORMER_LIABILITY_MISMATCH', text: 'Outstanding/status обязательства не соответствуют ledger.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить PerformerLiabilityLedger; автоматически не править.' } }))
       else push(baseFinding('INV-08', null, period, 'PASS', 'INFO', { expected, actual, registryRefs: refs }))
     }
     }
 
+    findings.sort((a, b) => `${a.code}\u0000${a.projectId ?? ''}\u0000${a.period ?? ''}\u0000${a.reason?.code ?? ''}`.localeCompare(`${b.code}\u0000${b.projectId ?? ''}\u0000${b.period ?? ''}\u0000${b.reason?.code ?? ''}`))
     assertNoUnverifiedPass(findings)
     return { findings }
   }, { isolationLevel: 'RepeatableRead', timeout: 30000 })
@@ -274,6 +312,7 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
     snapshot: { isolation: 'RepeatableRead', readOnly: true, queriedAt: new Date().toISOString() },
     scope: options.projectId ? { kind: 'PROJECT', id: options.projectId } : { kind: 'COMPANY' },
     summary: summarize(page),
+    totalSummary: summarize(result.findings),
     pagination: { limit, offset, totalFindings: result.findings.length },
     findings: page,
   }

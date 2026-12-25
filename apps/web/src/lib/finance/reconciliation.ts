@@ -15,8 +15,12 @@ export type ReconciliationFinding = {
   expectedKopecks: string | null
   actualKopecks: string | null
   differenceKopecks: string | null
+  expectedQuantityMicros: string | null
+  actualQuantityMicros: string | null
+  differenceQuantityMicros: string | null
   integrityUnverified: boolean
   registryRefs: RegistryRef[]
+  registryRefsTruncated: boolean
   reason?: { code: string; text: string }
   remediation: { mode: RemediationMode; text: string }
   limitations?: string[]
@@ -29,6 +33,7 @@ export type ReconciliationResult = {
   snapshot: { isolation: 'RepeatableRead'; readOnly: true; queriedAt: string }
   scope: { kind: 'COMPANY'|'PROJECT'; id?: string }
   summary: { pass: number; violation: number; historicalLimitation: number; insufficientData: number; notApplicable: number }
+  totalSummary: { pass: number; violation: number; historicalLimitation: number; insufficientData: number; notApplicable: number }
   pagination: { limit: number; offset: number; totalFindings: number }
   findings: ReconciliationFinding[]
 }
@@ -65,21 +70,28 @@ export function refundDocumentExpected(input: { directAllocationsKopecks: bigint
   return input.directAllocationsKopecks + input.creditRefundsKopecks
 }
 
-export function finding(input: Omit<ReconciliationFinding, 'expectedKopecks'|'actualKopecks'|'differenceKopecks'|'registryRefs'|'integrityUnverified'|'remediation'> & {
+export function finding(input: Omit<ReconciliationFinding, 'expectedKopecks'|'actualKopecks'|'differenceKopecks'|'expectedQuantityMicros'|'actualQuantityMicros'|'differenceQuantityMicros'|'registryRefs'|'registryRefsTruncated'|'integrityUnverified'|'remediation'> & {
   expected: bigint | null
   actual: bigint | null
+  expectedQuantityMicros?: bigint | null
+  actualQuantityMicros?: bigint | null
   registryRefs?: RegistryRef[]
   integrityUnverified?: boolean
   remediation?: { mode: RemediationMode; text: string }
 }): ReconciliationFinding {
-  const { expected, actual, ...rest } = input
+  const { expected, actual, expectedQuantityMicros, actualQuantityMicros, ...rest } = input
+  const refs = input.registryRefs ?? []
   return {
     ...rest,
     expectedKopecks: kopeckString(expected),
     actualKopecks: kopeckString(actual),
     differenceKopecks: expected != null && actual != null ? reconciliationDifference(expected, actual).toString() : null,
+    expectedQuantityMicros: kopeckString(expectedQuantityMicros),
+    actualQuantityMicros: kopeckString(actualQuantityMicros),
+    differenceQuantityMicros: expectedQuantityMicros != null && actualQuantityMicros != null ? reconciliationDifference(expectedQuantityMicros, actualQuantityMicros).toString() : null,
     integrityUnverified: input.integrityUnverified === true,
-    registryRefs: input.registryRefs ?? [],
+    registryRefs: refs.slice(0, 50),
+    registryRefsTruncated: refs.length > 50,
     remediation: input.remediation ?? { mode: 'DIAGNOSE_ONLY', text: 'Диагностика только; автоматическое исправление запрещено.' },
   }
 }
