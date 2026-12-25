@@ -11,6 +11,16 @@ export const DEFAULT_SUPPLIER_ADVANCE_DESCRIPTION = 'Аванс поставщи
 export const FINANCIAL_APPROVAL_TYPES = ['supplier_advance', 'client_refund'] as const
 export type FinancialApprovalType = (typeof FINANCIAL_APPROVAL_TYPES)[number]
 
+export type SupplierRequisites = {
+  name: string
+  inn: string | null
+  kpp: string | null
+  bankName: string | null
+  bankAccount: string | null
+  korAccount: string | null
+  bik: string | null
+}
+
 export type SupplierAdvanceBinding = {
   kind: 'supplier_advance'
   projectId: string
@@ -18,6 +28,7 @@ export type SupplierAdvanceBinding = {
   amountKopecks: number
   paymentRevision: number
   description: string
+  supplier: SupplierRequisites
 }
 
 export type SupplierAdvanceApprovalInput = {
@@ -42,6 +53,7 @@ export function supplierAdvanceBinding(input: {
   amountKopecks: number
   paymentRevision: number
   description: string
+  supplier: SupplierRequisites
 }): SupplierAdvanceBinding {
   // Fixed key order: this exact object is the canonical approved binding.
   return {
@@ -51,6 +63,15 @@ export function supplierAdvanceBinding(input: {
     amountKopecks: input.amountKopecks,
     paymentRevision: input.paymentRevision,
     description: input.description,
+    supplier: {
+      name: input.supplier.name,
+      inn: input.supplier.inn,
+      kpp: input.supplier.kpp,
+      bankName: input.supplier.bankName,
+      bankAccount: input.supplier.bankAccount,
+      korAccount: input.supplier.korAccount,
+      bik: input.supplier.bik,
+    },
   }
 }
 
@@ -65,11 +86,23 @@ export async function currentSupplierAdvanceBinding(tx: any, input: {
   amountKopecks: number
   description: string
 }) {
-  const rows = await tx.$queryRaw<Array<{ paymentRevision: number }>>`
-    SELECT "paymentRevision" FROM "Counterparty" WHERE id = ${input.counterpartyId} AND "deletedAt" IS NULL FOR SHARE
+  const rows = await tx.$queryRaw<Array<{
+    name: string; inn: string | null; kpp: string | null; bankName: string | null;
+    bankAccount: string | null; korAccount: string | null; bik: string | null; paymentRevision: number;
+  }>>`
+    SELECT name, inn, kpp, "bankName", "bankAccount", "korAccount", bik, "paymentRevision"
+    FROM "Counterparty" WHERE id = ${input.counterpartyId} AND "deletedAt" IS NULL FOR SHARE
   `
   if (!rows.length) throw new NotFoundError('Поставщик не найден.')
-  const binding = supplierAdvanceBinding({ ...input, paymentRevision: Number(rows[0].paymentRevision) })
+  const cp = rows[0]
+  const binding = supplierAdvanceBinding({
+    ...input,
+    paymentRevision: Number(cp.paymentRevision),
+    supplier: {
+      name: cp.name, inn: cp.inn, kpp: cp.kpp, bankName: cp.bankName,
+      bankAccount: cp.bankAccount, korAccount: cp.korAccount, bik: cp.bik,
+    },
+  })
   return { binding, fingerprint: approvalBindingFingerprint(binding) }
 }
 
