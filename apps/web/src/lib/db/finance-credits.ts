@@ -92,6 +92,8 @@ export class FinanceCreditRepository {
     const requestHash = createHash('sha256').update(JSON.stringify({
       commandType: 'CLIENT_REFUND', creditId, amountKopecks: amount, description, approvalId: input.approvalId,
     })).digest('hex')
+    // OBS-02: requests posted before migration113 used this legacy template hash; exact replay must still work.
+    const legacyRequestHash = `client-refund:${creditId}:${amount}:${description}:${input.approvalId}`
     const preview = await prisma.financeCredit.findUnique({ where: { id: creditId }, select: { projectId: true } })
     if (!preview) throw new NotFoundError('Кредит не найден.')
     return prisma.$transaction(async extended => {
@@ -101,7 +103,7 @@ export class FinanceCreditRepository {
       await lockFinancialWriter(tx)
       const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
       if (prior) {
-        if (prior.commandType !== 'CLIENT_REFUND' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
+        if (prior.commandType !== 'CLIENT_REFUND' || prior.actorId !== fresh.id || (prior.requestHash !== requestHash && prior.requestHash !== legacyRequestHash) || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
         const still = await tx.project.findFirst({ where: { id: preview.projectId, deletedAt: null, ...(!canViewAllProjects(fresh.roleCodes) ? { managerId: fresh.id } : {}) }, select: { id: true } })
         if (!still) throw new FinanceForbiddenError('Проект вне области доступа.')
         const saved = prior.resultJson && typeof prior.resultJson === 'object' ? prior.resultJson as any : {}

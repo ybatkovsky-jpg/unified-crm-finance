@@ -182,7 +182,7 @@ export class DesignerBonusRepository {
       if(actorId&&updated.status==='pending'){
         const at=new Date()
         const qualification=await qualifyDesignerBonusInTx(tx,projectId,actorId,at)
-        if(qualification)await tx.financeOutbox.create({data:{id:randomUUID(),topic:'DESIGNER_BONUS_RECONCILE',dedupeKey:`designer-bonus-reconcile:bonus-configured:${randomUUID()}`,payload:{projectId,actorId,qualifiedAt:qualification.qualifiedAt.toISOString()}}})
+        if(qualification)await tx.financeOutbox.create({data:{id:randomUUID(),topic:'DESIGNER_BONUS_RECONCILE',dedupeKey:`designer-bonus-reconcile:bonus-configured:${randomUUID()}`,payload:{projectId,actorId,qualifiedAt:qualification.qualifiedAt.toISOString()},availableAt:qualification.qualifiedAt}})
       }
       await audit(tx,actorId,old?'update':'create',old,updated);
       return updated;

@@ -17,7 +17,10 @@ export async function enqueueDesignerBonusReconcile(tx: Prisma.TransactionClient
   if (await tx.financeOutbox.findUnique({ where: { dedupeKey }, select: { id: true } })) return false
   const payload: DesignerBonusOutboxPayload = { projectId: args.projectId, actorId: args.actorId, qualifiedAt: args.qualifiedAt.toISOString() }
   await tx.financeOutbox.create({
-    data: { id: randomUUID(), topic: DESIGNER_BONUS_RECONCILE_TOPIC, dedupeKey, payload },
+    // OBS-01: newly enqueued work is immediately due. Using the JS-qualifiedAt timestamp (millisecond
+    // precision) instead of the DB microsecond default avoids a boundary where the fast-path drain
+    // compares an app-clock new Date() against a slightly later DB default and silently skips the item.
+    data: { id: randomUUID(), topic: DESIGNER_BONUS_RECONCILE_TOPIC, dedupeKey, payload, availableAt: args.qualifiedAt },
   })
   return true
 }

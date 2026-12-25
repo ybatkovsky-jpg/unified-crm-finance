@@ -116,20 +116,32 @@ export class FinanceSupplierCreditRepository {
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
     const amount = kopeck(input.amount)
     if (typeof input.date !== 'string' || input.date.trim() === '') throw new ValidationError('Укажите дату фактического поступления средств.')
-    const now = new Date()
+    const now = new Date(), rawDate = input.date.trim()
     let period: { businessDate: Date; periodKey: string }
-    try {
-      period = resolveBusinessPeriod(input.date, now)
-    } catch {
-      throw new ValidationError('Некорректная дата фактического поступления средств: требуется существующая календарная дата ГГГГ-ММ-ДД.')
+    let legacyDateMode = false
+    let legacyDateIso: string | null = null
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      try {
+        period = resolveBusinessPeriod(rawDate, now)
+      } catch {
+        throw new ValidationError('Некорректная дата фактического поступления средств: требуется существующая календарная дата ГГГГ-ММ-ДД.')
+      }
+      if (rawDate > vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)) throw new ValidationError('Дата фактического поступления не может быть будущей.')
+    } else {
+      // OBS-04: pre-migration115 requests accepted datetime strings. Only an exact replay of an already
+      // POSTED command may use this legacy normalization; a new operation still requires YYYY-MM-DD.
+      const legacy = new Date(input.date)
+      if (!Number.isFinite(legacy.getTime())) throw new ValidationError('Некорректная дата фактического поступления средств: требуется существующая календарная дата ГГГГ-ММ-ДД.')
+      period = vladivostokBusinessPeriod(legacy)
+      legacyDateIso = legacy.toISOString()
+      legacyDateMode = true
     }
-    if (input.date > vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)) throw new ValidationError('Дата фактического поступления не может быть будущей.')
     const date = period.businessDate
     if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
     if (input.projectId !== undefined && (typeof input.projectId !== 'string' || !input.projectId.trim())) throw new ValidationError('Некорректный проект.')
     if (input.counterpartyId !== undefined && (typeof input.counterpartyId !== 'string' || !input.counterpartyId.trim())) throw new ValidationError('Некорректный поставщик.')
     const description = input.description ?? DEFAULT_SUPPLIER_REFUND_DESCRIPTION
-    const dateIso = date.toISOString()
+    const dateIso = legacyDateMode ? (legacyDateIso as string) : date.toISOString()
     const commandKey = `supplier-refund:${creditId}:${input.idempotencyKey}`
     const requestHash = createHash('sha256').update(JSON.stringify({
       commandType: 'SUPPLIER_REFUND', creditId, amountKopecks: amount, date: dateIso, description,
@@ -155,6 +167,7 @@ export class FinanceSupplierCreditRepository {
           date: saved.date ?? dateIso,
         }
       }
+      if (legacyDateMode) throw new ValidationError('Некорректная дата фактического поступления средств: требуется существующая календарная дата ГГГГ-ММ-ДД.')
       await tx.financialCommand.create({ data: { idempotencyKey: commandKey, commandType: 'SUPPLIER_REFUND', actorId: fresh.id, scopeKind: 'PROJECT', scopeId: preview.projectId, projectId: preview.projectId, requestHash } })
       const projectRows = await tx.$queryRaw<Array<{ id: string; managerId: string }>>`SELECT id, "managerId" FROM "Project" WHERE id=${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE`
       if (!projectRows.length) throw new NotFoundError('Проект не найден.')
