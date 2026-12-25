@@ -1,0 +1,8 @@
+FIN_C6_PERF02_MIXED START c6perfx-1225-232524
+PERF02_MIXED_JOBS receipts=4 refunds=4 sign_with_WIP=4 total=12
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_RESULT elapsedMs=1791 outcome={"receipt":{"ok":4,"fail":0},"sign":{"ok":4,"fail":0},"refund":{"ok":0,"fail":4}} incomeTx=8 refundDocs=0 revenue=4000000 costByLocation=[{"l":"WIP","s":"0"},{"l":"COGS","s":"1600000"}]
+FIN_C6_PERF02_MIXED COMPLETE
