@@ -4,7 +4,7 @@
 
 ## Текущий пакет
 - [x] C6.1 architecture audit + `C6-1-ARCHITECTURE.md` — ACCEPTED WITH CONDITIONS; уточнения внесены (evidence `bd9e8f89…`), C6.2 GO.
-- [x] C6.2 read-only reconciliation core/repository/API + unit/real-PG/HTTP/C6-SEC01 tests — реализовано product `2aa5160c…`, runtime `fa6d4e78…`, на приёмке у Веры.
+- [x] C6.2 read-only reconciliation core/repository/API + unit/real-PG/HTTP/C6-SEC01 tests + remediation rounds + RT01–RT09 — **ACCEPTED/CLOSED**, product `9dfb5768…`, runtime `bc010eca…`, evidence `7b2b26af…`.
 - [ ] C6.3 полный lifecycle оракул (500000/240000/260000/52%) + partial/multi-act/unpaid liabilities/month boundary/closed period/refunds/historical/concurrency/RBAC/snapshot.
 - [ ] C6.4 итоговая приёмка C6 (fresh116, filled upgrade, canonical 14, full regression, HTTP/browser/roles/concurrency/performance), evidence, Vera.
 
