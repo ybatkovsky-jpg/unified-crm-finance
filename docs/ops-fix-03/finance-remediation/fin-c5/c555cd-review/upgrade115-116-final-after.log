@@ -1,0 +1,2 @@
+C55_UPGRADE_SNAPSHOT phase=after {"migrations":{"total":116,"finished":116,"rolledback":0},"transactions":2,"cashDocuments":2,"credits":1,"movements":1,"approvals":1,"consumedClientRefunds":1,"clientRefundCommands":1}
+C55_UPGRADE_115_TO_116_DATA_PRESERVED_FOUNDATION_INSTALLED_V1_REPLAY_AND_NEW_V1_PASS

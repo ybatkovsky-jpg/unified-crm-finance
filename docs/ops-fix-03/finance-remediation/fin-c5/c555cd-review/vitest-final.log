@@ -1,0 +1,300 @@
+
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+ ✓ src/__tests__/auth/jwt.test.ts (5 tests) 213ms
+ ✓ src/__tests__/auth/approval-access.test.ts (24 tests) 1164ms
+     ✓ denies decisions by installer  1106ms
+ ✓ src/__tests__/learning/source-refs.test.ts (22 tests) 3837ms
+     ✓ checks both draft locations, reports drift and updates only after all files resolve  3822ms
+stderr | src/__tests__/auth/effective-budget-reports.test.ts > margin fails closed if aggregate across individually safe projects overflows
+Failed to compute margin: Error: Report amount exceeds exact numeric range
+    at fromKopecks (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/finance/money.ts:22:66)
+    at Module.GET (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/analytics/margin/route.ts:172:17)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/auth/effective-budget-reports.test.ts:64:10
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+ ✓ src/__tests__/auth/effective-budget-reports.test.ts (18 tests) 80ms
+ ✓ src/__tests__/auth/password.test.ts (7 tests) 4777ms
+     ✓ возвращает строку, отличную от исходного пароля  438ms
+     ✓ генерирует разные хеши для одного пароля (соль)  831ms
+     ✓ корректно хеширует пустой пароль  392ms
+     ✓ корректно хеширует длинный пароль  395ms
+     ✓ возвращает true для правильного пароля  798ms
+     ✓ возвращает false для неправильного пароля  885ms
+     ✓ возвращает false для пустого пароля против непустого хеша  1034ms
+stderr | src/__tests__/api/production-orders.test.ts > разрешает запуск после доставки и полного собственного покрытия
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFirst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:108:20
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+stderr | src/__tests__/api/production-orders.test.ts > allows confirmed partner activation without own allocation
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFirst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:138:10
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+stderr | src/__tests__/api/production-orders.test.ts > stores a valid leap date consistently on create and PATCH
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFirst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:227:15
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+stderr | src/__tests__/api/production-orders.test.ts > F3 permits valid changed partner
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFirst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:245:17
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+ ✓ src/__tests__/api/production-orders.test.ts (37 tests) 139ms
+ ✓ src/__tests__/learning/route.test.ts (22 tests) 76ms
+ ✓ src/__tests__/auth/accounting-precision.test.ts (43 tests) 67ms
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > explains revoked sessions even when the response has no message
+API request failed: 401 { error: 'Unauthorized' }
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > provides a visible forbidden fallback
+API request failed: 403 { error: 'Forbidden' }
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > preserves an explicit domain error
+API request failed: 409 { error: 'Conflict', message: 'Недостаточно резерва.' }
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > handles null and malformed response bodies
+API request failed: 500 null
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > handles null and malformed response bodies
+API request failed: 502 { error: 'Unknown error', message: 'Bad Gateway' }
+
+ ✓ src/__tests__/api/shared-error-feedback.test.ts (5 tests) 50ms
+ ✓ src/__tests__/auth/financial-analytics-access.test.ts (39 tests) 62ms
+stderr | src/__tests__/notifications/events.test.ts > notify (базовая функция) > не бросает исключение при ошибке создания (побочный эффект)
+[notify] failed to create notification: { type: 't', userId: 'u1', dedupeKey: undefined } Error: DB down
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/notifications/events.test.ts:103:59
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2323:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2272:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64
+
+ ✓ src/__tests__/notifications/events.test.ts (10 tests) 61ms
+stderr | src/__tests__/db/debt-balances.test.ts > debt HTTP contracts and RBAC > returns checked JSON or HTTP 500, never a silently rounded aggregate
+Failed to get debts summary: Error: Report amount exceeds exact numeric range
+    at fromKopecks (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/finance/money.ts:22:66)
+    at DebtsRepository.getSummary (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/debts.ts:180:26)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at Module.GET (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/finance/debts/route.ts:20:18)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/db/debt-balances.test.ts:144:12
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+stderr | src/__tests__/db/debt-balances.test.ts > debt HTTP contracts and RBAC > returns checked JSON or HTTP 500, never a silently rounded aggregate
+Failed to get designer debt summary: Error: Report amount exceeds exact numeric range
+    at fromKopecks (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/finance/money.ts:22:66)
+    at DesignerBonusRepository.getDesignerDebt (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/designer-bonus.ts:285:18)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at Module.GET (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/finance/designer-debt/route.ts:25:20)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/db/debt-balances.test.ts:146:12
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+ ✓ src/__tests__/db/debt-balances.test.ts (14 tests) 77ms
+ ✓ src/__tests__/api/finance-recognition.test.ts (6 tests) 56ms
+ ✓ src/__tests__/auth/manual-finance-access.test.ts (20 tests) 58ms
+ ✓ src/__tests__/auth/period-close.test.ts (33 tests) 49ms
+ ✓ src/__tests__/auth/accounting-access.test.ts (30 tests) 50ms
+ ✓ src/__tests__/learning/reminders.test.ts (13 tests) 55ms
+ ✓ src/__tests__/db/tasks.test.ts (37 tests) 43ms
+ ✓ src/__tests__/db/production-mail-date.test.ts (36 tests) 44ms
+ ✓ src/__tests__/learning/question-types.test.ts (17 tests) 39ms
+stderr | src/__tests__/auth/file-access.test.ts > file metadata scope and deletion result > reports failed storage removal truthfully
+Failed to delete file from storage: Error: storage offline
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/auth/file-access.test.ts:20:97
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:26
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2323:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2272:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:64
+
+ ✓ src/__tests__/auth/file-access.test.ts (11 tests) 40ms
+ ✓ src/__tests__/api/deal-attachments.test.ts (6 tests) 37ms
+ ✓ src/__tests__/auth/effective-budget.test.ts (22 tests) 40ms
+ ✓ src/__tests__/auth/proxy-access.test.ts (16 tests) 36ms
+stderr | src/__tests__/db/task-templates.test.ts > E06-01 occurrence identity > skips invalid historical rules, inactive templates and future windows
+[task materialization] invalid RRULE for template a
+
+ ✓ src/__tests__/db/task-templates.test.ts (11 tests) 35ms
+ ✓ src/__tests__/api/deal-convert-to-project.test.ts (6 tests) 35ms
+ ✓ src/__tests__/notifications/task-reminders.test.ts (7 tests) 39ms
+ ✓ src/__tests__/auth/bank-statement-access.test.ts (11 tests) 31ms
+ ✓ src/__tests__/api/warehouse-production-policy.test.ts (11 tests) 38ms
+ ✓ src/__tests__/db/deal-transition.test.ts (23 tests) 32ms
+stderr | src/__tests__/google-calendar/service.test.ts > reconcileUserTaskCalendar > removes a stale mapping even if the Google event is already gone
+[google-calendar] task sync failed { userId: 'user-1', taskId: 'task-1', action: 'delete' } HTTP 410: Gone
+
+stderr | src/__tests__/google-calendar/service.test.ts > findTaskConflicts > does not blow up when the Google check fails
+[google-calendar] conflict check skipped { userId: 'user-1', owner: 'self' } google unavailable
+
+ ✓ src/__tests__/google-calendar/service.test.ts (13 tests) 33ms
+ ✓ src/__tests__/db/warehouse-integrity-hardening.test.ts (10 tests) 31ms
+ ✓ src/__tests__/api/purchase-receipt-route.test.ts (8 tests) 30ms
+ ✓ src/__tests__/auth/file-download.test.ts (9 tests) 29ms
+ ✓ src/__tests__/org-reassignment.test.ts (4 tests) 32ms
+ ✓ src/__tests__/finance/outbox-worker.test.ts (2 tests) 31ms
+ ✓ src/__tests__/auth/session-revocation.test.ts (10 tests) 23ms
+ ✓ src/__tests__/org-template-planning-api.test.ts (8 tests) 29ms
+ ✓ src/__tests__/api/org-tree.test.ts (2 tests) 28ms
+ ✓ src/__tests__/org-graph-triggers.test.ts (14 tests) 29ms
+ ✓ src/__tests__/api/interactions.test.ts (8 tests) 30ms
+ ✓ src/__tests__/auth/approval-integrity.test.ts (22 tests) 28ms
+ ✓ src/__tests__/production-actions.test.ts (143 tests) 36ms
+ ✓ src/__tests__/learning/bulk.test.ts (13 tests) 26ms
+stderr | src/__tests__/db/production-integrity-outbox.test.ts > OPS-FIX-03B durable production outbox processor > controlled sync failure keeps event pending with error and retry processes it without duplicate effects
+[production-outbox] workflow sync failed; event retained for retry { eventId: 'evt-1', message: 'OPS03B_CONTROLLED_SYNC_FAILURE' }
+
+stderr | src/__tests__/db/production-integrity-outbox.test.ts > OPS-FIX-03B durable production outbox processor > isolates one failing event so following batch events are still processed
+[production-outbox] event processing failed { eventId: 'bad' }
+
+ ✓ src/__tests__/db/production-integrity-outbox.test.ts (8 tests) 25ms
+ ✓ src/__tests__/auth/nav-permissions.test.ts (13 tests) 11ms
+ ✓ src/__tests__/auth/purchase-access.test.ts (7 tests) 26ms
+ ✓ src/__tests__/auth/security-headers.test.ts (4 tests) 30ms
+ ✓ src/__tests__/offer-validation.test.ts (25 tests) 19ms
+ ✓ src/__tests__/auth/crm-scope.test.ts (14 tests) 26ms
+ ✓ src/__tests__/api/finance-recognition-routes.test.ts (4 tests) 24ms
+ ✓ src/__tests__/api/duties.test.ts (3 tests) 23ms
+ ✓ src/__tests__/production-history.test.ts (3 tests) 11ms
+ ✓ src/__tests__/auth/payment-fingerprint.test.ts (27 tests) 23ms
+ ✓ src/__tests__/production-cancellation.test.ts (7 tests) 22ms
+ ✓ src/__tests__/deal-workflow.test.ts (7 tests) 23ms
+ ✓ src/__tests__/auth/task-scope.test.ts (15 tests) 22ms
+ ✓ src/__tests__/auth/bom-access.test.ts (5 tests) 21ms
+ ✓ src/__tests__/api/finance-outbox-route.test.ts (3 tests) 22ms
+ ✓ src/__tests__/db/purchase-demand.test.ts (11 tests) 21ms
+ ✓ src/__tests__/org-recurrence-details.test.ts (17 tests) 21ms
+ ✓ src/__tests__/learning/role-drafts.test.ts (9 tests) 23ms
+ ✓ src/__tests__/auth/brand-image-access.test.ts (11 tests) 21ms
+ ✓ src/__tests__/db/warehouse-authorized-replay.test.ts (6 tests) 20ms
+ ✓ src/__tests__/db/deals.test.ts (9 tests) 21ms
+ ✓ src/__tests__/auth/bank-confirm-replay.test.ts (2 tests) 22ms
+ ✓ src/__tests__/api/org-run-history.test.ts (3 tests) 20ms
+ ✓ src/__tests__/db/order-finances.test.ts (6 tests) 20ms
+ ✓ src/__tests__/db/production-integrity.test.ts (9 tests) 18ms
+ ✓ src/__tests__/finance/recognition-input.test.ts (10 tests) 19ms
+ ✓ src/__tests__/auth/permissions.test.ts (23 tests) 19ms
+ ✓ src/__tests__/auth/cashflow-validation.test.ts (30 tests) 18ms
+ ✓ src/__tests__/api/org-week-recurring.test.ts (1 test) 18ms
+ ✓ src/__tests__/db/bank-matching.test.ts (9 tests) 18ms
+ ✓ src/__tests__/org-task-control.test.ts (18 tests) 17ms
+ ✓ src/__tests__/db/warehouse-reservations.test.ts (4 tests) 17ms
+ ✓ src/__tests__/db/production-lifecycle.test.ts (14 tests) 17ms
+ ✓ src/__tests__/org-process-graph.test.ts (12 tests) 17ms
+ ✓ src/__tests__/learning/import.test.ts (2 tests) 17ms
+ ✓ src/__tests__/db/project-result.test.ts (11 tests) 16ms
+ ✓ src/__tests__/db/org-move.test.ts (2 tests) 16ms
+ ✓ src/__tests__/auth/category-validation.test.ts (17 tests) 13ms
+ ✓ src/__tests__/production-policy.test.ts (33 tests) 15ms
+ ✓ src/__tests__/task-scheduling.test.ts (9 tests) 16ms
+ ✓ src/__tests__/db/bank-statement-direction.test.ts (8 tests) 15ms
+ ✓ src/__tests__/google-calendar/crypto.test.ts (4 tests) 13ms
+ ✓ src/__tests__/auth/budget-validation.test.ts (29 tests) 15ms
+ ✓ src/__tests__/production-reservation-release.test.ts (5 tests) 14ms
+ ✓ src/__tests__/production-cancellation-policy.test.ts (29 tests) 16ms
+ ✓ src/__tests__/google-calendar/task-event.test.ts (7 tests) 13ms
+ ✓ src/__tests__/learning/guards.test.ts (4 tests) 14ms
+ ✓ src/__tests__/db/logistics-access.test.ts (4 tests) 14ms
+ ✓ src/__tests__/production-readiness.test.ts (14 tests) 18ms
+ ✓ src/__tests__/finance/project-receivable-position.test.ts (10 tests) 14ms
+ ✓ src/__tests__/learning/publication.test.ts (5 tests) 14ms
+ ✓ src/__tests__/db/warehouse-valuation-replay-auth.test.ts (2 tests) 14ms
+ ✓ src/__tests__/auth/designer-bonus-validation.test.ts (20 tests) 14ms
+ ✓ src/__tests__/auth/storage-key.test.ts (22 tests) 15ms
+ ✓ src/__tests__/org/graph-layout.test.ts (4 tests) 12ms
+ ✓ src/__tests__/production-reservation-policy.test.ts (17 tests) 49ms
+ ✓ src/__tests__/auth/user-mutation.test.ts (14 tests) 14ms
+ ✓ src/__tests__/db/bom-guard.test.ts (4 tests) 13ms
+ ✓ src/__tests__/org-checklist-validation.test.ts (20 tests) 13ms
+ ✓ src/__tests__/db/order-kickoff.test.ts (3 tests) 12ms
+ ✓ src/__tests__/auth/project-payment-access.test.ts (2 tests) 13ms
+ ✓ src/__tests__/db/sequence.test.ts (6 tests) 12ms
+ ✓ src/__tests__/org/chart.test.ts (8 tests) 13ms
+ ✓ src/__tests__/production-allocation.test.ts (17 tests) 13ms
+ ✓ src/__tests__/learning/program.test.ts (5 tests) 12ms
+ ✓ src/__tests__/production-calendar-date.test.ts (23 tests) 13ms
+ ✓ src/__tests__/org-processes.test.ts (11 tests) 11ms
+ ✓ src/__tests__/finance/workshop-wip-cost.test.ts (5 tests) 11ms
+ ✓ src/__tests__/org-dependencies.test.ts (7 tests) 11ms
+ ✓ src/__tests__/production-material-policy.test.ts (17 tests) 11ms
+ ✓ src/__tests__/db/project-stage-lifecycle.test.ts (3 tests) 12ms
+ ✓ src/__tests__/google-calendar/conflicts.test.ts (4 tests) 11ms
+ ✓ src/__tests__/org-projects.test.ts (4 tests | 1 skipped) 14ms
+ ✓ src/__tests__/task-schedule-payload.test.ts (5 tests) 11ms
+ ✓ src/__tests__/db/acceptance-act.test.ts (4 tests) 11ms
+ ✓ src/__tests__/management-report.test.ts (7 tests) 10ms
+ ✓ src/__tests__/deal-attachments.test.ts (6 tests) 12ms
+ ✓ src/__tests__/org-week-plans.test.ts (7 tests) 11ms
+ ✓ src/__tests__/finance/inventory-cost.test.ts (4 tests) 10ms
+ ✓ src/__tests__/org-project-collaboration.test.ts (11 tests) 11ms
+ ✓ src/__tests__/installation-kpi.test.ts (12 tests) 10ms
+ ✓ src/__tests__/org/cover.test.ts (5 tests) 10ms
+ ✓ src/__tests__/analytics/conversion.test.ts (4 tests) 9ms
+ ✓ src/__tests__/db/closure-work.test.ts (11 tests) 9ms
+ ✓ src/__tests__/org-subtasks.test.ts (7 tests) 11ms
+ ✓ src/__tests__/db/financial-lock-order.test.ts (2 tests) 9ms
+ ✓ src/__tests__/notify-production-created.test.ts (1 test) 10ms
+ ✓ src/__tests__/auth/analytics-rbac.test.ts (13 tests) 10ms
+ ✓ src/__tests__/db/financial-period-error.test.ts (2 tests) 10ms
+ ✓ src/__tests__/org-graph-runtime.test.ts (4 tests) 9ms
+ ✓ src/__tests__/production-allocation-history.test.ts (7 tests) 9ms
+ ✓ src/__tests__/finance/acceptance-coverage.test.ts (10 tests) 8ms
+ ✓ src/__tests__/org-project-gantt.test.ts (7 tests) 9ms
+ ✓ src/__tests__/finance/purchase-receipt-cost.test.ts (2 tests) 8ms
+ ✓ src/__tests__/org-tree-db.test.ts (2 tests | 1 skipped) 8ms
+ ✓ src/__tests__/deal-offers-page.test.ts (1 test) 9ms
+ ✓ src/__tests__/db/purchase-receipt.test.ts (1 test) 7ms
+ ✓ src/__tests__/finance/project-financial-result.test.ts (3 tests) 7ms
+ ✓ src/__tests__/google-calendar/config.test.ts (1 test) 6ms
+ ✓ src/__tests__/production-reservation-isolation.test.ts (3 tests) 7ms
+ ✓ src/__tests__/db/project-payments.test.ts (1 test) 6ms
+ ↓ src/__tests__/org-graph-runtime-db.test.ts (1 test | 1 skipped)
+ ↓ src/__tests__/org-control-db.test.ts (2 tests | 2 skipped)
+ ↓ src/__tests__/org-processes-db.test.ts (1 test | 1 skipped)
+ ↓ src/__tests__/org-week-learning-db.test.ts (1 test | 1 skipped)
+ ↓ src/__tests__/org-week-plans-db.test.ts (1 test | 1 skipped)
+ ↓ src/__tests__/org-week-recurring-db.test.ts (1 test | 1 skipped)
+ ↓ src/__tests__/learning/function-db.test.ts (1 test | 1 skipped)
+
+ Test Files  145 passed | 7 skipped (152)
+      Tests  1729 passed | 10 skipped (1739)
+   Start at  15:50:46
+   Duration  52.01s (transform 8.11s, setup 0ms, import 36.35s, tests 13.29s, environment 43ms)
+
