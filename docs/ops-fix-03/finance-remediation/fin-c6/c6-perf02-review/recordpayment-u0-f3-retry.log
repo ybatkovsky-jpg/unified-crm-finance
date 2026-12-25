@@ -1,0 +1,15 @@
+FIN_C6_PERF02_RECORD START c6perfr-1225-225909
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5090 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+C6_PERF02_RECORD_U0_P2028_AFTER_5150MS_ROLLBACK_NO_PARTIAL_SAME_KEY_RETRY_ONCE_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5153 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+C6_PERF02_RECORD_F3_P2028_AFTER_5156MS_ROLLBACK_NO_PARTIAL_SAME_KEY_RETRY_ONCE_PASS
+C6_PERF02_RECORDPAYMENT_U0_F3_P2028_ROLLBACK_RETRY_DIAGNOSTIC_PASS
+FIN_C6_PERF02_RECORD PASS

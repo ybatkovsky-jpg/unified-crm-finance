@@ -47,3 +47,10 @@ Runtime `4c0dcaecdb834ef44d5ea62e81b15e7119f0c06a`; лог `c6-perf02-review/que
 - U0 holder 4200ms → 8 независимых ожидающих fresh-actor writers: все 8 OK; latency min3995/median4067/max4117 ms.
 - U0 holder 5400ms → те же 8 writers: все 8 получили P2028/timeout; latency min/median/max=5156 ms.
 - Вывод: очередь U0-ожидающих writers масштабируется предсказуемо и целиком упирается в default 5s interactive transaction budget; при превышении holder-времени все ждущие падают P2028. Это still диагностика initial lock phase, не полный financial end-to-end load/rollback/retry; C6-PERF-02 остаётся OPEN production gate до multi-profile load с реальными финансовыми командами, проверки rollback/retry и согласованного remediation.
+
+## Real recordPayment under U0/F3 contention (fresh116, tests-only)
+
+Runtime `4620a6abd87da00cd3642edfabe0d993b1225f98`; лог `c6-perf02-review/recordpayment-u0-f3-retry.log`; скрипт `fin-c6-perf02-recordpayment-retry-diagnostic.ts`.
+- U0 holder 5.4s → реальный `projectPayments.recordPayment` падает P2028 через 5150ms; после отказа Transaction/FinancialCommand по проекту **0** (полный rollback, без partial stage/doc/command); повтор того же idempotencyKey после снятия lock проходит один раз (stage received1000 partial, tx/command=1); повтор после success — replay без новых строк.
+- F3 exclusive holder 5.4s → recordPayment получает U0/User, ждёт F3 и падает P2028 через 5156ms; новый частичный эффект отсутствует (общий count остаётся от предыдущего stage=1); same-key retry проходит один раз (stage2 received1000, общий tx/command=2); replay без новых строк.
+- Это реальный финансовый command rollback/retry на стадии lock wait (U0 и F3), не только fresh-actor чтение. C6-PERF-02 остаётся OPEN: нужны multi-profile mixed load с большим N, timeout после частичной работы/на COMMIT-стадии, retry/идемпотентность под конкурентностью, согласованная remediation policy (per-command timeouts/U0 scope/tx optimization/safe retry). Проверка не исправляет дефект и не является приёмкой production gate.
