@@ -3,7 +3,7 @@ import type {Prisma} from '@prisma/client'
 import {randomUUID,createHash} from 'node:crypto'
 import {ValidationError,NotFoundError,ConflictError} from './errors'
 import type {SessionUser} from '@/lib/auth/session'
-import {canModify,isAdminOrDirector} from '@/lib/auth/permissions'
+import {canModify,isAdminOrDirector,canRecordFinance} from '@/lib/auth/permissions'
 import {canViewAllProjects} from '@/lib/auth/roles'
 import {LogisticsForbidden} from './logistics-access'
 import {objectBody} from './production-lifecycle'
@@ -12,6 +12,8 @@ import {mapRecognitionError,postAcceptanceActRevenue} from './finance-recognitio
 import {releaseWipForSignedAct} from './finance-cost'
 import {qualifyDesignerBonusInTx} from './designer-bonus'
 import {enqueueDesignerBonusReconcile,processPendingFinanceOutboxAfterCommit} from './finance-outbox'
+import {lockFreshActorForUpdate} from '@/lib/auth/fresh-actor'
+import {FinanceForbiddenError} from './finance-liability'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -147,15 +149,17 @@ export class AcceptanceActRepository{
    try{
     const signed=await prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient
-    // Advisory lock must precede Project/act row locks; revenue is posted in this same transaction.
+    // Canonical financial order: U0 -> fresh U1 actor -> F3 -> Project/act/domain/FK locks.
+    const fresh=await lockFreshActorForUpdate(tx,actor.id)
+    if(!fresh||!canRecordFinance(fresh)||!isAdminOrDirector(fresh))throw new FinanceForbiddenError('Недостаточно актуальных финансовых полномочий для подписания акта.')
     await lockFinancialWriter(tx)
-    const {act,project}=await lockAct(tx,id,actor,'sign')
+    const {act,project}=await lockAct(tx,id,fresh,'sign')
     const now=new Date()
-    const signed=await tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:actor.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
-    await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
-    await releaseWipForSignedAct(tx,{actId:id,projectId:act.projectId,actorId:actor.id,now})
-    await qualifyDesignerBonusInTx(tx,act.projectId,actor.id,now)
-    await enqueueDesignerBonusReconcile(tx,{projectId:act.projectId,actorId:actor.id,eventKey:`acceptance-sign:${id}`,qualifiedAt:now})
+    const signed=await tx.acceptanceAct.update({where:{id},data:{status:'signed',signedById:fresh.id,signedAt:now,signerType:signerTypeFromContactType(project.Contact?.type),signMethod:input.signMethod??act.signMethod,updatedAt:now},include})
+    await postAcceptanceActRevenue(tx,{actId:id,projectId:act.projectId,actorId:fresh.id,now})
+    await releaseWipForSignedAct(tx,{actId:id,projectId:act.projectId,actorId:fresh.id,now})
+    await qualifyDesignerBonusInTx(tx,act.projectId,fresh.id,now)
+    await enqueueDesignerBonusReconcile(tx,{projectId:act.projectId,actorId:fresh.id,eventKey:`acceptance-sign:${id}`,qualifiedAt:now})
     return signed
    },{isolationLevel:'ReadCommitted'})
     await processPendingFinanceOutboxAfterCommit()
