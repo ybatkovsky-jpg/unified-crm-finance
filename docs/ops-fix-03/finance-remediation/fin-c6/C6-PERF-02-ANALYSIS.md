@@ -74,3 +74,10 @@ Runtime `3607677696b2965b1c8497af753a8dd04dc0240c`; лог `c6-perf02-review/loa
 Runtime HEAD `36076776…` (tests-only), script `fin-c6-perf02-recordpayment-concurrent-load.ts` с N=8, каждый trial — новый Node-процесс на свежесозданной DB116. Логи `c6-perf02-review/cold-n8-trial1..5.log`.
 - trial1: все8 OK, total **1127 ms**; trial2: all8 OK **2178 ms**; trial3: all8 OK **1900 ms**; trial4: all8 OK **1034 ms**; trial5: all8 OK **5174 ms**.
 - Итого в этой серии 5/5 PASS, но разброс **1.0–5.17s**; trial5 вплотную к default5s budget. Вместе с ранее сохранённым failed cold N8 (5ok/3P2028 at~5032ms) это показывает **нестабильную задержку у порога 5s**, а не фиксированный порог N; причиной может быть cold start/connection pool/CPU/DB wait. Тёплые повторы быстрее; failed runs не исключаются. C6-PERF-02 остаётся OPEN; PERF-17/19 и remediation HOLD.
+
+## PERF-17 partial: pg_stat_activity wait-event sampling при N=8 recordPayment
+
+Runtime `e7da3166acfe906844cb5e45c4685f4de94ffcfc` (tests-only); лог `c6-perf02-review/wait-sampling.log`; скрипт `fin-c6-perf02-wait-sampling.ts`.
+- Cold round (новый процесс): N=8 all OK, elapsed **1547ms**; sampler ~20ms: `active|Lock|advisory` count **199**, `active|-|-` (SQL/CPU) count **36**, idle/ClientRead 247, idle-in-tx/ClientRead21; peakObservedConns9; `max_connections=100`.
+- Warm round (тот же процесс): N=8 all OK, elapsed **256ms**; `active|Lock|advisory` **42**, `active|-|-` **5**, idle/ClientRead72, idle-in-tx6; peakObservedConns9.
+- В обоих профилях преобладают active wait events **advisory lock** (cold 199 vs active SQL36; warm42 vs5); пул не исчерпан (peak9 при max_connections100, Prisma pool+sampler). Таким образом основной наблюдаемый wait — финансовый advisory lock (U0/F3), а не max_connections; часть времени также client/CPU/commit overhead. Это подтверждает приоритет анализа U0/F3 critical section; для окончательного PERF-17 ещё нужны отдельные измерения F3-vs-U0 по wait_event detail/advisory keys и CPU profiler, connection pool wait; PERF-19 mixed receipt/refund/sign/WIP ещё не выполнен. C6-PERF-02 остаётся OPEN production gate; remediation HOLD.

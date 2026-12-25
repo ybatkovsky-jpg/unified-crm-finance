@@ -1,0 +1,17 @@
+FIN_C6_PERF02_WAIT START c6perfw-1225-231211 N=8
+PERF02_WAIT round=cold elapsedMs=1547 ok=8 fail=0 samples=58 peakObservedConns=9
+PERF02_WAIT_SAMPLE round=cold key=idle|Client|ClientRead count=247
+PERF02_WAIT_SAMPLE round=cold key=active|Lock|advisory count=199
+PERF02_WAIT_SAMPLE round=cold key=active|-|- count=36
+PERF02_WAIT_SAMPLE round=cold key=idle in transaction|Client|ClientRead count=21
+PERF02_WAIT_SAMPLE round=cold key=active|Client|ClientRead count=2
+PERF02_WAIT_SAMPLE round=cold key=idle in transaction|-|- count=2
+PERF02_WAIT_SAMPLE round=cold key=idle|-|- count=2
+PERF02_WAIT round=warm elapsedMs=256 ok=8 fail=0 samples=14 peakObservedConns=9
+PERF02_WAIT_SAMPLE round=warm key=idle|Client|ClientRead count=72
+PERF02_WAIT_SAMPLE round=warm key=active|Lock|advisory count=42
+PERF02_WAIT_SAMPLE round=warm key=idle in transaction|Client|ClientRead count=6
+PERF02_WAIT_SAMPLE round=warm key=active|-|- count=5
+PERF02_WAIT_SAMPLE round=warm key=idle in transaction|-|- count=1
+PERF02_WAIT max_connections=100
+FIN_C6_PERF02_WAIT COMPLETE
