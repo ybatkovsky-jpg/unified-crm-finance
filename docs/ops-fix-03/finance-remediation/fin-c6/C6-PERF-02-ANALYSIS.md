@@ -1,0 +1,35 @@
+# C6-PERF-02 — анализ P2028/5s transaction timeout и план controlled load testing (OPEN production gate)
+
+**Статус:** OPEN, production-blocking условие FIN-C.6.4. Продукт не менялся. Это диагностический план/регистрация, не закрытие дефекта. Простое увеличение таймаута не считается исправлением.
+
+## Наблюдение (evidence c6-4-review)
+
+- Canonical attempt1 `pass=12 fail=2 total=14`: `fin-a-lock-matrix-db-verify` LOCK-05 и `fin-r01-revenue-recognition-db-verify` R01-03/04/05 упали с Prisma `P2028 Transaction already closed`: `timeout for interactive transaction was 5000 ms`, прошло `5537 ms` (settle performer liability) и `7866 ms` (подписание акта, запрос `costEvent.findMany` в `finance-cost.ts:284` внутри sign tx).
+- Attempt2/3 canonical 14/14 PASS; тайминги подросли (некоторые scripts 35–91с), что указывает на влияние нагрузки хоста. Логи всех попыток сохранены, не переписывались.
+- Не установлено, что именно доминирует: ожидание блокировок (U0/F3/domain row locks) vs длительность SQL/CPU/соединения. P2028 возник внутри финансовых транзакций; ошибку нельзя игнорировать/ретраить вслепую.
+
+## Код-факты на базе product9dfb5768
+
+- Множество финансовых сервисов использует `prisma.$transaction(async tx => …, { isolationLevel:'ReadCommitted' })` без явного `timeout`/`maxWait`: Prisma default interactive timeout=5000ms (напр. `acceptance-act.sign`, `finance-liability.settlePerformerLiability`, `finance-cost`/`finance-recognition` write paths, `finance-credits` refund paths).
+- Явные таймауты есть у части чтений/операций: reconciliation 30000ms; receivable-period-read 15000ms; project-payments calculate RR15000ms; WIP outflow 20000/15000; purchase receipt 20000/10000; production-reservation 20000. То есть 5s — не единая согласованная политика.
+- Все финансовые write обычно начинают `lockFreshActorForUpdate`: `lockUserAdministration` = `pg_advisory_xact_lock(hashtext('crm-user-administration'))` — **единый глобальный exclusive U0**; затем `lockFinancialWriter` shared F3 (`pg_advisory_xact_lock_shared(19261216,45)`); затем domain row locks. При конкуренции разных проектов все писатели ждут один U0; при медленном holder`е` очередь может превышать 5s.
+- `settlePerformerLiabilityInTx` и `acceptanceActs.sign` выполняют несколько последовательных запросов/блокировок/lock waits в одной интерактивной tx; timeout отсчитывается от начала транзакции, включая время ожидания lock/connection и всю работу. Prisma P2028 может возникнуть уже после получения части lock/записей; PostgreSQL rollback должен снять частичные изменения, но клиент получает ошибку без автоматического replay.
+- Команды/идемпотентность существуют (`FinancialCommand`, `requestHash/resultJson`), но не доказана безопасность автоматического retry после P2028 (rollback vs commit uncertainty; especially if error occurs near COMMIT).
+
+## План controlled load testing / диагностики (до любых изменений кода)
+
+1. **Стенд:** изолированная disposable PostgreSQL 116, отдельный Next/server/worker процесс, фиксированные CPU/память/connection pool; seed репрезентативного проекта/операций; мониторинг `pg_stat_activity` (wait_event_type/lock/query, xact_start, state), `pg_locks`, логи Prisma, application latency trace/id; никаких production данных.
+2. **Профили нагрузки:** (a) параллельные sign/акта одного/разных проектов; (b) performer settlements на одну/разные liabilities; (c) receipts/refunds/OFFSET/WIP одновременно; (d) смешанный canonical-like поток; N=2/4/8/16/32, длительность/burst; повторять на разных host load; фиксировать P50/P95/P99 latency, timeout/rollback/ошибки.
+3. **Разложение времени:** для каждой tx измерять queue/wait на U0, F3, domain lock, SQL execution, connection acquisition; отделить lock wait от CPU/SQL/сети. Проверить default timeout=5s vs explicit maxWait/timeout; убедиться, какие именно запросы/ожидания съедают бюджет.
+4. **Корректность при P2028:** инжектировать таймаут/остановку на разных стадиях (до lock, после lock, после части writes, near COMMIT); проверить rollback всех регистров/command/outbox/audit, отсутствие IN_PROGRESS zombie; после P2028 повторить тот же idempotencyKey/actor/payload: ожидается safe outcome (same ids if committed; single execution if rolled back), changed payload 409, no duplicate. Не полагаться на «повторить всю команду» без проверки.
+5. **Выбор remediation (после данных):** варианты — (i) явная согласованная политика per-command timeout/maxWait (только после измерения, не blanket), (ii) уменьшить время удержания U0/глобальной блокировки (например, отдельные lock scope для финансов/независимых проектов) — архитектурное изменение с regression, (iii) оптимизировать/разбить тяжёлые sign tx/запросы, connection pool sizing/prewarm; (iv) безопасный idempotent retry policy только для установленных rollback-safe ошибок с jitter/лимитом; (v) monitoring/timeout error mapping. Не выбирать без load evidence.
+6. **Acceptance C6-PERF-02:** controlled load с заданными N/duration → 0 P2028/P2029/timeout failures; либо явный bounded failure с rollback/retry-safe поведением и SLA; все финансовые инварианты/снимки после ошибок корректны; повтор same key безопасен; latency budget согласован; canonical/RT/lifecycle проходят на фоне controlled нагрузки; отчёт с raw logs/metrics и решением Веры. До этого production gate остаётся OPEN.
+
+## Что не делать
+
+Не увеличивать 5000ms «на глаз»/не ослаблять тесты; не маскировать повторными PASS; не менять U0/lock order/retry без отдельного архитектурного GO; не запускать против production/общих БД.
+
+## Связь
+
+- Evidence попытки: `c6-4-review/canonical-attempt1-12of14-transaction-timeout.log`, `attempt1-summary.json`.
+- Смежные открытые: C6-SEC-01/02/03, SEC-102-02B, S3 file tracing; FIN-D.1 policy awaiting owner, D.2 HOLD.
