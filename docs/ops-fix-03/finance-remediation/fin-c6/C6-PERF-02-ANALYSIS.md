@@ -33,3 +33,10 @@
 
 - Evidence попытки: `c6-4-review/canonical-attempt1-12of14-transaction-timeout.log`, `attempt1-summary.json`.
 - Смежные открытые: C6-SEC-01/02/03, SEC-102-02B, S3 file tracing; FIN-D.1 policy awaiting owner, D.2 HOLD.
+
+## Первый controlled diagnostic (fresh116 realPG, tests-only; no product change)
+
+Runtime `052444ef9700ddc989d848836b1024fbc3041399`; лог `c6-perf02-review/u0-wait-diagnostic.log`; скрипт `apps/web/scripts/fin-c6-perf02-u0-wait-diagnostic.ts`.
+- Контроль: holder удерживает U0 advisory lock 3s (`pg_sleep`), waiter в второй независимой interactive transaction вызывает `lockFreshActorForUpdate` с default timeout → успешно через **2804 ms** (в пределах 5s).
+- Эксперимент: holder удерживает U0 5.5s, waiter — та же fresh-actor transaction без иной работы → **P2028** `Transaction already closed` примерно через **5261 ms**; lock wait сам по себе исчерпал default 5000ms budget.
+- Вывод: глобальный U0 lock wait **достаточен** для P2028 в финансовых tx с default timeout; это подтверждает один из механизмов наблюдённых canonical сбоев (не доказывает единственную причину всех P2028). Это диагностика, не исправление: C6-PERF-02 остаётся OPEN; нужны controlled multi-profile load test, измерение wait/SQL, rollback/retry safety и выбор remediation (per-command policy, scope U0, оптимизация tx/connection, safe retry) с отдельным GO/приёмкой. Product не менялся.
