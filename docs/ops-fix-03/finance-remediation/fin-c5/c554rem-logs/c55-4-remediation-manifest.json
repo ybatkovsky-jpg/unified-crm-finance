@@ -1,0 +1,52 @@
+{
+  "stage": "FIN-C.5.5.4 remediation C554-R01..R04 (+RT01-RT07) — submitted to Vera, verdict pending",
+  "generatedAt": "2026-12-25T14:10:00+10:00",
+  "runtimeBranch": "wip/fin-b4-consumption-returns",
+  "runtimeHead": "fe6c7bae8b22def48c5bd510576c1a204e146faa",
+  "productCommit": "d212cb80897079089c586e6b7b96f05582dc909e",
+  "previousProductCommit": "c3f4b4f6b7ed7907c037dd50fc0fdca0069b02c5",
+  "previousRuntimeHead": "2aef849c449c39fefa52093ce2cad34b62b8b80c",
+  "previousEvidenceSha": "5abd6d393ec029762e84b1297473891862691af4",
+  "evidenceBranch": "acceptance/opsfix-03g-evidence",
+  "migrations110to114Untouched": true,
+  "newMigration": "20261225060000_finance_supplier_refund_date_guard",
+  "migrationsTotal": 115,
+  "nextReleaseMigrationNumber": 116,
+  "productFilesChanged": [
+    "apps/web/src/lib/db/finance-supplier-credits.ts",
+    "apps/web/prisma/migrations/20261225060000_finance_supplier_refund_date_guard/migration.sql"
+  ],
+  "testFiles": [
+    "apps/web/scripts/fin-c55-supplier-refund-remediation-db-verify.ts",
+    "apps/web/scripts/fin-c55-upgrade-114-115-verify.ts",
+    "apps/web/scripts/fin-c55-supplier-refund-db-verify.ts",
+    "apps/web/scripts/fin-c55-supplier-refund-http-smoke.ts",
+    "apps/web/scripts/fin-c55-upgrade-113-114-verify.ts",
+    "apps/web/scripts/fin-b3-wip-db-verify.ts"
+  ],
+  "checks": {
+    "remediationDbMatrix": { "result": "PASS", "log": "remediation-db.log", "migrateLog": "remediation-db-migrate.log", "ids": ["RT01A","RT01B","RT02A","RT02B","RT03","RT04","RT04b","RT05","RT06"] },
+    "supplierRefundMainRerun": { "result": "PASS", "log": "supplier-refund-db.log", "ids": ["D01–D05","RT07 repeat"] },
+    "supplierRefundHttp": { "result": "PASS", "log": "supplier-refund-http.log" },
+    "upgrade114to115": { "result": "PASS", "logs": ["upgrade114-before.log","upgrade114-before.json","upgrade114-seed.log","upgrade114-deploy114.log","upgrade114-deploy115.log","upgrade114-after.log"] },
+    "regressionC53Db": { "result": "PASS", "log": "regression-c53-db.log" },
+    "regressionC552Db": { "result": "PASS", "log": "regression-c552-db.log" },
+    "regressionC54Db": { "result": "PASS", "log": "regression-c54-db.log" },
+    "regressionC54RtDb": { "result": "PASS", "log": "regression-c54-rt-db.log" },
+    "regressionC553Db": { "result": "PASS", "log": "regression-c553-db.log" },
+    "regressionC553RemediationDb": { "result": "PASS", "log": "regression-c553-remediation-db.log" },
+    "regressionC53Http": { "result": "PASS", "log": "regression-c53-http.log" },
+    "regressionC552Http": { "result": "PASS", "log": "regression-c552-http.log" },
+    "regressionC54Http": { "result": "PASS", "log": "regression-c54-http.log" },
+    "regressionC54RtHttp": { "result": "PASS", "log": "regression-c54-rt-http.log" },
+    "regressionC553Http": { "result": "PASS", "log": "regression-c553-http.log" },
+    "tsc": { "exit": 0, "log": "final-tsc.log" },
+    "vitest": { "exit": 0, "testsPassed": 1728, "testsSkipped": 10, "filesPassed": 145, "filesSkipped": 7, "log": "final-vitest.log" },
+    "nextBuild": { "exit": 0, "log": "final-build.log" },
+    "canonicalFinB6": { "exit": 0, "passed": 14, "failed": 0, "total": 14, "summary": "fin-b6/fin-b6-summary.json", "runLog": "final-fin-b6-run.log", "note": "run on runtime HEAD f81b2c65 (product d212cb80); after test-only fe6c7bae product unchanged and tsc exit0" }
+  },
+  "observations": {
+    "C55-OBS-01": "OPEN — designer-bonus auto-earn instability; first C5.5.4 canonical run 13/14 BONUS-00b; single rerun 18/18; full rerun 14/14; remediation-HEAD canonical 14/14 first run; diagnosis mandatory in C5.5.6, do not treat retry as fix"
+  },
+  "hold": ["FIN-C.5.5.4 remediation verdict pending Vera", "C5.5.5-C5.5.6 HOLD", "migration116 RELEASE/ProjectPaymentRefund HOLD", "FIN-C.6 HOLD", "main/merge/deploy/production untouched", "SEC-102-02B mandatory pre-production gate"]
+}

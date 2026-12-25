@@ -1,0 +1,25 @@
+FIN_C55SR START c55sr-1225-135650 today=2026-12-25
+C55SR_RT01A_START
+C55SR_RT01A_CONCURRENT_TWO_REFUNDS_FIRST_QUEUED_WINS_SECOND_REJECTED_REMAIN10K_PASS
+C55SR_RT01B_START
+C55SR_RT01B_CONCURRENT_TWO_REFUNDS_FIRST_QUEUED_WINS_SECOND_REJECTED_REMAIN10K_PASS
+C55SR_RT02A_START
+C55SR_RT02A_CONCURRENT_REFUND_VS_OFFSET_FIRST_QUEUED_REFUND_WINS_REMAIN10K_PASS
+C55SR_RT02B_START
+C55SR_RT02B_CONCURRENT_REFUND_VS_OFFSET_FIRST_QUEUED_OFFSET_WINS_REMAIN10K_PASS
+C55SR_RT03_FUTURE_NONEXISTENT_DATE_REJECTED_STRICT_CALENDAR_NO_NORMALIZATION_PASS
+C55SR_RT04_UTC10_MONTH_BOUNDARY_BUSINESS_DATE_PERIOD_PASS date=2026-11-30 period=2026-11
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-supplier-credits.ts:182:28
+
+  179 if (!category) throw new ConflictError('Не настроена активная доходная категория «Возврат от поставщика».')
+  180 const transactionId = randomUUID(), docId = randomUUID(), movementId = randomUUID()
+  181 const remaining = credit.remainingKopecks - BigInt(amount)
+→ 182 await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-11", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C55SR_RT04B_HISTORICAL_DATE_CLOSED_PERIOD_ROLLBACK_REOPEN_PASS
+C55SR_RT05_DIRECT_DML_WRONG_RESULT_DATE_DENIED_PASS
+C55SR_RT06_FULL_REMAINING_REFUND_CLOSED_REPLAY_NEW_KEY_DENIED_HISTORY_PRESERVED_PASS
+FIN_C55SR_DB PASS

@@ -1,0 +1,365 @@
+▲ Next.js 16.5.1 (Turbopack)
+- Environments: .env
+✓ Running next.config.ts took 2.4s
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 79s
+  Running TypeScript ...
+  Finished TypeScript in 26.0s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/76) ...
+  Generating static pages using 3 workers (19/76) 
+  Generating static pages using 3 workers (38/76) 
+  Generating static pages using 3 workers (57/76) 
+✓ Generating static pages using 3 workers (76/76) in 1073ms
+Turbopack build encountered 3 warnings:
+./src/lib/storage/s3.ts:62:8
+Warning: Dynamic filesystem access causes tracing of the whole project
+  [90m60 |[0m [36mfunction[0m getLocalDir(): string {
+  [90m61 |[0m   [36mconst[0m dir = path.resolve(process.env.[33mSTORAGE_LOCAL_DIR[0m || [32m'.local-uploads'[0m);
+[33m[1m>[0m [90m62 |[0m   [36mif[0m (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: [36mtrue[0m });
+  [90m   |[0m        [33m[1m^^^^^^^^^^^^^^^^^^[0m
+  [90m63 |[0m   [36mreturn[0m dir;
+  [90m64 |[0m }
+  [90m65 |[0m
+
+Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+This can slow down deployments or lead to failures when size limits are exceeded.
+To resolve this, you can
+- make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+- only use them in development, or
+- opt out by adding an ignore comment to the highlighted call: fs.existsSync(/*turbopackIgnore: true*/ ...), or
+- remove them.
+
+Import trace:
+  App Route:
+    ./src/lib/storage/s3.ts
+    ./src/app/api/settings/brand/image/route.ts
+
+
+./src/lib/storage/s3.ts:68:14
+Warning: Dynamic filesystem access causes tracing of the whole project
+  [90m66 |[0m [36mfunction[0m localPath(storageKey: string): string {
+  [90m67 |[0m   [36mif[0m(!validStorageKey(storageKey))[36mthrow[0m [36mnew[0m [33mError[0m([32m'Invalid storage key'[0m);
+[33m[1m>[0m [90m68 |[0m   [36mconst[0m root=fs.realpathSync(getLocalDir());
+  [90m   |[0m              [33m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+  [90m69 |[0m   [36mlet[0m current=root;
+  [90m70 |[0m   [36mfor[0m([36mconst[0m segment [36mof[0m storageKey.split([32m'/'[0m)){
+  [90m71 |[0m     current=path.join(current,segment);
+
+Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+This can slow down deployments or lead to failures when size limits are exceeded.
+To resolve this, you can
+- make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+- only use them in development, or
+- opt out by adding an ignore comment to the highlighted call: fs.realpathSync(/*turbopackIgnore: true*/ ...), or
+- remove them.
+
+Import trace:
+  App Route:
+    ./src/lib/storage/s3.ts
+    ./src/app/api/settings/brand/image/route.ts
+
+
+./src/lib/storage/s3.ts:61:15
+Warning: Dynamic filesystem access causes tracing of the whole project
+  [90m59 |[0m [90m// ── Local filesystem helpers ─────────────────────────────────────────────[0m
+  [90m60 |[0m [36mfunction[0m getLocalDir(): string {
+[33m[1m>[0m [90m61 |[0m   [36mconst[0m dir = path.resolve(process.env.[33mSTORAGE_LOCAL_DIR[0m || [32m'.local-uploads'[0m);
+  [90m   |[0m               [33m[1m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+  [90m62 |[0m   [36mif[0m (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: [36mtrue[0m });
+  [90m63 |[0m   [36mreturn[0m dir;
+  [90m64 |[0m }
+
+Static analysis determined that this filesystem access causes the whole project to be traced and included in the output.
+This is usually unintentional and leads to all source files (including the public folder) to be deployed as part of the server code.
+This can slow down deployments or lead to failures when size limits are exceeded.
+To resolve this, you can
+- make sure the path is statically scoped to some subfolder, for example path.join(process.cwd(), 'data', bar), or
+- only use them in development, or
+- opt out by adding an ignore comment to the highlighted call: path.resolve(/*turbopackIgnore: true*/ ...), or
+- remove them.
+
+Import trace:
+  App Route:
+    ./src/lib/storage/s3.ts
+    ./src/app/api/settings/brand/image/route.ts
+
+
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /accounting
+├ ƒ /accounting/articles
+├ ƒ /accounting/cashflow
+├ ƒ /accounting/periods
+├ ƒ /accounting/plan-fact
+├ ƒ /accounting/pnl
+├ ƒ /analytics
+├ ƒ /analytics/funnel
+├ ƒ /analytics/margin
+├ ƒ /analytics/procurement
+├ ƒ /analytics/team
+├ ƒ /api/acceptance-acts/[id]
+├ ƒ /api/acceptance-acts/[id]/sign
+├ ƒ /api/accounting/cashflow
+├ ƒ /api/accounting/periods
+├ ƒ /api/accounting/periods/[id]/reopen
+├ ƒ /api/accounting/periods/close
+├ ƒ /api/accounting/plan-fact
+├ ƒ /api/accounting/pnl
+├ ƒ /api/analytics/budget-vs-actual
+├ ƒ /api/analytics/cashflow
+├ ƒ /api/analytics/funnel
+├ ƒ /api/analytics/margin
+├ ƒ /api/analytics/procurement-metrics
+├ ƒ /api/analytics/team-performance
+├ ƒ /api/analytics/transactions-summary
+├ ƒ /api/approvals
+├ ƒ /api/approvals/[id]
+├ ƒ /api/approvals/[id]/decide
+├ ƒ /api/approvals/[id]/revoke
+├ ƒ /api/auth/login
+├ ƒ /api/auth/logout
+├ ƒ /api/auth/me
+├ ƒ /api/bom
+├ ƒ /api/bom/[id]
+├ ƒ /api/bom/[id]/items
+├ ƒ /api/bom/[id]/lock
+├ ƒ /api/bom/[id]/unlock
+├ ƒ /api/bom/coverage-map
+├ ƒ /api/bom/items/[id]
+├ ƒ /api/budgets
+├ ƒ /api/budgets/[id]
+├ ƒ /api/cashflow-payments
+├ ƒ /api/cashflow-payments/[id]
+├ ƒ /api/categories
+├ ƒ /api/categories/[id]
+├ ƒ /api/change-orders/[id]
+├ ƒ /api/contacts
+├ ƒ /api/contacts/[id]
+├ ƒ /api/contacts/[id]/interactions
+├ ƒ /api/contracts
+├ ƒ /api/contracts/[id]
+├ ƒ /api/contracts/[id]/documents/package
+├ ƒ /api/contracts/[id]/documents/sale-contract
+├ ƒ /api/contracts/[id]/signers
+├ ƒ /api/contracts/[id]/versions
+├ ƒ /api/counterparties
+├ ƒ /api/counterparties/[id]
+├ ƒ /api/deals
+├ ƒ /api/deals/[id]
+├ ƒ /api/deals/[id]/attachments
+├ ƒ /api/deals/[id]/attachments/[attachmentId]
+├ ƒ /api/deals/[id]/comments
+├ ƒ /api/deals/[id]/contacts
+├ ƒ /api/deals/[id]/convert
+├ ƒ /api/deals/[id]/convert-to-project
+├ ƒ /api/deals/[id]/create-project
+├ ƒ /api/deals/[id]/move
+├ ƒ /api/deals/[id]/offers
+├ ƒ /api/deals/[id]/workflow
+├ ƒ /api/deliveries
+├ ƒ /api/deliveries/[id]
+├ ƒ /api/deliveries/[id]/status
+├ ƒ /api/designer-bonuses/[id]/earn
+├ ƒ /api/designer-bonuses/[id]/mark-paid
+├ ƒ /api/files
+├ ƒ /api/files/[id]
+├ ƒ /api/files/download
+├ ƒ /api/finance-credits/[id]/offset
+├ ƒ /api/finance-credits/[id]/offset-invoice
+├ ƒ /api/finance-credits/[id]/refund
+├ ƒ /api/finance-supplier-advances
+├ ƒ /api/finance-supplier-credits/[id]/refund
+├ ƒ /api/finance/bank-transactions/[id]/confirm
+├ ƒ /api/finance/cost-events/[id]/reverse
+├ ƒ /api/finance/debts
+├ ƒ /api/finance/designer-debt
+├ ƒ /api/finance/outbox/drain
+├ ƒ /api/finance/performer-liabilities/[id]/settle
+├ ƒ /api/finance/revenue-recognitions/[id]/reverse
+├ ƒ /api/finance/statements
+├ ƒ /api/finance/statements/[id]
+├ ƒ /api/finance/statements/[id]/match
+├ ƒ /api/finance/statements/import
+├ ƒ /api/finance/summary
+├ ƒ /api/health
+├ ƒ /api/installations/[id]
+├ ƒ /api/installations/[id]/status
+├ ƒ /api/integrations/google
+├ ƒ /api/integrations/google/callback
+├ ƒ /api/integrations/google/connect
+├ ƒ /api/interactions
+├ ƒ /api/interactions/[id]
+├ ƒ /api/invoices
+├ ƒ /api/invoices/[id]
+├ ƒ /api/invoices/[id]/approve
+├ ƒ /api/invoices/[id]/items
+├ ƒ /api/invoices/[id]/pay
+├ ƒ /api/invoices/[id]/recompute
+├ ƒ /api/invoices/[id]/reopen
+├ ƒ /api/invoices/[id]/status
+├ ƒ /api/invoices/items/[id]
+├ ƒ /api/invoices/items/[id]/match
+├ ƒ /api/invoices/items/[id]/unmatch
+├ ƒ /api/lead-sources
+├ ƒ /api/learning
+├ ƒ /api/notifications
+├ ƒ /api/notifications/[id]
+├ ƒ /api/offers/[id]
+├ ƒ /api/org/assignments
+├ ƒ /api/org/assignments/[id]
+├ ƒ /api/org/departments
+├ ƒ /api/org/departments/[id]
+├ ƒ /api/org/duties
+├ ƒ /api/org/functions
+├ ƒ /api/org/functions/[id]
+├ ƒ /api/org/graph-runs
+├ ƒ /api/org/graph-triggers
+├ ƒ /api/org/installation-kpi
+├ ƒ /api/org/management-report
+├ ƒ /api/org/process-graphs
+├ ƒ /api/org/processes
+├ ƒ /api/org/projects
+├ ƒ /api/org/projects/[id]/collaboration
+├ ƒ /api/org/tasks
+├ ƒ /api/org/tasks/reassign
+├ ƒ /api/org/templates
+├ ƒ /api/org/templates/[id]
+├ ƒ /api/org/templates/forecast
+├ ƒ /api/org/templates/import
+├ ƒ /api/org/templates/preview
+├ ƒ /api/org/week-plans
+├ ƒ /api/pipelines
+├ ƒ /api/pipelines/[id]
+├ ƒ /api/productions/[id]
+├ ƒ /api/productions/[id]/allocation
+├ ƒ /api/productions/[id]/cancel
+├ ƒ /api/productions/[id]/mail
+├ ƒ /api/productions/[id]/readiness
+├ ƒ /api/productions/[id]/reserve
+├ ƒ /api/productions/[id]/stages
+├ ƒ /api/productions/[id]/wip-outflows
+├ ƒ /api/productions/mail/attachments/[id]
+├ ƒ /api/project-payments/[id]
+├ ƒ /api/project-payments/[id]/record
+├ ƒ /api/projects
+├ ƒ /api/projects/[id]
+├ ƒ /api/projects/[id]/acceptance-act
+├ ƒ /api/projects/[id]/acceptance-acts
+├ ƒ /api/projects/[id]/change-orders
+├ ƒ /api/projects/[id]/closure-readiness
+├ ƒ /api/projects/[id]/complete
+├ ƒ /api/projects/[id]/designer-bonus
+├ ƒ /api/projects/[id]/finance/allocations
+├ ƒ /api/projects/[id]/finance/cost-events
+├ ƒ /api/projects/[id]/finance/cost-recognitions
+├ ƒ /api/projects/[id]/finance/obligations
+├ ƒ /api/projects/[id]/finance/performer-liabilities
+├ ƒ /api/projects/[id]/finance/receivable-position
+├ ƒ /api/projects/[id]/finance/result
+├ ƒ /api/projects/[id]/finance/revenue-recognitions
+├ ƒ /api/projects/[id]/finances
+├ ƒ /api/projects/[id]/history
+├ ƒ /api/projects/[id]/installations
+├ ƒ /api/projects/[id]/payments
+├ ƒ /api/projects/[id]/payments/coverage
+├ ƒ /api/projects/[id]/productions
+├ ƒ /api/projects/[id]/stages/[stageId]
+├ ƒ /api/purchase-requests
+├ ƒ /api/purchase-requests/[id]
+├ ƒ /api/purchase-requests/[id]/generate-email
+├ ƒ /api/purchase-requests/[id]/items
+├ ƒ /api/purchase-requests/[id]/resend
+├ ƒ /api/purchase-requests/[id]/send
+├ ƒ /api/purchase-requests/[id]/status
+├ ƒ /api/purchase-requests/demand
+├ ƒ /api/purchase-requests/group
+├ ƒ /api/purchase-requests/items/[id]
+├ ƒ /api/purchase-requests/items/[id]/receive
+├ ƒ /api/purchase-requests/items/[id]/reservation
+├ ƒ /api/search
+├ ƒ /api/search/entities
+├ ƒ /api/settings/brand
+├ ƒ /api/settings/brand/image
+├ ƒ /api/stages/[id]
+├ ƒ /api/tasks
+├ ƒ /api/tasks/[id]
+├ ƒ /api/tasks/[id]/control
+├ ƒ /api/tasks/[id]/recreate
+├ ƒ /api/tasks/[id]/reschedule
+├ ƒ /api/tasks/conflicts
+├ ƒ /api/transactions
+├ ƒ /api/transactions/[id]
+├ ƒ /api/users
+├ ƒ /api/users/[id]
+├ ƒ /api/users/list
+├ ƒ /api/warehouse
+├ ƒ /api/warehouse/[id]
+├ ƒ /api/warehouse/[id]/transactions
+├ ƒ /api/webhooks
+├ ƒ /api/webhooks/[id]
+├ ƒ /calendar
+├ ƒ /calendar/sync
+├ ƒ /contracts
+├ ƒ /contracts/[id]
+├ ƒ /crm/contacts
+├ ƒ /crm/contacts/[id]
+├ ƒ /deals
+├ ƒ /deals/[id]
+├ ƒ /finance
+├ ƒ /finance/categories
+├ ƒ /finance/categories/[id]
+├ ƒ /finance/debts
+├ ƒ /finance/payments
+├ ƒ /finance/statements
+├ ƒ /finance/transactions
+├ ƒ /finance/transactions/[id]
+├ ƒ /learning
+├ ƒ /login
+├ ƒ /offers/[id]
+├ ƒ /org/board
+├ ƒ /org/duties
+├ ƒ /org/kpi
+├ ƒ /org/processes
+├ ƒ /org/processes/graph
+├ ƒ /org/processes/runs
+├ ƒ /org/processes/triggers
+├ ƒ /org/projects
+├ ƒ /org/reports
+├ ƒ /org/structure
+├ ƒ /org/templates
+├ ƒ /org/week-plans
+├ ƒ /privacy
+├ ƒ /procurement
+├ ƒ /procurement/approvals
+├ ƒ /procurement/approvals/[id]
+├ ƒ /procurement/counterparties
+├ ƒ /procurement/counterparties/[id]
+├ ƒ /procurement/deliveries
+├ ƒ /procurement/deliveries/[id]
+├ ƒ /procurement/invoices
+├ ƒ /procurement/invoices/[id]
+├ ƒ /procurement/purchase-requests
+├ ƒ /procurement/purchase-requests/[id]
+├ ƒ /procurement/warehouse
+├ ƒ /procurement/warehouse/[id]
+├ ƒ /projects
+├ ƒ /projects/[id]
+├ ƒ /settings
+├ ƒ /settings/general
+├ ƒ /settings/users
+├ ƒ /tasks
+├ ƒ /tasks/all
+└ ƒ /tasks/overdue
+
+
+ƒ Proxy (Middleware)
+
+ƒ  (Dynamic)  server-rendered on demand
+

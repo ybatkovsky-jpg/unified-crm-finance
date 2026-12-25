@@ -1,6 +1,8 @@
 # FIN-C.5.5.4 — возврат неиспользованного аванса поставщиком
 
-**Статус:** реализовано, проверено, передано Вере; самостоятельный PASS/CLOSED не заявляется. **C5.5.5–C5.5.6, FIN-C.6, main/merge/deploy/production — HOLD.**
+> **Обновление:** первая подача получила CONDITIONAL HOLD Веры (C554-R01…R04); remediation и migration115 описаны в [C5-5-4-REMEDIATION.md](C5-5-4-REMEDIATION.md) (product `d212cb80…`, runtime HEAD `fe6c7bae…`). Также зарегистрирован C55-OBS-01 — [C55-OBS-01-DESIGNER-BONUS-INSTABILITY.md](C55-OBS-01-DESIGNER-BONUS-INSTABILITY.md). Этот документ фиксирует первую подачу (product `c3f4b4f6…`).
+
+**Статус:** первая подача реализована и проверена; Вера: CONDITIONAL HOLD (C554-R01…R04). **C5.5.5–C5.5.6, FIN-C.6, main/merge/deploy/production — HOLD.**
 
 ## SHA и миграции
 
