@@ -69,5 +69,7 @@ describe('FIN-C.6.2 reconciliation core', () => {
     const bad = finding({ code: 'INV-09', status: 'PASS', severity: 'HIGH', expected: 1n, actual: 1n, integrityUnverified: true })
     expect(() => assertNoUnverifiedPass([bad])).toThrow(/Unverified integrity/)
     expect(() => assertNoUnverifiedPass([finding({ code: 'INV-09', status: 'HISTORICAL_LIMITATION', severity: 'HIGH', expected: 1n, actual: 1n, integrityUnverified: true })])).not.toThrow()
+    expect(() => assertNoUnverifiedPass([finding({ code: 'INV-02', status: 'PASS', severity: 'INFO', expected: 1n, actual: 2n })])).toThrow(/Mismatch/)
+    expect(() => assertNoUnverifiedPass([finding({ code: 'INV-02', status: 'PASS', severity: 'INFO', expected: null, actual: null })])).toThrow(/Mismatch/)
   })
 })

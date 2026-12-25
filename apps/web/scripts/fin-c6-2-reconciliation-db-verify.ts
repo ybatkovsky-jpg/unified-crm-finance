@@ -8,6 +8,7 @@ import { financeRecognition } from '@/lib/db/finance-recognition'
 import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
 import { financeCredits } from '@/lib/db/finance-credits'
 import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
+import { financeCost } from '@/lib/db/finance-cost'
 import { assertNoUnverifiedPass } from '@/lib/finance/reconciliation'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 
@@ -43,6 +44,11 @@ async function main() {
   const ob = await financeRecognition.createObligation(id, { code: `C6-OB-${RUN}`.slice(0, 100), amountKopecks: '60000000' }, actor)
   await financeRecognition.createAllocation(id, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '60000000' }, actor)
   await acceptanceActs.sign(act.data.id, {}, actor)
+  // RT01/RT02: independent COGS row in the previous calendar month; revenue is in the current month.
+  const alloc = await root.acceptanceAllocation.findFirstOrThrow({ where: { acceptanceActId: act.data.id } })
+  const nowV = vladivostokBusinessPeriod(now).businessDate
+  const prevDate = new Date(Date.UTC(nowV.getUTCFullYear(), nowV.getUTCMonth() - 1, 15)).toISOString().slice(0, 10)
+  await financeCost.recordCost(id, key('cost-previous-month'), { allocationId: alloc.id, costClass: 'OTHER_APPROVED', sourceType: 'OTHER_APPROVED', sourceId: `${RUN}-cost-prev`, amountKopecks: '6000000', businessDate: prevDate }, actor)
   const warehouseItemId = `${RUN}-item`
   await root.warehouseItem.create({ data: { id: warehouseItemId, name: 'C6 item', article: RUN.slice(0, 40), quantity: 100, reservedQty: 0, availableQty: 100, updatedAt: now } })
   await root.$transaction(tx => initializeInventoryValuation(tx as any, { warehouseItemId, actorId: adminId, entryKey: `${RUN}-opening-0001`, quantityMicros: 100_000_000n, valueKopecks: 5_000_000n }))
