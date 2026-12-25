@@ -41,7 +41,7 @@ async function main() {
   const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
   )
-  assert(migrationCount[0].count === 110, 'fresh migration count is 110')
+  assert(migrationCount[0].count === 111, 'fresh migration count is 111')
   const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
   )

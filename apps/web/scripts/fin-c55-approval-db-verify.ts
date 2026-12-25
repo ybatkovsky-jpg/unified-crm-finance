@@ -56,8 +56,11 @@ async function main() {
   // A01 — create pending approval, exact binding/fingerprint, validation and role denial.
   const a1 = await requestApproval(projA, supplierA, 50000, 'C55 A01 advance')
   assert(a1.status === 'pending' && a1.type === 'supplier_advance' && a1.entityId === projA && a1.projectId === projA && a1.counterpartyId === supplierA && a1.requestedBy === accId, 'A01 pending approval binding ids')
-  const expectedA1 = approvalBindingFingerprint(supplierAdvanceBinding({ projectId: projA, counterpartyId: supplierA, amountKopecks: 5_000_000, paymentRevision: 0, description: 'C55 A01 advance' }))
-  assert(Math.round(Number(a1.amount) * 100) === 5_000_000 && a1.paymentFingerprint === expectedA1 && (a1.binding as any).kind === 'supplier_advance' && (a1.binding as any).amountKopecks === 5_000_000 && (a1.binding as any).paymentRevision === 0 && (a1.binding as any).description === 'C55 A01 advance', 'A01 binding/fingerprint exact')
+  const expectedA1 = approvalBindingFingerprint(supplierAdvanceBinding({
+    projectId: projA, counterpartyId: supplierA, amountKopecks: 5_000_000, paymentRevision: 0, description: 'C55 A01 advance',
+    supplier: { name: 'C55 supplierA', inn: null, kpp: null, bankName: null, bankAccount: null, korAccount: null, bik: null },
+  }))
+  assert(Math.round(Number(a1.amount) * 100) === 5_000_000 && a1.paymentFingerprint === expectedA1 && (a1.binding as any).kind === 'supplier_advance' && (a1.binding as any).amountKopecks === 5_000_000 && (a1.binding as any).paymentRevision === 0 && (a1.binding as any).description === 'C55 A01 advance' && (a1.binding as any).supplier?.name === 'C55 supplierA' && (a1.binding as any).supplier?.bankAccount === null, 'A01 binding/fingerprint exact with supplier requisites snapshot')
   let err = await caught(() => requestApproval(projA, supplierA, 50000, 'x', storeId))
   assert(err.length > 0, 'A01 storekeeper cannot request')
   err = await caught(() => requestApproval(projA, supplierA, 0, 'x'))
@@ -335,6 +338,94 @@ async function main() {
   const h7res2 = await financeSupplierCredits.createAdvance({ projectId: projA, counterpartyId: supplierA, amount: 1600, idempotencyKey: key('h07-second'), approvalId: h7b.id, description: 'C55 H07 advance' }, adminId)
   assert(h7res2.creditId !== h7res.creditId && await txCount(projA) === midCount + 1, 'H07 second independent same-value approval posts as new operation')
   console.log('C55_H07_REPLAY_VS_APPROVAL_REUSE_VS_INDEPENDENT_OPERATIONS_DISTINCT_PASS')
+
+  // ── C552-R01..R04 hardening (migration111) ──
+  const rtBase = await requestApproval(projA, supplierA, 1700, 'C55 RT hardening base')
+  assert(rtBase.binding && (rtBase.binding as any).supplier?.name === 'C55 supplierA', 'RT hardening base binding includes supplier snapshot')
+  const rtBound = JSON.parse(JSON.stringify(rtBase.binding)) as any
+
+  // RT01: missing amountKopecks in a raw-inserted approval binding is denied (no NULL-bypass).
+  const rtMissing = JSON.parse(JSON.stringify(rtBound)); delete rtMissing.amountKopecks
+  let rtErr = ''
+  try {
+    await root.$executeRawUnsafe(`INSERT INTO "ApprovalRequest" (id,type,"entityId",status,amount,"paymentFingerprint","requestedBy","projectId","counterpartyId",binding) VALUES ($1,'supplier_advance',$2,'pending',$3,'fp',$4,$2,$5,$6::jsonb)`, `${RUN}-rt01-bad`, projA, 1700, accId, supplierA, JSON.stringify(rtMissing))
+  } catch (e) { rtErr = errText(e) }
+  assert(rtErr.includes('APPROVAL_BINDING_INVALID') && await root.approvalRequest.count({ where: { id: `${RUN}-rt01-bad` } }) === 0, `RT01 missing amountKopecks binding denied (${rtErr.slice(-140)})`)
+  console.log('C55_RT01_BINDING_MISSING_AMOUNTKOPECKS_DENIED_PASS')
+
+  // RT02: forged supplier requisites with the same correct paymentRevision are denied at creation.
+  const rtForged = JSON.parse(JSON.stringify(rtBound)); rtForged.supplier.bankAccount = '40800000000000000000'; rtForged.supplier.name = 'C55 forged supplier'
+  rtErr = ''
+  try {
+    await root.$executeRawUnsafe(`INSERT INTO "ApprovalRequest" (id,type,"entityId",status,amount,"paymentFingerprint","requestedBy","projectId","counterpartyId",binding) VALUES ($1,'supplier_advance',$2,'pending',$3,'fp',$4,$2,$5,$6::jsonb)`, `${RUN}-rt02-bad`, projA, 1700, accId, supplierA, JSON.stringify(rtForged))
+  } catch (e) { rtErr = errText(e) }
+  assert(rtErr.includes('APPROVAL_BINDING_INVALID') && await root.approvalRequest.count({ where: { id: `${RUN}-rt02-bad` } }) === 0, `RT02 forged requisites with same paymentRevision denied (${rtErr.slice(-140)})`)
+  console.log('C55_RT02_BINDING_FORGED_REQUISITES_SAME_REVISION_DENIED_PASS')
+
+  // RT03: decidedBy filled while status stays pending is denied (field-combination check independent of transition).
+  rtErr = ''
+  try { await root.$executeRawUnsafe(`UPDATE "ApprovalRequest" SET "decidedBy"=$2, "decidedAt"=now() WHERE id=$1`, rtBase.id, dir1Id) } catch (e) { rtErr = errText(e) }
+  const rtAfter03 = await root.approvalRequest.findUniqueOrThrow({ where: { id: rtBase.id } })
+  assert(rtErr.includes('APPROVAL_STATUS_FIELDS') && rtAfter03.status === 'pending' && rtAfter03.decidedBy === null, `RT03 decidedBy on pending denied (${rtErr.slice(-140)})`)
+  console.log('C55_RT03_PENDING_WITH_DECIDEDBY_DENIED_PASS')
+
+  // RT04: TRUNCATE of protected financial approvals is denied.
+  let rtTrunc = ''
+  try { await root.$executeRawUnsafe('TRUNCATE "ApprovalRequest"') } catch (e) { rtTrunc = errText(e) }
+  assert(rtTrunc.includes('APPROVAL_TRUNCATE_FORBIDDEN') && await root.approvalRequest.count({ where: { id: rtBase.id } }) === 1, `RT04 TRUNCATE denied and row preserved (${rtTrunc.slice(-140)})`)
+  console.log('C55_RT04_TRUNCATE_PROTECTED_APPROVALS_DENIED_PASS')
+
+  // RT05: consumption after direct-DML revocation of the director role is denied both by service and by the DB trigger.
+  const rt5 = await approvedApproval(projA, supplierA, 1800, 'C55 RT05 advance', accId, dir2Id)
+  await root.$executeRawUnsafe(`DELETE FROM "UserRole" WHERE "userId"=$1 AND "roleId"=$2`, dir2Id, `${RUN}-role-director`)
+  const beforeRt5 = await txCount(projA)
+  rtErr = await caught(() => advance(projA, supplierA, 1800, rt5.id, 'C55 RT05 advance'))
+  assert(rtErr.length > 0 && await txCount(projA) === beforeRt5 && (await root.approvalRequest.findUniqueOrThrow({ where: { id: rt5.id } })).status === 'approved', 'RT05 service denied consumption after role revoked by direct DML')
+  const rt5cmd = await root.financialCommand.findFirstOrThrow({ where: { commandType: 'SUPPLIER_ADVANCE', status: 'POSTED' }, orderBy: { createdAt: 'desc' } })
+  rtErr = ''
+  try { await root.$executeRawUnsafe(`UPDATE "ApprovalRequest" SET status='consumed', "consumedAt"=now(), "consumedBy"=$2, "consumedCommandKey"=$3 WHERE id=$1`, rt5.id, adminId, rt5cmd.idempotencyKey) } catch (e) { rtErr = errText(e) }
+  assert(rtErr.includes('APPROVAL_DECIDER_INVALID') && (await root.approvalRequest.findUniqueOrThrow({ where: { id: rt5.id } })).status === 'approved', `RT05 DB trigger denies consumption with revoked director role (${rtErr.slice(-140)})`)
+  await root.userRole.create({ data: { userId: dir2Id, roleId: `${RUN}-role-director` } })
+  const rt5ok = await advance(projA, supplierA, 1800, rt5.id, 'C55 RT05 advance')
+  assert(rt5ok.creditId, 'RT05 after restoring role consumption succeeds')
+  console.log('C55_RT05_CONSUMPTION_AFTER_DIRECT_DML_ROLE_REVOCATION_DENIED_PASS')
+
+  // RT06: concurrent revocation + execution — execution is delayed on the approval row lock while the
+  // revocation tx deletes the role and commits; execution must then fail atomically (no cash/credit/consume).
+  const rt6 = await approvedApproval(projA, supplierA, 1900, 'C55 RT06 advance', accId, dir2Id)
+  const gate = new PrismaClient()
+  let lockedResolve!: () => void; const lockedP = new Promise<void>(r => { lockedResolve = r })
+  let release!: () => void; const releaseP = new Promise<void>(r => { release = r })
+  const revokeTx = gate.$transaction(async tx => {
+    await tx.$executeRawUnsafe(`DELETE FROM "UserRole" WHERE "userId"=$1 AND "roleId"=$2`, dir2Id, `${RUN}-role-director`)
+    await tx.$queryRawUnsafe(`SELECT id FROM "ApprovalRequest" WHERE id=$1 FOR UPDATE`, rt6.id)
+    lockedResolve()
+    await releaseP
+  }, { timeout: 30000, maxWait: 10000 })
+  await lockedP
+  const beforeRt6 = await txCount(projA)
+  const rt6Attempt = advance(projA, supplierA, 1900, rt6.id, 'C55 RT06 advance').then(() => ({ ok: true, err: '' })).catch(e => ({ ok: false, err: errText(e) }))
+  await new Promise(r => setTimeout(r, 500))
+  const rt6MidCount = await txCount(projA)
+  release()
+  await revokeTx
+  const rt6Outcome = await rt6Attempt
+  await gate.$disconnect()
+  assert(rt6MidCount === beforeRt6 && !rt6Outcome.ok && rt6Outcome.err.length > 0, `RT06 in-flight revocation blocks execution atomically (${rt6Outcome.err.slice(-140)})`)
+  assert(await txCount(projA) === beforeRt6 && (await root.approvalRequest.findUniqueOrThrow({ where: { id: rt6.id } })).status === 'approved' && (await root.approvalRequest.findUniqueOrThrow({ where: { id: rt6.id } })).consumedAt === null, 'RT06 no partial rows after concurrent revocation')
+  await root.userRole.create({ data: { userId: dir2Id, roleId: `${RUN}-role-director` } })
+  console.log('C55_RT06_CONCURRENT_ROLE_REVOCATION_AND_ADVANCE_ATOMIC_PASS')
+
+  // RT07: normal approval+execution after all hardening.
+  const rt7 = await approvedApproval(projA, supplierA, 2000, 'C55 RT07 normal advance')
+  rtErr = await caught(() => advance(projA, supplierA, 2000, rt7.id, 'C55 RT07 normal advance'))
+  assert(rtErr === '' && (await root.approvalRequest.findUniqueOrThrow({ where: { id: rt7.id } })).status === 'consumed', 'RT07 normal approval and execution pass after hardening')
+  console.log('C55_RT07_NORMAL_APPROVAL_AND_ADVANCE_PASS')
+
+  // RT08: legacy payment approval unaffected by hardening.
+  const rt8 = await root.approvalRequest.create({ data: { id: `${RUN}-rt08-legacy`, type: 'payment', entityId: `${RUN}-rt08-invoice`, status: 'approved', amount: '10.00', paymentFingerprint: 'legacy-fp', requestedBy: accId, decidedBy: accId, decidedAt: now } })
+  assert(rt8.type === 'payment' && rt8.status === 'approved' && rt8.binding === null, 'RT08 legacy payment approval unchanged')
+  console.log('C55_RT08_LEGACY_PAYMENT_APPROVAL_PASS')
 
   console.log('FIN_C55_APPROVAL_DB PASS')
 }
