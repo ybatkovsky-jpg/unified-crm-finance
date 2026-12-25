@@ -5,7 +5,7 @@ import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
 import { canRecordFinance } from '@/lib/auth/permissions'
 import { canViewAllProjects } from '@/lib/auth/roles'
 import { FinanceForbiddenError } from './finance-liability'
-import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { resolveBusinessPeriod, vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { NotFoundError, ValidationError, ConflictError } from './errors'
 import { assertInvoicePaymentApproval } from './payment-fingerprint'
 import { syncInvoiceCashflow } from './cashflow-realization'
@@ -13,7 +13,7 @@ import { DEFAULT_SUPPLIER_ADVANCE_DESCRIPTION, lockAndAssertSupplierAdvanceAppro
 
 type AdvanceInput = { projectId: string; counterpartyId: string; amount: number; idempotencyKey: string; approvalId: string; date?: string | Date; description?: string; categoryId?: string }
 type InvoiceOffsetInput = { invoiceId: string; amount: number; idempotencyKey: string; description?: string }
-type SupplierRefundInput = { amount: number; idempotencyKey: string; date: string | Date; description?: string; projectId?: string; counterpartyId?: string }
+type SupplierRefundInput = { amount: number; idempotencyKey: string; date: string; description?: string; projectId?: string; counterpartyId?: string }
 export const SUPPLIER_REFUND_CATEGORY_NAME = 'Возврат от поставщика'
 export const DEFAULT_SUPPLIER_REFUND_DESCRIPTION = 'Возврат неиспользованного аванса поставщика'
 function kopeck(value: number) { const k = Math.round(value * 100); if (!Number.isFinite(value) || !Number.isSafeInteger(k) || k <= 0 || Math.abs(value - k / 100) > 0.000001) throw new ValidationError('Некорректная сумма операции.'); return k }
@@ -115,14 +115,21 @@ export class FinanceSupplierCreditRepository {
   async refundSupplierCredit(creditId: string, input: SupplierRefundInput, actorId: string) {
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
     const amount = kopeck(input.amount)
-    if (input.date === undefined || input.date === null || (typeof input.date === 'string' && input.date.trim() === '')) throw new ValidationError('Укажите дату фактического поступления средств.')
-    const date = input.date instanceof Date ? input.date : new Date(input.date)
-    if (!Number.isFinite(date.getTime())) throw new ValidationError('Некорректная дата фактического поступления средств.')
+    if (typeof input.date !== 'string' || input.date.trim() === '') throw new ValidationError('Укажите дату фактического поступления средств.')
+    const now = new Date()
+    let period: { businessDate: Date; periodKey: string }
+    try {
+      period = resolveBusinessPeriod(input.date, now)
+    } catch {
+      throw new ValidationError('Некорректная дата фактического поступления средств: требуется существующая календарная дата ГГГГ-ММ-ДД.')
+    }
+    if (input.date > vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)) throw new ValidationError('Дата фактического поступления не может быть будущей.')
+    const date = period.businessDate
     if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
     if (input.projectId !== undefined && (typeof input.projectId !== 'string' || !input.projectId.trim())) throw new ValidationError('Некорректный проект.')
     if (input.counterpartyId !== undefined && (typeof input.counterpartyId !== 'string' || !input.counterpartyId.trim())) throw new ValidationError('Некорректный поставщик.')
     const description = input.description ?? DEFAULT_SUPPLIER_REFUND_DESCRIPTION
-    const dateIso = date.toISOString(), now = new Date()
+    const dateIso = date.toISOString()
     const commandKey = `supplier-refund:${creditId}:${input.idempotencyKey}`
     const requestHash = createHash('sha256').update(JSON.stringify({
       commandType: 'SUPPLIER_REFUND', creditId, amountKopecks: amount, date: dateIso, description,
@@ -170,7 +177,6 @@ export class FinanceSupplierCreditRepository {
       if (credit.status === 'CLOSED' || credit.remainingKopecks <= 0n || credit.remainingKopecks < BigInt(amount)) throw new ConflictError('Недостаточно доступного остатка аванса поставщика.')
       const category = await tx.category.findFirst({ where: { name: SUPPLIER_REFUND_CATEGORY_NAME, type: 'income', isActive: true }, orderBy: { id: 'asc' }, select: { id: true } })
       if (!category) throw new ConflictError('Не настроена активная доходная категория «Возврат от поставщика».')
-      const period = vladivostokBusinessPeriod(date)
       const transactionId = randomUUID(), docId = randomUUID(), movementId = randomUUID()
       const remaining = credit.remainingKopecks - BigInt(amount)
       await tx.transaction.create({ data: { id: transactionId, projectId: credit.projectId, counterpartyId: credit.counterpartyId, categoryId: category.id, createdBy: fresh.id, date, amount: input.amount, type: 'income', status: 'confirmed', source: 'supplier_refund', externalId: commandKey, description, updatedAt: now } })
