@@ -6,7 +6,8 @@
 - **Migrations:** 116, не изменялись
 - **FIN-C.6.1:** ACCEPTED WITH CONDITIONS → уточнения внесены в `C6-1-ARCHITECTURE.md` (evidence `bd9e8f89…`)
 - **FIN-C.6.2:** **CLOSED / ACCEPTED** — Vera final acceptance (`VERA-FINAL-ACCEPTANCE-C6-2.md`), evidence `7b2b26af…`, product `9dfb5768…`, runtime `bc010eca…`.
-- **FIN-C.6.3:** финальная remediation BLOCKER-01/02 закрыта и передана Вере — LC-13 concurrent two-transaction sign one-winner PASS (`lc13-concurrent-sign.log`), exact runtime gate на `a53cd9fe5ed94126a8414be5bce8bb187ebfc2b0`: RT9/9, HTTP/RBAC, real Chromium LC15, tsc0, Vitest1741/10, Next build0 — все PASS. 15/15 lifecycle matrix (`C6-3-FINAL-EVIDENCE.md` + addendum). Ожидает финального ACCEPTED C6.3.
+- **FIN-C.6.3:** **ACCEPTED / CLOSED** — `VERA-FINAL-ACCEPTANCE-C6-3.md`; product `9dfb5768…`, runtime `a53cd9fe…`, evidence `7e17059e…`. 15/15 lifecycle, LC-13 PASS, RT9/9, 116 migrations, HTTP/RBAC, Chromium UAT, tsc0, Vitest1741/10, build PASS. BLOCKER-01/02 CLOSED. LC-12 принят по RT05+FIN-B6. Next build неблокирующее предупреждение file tracing `storage/s3.ts` — зарегистрировать для оптимизации.
+- **FIN-C.6.4:** **GO** — финальная регрессия/приёмка FIN-C.6; product 9dfb5768 сохраняется, если не выявлен дефект.
 - **FIN-C.6.4:** HOLD до приёмки C6.3.
 - **C6-SEC-01:** OPEN отдельный security defect; real-PG negative test воспроизвёл обход журнального инварианта под текущей owner-ролью; под crm_finance_runtime DML сейчас permission denied (нет грантов). Исправление не входило в C6.2.
 - **SEC-102-02B, C6-SEC-02/03, C6-PERF-01:** OPEN/отдельные наблюдения

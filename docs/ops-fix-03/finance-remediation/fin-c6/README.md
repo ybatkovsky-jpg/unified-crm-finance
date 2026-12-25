@@ -8,5 +8,6 @@
 - `C6-2-FINAL-EVIDENCE.md` + `c6-2-review-rem2/` — C6.2-RT-FINAL пакет: dedicated RT01–RT09 9/9, exact runtime `bc010eca…`, final HTTP/Vitest/tsc/build.
 - `VERA-FINAL-ACCEPTANCE-C6-2.md` — **Вера: C6.2 CLOSED / ACCEPTED**; разрешён переход к C6.3.
 - `C6-3-FINAL-EVIDENCE.md` + `c6-3-review/` — C6.3 lifecycle matrix LC01–LC15, RT regression, LC15 browser UAT screenshot.
+- `VERA-FINAL-ACCEPTANCE-C6-3.md` — **Вера: C6.3 ACCEPTED / CLOSED**; **C6.4 — GO**. Next build warning storage/s3.ts file tracing — неблокирующее замечание.
 
 **Статус:** C6.1 ACCEPTED WITH CONDITIONS (уточнения внесены); C6.2 — на приёмке Веры. Product `2aa5160c…`, runtime `fa6d4e78…`, миграции 116 не менялись. C6.3–C6.4 и FIN-D–F HOLD; main/merge/deploy/production — HOLD.
