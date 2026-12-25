@@ -10,6 +10,16 @@ async function login(email:string,password:string){const r=await fetch(`${base}/
 async function call(path:string,body:unknown,cookie?:string){const r=await fetch(`${base}${path}`,{method:'POST',headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)});const text=await r.text();let json:any=null;try{json=JSON.parse(text)}catch{}return{status:r.status,json,text:text.slice(0,300)}}
 async function main(){
   const admin=await root.user.findUniqueOrThrow({where:{email:'admin@local'}}),cookie=await login('admin@local','admin123')
+  const dirEmail=`${RUN}-dir@local`,dirPass='Temp-c54-dir-123!',dirId=`${RUN}-dir`,dirRole=await root.role.findUniqueOrThrow({where:{code:'director'}})
+  await root.user.create({data:{id:dirId,email:dirEmail,name:'C54 HTTP director',passwordHash:await hashPassword(dirPass),updatedAt:now}});await root.userRole.create({data:{userId:dirId,roleId:dirRole.id}})
+  const directorCookie=await login(dirEmail,dirPass)
+  async function approvedAdvanceHttp(projectId:string,counterpartyId:string,amount:number,description?:string){
+    const req=await call('/api/approvals',{type:'supplier_advance',projectId,counterpartyId,amount,...(description!==undefined?{description}:{})},cookie)
+    assert(req.status===201&&req.json?.data?.id,`approval request201 got ${req.status} ${req.text}`)
+    const dec=await call(`/api/approvals/${req.json.data.id}/decide`,{decision:'approved',comment:'C54 approval'},directorCookie)
+    assert(dec.status===200&&dec.json?.data?.status==='approved',`approval decide200 got ${dec.status} ${dec.text}`)
+    return req.json.data.id as string
+  }
   await root.category.create({data:{id:`${RUN}-expense`,name:'C54 HTTP expense',type:'expense',isActive:true,updatedAt:now}})
   await root.counterparty.create({data:{id:`${RUN}-supplier`,name:'C54 HTTP supplier',type:'supplier',updatedAt:now}})
   const contact=`${RUN}-contact`,contract=`${RUN}-contract`,project=`${RUN}-project`,invoice=`${RUN}-invoice`
@@ -22,7 +32,7 @@ async function main(){
   const noKeyPartial=await call(`/api/invoices/${invoice}/pay`,{amount:1000,description:'C54 RT01 partial without key'},cookie)
   assert(noKeyPartial.status===400&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===0,'RT01 partial direct payment without input key denied before rows')
   console.log('C54_RT01_PARTIAL_PAYMENT_REQUIRES_INPUT_KEY_PASS')
-  const advancePath='/api/finance-supplier-advances',advKey=`${RUN}-advance-http-key`,advBody={projectId:project,counterpartyId:`${RUN}-supplier`,amount:50000,idempotencyKey:advKey,description:'C54 HTTP advance'}
+  const advancePath='/api/finance-supplier-advances',advKey=`${RUN}-advance-http-key`,advBody={projectId:project,counterpartyId:`${RUN}-supplier`,amount:50000,idempotencyKey:advKey,description:'C54 HTTP advance',approvalId:await approvedAdvanceHttp(project,`${RUN}-supplier`,50000,'C54 HTTP advance')}
   assert((await call(advancePath,advBody)).status===401,'advance anonymous401')
   const email=`${RUN}-sk@local`,pass='Temp-c54-sk-123!',sk=`${RUN}-sk`,role=await root.role.findUniqueOrThrow({where:{code:'storekeeper'}})
   await root.user.create({data:{id:sk,email,name:'C54 storekeeper',passwordHash:await hashPassword(pass),updatedAt:now}});await root.userRole.create({data:{userId:sk,roleId:role.id}})
@@ -51,7 +61,7 @@ async function main(){
   const payChanged=await call(payPath,{...payBody,amount:100,categoryId:undefined},cookie);assert(payChanged.status===409&&await root.transaction.count({where:{invoiceId:invoice,source:'invoice_payment'}})===1,`invoice pay changed payload409 got${payChanged.status}`)
   console.log('C54_T03_T11_HTTP_CONTROL_180K_EXACT_PASS')
   // T04 concurrent direct invoice payment vs advance offset: exactly one may consume the same 60k capacity.
-  const invoice2=`${RUN}-invoice-race`,advBody2={...advBody,amount:100000,idempotencyKey:`${RUN}-advance-race-key`,description:'C54 race advance'}
+  const invoice2=`${RUN}-invoice-race`,advBody2={...advBody,amount:100000,idempotencyKey:`${RUN}-advance-race-key`,description:'C54 race advance',approvalId:await approvedAdvanceHttp(project,`${RUN}-supplier`,100000,'C54 race advance')}
   await root.invoice.create({data:{id:invoice2,number:`C54H-RACE-${RUN}`,projectId:project,supplierId:`${RUN}-supplier`,totalAmount:'100000.00',status:'approved',updatedAt:now}})
   const inv2=await root.invoice.findUniqueOrThrow({where:{id:invoice2}}),fp2=await currentPaymentFingerprint(root as any,inv2)
   await root.approvalRequest.create({data:{id:`${RUN}-approval2`,type:'payment',entityId:invoice2,status:'approved',amount:'100000.00',paymentFingerprint:fp2,requestedBy:admin.id,decidedBy:admin.id,decidedAt:now}})

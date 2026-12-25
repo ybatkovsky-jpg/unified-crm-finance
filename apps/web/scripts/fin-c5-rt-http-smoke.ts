@@ -2,6 +2,7 @@
 import { PrismaClient } from '@prisma/client'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { currentPaymentFingerprint } from '@/lib/db/payment-fingerprint'
+import { hashPassword } from '@/lib/auth/password'
 
 const root = new PrismaClient()
 const base = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3180').replace(/\/$/, '')
@@ -82,6 +83,17 @@ async function withOrderedGate<T>(label: string, first: () => Promise<T>, second
 async function main() {
   console.log(`FIN_C54_RT_HTTP START ${RUN}`)
   const admin = await root.user.findUniqueOrThrow({ where: { email: 'admin@local' } }), cookie = await login('admin@local', 'admin123')
+  const dirEmail = `${RUN}-dir@local`, dirPass = 'Temp-c54rt-dir-123!', dirId = `${RUN}-dir`, dirRole = await root.role.findUniqueOrThrow({ where: { code: 'director' } })
+  await root.user.create({ data: { id: dirId, email: dirEmail, name: 'C54 RT director', passwordHash: await hashPassword(dirPass), updatedAt: now } })
+  await root.userRole.create({ data: { userId: dirId, roleId: dirRole.id } })
+  const directorCookie = await login(dirEmail, dirPass)
+  async function approvedAdvanceHttp(projectId: string, counterpartyId: string, amount: number, description?: string) {
+    const req = await call('/api/approvals', { type: 'supplier_advance', projectId, counterpartyId, amount, ...(description !== undefined ? { description } : {}) }, cookie)
+    assert(req.status === 201 && req.json?.data?.id, `approval request201 got ${req.status} ${req.text}`)
+    const dec = await call(`/api/approvals/${req.json.data.id}/decide`, { decision: 'approved', comment: 'C54 RT approval' }, directorCookie)
+    assert(dec.status === 200 && dec.json?.data?.status === 'approved', `approval decide200 got ${dec.status} ${dec.text}`)
+    return req.json.data.id as string
+  }
   const supplierId = `${RUN}-supplier`
   await root.counterparty.create({ data: { id: supplierId, name: 'C54 RT supplier', type: 'supplier', updatedAt: now } })
   // Prefer an existing active expense category from seed; create one only if missing.
@@ -124,7 +136,7 @@ async function main() {
   console.log(`C54_RT04_REPLAY_NOTIFY_NO_REPEAT_PASS replay=true originalPaymentId=${originalPaymentId} replayPaymentId=${replayPaymentId} notificationsBefore=${notificationsBeforeReplay} notificationsAfter=${notificationsAfterReplay} quietMs=3000`)
 
   // ── RT07: project with a credit cannot be deleted; advance in an already deleted project is denied ──
-  const advResp = await call('/api/finance-supplier-advances', { projectId: p.id, counterpartyId: supplierId, amount: 50000, idempotencyKey: `${RUN}-rt07-advance-key`, description: 'C54 RT07/08 advance' }, cookie)
+  const advResp = await call('/api/finance-supplier-advances', { projectId: p.id, counterpartyId: supplierId, amount: 50000, idempotencyKey: `${RUN}-rt07-advance-key`, description: 'C54 RT07/08 advance', approvalId: await approvedAdvanceHttp(p.id, supplierId, 50000, 'C54 RT07/08 advance') }, cookie)
   assert(advResp.status === 201 && advResp.json?.data?.creditId, `RT07 HTTP advance 201 got ${advResp.status} ${advResp.text}`)
   const creditId = String(advResp.json.data.creditId)
   const creditBefore = await root.financeCredit.findUniqueOrThrow({ where: { id: creditId } })
@@ -136,7 +148,7 @@ async function main() {
   const empty = await makeProject('rt07-empty', admin.id, supplierId)
   const delEmpty = await call(`/api/projects/${empty.id}`, undefined, cookie, 'DELETE')
   assert(delEmpty.status === 200 && (await root.project.findUniqueOrThrow({ where: { id: empty.id } })).deletedAt !== null, `RT07 domain softDelete of empty project 200 got ${delEmpty.status} ${delEmpty.text}`)
-  const advDeleted = await call('/api/finance-supplier-advances', { projectId: empty.id, counterpartyId: supplierId, amount: 1000, idempotencyKey: `${RUN}-rt07-deleted-advance-key`, description: 'C54 RT07 deleted project' }, cookie)
+  const advDeleted = await call('/api/finance-supplier-advances', { projectId: empty.id, counterpartyId: supplierId, amount: 1000, idempotencyKey: `${RUN}-rt07-deleted-advance-key`, description: 'C54 RT07 deleted project', approvalId: 'not-issued-for-deleted-project' }, cookie)
   assert(advDeleted.status === 404, `RT07 advance in deleted project 404 got ${advDeleted.status} ${advDeleted.text}`)
   assert(await root.transaction.count({ where: { projectId: empty.id } }) === 0 && await root.financeCredit.count({ where: { projectId: empty.id } }) === 0 && await root.financialCommand.count({ where: { projectId: empty.id } }) === 0, 'RT07 deleted-project denial created no rows')
   assert((await root.project.findUniqueOrThrow({ where: { id: empty.id } })).deletedAt !== null, 'RT07 deleted project remains deleted')
@@ -159,7 +171,7 @@ async function main() {
   // ── RT09A/B: controlled lock order, both orders forced deterministically ──
   for (const [tag, firstKind] of [['rt09a', 'direct'], ['rt09b', 'offset']] as const) {
     const f = await makeProject(tag, admin.id, supplierId, '100000.00', true)
-    const adv = await call('/api/finance-supplier-advances', { projectId: f.id, counterpartyId: supplierId, amount: 100000, idempotencyKey: `${RUN}-${tag}-advance-key`, description: `C54 ${tag} race advance` }, cookie)
+    const adv = await call('/api/finance-supplier-advances', { projectId: f.id, counterpartyId: supplierId, amount: 100000, idempotencyKey: `${RUN}-${tag}-advance-key`, description: `C54 ${tag} race advance`, approvalId: await approvedAdvanceHttp(f.id, supplierId, 100000, `C54 ${tag} race advance`) }, cookie)
     assert(adv.status === 201 && adv.json?.data?.creditId, `${tag} advance 201 got ${adv.status} ${adv.text}`)
     const raceCreditId = String(adv.json.data.creditId), racePayPath = `/api/invoices/${f.invoice}/pay`, raceOffsetPath = `/api/finance-credits/${raceCreditId}/offset-invoice`
     const directKey = `${RUN}-${tag}-direct-first-key`, offsetKey = `${RUN}-${tag}-offset-first-key`

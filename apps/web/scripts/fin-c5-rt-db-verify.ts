@@ -4,6 +4,7 @@ import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
 import { projects } from '@/lib/db/projects'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { currentPaymentFingerprint } from '@/lib/db/payment-fingerprint'
+import { decideFinancialApproval, requestSupplierAdvanceApproval } from '@/lib/db/finance-approvals'
 
 const root = new PrismaClient()
 const RUN = process.env.C54_RT_RUN_ID || `c54rtdb-${Date.now()}`
@@ -11,6 +12,7 @@ const now = new Date()
 const ROLE_CODES = ['admin', 'director', 'accountant', 'manager_designer', 'technologist', 'supply', 'installer', 'storekeeper'] as const
 const FINANCE_ROLES = new Set(['admin', 'director', 'accountant'])
 const actorId = `${RUN}-admin`
+const directorId = `${RUN}-director-fixture`
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C54_RT_DB_ASSERT: ${m}`) }
 function errText(e: unknown) { return e instanceof Error ? e.message : String(e) }
 function statusOf(e: unknown) { return (e as { statusCode?: number }).statusCode }
@@ -35,10 +37,14 @@ async function main() {
   for (const code of ROLE_CODES) await root.role.create({ data: { id: `${RUN}-role-${code}`, code, name: `C54 RT ${code}`, updatedAt: now } })
   await root.user.create({ data: { id: actorId, email: `${actorId}@invalid`, name: 'C54 RT admin', passwordHash: 'not-login', updatedAt: now } })
   await root.userRole.create({ data: { userId: actorId, roleId: `${RUN}-role-admin` } })
+  await root.user.create({ data: { id: directorId, email: `${directorId}@invalid`, name: 'C54 RT director', passwordHash: 'not-login', updatedAt: now } })
+  await root.userRole.create({ data: { userId: directorId, roleId: `${RUN}-role-director` } })
 
   const supplierId = `${RUN}-supplier`
   const p1 = await makeProject('p1', actorId, supplierId, '180000.00')
-  const adv = await financeSupplierCredits.createAdvance({ projectId: p1.id, counterpartyId: supplierId, amount: 50000, idempotencyKey: `${RUN}-advance-p1-key`, description: 'C54 RT07/08 advance' }, actorId)
+  const p1Approval = await requestSupplierAdvanceApproval({ projectId: p1.id, counterpartyId: supplierId, amount: 50000, description: 'C54 RT07/08 advance' }, actorId)
+  await decideFinancialApproval(p1Approval.id, 'approved', directorId)
+  const adv = await financeSupplierCredits.createAdvance({ projectId: p1.id, counterpartyId: supplierId, amount: 50000, idempotencyKey: `${RUN}-advance-p1-key`, approvalId: p1Approval.id, description: 'C54 RT07/08 advance' }, actorId)
   const creditBefore = await root.financeCredit.findUniqueOrThrow({ where: { id: adv.creditId } })
   assert(creditBefore.remainingKopecks === 5_000_000n, 'fixture credit 50000')
 
@@ -94,7 +100,7 @@ async function main() {
     let error = ''
     let status: number | undefined
     try {
-      await financeSupplierCredits.createAdvance({ projectId: empty.id, counterpartyId: supplierId, amount: 1000, idempotencyKey: `${RUN}-deleted-${code}-key` }, id)
+      await financeSupplierCredits.createAdvance({ projectId: empty.id, counterpartyId: supplierId, amount: 1000, idempotencyKey: `${RUN}-deleted-${code}-key`, approvalId: 'not-issued-for-deleted-project' }, id)
     } catch (e) { error = errText(e); status = statusOf(e) }
     assert(error.length > 0, `RT07 createAdvance in deleted project denied for ${code}`)
     if (FINANCE_ROLES.has(code)) assert(status === 404 && error.includes('Проект не найден'), `RT07 finance role ${code} denied by active-project lookup (404)`)
