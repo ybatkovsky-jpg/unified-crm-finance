@@ -6,7 +6,7 @@
 - **Migrations:** 116, не изменялись
 - **FIN-C.6.1:** ACCEPTED WITH CONDITIONS → уточнения внесены в `C6-1-ARCHITECTURE.md` (evidence `bd9e8f89…`)
 - **FIN-C.6.2:** **CLOSED / ACCEPTED** — Vera final acceptance (`VERA-FINAL-ACCEPTANCE-C6-2.md`), evidence `7b2b26af…`, product `9dfb5768…`, runtime `bc010eca…`.
-- **FIN-C.6.3:** **финальный пакет передан Вере** — `C6-3-FINAL-EVIDENCE.md`; 15/15 matrix: dedicated LC01–08, LC10, LC11, LC15; LC09/12/13/14 — принятые RT/C5.5/C6.2 regression logs. Runtime `a4e904efa178e431a633822dba22c18a6df7699f`; RT01–09 перепрогнаны 9/9 PASS на текущем runtime; browser UAT display=API=DB oracle PASS (`c6-3-review/lc15-browser-uat.log`, screenshot). Ожидает финального ACCEPTED Веры.
+- **FIN-C.6.3:** финальная remediation BLOCKER-01/02 закрыта и передана Вере — LC-13 concurrent two-transaction sign one-winner PASS (`lc13-concurrent-sign.log`), exact runtime gate на `a53cd9fe5ed94126a8414be5bce8bb187ebfc2b0`: RT9/9, HTTP/RBAC, real Chromium LC15, tsc0, Vitest1741/10, Next build0 — все PASS. 15/15 lifecycle matrix (`C6-3-FINAL-EVIDENCE.md` + addendum). Ожидает финального ACCEPTED C6.3.
 - **FIN-C.6.4:** HOLD до приёмки C6.3.
 - **C6-SEC-01:** OPEN отдельный security defect; real-PG negative test воспроизвёл обход журнального инварианта под текущей owner-ролью; под crm_finance_runtime DML сейчас permission denied (нет грантов). Исправление не входило в C6.2.
 - **SEC-102-02B, C6-SEC-02/03, C6-PERF-01:** OPEN/отдельные наблюдения

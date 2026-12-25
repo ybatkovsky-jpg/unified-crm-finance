@@ -35,3 +35,12 @@
 ## Известные ограничения
 
 LC09/LC12/LC13/LC14 — принятые regression evidence (RT/first accepted C5.5/C6.2 logs), а не отдельные новые lifecycle markers в одном fresh-драйвере C6.3; dedicated C6.3 markers есть для LC01–08, LC10, LC11, LC15. LC12 WIP часть опирается на canonical B4/B5 (принят ранее), не новый WIP lifecycle driver. При требовании Веры могу оформить их отдельными маркерами; текущий пакет представляет полную матрицу с честным указанием источника каждого PASS.
+
+## C6.3-FINAL-REMEDIATION — BLOCKER-01/02 closed
+
+**Final Runtime HEAD (tests-only): `a53cd9fe5ed94126a8414be5bce8bb187ebfc2b0`**; Product `9dfb5768…` не менялся. Evidence SHA — финальный коммит ветки (см. сообщение Вере).
+
+- **BLOCKER-01 / LC-13 concurrent sign:** dedicated `fin-c6-3-lc13-concurrent-sign-db-verify.ts` fresh116 realPG PASS — два независимых `acceptanceActs.sign()` одновременно на одном акте: ровно один fulfills, второй rejected «Подписанный акт нельзя изменить, удалить или подписать повторно». После гонки: ровно один ORIGINAL revenue500000, один ORIGINAL cost event180000, net COGS180000/WIP0 (по строкам recognition), одна POSTED RELEASE_WIP command, outbox0, act signed once, `getProjectFinancialResult` revenue500000/COGS180000/gross320000/WIP0, reconciliation INV-02/03/04 PASS. Маркер `C6_LC_13_CONCURRENT_TWO_TRANSACTION_SIGN_ONE_WINNER_SINGLE_REVENUE_COGS_COMMAND_NO_DOUBLE_ACCRUAL_PASS`, лог `c6-3-review/lc13-concurrent-sign.log`.
+- **BLOCKER-02 exact runtime gate** на `a53cd9fe…`: fresh116 RT regression 9/9 PASS (`final-runtime-rt9of9.log`, `final-runtime-rt-migrate.log`, `FIN_C6_RECON PASS`); HTTP RBAC `final-runtime-http.log` PASS (`C6_HTTP_RECONCILIATION_..._PASS`); real Chromium LC-15 `final-runtime-browser.log` PASS and screenshot `screenshots/final-runtime-lc15.png`; TypeScript exit0 `final-runtime-tsc.log`; full Vitest 146 passed/7 skipped files, 1741 passed/10 skipped `final-runtime-vitest.log`; Next build exit0 `final-runtime-nextbuild.log` (next-env restored). LC15 tested on exact runtime.
+- LC-12: confirmed by existing accepted tests: C6.2 RT05 value/quantity separate (`final-runtime-rt9of9.log`) + canonical FIN-B6 accepted `../../fin-c5/c556-review/canonical-14of14.log` (B4/B5 stock/WIP/COGS). No new product defect; no code changes.
+- C6-SEC-01/02/03, SEC-102-02B OPEN; main/merge/deploy/production HOLD.
