@@ -13,6 +13,7 @@ import { requestSupplierAdvanceApproval, decideFinancialApproval } from '@/lib/d
 const root = new PrismaClient()
 const RUN = process.env.C55S_RUN_ID || `c55s-${Date.now()}`
 const now = new Date()
+const TODAY = vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)
 const adminId = `${RUN}-admin`, dirId = `${RUN}-director`, accountantId = `${RUN}-accountant`
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C55S_ASSERT: ${m}`) }
 function errText(e: unknown) { return e instanceof Error ? e.message : String(e) }
@@ -38,8 +39,8 @@ async function mkAdvance(projectId: string, supplierId: string, amount: number, 
   await decideFinancialApproval(req.id, 'approved', dirId)
   return financeSupplierCredits.createAdvance({ projectId, counterpartyId: supplierId, amount, idempotencyKey: key(`adv-${tag}`), approvalId: req.id, description: `C55S advance ${tag}` }, adminId)
 }
-async function refund(creditId: string, amount: number, tag: string, date: Date | string | undefined = now, description = REFUND_DESC, actorId = adminId) {
-  return financeSupplierCredits.refundSupplierCredit(creditId, { amount, idempotencyKey: key(tag), date: date as any, description }, actorId)
+async function refund(creditId: string, amount: number, tag: string, date: string = TODAY, description = REFUND_DESC, actorId = adminId) {
+  return financeSupplierCredits.refundSupplierCredit(creditId, { amount, idempotencyKey: key(tag), date, description }, actorId)
 }
 async function pnlCount(projectId: string) {
   return { rev: await root.revenueRecognition.count({ where: { projectId } }), cost: await root.costEvent.count({ where: { projectId } }), costRec: await root.costRecognition.count({ where: { projectId } }) }
@@ -88,8 +89,8 @@ async function main() {
 
   // Control refund 30000.
   const controlKey = key('control-refund')
-  const dateIso = now.toISOString()
-  const res = await financeSupplierCredits.refundSupplierCredit(adv.creditId, { amount: 30000, idempotencyKey: controlKey, date: now, description: REFUND_DESC }, adminId)
+  const dateIso = `${TODAY}T00:00:00.000Z`
+  const res = await financeSupplierCredits.refundSupplierCredit(adv.creditId, { amount: 30000, idempotencyKey: controlKey, date: TODAY, description: REFUND_DESC }, adminId)
   assert(res.replay === false && res.creditRemainingKopecks === '1000000' && res.date === dateIso, 'control refund result remaining10000 + date echoed')
   const txIn = await root.transaction.findUniqueOrThrow({ where: { id: res.transactionId } })
   const docIn = await root.financeCashDocument.findUniqueOrThrow({ where: { transactionId: res.transactionId } })
@@ -154,9 +155,9 @@ async function main() {
     err = await caught(() => refund(clientCredit.id, 1000, 'd02-wrongkind'))
     assert(err.length > 0 && (await root.financeCredit.findUniqueOrThrow({ where: { id: clientCredit.id } })).remainingKopecks === 2_000_000n, 'D02 CLIENT_OVERPAYMENT credit cannot be supplier refund')
     // wrong project / wrong supplier context must match the credit's own immutable scope
-    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 100, idempotencyKey: key('d02-wrongproject'), date: now, description: REFUND_DESC, projectId: `${RUN}-other-project` }, adminId))
+    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 100, idempotencyKey: key('d02-wrongproject'), date: TODAY, description: REFUND_DESC, projectId: `${RUN}-other-project` }, adminId))
     assert(err.includes('другому проекту') && (await root.financeCredit.findUniqueOrThrow({ where: { id: a.creditId } })).remainingKopecks === creditNow.remainingKopecks, 'D02 wrong project context denied')
-    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 100, idempotencyKey: key('d02-wrongsupplier'), date: now, description: REFUND_DESC, projectId: q.id, counterpartyId: `${RUN}-other-supplier` }, adminId))
+    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 100, idempotencyKey: key('d02-wrongsupplier'), date: TODAY, description: REFUND_DESC, projectId: q.id, counterpartyId: `${RUN}-other-supplier` }, adminId))
     assert(err.includes('другому поставщику') && (await root.financeCredit.findUniqueOrThrow({ where: { id: a.creditId } })).remainingKopecks === creditNow.remainingKopecks, 'D02 wrong supplier context denied')
     // wrong/deleted supplier
     const s2 = `${RUN}-supplier2`; await root.counterparty.create({ data: { id: s2, name: 'C55S supplier2', type: 'supplier', updatedAt: now } })
@@ -194,22 +195,22 @@ async function main() {
     const period = vladivostokBusinessPeriod(now).periodKey
     const closed = await periodCloses.close({ period, note: 'C55S D04 closed' }, adminId)
     const k = key('d04')
-    let err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 10000, idempotencyKey: k, date: now, description: REFUND_DESC }, adminId))
+    let err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 10000, idempotencyKey: k, date: TODAY, description: REFUND_DESC }, adminId))
     assert(err.length > 0 && (await root.financeCredit.findUniqueOrThrow({ where: { id: a.creditId } })).remainingKopecks === 5_000_000n && await root.transaction.count({ where: { projectId: q.id } }) === 1 && await root.financeCashDocument.count({ where: { projectId: q.id } }) === 1, 'D04 closed period rollback: credit and cash rows unchanged')
     await periodCloses.reopen(closed.period.id, { reason: 'C55S D04 reopen' }, adminId)
-    const r1 = await financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 10000, idempotencyKey: k, date: now, description: REFUND_DESC }, adminId)
+    const r1 = await financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 10000, idempotencyKey: k, date: TODAY, description: REFUND_DESC }, adminId)
     assert(r1.replay === false && r1.creditRemainingKopecks === '4000000', 'D04 reopen same payload posts')
-    const replay = await financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 10000, idempotencyKey: k, date: now, description: REFUND_DESC }, adminId)
+    const replay = await financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 10000, idempotencyKey: k, date: TODAY, description: REFUND_DESC }, adminId)
     assert(replay.replay === true && replay.transactionId === r1.transactionId && replay.movementId === r1.movementId && replay.creditRemainingKopecks === '4000000', 'D04 replay returns saved ids')
     assert(await root.transaction.count({ where: { projectId: q.id } }) === 2 && await root.financeCreditMovement.count({ where: { creditId: a.creditId, kind: 'REFUND' } }) === 1, 'D04 replay no new rows')
-    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 11000, idempotencyKey: k, date: now, description: REFUND_DESC }, adminId))
+    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 11000, idempotencyKey: k, date: TODAY, description: REFUND_DESC }, adminId))
     assert(err.length > 0, 'D04 changed amount same key denied')
     const k2 = key('d04-role')
     await root.userRole.deleteMany({ where: { userId: adminId } })
-    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 1000, idempotencyKey: k2, date: now, description: REFUND_DESC }, adminId))
+    err = await caught(() => financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 1000, idempotencyKey: k2, date: TODAY, description: REFUND_DESC }, adminId))
     assert(err.length > 0 && (await root.financeCredit.findUniqueOrThrow({ where: { id: a.creditId } })).remainingKopecks === 4_000_000n, 'D04 revoked role blocked')
     await root.userRole.create({ data: { userId: adminId, roleId: `${RUN}-role-admin` } })
-    const r2 = await financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 1000, idempotencyKey: k2, date: now, description: REFUND_DESC }, adminId)
+    const r2 = await financeSupplierCredits.refundSupplierCredit(a.creditId, { amount: 1000, idempotencyKey: k2, date: TODAY, description: REFUND_DESC }, adminId)
     assert(r2.replay === false && r2.creditRemainingKopecks === '3900000', 'D04 restored role executes')
     console.log('C55S_D04_CLOSED_PERIOD_ROLLBACK_REOPEN_REPLAY_CHANGED_FRESH_AUTHORITY_PASS')
   }

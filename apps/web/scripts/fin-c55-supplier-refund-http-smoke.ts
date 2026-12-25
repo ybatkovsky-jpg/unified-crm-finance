@@ -5,11 +5,13 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
 import { requestSupplierAdvanceApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
 import { currentPaymentFingerprint } from '@/lib/db/payment-fingerprint'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 
 const root = new PrismaClient()
 const base = (process.env.HTTP_SMOKE_BASE_URL || 'http://127.0.0.1:3180').replace(/\/$/, '')
 const RUN = process.env.HTTP_SMOKE_RUN || `c55sh-${Date.now()}`
 const now = new Date()
+const TODAY = vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C55S_HTTP_ASSERT: ${m}`) }
 function cookieOf(r: Response) { const raw = (r.headers as any).getSetCookie?.() ?? [r.headers.get('set-cookie') || '']; return raw.flatMap((v: string) => v.split(/,(?=\s*pro_session=)/)).find((v: string) => v.trim().startsWith('pro_session='))?.split(';')[0].trim() || '' }
 async function login(email: string, password: string) { const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) }); assert(r.status === 200, `login ${email} (${r.status})`); return cookieOf(r) }
@@ -53,7 +55,7 @@ async function main() {
   assert(credit.remainingKopecks === 4_000_000n && credit.status === 'PARTIAL', 'HTTP fixture: remaining 40000 after offset60000')
 
   const path = `/api/finance-supplier-credits/${adv.creditId}/refund`
-  const body = { amount: 30000, idempotencyKey: key('http-refund'), date: now.toISOString(), description: 'C55S HTTP refund', projectId: id, counterpartyId: supplierId }
+  const body = { amount: 30000, idempotencyKey: key('http-refund'), date: TODAY, description: 'C55S HTTP refund', projectId: id, counterpartyId: supplierId }
   assert((await call(path, body)).status === 401, 'anonymous supplier refund 401')
   assert((await call(path, body, storekeeper.cookie)).status === 403, 'storekeeper supplier refund 403')
   assert((await call(path, { ...body, date: undefined }, accountant.cookie)).status === 400, 'missing actual receipt date 400')
@@ -67,7 +69,7 @@ async function main() {
   assert(await root.transaction.count({ where: { projectId: id, source: 'supplier_refund' } }) === 0 && (await root.financeCredit.findUniqueOrThrow({ where: { id: adv.creditId } })).remainingKopecks === 4_000_000n, 'denied HTTP calls created no refund rows and did not consume credit')
 
   const posted = await call(path, body, accountant.cookie)
-  assert(posted.status === 201 && posted.json?.data?.replay === false && posted.json.data.creditRemainingKopecks === '1000000' && posted.json.data.date === now.toISOString(), `accountant supplier refund 201 (${posted.status} ${posted.text})`)
+  assert(posted.status === 201 && posted.json?.data?.replay === false && posted.json.data.creditRemainingKopecks === '1000000' && posted.json.data.date === `${TODAY}T00:00:00.000Z`, `accountant supplier refund 201 (${posted.status} ${posted.text})`)
   const r = posted.json.data as Record<string, string>
   const tx = await root.transaction.findUniqueOrThrow({ where: { id: r.transactionId } })
   const doc = await root.financeCashDocument.findUniqueOrThrow({ where: { transactionId: tx.id } })

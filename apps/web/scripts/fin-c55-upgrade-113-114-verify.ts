@@ -3,11 +3,13 @@ import { PrismaClient } from '@prisma/client'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
 import { requestSupplierAdvanceApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 
 const root = new PrismaClient()
 const RUN = process.env.C55_UPGRADE_RUN || `c55u114-${Date.now()}`
 const STATE = process.env.C55_UPGRADE_STATE || ''
 const now = new Date()
+const TODAY = vladivostokBusinessPeriod(now).businessDate.toISOString().slice(0, 10)
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C55_UPGRADE_ASSERT: ${m}`) }
 function norm(v: unknown): unknown { return typeof v === 'bigint' ? v.toString() : v }
 function normObj(o: Record<string, unknown>) { return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, norm(v)])) }
@@ -79,7 +81,7 @@ async function main() {
   const state = JSON.parse(readFileSync(STATE, 'utf8')) as { projectId: string; creditId: string; adminId: string; directorId: string; supplierId: string }
   const legacy = await root.approvalRequest.findUniqueOrThrow({ where: { id: `${RUN}-legacy-payment` } })
   assert(legacy.type === 'payment' && legacy.status === 'approved', 'after: legacy payment approval untouched')
-  const refunded = await financeSupplierCredits.refundSupplierCredit(state.creditId, { amount: 10000, idempotencyKey: `${RUN}-refund-upgraded-01`, date: now, description: 'C55U upgrade113 refund' }, state.adminId)
+  const refunded = await financeSupplierCredits.refundSupplierCredit(state.creditId, { amount: 10000, idempotencyKey: `${RUN}-refund-upgraded-01`, date: TODAY, description: 'C55U upgrade113 refund' }, state.adminId)
   assert(refunded.replay === false && refunded.creditRemainingKopecks === '9000000', 'after: refund on pre-114 advance executes after upgrade114')
   const txRow = await root.transaction.findUniqueOrThrow({ where: { id: refunded.transactionId } })
   assert(txRow.categoryId === cat.id && txRow.source === 'supplier_refund' && txRow.type === 'income', 'after: refund uses dedicated income category inserted by migration114')
