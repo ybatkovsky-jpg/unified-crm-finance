@@ -19,11 +19,20 @@ model ApprovalRequest {
   requestedAt                            DateTime  @default(now())
   decidedAt                              DateTime?
   comment                                String?
+  /// FIN-C.5.5.2: financial approval binding (new types supplier_advance/client_refund); legacy payment rows keep nulls.
+  projectId                              String?
+  counterpartyId                         String?
+  binding                                Json?
+  consumedAt                             DateTime? @db.Timestamptz(6)
+  consumedBy                             String?
+  consumedCommandKey                     String?   @unique
   User_ApprovalRequest_decidedByToUser   User?     @relation("ApprovalRequest_decidedByToUser", fields: [decidedBy], references: [id])
   User_ApprovalRequest_requestedByToUser User      @relation("ApprovalRequest_requestedByToUser", fields: [requestedBy], references: [id])
 
   @@index([requestedBy])
   @@index([status])
+  @@index([type, entityId, status])
+  @@index([projectId, status])
 }
 
 model AuditLog {

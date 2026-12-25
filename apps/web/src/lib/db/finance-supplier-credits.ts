@@ -9,8 +9,9 @@ import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { NotFoundError, ValidationError, ConflictError } from './errors'
 import { assertInvoicePaymentApproval } from './payment-fingerprint'
 import { syncInvoiceCashflow } from './cashflow-realization'
+import { DEFAULT_SUPPLIER_ADVANCE_DESCRIPTION, lockAndAssertSupplierAdvanceApproval } from './finance-approvals'
 
-type AdvanceInput = { projectId: string; counterpartyId: string; amount: number; idempotencyKey: string; date?: string | Date; description?: string; categoryId?: string }
+type AdvanceInput = { projectId: string; counterpartyId: string; amount: number; idempotencyKey: string; approvalId: string; date?: string | Date; description?: string; categoryId?: string }
 type InvoiceOffsetInput = { invoiceId: string; amount: number; idempotencyKey: string; description?: string }
 function kopeck(value: number) { const k = Math.round(value * 100); if (!Number.isFinite(value) || !Number.isSafeInteger(k) || k <= 0 || Math.abs(value - k / 100) > 0.000001) throw new ValidationError('Некорректная сумма операции.'); return k }
 async function scopeFresh(tx: any, actorId: string) {
@@ -25,7 +26,9 @@ export class FinanceSupplierCreditRepository {
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
     const amount = kopeck(input.amount), now = new Date(), date = input.date ? new Date(input.date) : now
     if (!Number.isFinite(date.getTime())) throw new ValidationError('Некорректная дата.')
-    const commandKey = `supplier-advance:${input.projectId}:${input.idempotencyKey}`, requestHash = `supplier-advance:${input.projectId}:${input.counterpartyId}:${amount}:${input.date ? date.toISOString() : 'SERVER_NOW'}:${input.description ?? ''}:${input.categoryId ?? ''}`
+    if (typeof input.approvalId !== 'string' || !input.approvalId.trim()) throw new ValidationError('Согласование аванса обязательно.')
+    const description = input.description ?? DEFAULT_SUPPLIER_ADVANCE_DESCRIPTION
+    const commandKey = `supplier-advance:${input.projectId}:${input.idempotencyKey}`, requestHash = `supplier-advance:${input.projectId}:${input.counterpartyId}:${amount}:${input.date ? date.toISOString() : 'SERVER_NOW'}:${input.description ?? ''}:${input.categoryId ?? ''}:${input.approvalId}`
     return prisma.$transaction(async extended => {
       const tx = extended as any, fresh = await scopeFresh(tx, actorId)
       await lockFinancialWriter(tx)
@@ -41,16 +44,20 @@ export class FinanceSupplierCreditRepository {
       const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Project" WHERE id=${input.projectId} AND "deletedAt" IS NULL FOR UPDATE`
       if (!rows.length) throw new NotFoundError('Проект не найден.')
       if (!canViewAllProjects(fresh.roleCodes) && !await tx.project.findFirst({ where: { id: input.projectId, managerId: fresh.id }, select: { id: true } })) throw new FinanceForbiddenError('Проект вне области доступа.')
-      const supplier = await tx.counterparty.findFirst({ where: { id: input.counterpartyId, deletedAt: null }, select: { id: true } })
-      if (!supplier) throw new NotFoundError('Поставщик не найден.')
+      await lockAndAssertSupplierAdvanceApproval(tx, {
+        approvalId: input.approvalId, projectId: input.projectId, counterpartyId: input.counterpartyId,
+        amountKopecks: amount, description, actorId: fresh.id,
+      })
       const category = await tx.category.findFirst({ where: { type: 'expense', isActive: true, ...(input.categoryId ? { id: input.categoryId } : {}) }, orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true } })
       if (!category) throw new ConflictError('Нет активной расходной категории.')
       const transactionId = randomUUID(), docId = randomUUID(), creditId = randomUUID(), period = vladivostokBusinessPeriod(date)
-      await tx.transaction.create({ data: { id: transactionId, projectId: input.projectId, counterpartyId: input.counterpartyId, categoryId: category.id, createdBy: fresh.id, date, amount: input.amount, type: 'expense', status: 'confirmed', source: 'supplier_advance', externalId: commandKey, description: input.description ?? 'Аванс поставщику', updatedAt: now } })
+      await tx.transaction.create({ data: { id: transactionId, projectId: input.projectId, counterpartyId: input.counterpartyId, categoryId: category.id, createdBy: fresh.id, date, amount: input.amount, type: 'expense', status: 'confirmed', source: 'supplier_advance', externalId: commandKey, description, updatedAt: now } })
       await tx.financeCashDocument.create({ data: { id: docId, transactionId, kind: 'SUPPLIER_ADVANCE', projectId: input.projectId, counterpartyId: input.counterpartyId, amountKopecks: BigInt(amount), currency: 'RUB', businessDate: period.businessDate, periodKey: period.periodKey, commandKey, createdBy: fresh.id } })
       await tx.financeCredit.create({ data: { id: creditId, kind: 'SUPPLIER_ADVANCE', projectId: input.projectId, counterpartyId: input.counterpartyId, originalKopecks: BigInt(amount), remainingKopecks: BigInt(amount), status: 'OPEN', sourceCashDocumentId: docId, commandKey, createdBy: fresh.id, updatedAt: now } })
-      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: { status: 'POSTED', completedAt: now, resultKind: 'SUPPLIER_ADVANCE', resultId: transactionId, resultJson: { transactionId, cashDocumentId: docId, creditId, remainingKopecks: amount } } })
-      return { replay: false, transactionId, cashDocumentId: docId, creditId, remainingKopecks: String(amount) }
+      const consumed = await tx.approvalRequest.updateMany({ where: { id: input.approvalId, status: 'approved', consumedAt: null }, data: { status: 'consumed', consumedAt: now, consumedBy: fresh.id, consumedCommandKey: commandKey } })
+      if (consumed.count !== 1) throw new ConflictError('Согласование уже использовано или недействительно.')
+      await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: { status: 'POSTED', completedAt: now, resultKind: 'SUPPLIER_ADVANCE', resultId: transactionId, resultJson: { transactionId, cashDocumentId: docId, creditId, remainingKopecks: amount, approvalId: input.approvalId } } })
+      return { replay: false, transactionId, cashDocumentId: docId, creditId, remainingKopecks: String(amount), approvalId: input.approvalId }
     })
   }
 

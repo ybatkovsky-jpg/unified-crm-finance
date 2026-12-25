@@ -11,6 +11,7 @@ import { canViewAllProjects } from '@/lib/auth/roles'
 import { requireSectionAccess, isAdminOrDirector } from '@/lib/auth/permissions'
 import { approvals } from '../../../lib/db/approvals'
 import type { ApprovalRequestCreateInput } from '../../../lib/db/approvals'
+import { requestSupplierAdvanceApproval } from '../../../lib/db/finance-approvals'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -41,6 +42,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (denied) return denied
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const body = await request.json().catch(() => null)
+    if (body && body.type === 'supplier_advance') {
+      if (typeof body.projectId !== 'string' || !body.projectId.trim() || typeof body.counterpartyId !== 'string' || !body.counterpartyId.trim() ||
+          typeof body.amount !== 'number' || (body.description !== undefined && typeof body.description !== 'string') ||
+          (body.comment !== undefined && typeof body.comment !== 'string')) {
+        return NextResponse.json({ error: 'Validation failed', message: 'Укажите проект, поставщика, сумму и корректные текстовые поля.' }, { status: 400 })
+      }
+      const created = await requestSupplierAdvanceApproval({
+        projectId: body.projectId, counterpartyId: body.counterpartyId, amount: body.amount,
+        description: body.description, comment: body.comment,
+      }, session.id)
+      return NextResponse.json({ data: created }, { status: 201 })
+    }
     if (!body || body.type !== 'payment' || typeof body.entityId !== 'string' || !body.entityId.trim() ||
         (body.comment !== undefined && typeof body.comment !== 'string')) {
       return NextResponse.json(
@@ -61,9 +74,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404 || status === 409) {
+    if (status === 400 || status === 404 || status === 409 || status === 403) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : status === 403 ? 'Forbidden' : 'Validation failed', message },
         { status }
       )
     }

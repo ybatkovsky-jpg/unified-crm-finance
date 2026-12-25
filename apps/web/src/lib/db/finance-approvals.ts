@@ -1,0 +1,277 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { prisma } from './prisma'
+import { lockFinancialWriter } from './financial-lock-order'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
+import { canRecordFinance } from '@/lib/auth/permissions'
+import { canViewAllProjects } from '@/lib/auth/roles'
+import { FinanceForbiddenError } from './finance-liability'
+import { ConflictError, NotFoundError, ValidationError } from './errors'
+
+export const DEFAULT_SUPPLIER_ADVANCE_DESCRIPTION = 'Аванс поставщику'
+export const FINANCIAL_APPROVAL_TYPES = ['supplier_advance', 'client_refund'] as const
+export type FinancialApprovalType = (typeof FINANCIAL_APPROVAL_TYPES)[number]
+
+export type SupplierAdvanceBinding = {
+  kind: 'supplier_advance'
+  projectId: string
+  counterpartyId: string
+  amountKopecks: number
+  paymentRevision: number
+  description: string
+}
+
+export type SupplierAdvanceApprovalInput = {
+  projectId: string
+  counterpartyId: string
+  amount: number
+  description?: string
+  comment?: string
+}
+
+function kopeckAmount(value: number): number {
+  const k = Math.round(value * 100)
+  if (!Number.isFinite(value) || !Number.isSafeInteger(k) || k <= 0 || Math.abs(value - k / 100) > 0.000001) {
+    throw new ValidationError('Некорректная сумма согласования.')
+  }
+  return k
+}
+
+export function supplierAdvanceBinding(input: {
+  projectId: string
+  counterpartyId: string
+  amountKopecks: number
+  paymentRevision: number
+  description: string
+}): SupplierAdvanceBinding {
+  // Fixed key order: this exact object is the canonical approved binding.
+  return {
+    kind: 'supplier_advance',
+    projectId: input.projectId,
+    counterpartyId: input.counterpartyId,
+    amountKopecks: input.amountKopecks,
+    paymentRevision: input.paymentRevision,
+    description: input.description,
+  }
+}
+
+export function approvalBindingFingerprint(binding: unknown): string {
+  return createHash('sha256').update(JSON.stringify(binding)).digest('hex')
+}
+
+/** Re-reads the live supplier revision; caller holds the Counterparty FOR SHARE / Project locks. */
+export async function currentSupplierAdvanceBinding(tx: any, input: {
+  projectId: string
+  counterpartyId: string
+  amountKopecks: number
+  description: string
+}) {
+  const rows = await tx.$queryRaw<Array<{ paymentRevision: number }>>`
+    SELECT "paymentRevision" FROM "Counterparty" WHERE id = ${input.counterpartyId} AND "deletedAt" IS NULL FOR SHARE
+  `
+  if (!rows.length) throw new NotFoundError('Поставщик не найден.')
+  const binding = supplierAdvanceBinding({ ...input, paymentRevision: Number(rows[0].paymentRevision) })
+  return { binding, fingerprint: approvalBindingFingerprint(binding) }
+}
+
+/**
+ * FIN-C.5.5.2: create a pending supplier-advance approval on the existing ApprovalRequest.
+ * Initiator: canRecordFinance with project access (approved policy Q1).
+ */
+export async function requestSupplierAdvanceApproval(input: SupplierAdvanceApprovalInput, actorId: string) {
+  if (!input || typeof input.projectId !== 'string' || !input.projectId.trim() || typeof input.counterpartyId !== 'string' || !input.counterpartyId.trim()) {
+    throw new ValidationError('Укажите проект и поставщика для согласования аванса.')
+  }
+  if (typeof input.amount !== 'number') throw new ValidationError('Укажите сумму согласования.')
+  if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
+  if (input.comment !== undefined && typeof input.comment !== 'string') throw new ValidationError('Некорректный комментарий.')
+  const amountKopecks = kopeckAmount(input.amount)
+  const description = input.description ?? DEFAULT_SUPPLIER_ADVANCE_DESCRIPTION
+
+  return prisma.$transaction(async extended => {
+    const tx = extended as any
+    const fresh = await lockFreshActorForUpdate(tx, actorId)
+    if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.')
+    await lockFinancialWriter(tx)
+    const projectRows = await tx.$queryRaw<Array<{ id: string; managerId: string | null }>>`
+      SELECT id, "managerId" FROM "Project" WHERE id = ${input.projectId} AND "deletedAt" IS NULL FOR UPDATE
+    `
+    if (!projectRows.length) throw new NotFoundError('Проект не найден.')
+    if (!canViewAllProjects(fresh.roleCodes) && projectRows[0].managerId !== fresh.id) {
+      throw new FinanceForbiddenError('Проект вне области доступа.')
+    }
+    const { binding, fingerprint } = await currentSupplierAdvanceBinding(tx, {
+      projectId: input.projectId, counterpartyId: input.counterpartyId, amountKopecks, description,
+    })
+    const id = randomUUID()
+    const request = await tx.approvalRequest.create({
+      data: {
+        id, type: 'supplier_advance', entityId: input.projectId, status: 'pending',
+        amount: input.amount, paymentFingerprint: fingerprint, requestedBy: fresh.id,
+        projectId: input.projectId, counterpartyId: input.counterpartyId, binding,
+        comment: input.comment ?? null,
+      },
+    })
+    await tx.auditLog.create({
+      data: {
+        id: randomUUID(), userId: fresh.id, entityType: 'approval_request', entityId: id,
+        action: 'supplier_advance_requested',
+        changes: { after: { status: 'pending' } },
+        metadata: { type: 'supplier_advance', projectId: input.projectId, counterpartyId: input.counterpartyId, amountKopecks },
+      },
+    }).catch(() => undefined)
+    return request
+  })
+}
+
+async function assertSupplierAdvanceApprovalStillValid(tx: any, approval: any) {
+  const binding = approval.binding as SupplierAdvanceBinding | null
+  if (!binding || binding.kind !== 'supplier_advance' || approval.projectId !== binding.projectId ||
+      approval.counterpartyId !== binding.counterpartyId) throw new ConflictError('Согласование повреждено. Создайте новую заявку.')
+  const current = await currentSupplierAdvanceBinding(tx, {
+    projectId: approval.projectId, counterpartyId: approval.counterpartyId,
+    amountKopecks: Number(binding.amountKopecks), description: String(binding.description ?? ''),
+  })
+  if (current.fingerprint !== approval.paymentFingerprint) {
+    throw new ConflictError('Реквизиты или условия согласования изменились. Создайте новую заявку.')
+  }
+  if (Math.round(Number(approval.amount) * 100) !== Number(binding.amountKopecks)) {
+    throw new ConflictError('Сумма согласования не совпадает с привязкой.')
+  }
+  return current.binding
+}
+
+/**
+ * Decide a new-type financial approval. Only an active director may decide, never the requester.
+ * The approver identity is immutable once recorded (DB trigger enforces the same rule).
+ */
+export async function decideFinancialApproval(id: string, decision: 'approved' | 'rejected', actorId: string, comment?: string) {
+  if (decision !== 'approved' && decision !== 'rejected') throw new ValidationError('Некорректное решение по заявке.')
+  if (comment !== undefined && typeof comment !== 'string') throw new ValidationError('Некорректный комментарий.')
+  return prisma.$transaction(async extended => {
+    const tx = extended as any
+    const fresh = await lockFreshActorForUpdate(tx, actorId)
+    if (!fresh) throw new FinanceForbiddenError('Недостаточно полномочий.')
+    if (!fresh.roleCodes.includes('director')) throw new FinanceForbiddenError('Согласование доступно только директору.')
+    await lockFinancialWriter(tx)
+    const preview = await tx.approvalRequest.findUnique({ where: { id }, select: { type: true, projectId: true } })
+    if (!preview) throw new NotFoundError('Заявка не найдена.')
+    if (!(FINANCIAL_APPROVAL_TYPES as readonly string[]).includes(preview.type)) {
+      throw new ValidationError('Неподдерживаемый тип заявки.')
+    }
+    if (preview.projectId) {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Project" WHERE id = ${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE
+      `
+      if (!rows.length) throw new ConflictError('Проект заявки недоступен.')
+    }
+    const rows = await tx.$queryRaw<Array<any>>`SELECT * FROM "ApprovalRequest" WHERE id = ${id} FOR UPDATE`
+    const approval = rows[0]
+    if (!approval) throw new NotFoundError('Заявка не найдена.')
+    if (approval.status !== 'pending') throw new ConflictError('По заявке уже принято решение.')
+    if (approval.requestedBy === fresh.id) throw new ConflictError('Самосогласование запрещено.')
+    if (decision === 'approved' && approval.type === 'supplier_advance') {
+      await assertSupplierAdvanceApprovalStillValid(tx, approval)
+    }
+    const now = new Date()
+    const updated = await tx.approvalRequest.update({
+      where: { id },
+      data: { status: decision, decidedBy: fresh.id, decidedAt: now, comment: comment ?? approval.comment ?? null },
+    })
+    await tx.auditLog.create({
+      data: {
+        id: randomUUID(), userId: fresh.id, entityType: 'approval_request', entityId: id,
+        action: decision === 'approved' ? 'approved' : 'rejected',
+        changes: { before: { status: 'pending' }, after: { status: decision } },
+        metadata: { type: approval.type, projectId: approval.projectId, amountKopecks: Math.round(Number(approval.amount ?? 0) * 100) },
+      },
+    }).catch(() => undefined)
+    return updated
+  })
+}
+
+/** Revoke: a director may revoke pending/approved; the initiator may cancel only a pending request. */
+export async function revokeFinancialApproval(id: string, actorId: string, comment?: string) {
+  if (comment !== undefined && typeof comment !== 'string') throw new ValidationError('Некорректный комментарий.')
+  return prisma.$transaction(async extended => {
+    const tx = extended as any
+    const fresh = await lockFreshActorForUpdate(tx, actorId)
+    if (!fresh) throw new FinanceForbiddenError('Недостаточно полномочий.')
+    await lockFinancialWriter(tx)
+    const preview = await tx.approvalRequest.findUnique({ where: { id }, select: { type: true, projectId: true } })
+    if (!preview) throw new NotFoundError('Заявка не найдена.')
+    if (!(FINANCIAL_APPROVAL_TYPES as readonly string[]).includes(preview.type)) {
+      throw new ValidationError('Неподдерживаемый тип заявки.')
+    }
+    if (preview.projectId) {
+      const projectRows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Project" WHERE id = ${preview.projectId} FOR UPDATE`
+      if (!projectRows.length) throw new NotFoundError('Проект не найден.')
+    }
+    const rows = await tx.$queryRaw<Array<any>>`SELECT * FROM "ApprovalRequest" WHERE id = ${id} FOR UPDATE`
+    const approval = rows[0]
+    if (!approval) throw new NotFoundError('Заявка не найдена.')
+    if (approval.status !== 'pending' && approval.status !== 'approved') throw new ConflictError('Заявку нельзя отозвать в текущем статусе.')
+    const isDirector = fresh.roleCodes.includes('director')
+    if (!isDirector && (approval.status !== 'pending' || approval.requestedBy !== fresh.id)) {
+      throw new FinanceForbiddenError('Отзыв этой заявки доступен только директору.')
+    }
+    const updated = await tx.approvalRequest.update({
+      where: { id }, data: { status: 'revoked', comment: comment ?? approval.comment ?? null },
+    })
+    await tx.auditLog.create({
+      data: {
+        id: randomUUID(), userId: fresh.id, entityType: 'approval_request', entityId: id,
+        action: 'revoked', changes: { before: { status: approval.status }, after: { status: 'revoked' } },
+        metadata: { type: approval.type, projectId: approval.projectId, comment: comment ?? null },
+      },
+    }).catch(() => undefined)
+    return updated
+  })
+}
+
+/**
+ * Called by the posting service inside its transaction after P8/Project and the supplier row are locked.
+ * Locks the ApprovalRequest FOR UPDATE, validates exact binding/recipient/amount, fresh decider role,
+ * separation of duties, and returns the approval id. Consumption is done by the caller via updateMany.
+ */
+export async function lockAndAssertSupplierAdvanceApproval(tx: any, input: {
+  approvalId: string
+  projectId: string
+  counterpartyId: string
+  amountKopecks: number
+  description: string
+  actorId: string
+}) {
+  if (typeof input.approvalId !== 'string' || !input.approvalId.trim()) throw new ValidationError('Согласование аванса обязательно.')
+  const rows = await tx.$queryRaw<Array<any>>`SELECT * FROM "ApprovalRequest" WHERE id = ${input.approvalId} FOR UPDATE`
+  const approval = rows[0]
+  if (!approval) throw new NotFoundError('Заявка на согласование не найдена.')
+  if (approval.type !== 'supplier_advance') throw new ConflictError('Заявка не является согласованием аванса поставщику.')
+  if (approval.status !== 'approved' || approval.consumedAt !== null) throw new ConflictError('Нет действующего одобренного согласования аванса.')
+  if (approval.projectId !== input.projectId || approval.entityId !== input.projectId || approval.counterpartyId !== input.counterpartyId) {
+    throw new ConflictError('Согласование относится к другому проекту или поставщику.')
+  }
+  const current = await currentSupplierAdvanceBinding(tx, {
+    projectId: input.projectId, counterpartyId: input.counterpartyId, amountKopecks: input.amountKopecks, description: input.description,
+  })
+  if (current.fingerprint !== approval.paymentFingerprint) {
+    throw new ConflictError('Реквизиты или условия согласования изменились. Требуется новое согласование.')
+  }
+  if (Math.round(Number(approval.amount) * 100) !== input.amountKopecks ||
+      Number((approval.binding as any)?.amountKopecks) !== input.amountKopecks) {
+    throw new ConflictError('Сумма операции не совпадает с согласованной.')
+  }
+  if (!approval.requestedBy || !approval.decidedBy || approval.requestedBy === approval.decidedBy) {
+    throw new ConflictError('Согласование оформлено некорректно.')
+  }
+  if (approval.decidedBy === input.actorId) throw new FinanceForbiddenError('Исполнитель не может быть согласующим.')
+  const [decider] = await tx.$queryRaw<Array<{ ok: boolean }>>`
+    SELECT EXISTS (
+      SELECT 1 FROM "User" u
+      JOIN "UserRole" ur ON ur."userId" = u.id
+      JOIN "Role" r ON r.id = ur."roleId"
+      WHERE u.id = ${approval.decidedBy} AND u."isActive" AND u."deletedAt" IS NULL AND r.code = 'director'
+    ) AS ok
+  `
+  if (!decider?.ok) throw new ConflictError('Согласующий больше не является действующим директором.')
+  return approval
+}
