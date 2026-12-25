@@ -3,5 +3,7 @@
 - `C6-1-ARCHITECTURE.md` — архитектурный аудит C6.1: источники истины, регистры, INV-01…INV-10, инвентаризация читателей, подтверждённые расхождения, read-only механизм диагностики, план C6.2–C6.4, матрица тестирования, риски/безопасность/открытые вопросы.
 - `PLAN.md` — план FIN-C.6 и последующих этапов GLOBAL GOAL.
 - `STATE.md` — текущее состояние и следующее действие.
+- `C6-2-RECONCILIATION-IMPLEMENTATION.md` — отчёт C6.2 (core/adapter/API, INV-01…INV-10, тесты, C6-SEC-01 negative reproduction).
+- `c6-2-review/` — сырые логи C6.2 (real-PG integration, HTTP RBAC, C6-SEC01 negative, Vitest, tsc, Next build).
 
-**Статус:** C6.1 architecture — на приёмке Веры. Product/migrations на C6.1 не изменялись. C6.2–C6.4 и FIN-D–F HOLD до соответствующих архитектурных приёмок; main/merge/deploy/production — HOLD.
+**Статус:** C6.1 ACCEPTED WITH CONDITIONS (уточнения внесены); C6.2 — на приёмке Веры. Product `2aa5160c…`, runtime `fa6d4e78…`, миграции 116 не менялись. C6.3–C6.4 и FIN-D–F HOLD; main/merge/deploy/production — HOLD.
