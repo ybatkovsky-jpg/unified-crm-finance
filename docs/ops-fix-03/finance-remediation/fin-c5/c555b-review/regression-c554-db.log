@@ -1,0 +1,23 @@
+FIN_C55S START c55sb-1225-144832
+C55S_DEDICATED_CATEGORY_PRESENT id=fin-supplier-refund-category
+C55S_D02_MISSING_SUPPLIER_REFUND_CATEGORY_REFUSED_FULL_ROLLBACK_PASS
+C55S_D01_CONTROL_ADVANCE100_OFFSET60_REFUND30_REMAIN10_NET70_PASS
+C55S_D03_D05_INVOICE_OFFSET_PLAN_DEBT_UNCHANGED_NO_REVENUE_COST_PASS
+C55S_D01_PARTIAL_REFUND_ORIGINAL_DOCS_PRESERVED_PASS
+C55S_D02_OVER_REFUND_INVALID_AMOUNTS_DATES_WRONG_KIND_SCOPE_SUPPLIER_DENIED_PASS
+C55S_D02_DIRECT_DML_WRONG_MOVEMENT_RESULT_DENIED_PASS
+C55S_D02_DIRECT_DML_WRONG_AMOUNT_RESULT_DENIED_PASS
+C55S_D02_DIRECT_DML_WRONG_SOURCE_RESULT_DENIED_PASS
+C55S_D02_DIRECT_DML_WRONG_CATEGORY_DENIED_PASS
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-supplier-credits.ts:182:28
+
+  179 if (!category) throw new ConflictError('Не настроена активная доходная категория «Возврат от поставщика».')
+  180 const transactionId = randomUUID(), docId = randomUUID(), movementId = randomUUID()
+  181 const remaining = credit.remainingKopecks - BigInt(amount)
+→ 182 await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C55S_D04_CLOSED_PERIOD_ROLLBACK_REOPEN_REPLAY_CHANGED_FRESH_AUTHORITY_PASS
+FIN_C55S_DB PASS
