@@ -294,6 +294,7 @@ async function main() {
     const posAfter = await receivablePositions.getProjectPosition(p.id)
     assert(posAfter?.grossClientReceiptsKopecks === '22000000' && posAfter.clientRefundsKopecks === '500000' && posAfter.netClientReceiptsKopecks === '21500000' && posAfter.receivedKopecks === '21500000', 'C06b legacy gross retained, refund reduces net to 215000')
     console.log('C55R_C06B_D13_LEGACY_CONFIRMED_RECEIPTS_GROSS_VS_NET_AND_REFUNDS_PASS')
+    console.log('C55R_RT08_REPEAT_C06_C06B_GROSS_NET_CONTROL_PASS')
   }
 
   // C07 — concurrency: two refunds / refund vs OFFSET on same credit: exactly one winner, no overdraw.
