@@ -19,3 +19,8 @@
 ## Известный факт
 
 DL-C устранил воспроизводимый deadlock mixed receipt/sign/refund (post-fix 12/12 all OK ×2, deadlocks0) и preliminary accepted Верой. Однако DL-A Final остаётся обязательным до окончательной приёмки: текущий статический срез доказывает лишь наличие кандидатов, не отсутствие reverse-order.
+
+## Ручная проверка первого среза (2026-12-25)
+
+- `cashflow-payments.ts:92,110,130` — `lockFinancialWriter(tx)` вызывается первым statements внутри соответствующей `prisma.$transaction` (create/update/delete), до `lockInvoice`, `lockedPayment`, validateLinks и domain mutations. Кандидат был ложным (скан видел операции соседних функций/нижнего кода). Reverse-order здесь не подтверждён.
+- Остальные кандидаты из списка выше ещё НЕ проверены; DL-A Final остаётся OPEN.
