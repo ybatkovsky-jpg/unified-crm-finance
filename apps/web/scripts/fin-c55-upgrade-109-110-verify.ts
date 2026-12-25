@@ -9,7 +9,7 @@ function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C55
 function norm(v: unknown): unknown { return typeof v === 'bigint' ? v.toString() : v }
 function normObj(o: Record<string, unknown>) { return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, norm(v)])) }
 
-async function snapshot() {
+async function snapshot(): Promise<any> {
   const m = (await root.$queryRawUnsafe<Array<Record<string, unknown>>>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE "finished_at" IS NOT NULL)::int AS finished, count(*) FILTER (WHERE "rolled_back_at" IS NOT NULL)::int AS rolledback FROM "_prisma_migrations"`))[0]
   const c = (await root.$queryRawUnsafe<Array<Record<string, unknown>>>(`SELECT
     (SELECT count(*)::int FROM "Transaction") AS "transactions",
