@@ -2,7 +2,7 @@
 
 - **Дата:** 2026-12-25 20:28 (Asia/Vladivostok)
 - **Product baseline:** `83bc64d5…` (FIN-C.5.5 CLOSED), product C6.2 remediation round 2 `9dfb5768be6f03128330845a1db2f4939b85b876`
-- **Runtime HEAD:** `64ed02c0e72b2d60e4bd98bf259091b19b1ca6b0` (tests-only RT01/RT09 сверх C6.2)
+- **Runtime HEAD:** `855f69388511206066444f200ad9822613c3b31e` (tests-only RT01/RT02/RT09 сверх C6.2)
 - **Migrations:** 116, не изменялись
 - **FIN-C.6.1:** ACCEPTED WITH CONDITIONS → уточнения внесены в `C6-1-ARCHITECTURE.md` (evidence `bd9e8f89…`)
 - **FIN-C.6.2:** реализован + remediation round 2 + RT01/RT09 addendum (`C6-2-REMEDIATION-2.md`, `c6-2-review-rem2/`); пакет передан Вере — **на повторной приёмке**. Временно Vera tab недоступен (CDP не находит вкладку); ожидаем восстановления, не обходить обязательный гейт.
