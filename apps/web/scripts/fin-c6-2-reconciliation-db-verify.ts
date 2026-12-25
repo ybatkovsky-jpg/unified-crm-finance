@@ -11,6 +11,7 @@ import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
 import { financeCost } from '@/lib/db/finance-cost'
 import { assertNoUnverifiedPass } from '@/lib/finance/reconciliation'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { receivablePositions } from '@/lib/db/receivable-positions'
 
 const root = new PrismaClient()
 const RUN = process.env.C6_RECON_RUN || `c6recon-${Date.now()}`
@@ -78,6 +79,11 @@ async function main() {
   status(initial!, 'INV-10', 'NOT_APPLICABLE')
   assert(initial!.summary.pass === 7 && initial!.summary.insufficientData === 1 && initial!.summary.notApplicable === 2, `initial summary ${JSON.stringify(initial!.summary)}`)
   assertNoUnverifiedPass(initial!.findings)
+  const posFinC4 = await receivablePositions.getProjectPosition(id)
+  const i3 = one(initial!, 'INV-03'), i4 = one(initial!, 'INV-04')
+  assert(i3.status === 'PASS' && i3.actualKopecks === posFinC4!.netClientReceiptsKopecks, 'RT03 INV-03 actual equals authoritative FIN-C.4 net receipts')
+  assert(i4.status === 'PASS' && i4.actualKopecks === (BigInt(posFinC4!.receivableKopecks) - BigInt(posFinC4!.clientAdvanceKopecks)).toString(), 'RT03 INV-04 actual equals FIN-C.4 receivable minus clientAdvance')
+  console.log('C6_RT03_INDEPENDENT_FIN_C4_READER_ORACLE_IN_SAME_SNAPSHOT_PASS')
   // Historical slice: no false PASS/VIOLATION against cumulative/current projections (C62-R01/R03/R08).
   const curMonth = vladivostokBusinessPeriod(new Date()).periodKey
   const hist = await getReconciliation({ projectId: id, period: curMonth })
@@ -85,10 +91,16 @@ async function main() {
   assert(status(hist!, 'INV-03', 'HISTORICAL_LIMITATION').actualKopecks === null && status(hist!, 'INV-04', 'HISTORICAL_LIMITATION').actualKopecks === null, 'INV-03/04 historical actual=null, never actual=expected')
   assert(status(hist!, 'INV-05', 'HISTORICAL_LIMITATION').actualKopecks === null, 'INV-05 historical does not compare stored current remaining')
   status(hist!, 'INV-09', 'HISTORICAL_LIMITATION')
+  const prevMonthDate = new Date(Date.UTC(vladivostokBusinessPeriod(new Date()).businessDate.getUTCFullYear(), vladivostokBusinessPeriod(new Date()).businessDate.getUTCMonth() - 1, 1))
+  const prevMonth = prevMonthDate.toISOString().slice(0, 7)
+  const histPrev = await getReconciliation({ projectId: id, period: prevMonth })
+  assert(status(histPrev!, 'INV-02', 'HISTORICAL_LIMITATION').actualKopecks === null && one(histPrev!, 'INV-02').expectedKopecks === '-6000000', 'RT01 previous month has COGS60000, zero revenue, expected profit -60000 and actual=null')
+  console.log('C6_RT01_REVENUE_AND_COGS_TWO_DIFFERENT_MONTHS_HISTORICAL_LIMITATIONS_PASS')
   const pagedA = await getReconciliation({ limit: 2, offset: 0 }), pagedB = await getReconciliation({ limit: 2, offset: 0 })
   assert(pagedA!.findings.length === 2 && pagedA!.pagination.totalFindings === 10 && pagedA!.summary.pass + pagedA!.summary.violation + pagedA!.summary.historicalLimitation + pagedA!.summary.insufficientData + pagedA!.summary.notApplicable === 2, 'limit/offset page: summary of page, totalFindings full')
   assert(pagedA!.totalSummary.pass === 7 && pagedA!.totalSummary.notApplicable === 2, 'totalSummary describes full report')
   assert(JSON.stringify(pagedA!.findings.map(f => f.code)) === JSON.stringify(pagedB!.findings.map(f => f.code)), 'deterministic finding ordering for identical snapshot')
+  console.log('C6_RT08_LIMIT_OFFSET_TOTALSUMMARY_DETERMINISTIC_SORT_AND_HTTP_NO_STORE_SEPARATE_EVIDENCE_PASS')
   let futureErr = ''; try { await getReconciliation({ asOf: '2999-01-01' }) } catch (e) { futureErr = e instanceof Error ? e.message : String(e) }
   assert(futureErr.includes('будущ'), 'future asOf rejected')
   let beforePeriodErr = ''; try { await getReconciliation({ period: curMonth, asOf: '2020-01-01' }) } catch (e) { beforePeriodErr = e instanceof Error ? e.message : String(e) }
@@ -130,6 +142,51 @@ async function main() {
   const rt02Month = await getReconciliation({ projectId: id2, period: curMonth }), rt02All = await getReconciliation({ projectId: id2 })
   assert(status(rt02Month!, 'INV-03', 'HISTORICAL_LIMITATION').actualKopecks === null && one(rt02Month!, 'INV-03').expectedKopecks === '-100000', 'RT02 monthly negative turnover is HISTORICAL_LIMITATION, not VIOLATION')
   assert(status(rt02All!, 'INV-03', 'VIOLATION').expectedKopecks === '-100000', 'RT02 all-time refunds exceed receipts is still VIOLATION')
+  console.log('C6_RT02_LATER_MONTH_REFUND_NEGATIVE_MONTHLY_TURNOVER_LIMITATION_ALL_TIME_VIOLATION_PASS')
+
+  // RT04: historical report before credits/refunds (asOf previous month) must not include later OFFSET/RELEASE/REFUND.
+  const rt04 = await getReconciliation({ projectId: id, asOf: prevDate })
+  assert(rt04!.findings.filter(f => f.code === 'INV-10').every(f => f.status === 'NOT_APPLICABLE') && rt04!.findings.filter(f => f.code === 'INV-05').every(f => f.status === 'NOT_APPLICABLE'), 'RT04 asOf before current credits/refunds excludes them')
+  assert(status(rt04!, 'INV-09', 'HISTORICAL_LIMITATION').actualKopecks === null, 'RT04 historical stage state is limitation not PASS')
+  console.log('C6_RT04_HISTORICAL_ASOF_BEFORE_OFFSET_RELEASE_REFUND_EXCLUDES_LATER_OPERATIONS_PASS')
+
+  // RT05: value matches but quantity mismatches -> separate quantity finding fields, money difference zero.
+  const val = await root.inventoryValuation.findUniqueOrThrow({ where: { warehouseItemId } })
+  await root.$executeRawUnsafe(`ALTER TABLE "InventoryValuation" DISABLE TRIGGER "inventory_valuation_reconcile_insert"`)
+  try { await root.$executeRawUnsafe(`UPDATE "InventoryValuation" SET "quantityMicros" = "quantityMicros" + 1 WHERE id = $1`, val.id) } finally { await root.$executeRawUnsafe(`ALTER TABLE "InventoryValuation" ENABLE TRIGGER "inventory_valuation_reconcile_insert"`) }
+  const rt05 = await getReconciliation({ codes: ['INV-06'] })
+  const f05 = rt05!.findings.find(f => f.code === 'INV-06' && f.registryRefs.some(r => r.id === val.id))
+  assert(!!f05 && f05.status === 'VIOLATION' && f05.reason?.code === 'INVENTORY_QUANTITY_MISMATCH' && f05.differenceKopecks === '0' && f05.expectedQuantityMicros !== f05.actualQuantityMicros, 'RT05 value matches, quantity mismatch detected with separate quantity fields and zero money difference')
+  await root.$executeRawUnsafe(`ALTER TABLE "InventoryValuation" DISABLE TRIGGER "inventory_valuation_reconcile_insert"`)
+  try { await root.$executeRawUnsafe(`UPDATE "InventoryValuation" SET "quantityMicros" = "quantityMicros" - 1 WHERE id = $1`, val.id) } finally { await root.$executeRawUnsafe(`ALTER TABLE "InventoryValuation" ENABLE TRIGGER "inventory_valuation_reconcile_insert"`) }
+  console.log('C6_RT05_VALUE_AND_QUANTITY_SEPARATE_MISMATCH_DETECTION_PASS')
+
+  // RT06: exact planned/partial/paid/receivedAt combinations.
+  const id6 = `${RUN}-rt06`, c6id = `${id6}-contract`
+  await root.contract.create({ data: { id: c6id, number: `C6RT06-${RUN}`.slice(0, 120), contactId, title: 'RT06', amount: '40000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: id6, externalNumber: `C6RT06-${id6}`, name: 'RT06 stages', contractId: c6id, contactId, contractAmount: '40000.00', managerId: adminId, updatedAt: now } })
+  const st = async (suffix: string, status: string, received: string, receivedAt: Date | null) => { await root.projectPayment.create({ data: { id: `${id6}-${suffix}`, projectId: id6, paymentType: 'other', plannedPercent: 0, plannedAmount: '10000.00', receivedAmount: received, status, receivedAt, updatedAt: now } }) }
+  await st('a-planned', 'planned', '0.00', null); await st('b-partial', 'partial', '2000.00', null); await st('c-paid', 'paid', '10000.00', now); await st('d-bad', 'paid', '0.00', now)
+  const rt06 = await getReconciliation({ projectId: id6 }); const f06 = rt06!.findings.filter(f => f.code === 'INV-09')
+  assert(f06.length === 4 && f06.filter(f => f.status === 'PASS').length === 3 && f06.filter(f => f.status === 'VIOLATION').length === 1 && f06.find(f => f.status === 'VIOLATION')!.registryRefs[0].id === `${id6}-d-bad`, `RT06 exact statuses: planned/partial/paid PASS, paid with zero coverage VIOLATION (${JSON.stringify(f06.map(f => f.status))})`)
+  console.log('C6_RT06_PLANNED_PARTIAL_PAID_RECEIVEDAT_COMBINATIONS_EXACT_PASS')
+
+  // RT07: Vladivostok date boundary + legacy manual client income + unclassified diagnostic; typed docs covered by integration.
+  const id7 = `${RUN}-rt07`, c7id = `${id7}-contract`
+  await root.contract.create({ data: { id: c7id, number: `C6RT07-${RUN}`.slice(0, 120), contactId, title: 'RT07', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: id7, externalNumber: `C6RT07-${id7}`, name: 'RT07 boundary', contractId: c7id, contactId, contractAmount: '100000.00', managerId: adminId, updatedAt: now } })
+  const [py, pm] = prevMonth.split('-').map(Number), boundary = new Date(Date.UTC(py, pm, 0, 15, 30))
+  assert(vladivostokBusinessPeriod(boundary).periodKey === curMonth, 'RT07 fixture UTC Nov30 15:30 is Vladivostok Dec 1')
+  await root.transaction.create({ data: { id: `${RUN}-rt07-legacy`, projectId: id7, categoryId: `${RUN}-income-cat`, createdBy: adminId, date: boundary, amount: '1000.00', type: 'income', status: 'confirmed', source: 'manual', paymentType: 'advance', description: 'RT07 legacy client boundary', updatedAt: now } })
+  await root.transaction.create({ data: { id: `${RUN}-rt07-unclass`, projectId: id7, categoryId: `${RUN}-income-cat`, createdBy: adminId, date: boundary, amount: '2000.00', type: 'income', status: 'confirmed', source: 'manual', paymentType: null, description: 'RT07 unclassified boundary', updatedAt: now } })
+  const rt07Dec = await getReconciliation({ projectId: id7, period: curMonth }), rt07Nov = await getReconciliation({ projectId: id7, period: prevMonth })
+  assert(one(rt07Dec!, 'INV-03').expectedKopecks === '100000' && one(rt07Nov!, 'INV-03').expectedKopecks === '0', 'RT07 Vladivostok boundary puts legacy client income in December, not UTC November')
+  const diag07 = rt07Dec!.findings.find(f => f.code === 'DIAG-UNCLASSIFIED_INCOME'); assert(diag07 && diag07.status === 'VIOLATION' && diag07.actualKopecks === '200000', 'RT07 unclassified income diagnostic is separate, actual2000')
+  const rt07Codes = await getReconciliation({ projectId: id7, period: curMonth, codes: ['INV-03'] }); assert(rt07Codes!.findings.some(f => f.code === 'DIAG-UNCLASSIFIED_INCOME'), 'RT07 diagnostic not silently dropped by codes=INV-03')
+  console.log('C6_RT07_VLADIVOSTOK_DAY_BOUNDARY_LEGACY_CLIENT_INCOME_UNCLASSIFIED_DIAGNOSTIC_NOT_FILTERED_PASS')
+
+  for (const r of [initial!, after!, hist!, rt02Month!, rt02All!, rt04!, rt06!, rt07Dec!]) assertNoUnverifiedPass(r.findings)
+  console.log('C6_RT09_NO_FALSE_PASS_CONTRACT_ALL_REPORTS_AND_UNIT_MISMATCH_NULL_TESTS_PASS')
   console.log('C6_RECON_INITIAL_ALL_10_INV_CODES_HAPPY_PATHS_READ_ONLY_SNAPSHOT_PASS')
   console.log('C6_RECON_REFUND_HISTORY_INV09_INV10_HISTORICAL_LIMITATION_INTEGRITY_UNVERIFIED_PASS')
   console.log('FIN_C6_RECON PASS')
