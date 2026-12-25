@@ -119,6 +119,17 @@ async function main() {
 
   let invalid = ''; try { await getReconciliation({ period: '2026-13' }) } catch (e) { invalid = e instanceof Error ? e.message : String(e) }
   assert(invalid.includes('ГГГГ-ММ'), 'invalid period rejected')
+  // RT02: monthly negative cash turnover caused by a refund in a later month is not itself a VIOLATION.
+  const id2 = `${RUN}-project-rt02`, contractId2 = `${id2}-contract`, stageId2 = `${id2}-stage`
+  await root.contract.create({ data: { id: contractId2, number: `C6RT02-${RUN}`.slice(0, 120), contactId, title: 'C6 RT02', amount: '10000.00', status: 'signed', signedAt: now, updatedAt: now } })
+  await root.project.create({ data: { id: id2, externalNumber: `C6RT02-${id2}`, name: 'C6 RT02 refund in later month', contractId: contractId2, contactId, contractAmount: '10000.00', managerId: adminId, updatedAt: now } })
+  await root.projectPayment.create({ data: { id: stageId2, projectId: id2, paymentType: 'other', plannedPercent: 0, plannedAmount: '10000.00', receivedAmount: '5000.00', status: 'partial', receivedAt: null, updatedAt: now } })
+  const req2 = await requestClientRefundApproval({ projectId: id2, amount: 1000, creditRefund: 0, directRefunds: [{ stageId: stageId2, amountKopecks: 100_000 }], description: 'C6 RT02 later-month refund' }, adminId)
+  await decideFinancialApproval(req2.id, 'approved', dirId)
+  await financeCredits.refundClientAdvance({ amount: 1000, directRefunds: [{ stageId: stageId2, amountKopecks: 100_000 }], idempotencyKey: key('rt02-refund'), approvalId: req2.id, description: 'C6 RT02 later-month refund' }, adminId)
+  const rt02Month = await getReconciliation({ projectId: id2, period: curMonth }), rt02All = await getReconciliation({ projectId: id2 })
+  assert(status(rt02Month!, 'INV-03', 'HISTORICAL_LIMITATION').actualKopecks === null && one(rt02Month!, 'INV-03').expectedKopecks === '-100000', 'RT02 monthly negative turnover is HISTORICAL_LIMITATION, not VIOLATION')
+  assert(status(rt02All!, 'INV-03', 'VIOLATION').expectedKopecks === '-100000', 'RT02 all-time refunds exceed receipts is still VIOLATION')
   console.log('C6_RECON_INITIAL_ALL_10_INV_CODES_HAPPY_PATHS_READ_ONLY_SNAPSHOT_PASS')
   console.log('C6_RECON_REFUND_HISTORY_INV09_INV10_HISTORICAL_LIMITATION_INTEGRITY_UNVERIFIED_PASS')
   console.log('FIN_C6_RECON PASS')
