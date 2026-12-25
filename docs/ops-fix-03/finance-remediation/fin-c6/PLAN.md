@@ -6,7 +6,8 @@
 - [x] C6.1 architecture audit + `C6-1-ARCHITECTURE.md` — ACCEPTED WITH CONDITIONS; уточнения внесены (evidence `bd9e8f89…`), C6.2 GO.
 - [x] C6.2 read-only reconciliation core/repository/API + unit/real-PG/HTTP/C6-SEC01 tests + remediation rounds + RT01–RT09 — **ACCEPTED/CLOSED**, product `9dfb5768…`, runtime `bc010eca…`, evidence `7b2b26af…`.
 - [x] C6.3 полный lifecycle оракул + LC-01…LC-15 — **ACCEPTED/CLOSED**, product `9dfb5768…`, runtime `a53cd9fe…`, evidence `7e17059e…` (`VERA-FINAL-ACCEPTANCE-C6-3.md`).
-- [ ] C6.4 итоговая приёмка C6 (fresh116, filled upgrade, canonical 14, full regression, HTTP/browser/roles/concurrency/performance), evidence, Vera — **GO**.
+- [x] C6.4 итоговая приёмка C6 — **ACCEPTED WITH CONDITIONS; FIN-C.6 CLOSED** (`VERA-FINAL-ACCEPTANCE-C6-4.md`, evidence `89cc007d…`); C6-PERF-02/security gates OPEN.
+- [ ] FIN-D.1 архитектура рекламаций/корректировок и матрица приёмки — **GO**, реализация после утверждения.
 
 ## Следующие этапы (после закрытия FIN-C.6)
 - FIN-D: рекламации/повторное производство/допзатраты/корректирующие документы/сторно/периоды/аудит; согласовать архитектуру до кода.
