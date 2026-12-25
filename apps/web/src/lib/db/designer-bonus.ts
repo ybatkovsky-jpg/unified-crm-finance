@@ -29,6 +29,14 @@ async function lockProject(tx:Tx,id:string){const rows=await tx.$queryRaw<Array<
 async function audit(tx:Tx,actorId:string|undefined,action:string,before:DesignerBonus|null,after:DesignerBonus,metadata?:Prisma.InputJsonValue){await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'designer_bonus',entityId:after.id,action,changes:{before:before?snapshot(before):null,after:snapshot(after)},metadata}});}
 
 /** QUAL-01/02: once-only immutable evidence; freezes amount/recipient/date and proof IDs. */
+/** FIN-C.5.5.5B: qualification uses net confirmed client payment = confirmed income - CLIENT_REFUND documents.
+ * Already earned qualifications are immutable and are not automatically reversed by a later refund. */
+async function netConfirmedClientPaymentKopecks(tx:Tx,projectId:string):Promise<bigint>{
+  const {_sum}=await tx.transaction.aggregate({where:{projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
+  const refunds=await tx.financeCashDocument.aggregate({where:{projectId,kind:'CLIENT_REFUND'},_sum:{amountKopecks:true}});
+  return toKopecks(_sum.amount??0)-BigInt(refunds._sum.amountKopecks??0n);
+}
+
 async function findOrCreateDesignerBonusQualification(tx:Tx,bonus:DesignerBonus,actorId:string,at:Date){
   const existing=await tx.designerBonusQualification.findUnique({where:{bonusId:bonus.id}});
   if(existing)return existing;
@@ -38,8 +46,7 @@ async function findOrCreateDesignerBonusQualification(tx:Tx,bonus:DesignerBonus,
   if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))return null;
   const project=await tx.project.findUnique({where:{id:bonus.projectId},select:{contractAmount:true}});
   if(!project)return null;
-  const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-  const contractKopecks=toKopecks(project.contractAmount??0), confirmedPaymentKopecks=toKopecks(_sum.amount??0);
+  const contractKopecks=toKopecks(project.contractAmount??0), confirmedPaymentKopecks=await netConfirmedClientPaymentKopecks(tx,bonus.projectId);
   if(contractKopecks<=0n||confirmedPaymentKopecks<contractKopecks)return null;
   const [acts,revenues,incomes]=await Promise.all([
     tx.acceptanceAct.findMany({where:{projectId:bonus.projectId,status:'signed'},select:{id:true},orderBy:{id:'asc'}}),
@@ -198,8 +205,7 @@ export class DesignerBonusRepository {
       if(!qualification){
         if(!await hasFullAcceptanceCoverage(tx,bonus.projectId))throw new ConflictError('Начисление бонуса заблокировано: полное исполнение договора не подтверждено.');
         if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
-        const {_sum}=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-        const received=toKopecks(_sum.amount??0),contract=toKopecks(project.contractAmount??0);
+        const received=await netConfirmedClientPaymentKopecks(tx,bonus.projectId),contract=toKopecks(project.contractAmount??0);
         if(contract<=0n||received<contract)throw new ConflictError('Бонус заработан только после полной подтверждённой оплаты договора.');
       }
       const earned=await ensureDesignerBonusEarned(tx,bonus,actorId);
@@ -242,8 +248,7 @@ export class DesignerBonusRepository {
           throw new ConflictError('Выплата бонуса заблокирована: полное исполнение договора не подтверждено.');
         }
         if(Number(bonus.amount)>0&&!bonus.designerId)throw new ConflictError('Укажите получателя бонуса.');
-        const { _sum }=await tx.transaction.aggregate({where:{projectId:bonus.projectId,type:'income',status:'confirmed',deletedAt:null},_sum:{amount:true}});
-        received=toKopecks(_sum.amount??0);
+        received=await netConfirmedClientPaymentKopecks(tx,bonus.projectId);
         if (contract <= 0n || received < contract) {
           throw new ConflictError('Бонус выплачивается после полной подтверждённой оплаты договора.');
         }

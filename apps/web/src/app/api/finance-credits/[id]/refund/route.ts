@@ -5,7 +5,7 @@ import { financeCredits } from '@/lib/db/finance-credits'
 import { mapErrorToResponse } from '@/lib/api/error-mapping'
 import { FinanceForbiddenError } from '@/lib/db/finance-liability'
 
-/** FIN-C.5.5.3: refund a client overpayment credit. Requires an approved one-use director approval. */
+/** FIN-C.5.5.3/C5.5.5B: refund a client overpayment credit or its distributed plan. Requires a one-use director approval. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   try {
     const session = await getSession()
@@ -18,8 +18,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         (body.description !== undefined && typeof body.description !== 'string')) {
       return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
     }
-    const data = await financeCredits.refundClientCredit(id, {
+    const data = await financeCredits.refundClientAdvance({
       amount: body.amount, idempotencyKey: body.idempotencyKey, approvalId: body.approvalId, description: body.description,
+      creditId: id, creditRefund: body.creditRefund, releases: body.releases, directRefunds: body.directRefunds,
     }, session.id)
     return NextResponse.json({ data }, { status: data.replay ? 200 : 201 })
   } catch (error) {

@@ -1,0 +1,32 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getSession } from '@/lib/auth/session'
+import { canRecordFinance } from '@/lib/auth/permissions'
+import { financeCredits } from '@/lib/db/finance-credits'
+import { mapErrorToResponse } from '@/lib/api/error-mapping'
+import { FinanceForbiddenError } from '@/lib/db/finance-liability'
+
+/**
+ * FIN-C.5.5.5B: unified client-advance refund (credit refund / release / direct stage refund / mixed).
+ * Body: {amount, idempotencyKey, approvalId, description?, creditId?, creditRefund?, releases?, directRefunds?}.
+ */
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  try {
+    const session = await getSession()
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!canRecordFinance(session)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.amount !== 'number' ||
+        typeof body.idempotencyKey !== 'string' || typeof body.approvalId !== 'string' || !body.approvalId.trim() ||
+        (body.description !== undefined && typeof body.description !== 'string')) {
+      return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+    }
+    const data = await financeCredits.refundClientAdvance({
+      amount: body.amount, idempotencyKey: body.idempotencyKey, approvalId: body.approvalId, description: body.description,
+      creditId: body.creditId, creditRefund: body.creditRefund, releases: body.releases, directRefunds: body.directRefunds,
+    }, session.id)
+    return NextResponse.json({ data }, { status: data.replay ? 200 : 201 })
+  } catch (error) {
+    if (error instanceof FinanceForbiddenError) return NextResponse.json({ error: 'Forbidden', message: error.message }, { status: 403 })
+    return mapErrorToResponse(error, 'refund client advance')
+  }
+}

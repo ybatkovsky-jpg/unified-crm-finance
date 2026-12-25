@@ -9,7 +9,7 @@ export async function getOrderKickoff(projectId: string, db: Pick<Prisma.Transac
       contractId: true, contractAmount: true,
       ProjectPayment: {
         where: { paymentType: 'prepayment' },
-        select: { plannedAmount: true, receivedAmount: true },
+        select: { id: true, plannedAmount: true, receivedAmount: true },
       },
     },
   })
@@ -23,7 +23,23 @@ export async function getOrderKickoff(projectId: string, db: Pick<Prisma.Transac
   const planned = project.ProjectPayment.length
     ? project.ProjectPayment.reduce((sum, stage) => sum + kopecks(stage.plannedAmount), 0)
     : Math.round(kopecks(project.contractAmount) * 7 / 10)
-  const received = project.ProjectPayment.reduce((sum, stage) => sum + kopecks(stage.receivedAmount), 0)
+  // FIN-C.5.5.5B: actual coverage of prepayment is received cash + net applied credit (OFFSET - RELEASE).
+  const prepaymentIds = project.ProjectPayment.map((s: any) => s.id).filter((id: any): id is string => typeof id === 'string')
+  const netByStage = new Map<string, bigint>()
+  const creditMovements = (db as any).financeCreditMovement
+  if (prepaymentIds.length && creditMovements?.groupBy) {
+    const rows = await creditMovements.groupBy({
+      by: ['targetPaymentId', 'kind'],
+      where: { targetPaymentId: { in: prepaymentIds }, targetType: 'PAYMENT_STAGE', kind: { in: ['OFFSET', 'RELEASE'] } },
+      _sum: { amountKopecks: true },
+    })
+    for (const row of rows as Array<{ targetPaymentId: string | null; kind: string; _sum: { amountKopecks: bigint | null } }>) {
+      if (!row.targetPaymentId) continue
+      const amount = BigInt(row._sum.amountKopecks ?? 0n)
+      netByStage.set(row.targetPaymentId, (netByStage.get(row.targetPaymentId) ?? 0n) + (row.kind === 'RELEASE' ? -amount : amount))
+    }
+  }
+  const received = project.ProjectPayment.reduce((sum, stage: any) => sum + kopecks(stage.receivedAmount) + Number(netByStage.get(stage.id) ?? 0n), 0)
   const prepaymentDue = Math.max(0, planned - received) / 100
   return { signed, prepaymentDue, ready: signed && prepaymentDue === 0 }
 }

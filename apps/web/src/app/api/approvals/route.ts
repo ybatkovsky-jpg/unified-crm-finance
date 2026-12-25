@@ -55,13 +55,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ data: created }, { status: 201 })
     }
     if (body && body.type === 'client_refund') {
-      if (typeof body.creditId !== 'string' || !body.creditId.trim() || typeof body.amount !== 'number' ||
+      if (typeof body.amount !== 'number' ||
+          (body.projectId !== undefined && typeof body.projectId !== 'string') ||
+          (body.creditId !== undefined && typeof body.creditId !== 'string') ||
+          (body.creditRefund !== undefined && typeof body.creditRefund !== 'number') ||
           (body.description !== undefined && typeof body.description !== 'string') ||
           (body.comment !== undefined && typeof body.comment !== 'string')) {
-        return NextResponse.json({ error: 'Validation failed', message: 'Укажите кредит, сумму и корректные текстовые поля.' }, { status: 400 })
+        return NextResponse.json({ error: 'Validation failed', message: 'Укажите сумму возврата, проект/кредит и корректные поля плана.' }, { status: 400 })
       }
       const created = await requestClientRefundApproval({
-        creditId: body.creditId, amount: body.amount, description: body.description, comment: body.comment,
+        creditId: body.creditId, projectId: body.projectId, amount: body.amount,
+        creditRefund: body.creditRefund, releases: body.releases, directRefunds: body.directRefunds,
+        description: body.description, comment: body.comment,
       }, session.id)
       return NextResponse.json({ data: created }, { status: 201 })
     }

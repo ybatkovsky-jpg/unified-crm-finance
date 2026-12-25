@@ -2,6 +2,7 @@ import { prisma } from './prisma'
 import { toKopecks } from '@/lib/finance/money'
 import { projectReceivablePosition } from '@/lib/finance/project-receivable-position'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { stageNetAppliedKopecks } from './project-payments'
 
 /** Read-only FIN-C.4 project position. managerId scopes the project in the DB predicate. */
 export class ReceivablePositionRepository {
@@ -24,8 +25,8 @@ export class ReceivablePositionRepository {
       // C5.3: explicit CLIENT_RECEIPT documents identify new client cash; legacy manual+paymentType
       // remains read-compatible without reclassification. Other income stays an anomaly.
       const documents = await tx.financeCashDocument.findMany({ where: { transactionId: { in: project.Transaction.map(t => t.id) }, kind: 'CLIENT_RECEIPT' }, select: { transactionId: true } })
-      const offsetRows = await tx.financeCreditMovement.groupBy({ by: ['targetPaymentId'], where: { targetPaymentId: { in: project.ProjectPayment.map(s => s.id) }, targetType: 'PAYMENT_STAGE', kind: 'OFFSET' }, _sum: { amountKopecks: true } })
-      const offsets = new Map(offsetRows.map(r => [r.targetPaymentId, r._sum.amountKopecks ?? 0n]))
+      // FIN-C.5.5.5B: contractual coverage uses net applied = SUM(OFFSET) - SUM(RELEASE).
+      const offsets = await stageNetAppliedKopecks(tx, project.ProjectPayment.map(s => s.id))
       const explicit = new Set(documents.map(d => d.transactionId))
       const isClientReceipt = (t: (typeof project.Transaction)[number]) => explicit.has(t.id) || (t.source === 'manual' && t.paymentType !== null)
       const clientReceipts = project.Transaction.filter(isClientReceipt)
