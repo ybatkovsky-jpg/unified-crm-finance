@@ -1,0 +1,48 @@
+FIN_C6_PERF02_MIXED START c6perfx-1225-231719
+PERF02_MIXED_JOBS receipts=4 refunds=4 sign_with_WIP=4 total=12
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 18444 waits for ShareLock on transaction 654329; blocked by process 32148.
+Process 32148 waits for ShareLock on transaction 654330; blocked by process 31724.
+Process 31724 waits for AccessShareLock on tuple (0,1) of relation 4531989 of database 4531653; blocked by process 18444.
+HINT: See server log for query details.`
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 31272 waits for AccessExclusiveLock on tuple (0,1) of relation 4531989 of database 4531653; blocked by process 29500.
+Process 29500 waits for ShareLock on transaction 654329; blocked by process 32148.
+Process 32148 waits for ShareLock on transaction 654330; blocked by process 31724.
+Process 31724 waits for AccessShareLock on tuple (0,1) of relation 4531989 of database 4531653; blocked by process 31272.
+HINT: See server log for query details.`
+prisma:error 
+Invalid `prisma.acceptanceAct.update()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "40P01", message: "deadlock detected", severity: "ERROR", detail: Some("Process 32148 waits for ShareLock on transaction 654330; blocked by process 31724.\nProcess 31724 waits for AccessShareLock on tuple (0,1) of relation 4531989 of database 4531653; blocked by process 29500.\nProcess 29500 waits for ShareLock on transaction 654329; blocked by process 32148."), column: None, hint: Some("See server log for query details.") }), transient: false })
+prisma:error 
+Invalid `tx.financialCommand.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:213:33
+
+  210 }
+  211 const preview=await tx.projectPayment.findUnique({where:{id},select:{projectId:true}});
+  212 if(!preview)throw new NotFoundError('Этап оплаты не найден.');
+→ 213 await tx.financialCommand.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "40P01", message: "deadlock detected", severity: "ERROR", detail: Some("Process 31724 waits for ShareLock on transaction 654331; blocked by process 29500.\nProcess 29500 waits for ShareLock on transaction 654330; blocked by process 31724."), column: None, hint: Some("See server log for query details.") }), transient: false })
+PERF02_MIXED_FAIL kind=receipt error= Invalid `tx.financialCommand.create()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:213:33 210 } 211 const preview=await tx.projectPayment.findUnique({where:{id},select:{pr
+PERF02_MIXED_FAIL kind=sign error= Invalid `prisma.acceptanceAct.update()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "40P01", message: "deadlock dete
+PERF02_MIXED_FAIL kind=sign error= Invalid `prisma.$queryRaw()` invocation: Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected DETAIL: Process 18444 waits for ShareLock on transaction 654329; blocked by process 32148. Process 32148 waits
+PERF02_MIXED_FAIL kind=sign error= Invalid `prisma.$queryRaw()` invocation: Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected DETAIL: Process 31272 waits for AccessExclusiveLock on tuple (0,1) of relation 4531989 of database 4531653; bl
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+FIN_C6_PERF02_MIXED FAIL TypeError: Do not know how to serialize a BigInt
+    at JSON.stringify (<anonymous>)
+    at main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-c6-perf02-mixed-load.ts:44:183)

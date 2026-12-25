@@ -1,0 +1,47 @@
+FIN_C6_PERF02_MIXED START c6perfx-1225-231844
+PERF02_MIXED_JOBS receipts=4 refunds=4 sign_with_WIP=4 total=12
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 25548 waits for AccessExclusiveLock on tuple (0,1) of relation 4535805 of database 4535469; blocked by process 33028.
+Process 33028 waits for ShareLock on transaction 654863; blocked by process 38568.
+Process 38568 waits for ShareLock on transaction 654862; blocked by process 24752.
+Process 24752 waits for AccessShareLock on tuple (0,1) of relation 4535805 of database 4535469; blocked by process 25548.
+HINT: See server log for query details.`
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 33028 waits for ShareLock on transaction 654863; blocked by process 38568.
+Process 38568 waits for ShareLock on transaction 654862; blocked by process 24752.
+Process 24752 waits for AccessShareLock on tuple (0,1) of relation 4535805 of database 4535469; blocked by process 33028.
+HINT: See server log for query details.`
+prisma:error 
+Invalid `tx.financialCommand.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:213:33
+
+  210 }
+  211 const preview=await tx.projectPayment.findUnique({where:{id},select:{projectId:true}});
+  212 if(!preview)throw new NotFoundError('Этап оплаты не найден.');
+→ 213 await tx.financialCommand.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "40P01", message: "deadlock detected", severity: "ERROR", detail: Some("Process 24752 waits for AccessShareLock on tuple (0,1) of relation 4535805 of database 4535469; blocked by process 37676.\nProcess 37676 waits for ShareLock on transaction 654863; blocked by process 38568.\nProcess 38568 waits for ShareLock on transaction 654862; blocked by process 24752."), column: None, hint: Some("See server log for query details.") }), transient: false })
+prisma:error 
+Invalid `prisma.acceptanceAct.update()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "40P01", message: "deadlock detected", severity: "ERROR", detail: Some("Process 37676 waits for ShareLock on transaction 654864; blocked by process 38232.\nProcess 38232 waits for ShareLock on transaction 654865; blocked by process 37676."), column: None, hint: Some("See server log for query details.") }), transient: false })
+PERF02_MIXED_FAIL kind=receipt error= Invalid `tx.financialCommand.create()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:213:33 210 } 211 const preview=await tx.projectPayment.findUnique({where:{id},select:{pr
+PERF02_MIXED_FAIL kind=sign error= Invalid `prisma.$queryRaw()` invocation: Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected DETAIL: Process 25548 waits for AccessExclusiveLock on tuple (0,1) of relation 4535805 of database 4535469; bl
+PERF02_MIXED_FAIL kind=sign error= Invalid `prisma.acceptanceAct.update()` invocation: Error occurred during query execution: ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "40P01", message: "deadlock dete
+PERF02_MIXED_FAIL kind=sign error= Invalid `prisma.$queryRaw()` invocation: Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected DETAIL: Process 33028 waits for ShareLock on transaction 654863; blocked by process 38568. Process 38568 waits
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_FAIL kind=refund error=Реквизиты получателя или план возврата изменились. Требуется новое согласование.
+PERF02_MIXED_RESULT elapsedMs=3014 outcome={"receipt":{"ok":3,"fail":1},"sign":{"ok":1,"fail":3},"refund":{"ok":0,"fail":4}} incomeTx=7 refundDocs=0 revenue=1000000 costByLocation=[{"l":"WIP","s":"1200000"},{"l":"COGS","s":"400000"}]
+FIN_C6_PERF02_MIXED COMPLETE
