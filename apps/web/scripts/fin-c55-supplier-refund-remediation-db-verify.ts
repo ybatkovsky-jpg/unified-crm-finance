@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
 import { currentPaymentFingerprint } from '@/lib/db/payment-fingerprint'
+import { periodCloses } from '@/lib/db/period-closes'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { requestSupplierAdvanceApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
@@ -170,6 +171,17 @@ async function main() {
     assert(res.date === prevIso && tx.date.toISOString() === prevIso && doc.businessDate.toISOString().slice(0, 10) === prevMonthEnd && doc.periodKey === prevPeriod && mv.businessDate.toISOString().slice(0, 10) === prevMonthEnd && mv.periodKey === prevPeriod, `RT04 month-boundary date ${prevMonthEnd} -> period ${prevPeriod} via Vladivostok guard (got ${res.date}/${doc.businessDate.toISOString()}/${doc.periodKey})`)
     assert(await root.financeCredit.findUniqueOrThrow({ where: { id: adv.creditId } }).then(c => c.remainingKopecks === 1_500_000n), 'RT04 prior-month boundary refund posted and reduced credit')
     console.log(`C55SR_RT04_UTC10_MONTH_BOUNDARY_BUSINESS_DATE_PERIOD_PASS date=${prevMonthEnd} period=${prevPeriod}`)
+
+    // RT04b — historical date falling into a CLOSED period (previous month) must roll back completely.
+    const pClosed = await mkProject('rt04-closed'); const advClosed = await mkAdvance(pClosed.id, 20000, 'rt04-closed')
+    const closedHist = await periodCloses.close({ period: prevPeriod, note: 'C55SR RT04 historical period closed' }, adminId)
+    const errClosed = await caught(() => refundCall(advClosed.creditId, 1000, key('rt04-closed-hist'), prevMonthEnd))
+    assert(errClosed.length > 0, `RT04b historical date ${prevMonthEnd} in closed period ${prevPeriod} rejected (${errClosed.slice(0, 120)})`)
+    assert(await root.financeCredit.findUniqueOrThrow({ where: { id: advClosed.creditId } }).then(c => c.remainingKopecks === 2_000_000n) && await root.transaction.count({ where: { projectId: pClosed.id, source: 'supplier_refund' } }) === 0 && await root.financeCashDocument.count({ where: { projectId: pClosed.id, kind: 'SUPPLIER_REFUND' } }) === 0, 'RT04b closed historical period rollback: credit unchanged, no refund rows')
+    await periodCloses.reopen(closedHist.period.id, { reason: 'C55SR RT04 reopen historical period' }, adminId)
+    const okClosed = await refundCall(advClosed.creditId, 1000, key('rt04-closed-hist-reopened'), prevMonthEnd)
+    assert(okClosed.replay === false && okClosed.creditRemainingKopecks === '1900000', 'RT04b after reopening historical period the same date posts')
+    console.log('C55SR_RT04B_HISTORICAL_DATE_CLOSED_PERIOD_ROLLBACK_REOPEN_PASS')
   }
 
   // RT05 — direct DML with substituted resultJson.date must be denied by deferred guard (NULL-safe Transaction.date comparison).
