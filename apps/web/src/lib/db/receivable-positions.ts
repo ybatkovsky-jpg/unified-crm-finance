@@ -27,17 +27,24 @@ export class ReceivablePositionRepository {
     const isClientReceipt = (t: (typeof project.Transaction)[number]) => explicit.has(t.id) || (t.source === 'manual' && t.paymentType !== null)
     const clientReceipts = project.Transaction.filter(isClientReceipt)
     const unclassifiedIncomeKopecks = project.Transaction.filter(t => !isClientReceipt(t)).reduce((sum, t) => sum + toKopecks(t.amount), 0n)
+    // D12/D13: confirmed legacy receipts stay in gross client cash; typed CLIENT_REFUND documents reduce net cash.
+    const refundDocuments = await prisma.financeCashDocument.findMany({ where: { projectId, kind: 'CLIENT_REFUND' }, select: { amountKopecks: true } })
+    const clientRefundsKopecks = refundDocuments.reduce((sum, d) => sum + d.amountKopecks, 0n)
+    const grossClientReceiptsKopecks = clientReceipts.reduce((sum, t) => sum + toKopecks(t.amount), 0n)
+    const netClientReceiptsKopecks = grossClientReceiptsKopecks - clientRefundsKopecks
     const raw = projectReceivablePosition({
       contractKopecks: toKopecks(project.contractAmount ?? 0),
       revenues: project.financeRevenueRecognitions.map(r => ({ amountKopecks: r.amountKopecks, entryType: r.entryType })),
-      receipts: clientReceipts.map(t => ({ amountKopecks: toKopecks(t.amount) })),
+      receipts: [{ amountKopecks: netClientReceiptsKopecks }],
       unclassifiedIncomeKopecks,
       stages: project.ProjectPayment.map(s => ({ id: s.id, paymentType: s.paymentType, status: s.status, plannedKopecks: toKopecks(s.plannedAmount), receivedKopecks: toKopecks(s.receivedAmount), offsetKopecks: offsets.get(s.id) ?? 0n, dueDate: s.dueDate })),
       asOf: now,
     })
+    if (netClientReceiptsKopecks < 0n) raw.anomalies.push('CLIENT_REFUNDS_EXCEED_RECEIPTS')
     return {
       projectId: project.id, projectName: project.name, externalNumber: project.externalNumber, currency: project.currency, positionDate: businessDate, positionKind: 'CURRENT' as const,
       contractKopecks: raw.contractKopecks.toString(), recognizedRevenueKopecks: raw.recognizedRevenueKopecks.toString(), receivedKopecks: raw.receivedKopecks.toString(),
+      grossClientReceiptsKopecks: grossClientReceiptsKopecks.toString(), clientRefundsKopecks: clientRefundsKopecks.toString(), netClientReceiptsKopecks: netClientReceiptsKopecks.toString(),
       contractRemainderKopecks: raw.contractRemainderKopecks.toString(), receivableKopecks: raw.receivableKopecks.toString(), clientAdvanceKopecks: raw.clientAdvanceKopecks.toString(),
       overpaymentKopecks: raw.overpaymentKopecks.toString(), contractualOverdueKopecks: raw.contractualOverdueKopecks.toString(), dueTodayKopecks: raw.dueTodayKopecks.toString(),
       earnedOverdueKopecks: raw.earnedOverdueKopecks, futureScheduledKopecks: raw.futureScheduledKopecks.toString(), unclassifiedIncomeKopecks: raw.unclassifiedIncomeKopecks.toString(),

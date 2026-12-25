@@ -11,7 +11,7 @@ import { canViewAllProjects } from '@/lib/auth/roles'
 import { requireSectionAccess, isAdminOrDirector } from '@/lib/auth/permissions'
 import { approvals } from '../../../lib/db/approvals'
 import type { ApprovalRequestCreateInput } from '../../../lib/db/approvals'
-import { requestSupplierAdvanceApproval } from '../../../lib/db/finance-approvals'
+import { requestClientRefundApproval, requestSupplierAdvanceApproval } from '../../../lib/db/finance-approvals'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -51,6 +51,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const created = await requestSupplierAdvanceApproval({
         projectId: body.projectId, counterpartyId: body.counterpartyId, amount: body.amount,
         description: body.description, comment: body.comment,
+      }, session.id)
+      return NextResponse.json({ data: created }, { status: 201 })
+    }
+    if (body && body.type === 'client_refund') {
+      if (typeof body.creditId !== 'string' || !body.creditId.trim() || typeof body.amount !== 'number' ||
+          (body.description !== undefined && typeof body.description !== 'string') ||
+          (body.comment !== undefined && typeof body.comment !== 'string')) {
+        return NextResponse.json({ error: 'Validation failed', message: 'Укажите кредит, сумму и корректные текстовые поля.' }, { status: 400 })
+      }
+      const created = await requestClientRefundApproval({
+        creditId: body.creditId, amount: body.amount, description: body.description, comment: body.comment,
       }, session.id)
       return NextResponse.json({ data: created }, { status: 201 })
     }

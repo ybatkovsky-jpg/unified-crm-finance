@@ -79,6 +79,64 @@ export function approvalBindingFingerprint(binding: unknown): string {
   return createHash('sha256').update(JSON.stringify(binding)).digest('hex')
 }
 
+export const DEFAULT_CLIENT_REFUND_DESCRIPTION = 'Возврат клиентской переплаты'
+
+export type ClientRefundRecipient = {
+  contactId: string
+  companyName: string | null
+  firstName: string | null
+  lastName: string | null
+  middleName: string | null
+  bankName: string | null
+  bankAccount: string | null
+  bankBik: string | null
+  bankCorrAccount: string | null
+}
+
+export type ClientRefundBinding = {
+  kind: 'client_refund'
+  projectId: string
+  creditId: string
+  sourceCashDocumentId: string
+  amountKopecks: number
+  description: string
+  recipient: ClientRefundRecipient
+}
+
+export function clientRefundBinding(input: {
+  projectId: string
+  creditId: string
+  sourceCashDocumentId: string
+  amountKopecks: number
+  description: string
+  recipient: ClientRefundRecipient
+}): ClientRefundBinding {
+  // Fixed key order: this exact object is the canonical approved binding.
+  return {
+    kind: 'client_refund',
+    projectId: input.projectId,
+    creditId: input.creditId,
+    sourceCashDocumentId: input.sourceCashDocumentId,
+    amountKopecks: input.amountKopecks,
+    description: input.description,
+    recipient: {
+      contactId: input.recipient.contactId,
+      companyName: input.recipient.companyName,
+      firstName: input.recipient.firstName,
+      lastName: input.recipient.lastName,
+      middleName: input.recipient.middleName,
+      bankName: input.recipient.bankName,
+      bankAccount: input.recipient.bankAccount,
+      bankBik: input.recipient.bankBik,
+      bankCorrAccount: input.recipient.bankCorrAccount,
+    },
+  }
+}
+
+export function clientRefundFingerprint(binding: ClientRefundBinding): string {
+  return approvalBindingFingerprint(binding)
+}
+
 /** Re-reads the live supplier revision; caller holds the Counterparty FOR SHARE / Project locks. */
 export async function currentSupplierAdvanceBinding(tx: any, input: {
   projectId: string
@@ -104,6 +162,159 @@ export async function currentSupplierAdvanceBinding(tx: any, input: {
     },
   })
   return { binding, fingerprint: approvalBindingFingerprint(binding) }
+}
+
+/**
+ * FIN-C.5.5.3: build the canonical client-refund binding from live credit + project contact.
+ * Caller must hold U0/U1/F3 and Project FOR UPDATE; this locks the FinanceCredit row FOR UPDATE.
+ */
+export async function currentClientRefundBinding(tx: any, input: {
+  projectId: string
+  creditId: string
+  amountKopecks: number
+  description: string
+}) {
+  const rows = await tx.$queryRaw<Array<{
+    id: string; kind: string; projectId: string; counterpartyId: string | null; sourceCashDocumentId: string;
+    remainingKopecks: bigint; status: string;
+  }>>`
+    SELECT id, kind, "projectId", "counterpartyId", "sourceCashDocumentId", "remainingKopecks", status
+    FROM "FinanceCredit" WHERE id = ${input.creditId} FOR UPDATE
+  `
+  const credit = rows[0]
+  if (!credit) throw new NotFoundError('Кредит не найден.')
+  if (credit.kind !== 'CLIENT_OVERPAYMENT' || credit.projectId !== input.projectId || credit.counterpartyId !== null) {
+    throw new ConflictError('Кредит не является клиентской переплатой этого проекта.')
+  }
+  const project = await tx.project.findUnique({ where: { id: input.projectId }, select: { contactId: true } })
+  if (!project?.contactId) throw new ConflictError('У проекта не указан клиент для возврата.')
+  const contact = await tx.contact.findUnique({ where: { id: project.contactId } })
+  if (!contact) throw new ConflictError('Клиент проекта не найден.')
+  const binding = clientRefundBinding({
+    projectId: input.projectId, creditId: credit.id, sourceCashDocumentId: credit.sourceCashDocumentId,
+    amountKopecks: input.amountKopecks, description: input.description,
+    recipient: {
+      contactId: contact.id, companyName: contact.companyName, firstName: contact.firstName, lastName: contact.lastName,
+      middleName: contact.middleName, bankName: contact.bankName, bankAccount: contact.bankAccount,
+      bankBik: contact.bankBik, bankCorrAccount: contact.bankCorrAccount,
+    },
+  })
+  return { binding, fingerprint: approvalBindingFingerprint(binding), credit }
+}
+
+export type ClientRefundApprovalInput = { creditId: string; amount: number; description?: string; comment?: string }
+
+/** FIN-C.5.5.3: create a pending client-overpayment refund approval (director decision is separate). */
+export async function requestClientRefundApproval(input: ClientRefundApprovalInput, actorId: string) {
+  if (!input || typeof input.creditId !== 'string' || !input.creditId.trim()) throw new ValidationError('Укажите кредит для возврата.')
+  if (typeof input.amount !== 'number') throw new ValidationError('Укажите сумму возврата.')
+  if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
+  if (input.comment !== undefined && typeof input.comment !== 'string') throw new ValidationError('Некорректный комментарий.')
+  const amountKopecks = kopeckAmount(input.amount)
+  const description = input.description ?? DEFAULT_CLIENT_REFUND_DESCRIPTION
+  const preview = await prisma.financeCredit.findUnique({ where: { id: input.creditId }, select: { projectId: true } })
+  if (!preview) throw new NotFoundError('Кредит не найден.')
+  return prisma.$transaction(async extended => {
+    const tx = extended as any
+    const fresh = await lockFreshActorForUpdate(tx, actorId)
+    if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.')
+    await lockFinancialWriter(tx)
+    const rows = await tx.$queryRaw<Array<{ id: string; managerId: string | null }>>`
+      SELECT id, "managerId" FROM "Project" WHERE id = ${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE
+    `
+    if (!rows.length) throw new NotFoundError('Проект не найден.')
+    if (!canViewAllProjects(fresh.roleCodes) && rows[0].managerId !== fresh.id) throw new FinanceForbiddenError('Проект вне области доступа.')
+    const { binding, fingerprint, credit } = await currentClientRefundBinding(tx, {
+      projectId: preview.projectId, creditId: input.creditId, amountKopecks, description,
+    })
+    if (credit.status === 'CLOSED' || credit.remainingKopecks < BigInt(amountKopecks)) {
+      throw new ConflictError('Недостаточно доступного остатка клиентской переплаты.')
+    }
+    const id = randomUUID()
+    const request = await tx.approvalRequest.create({
+      data: {
+        id, type: 'client_refund', entityId: preview.projectId, status: 'pending', amount: input.amount,
+        paymentFingerprint: fingerprint, requestedBy: fresh.id, projectId: preview.projectId, counterpartyId: null,
+        binding, comment: input.comment ?? null,
+      },
+    })
+    await tx.auditLog.create({
+      data: {
+        id: randomUUID(), userId: fresh.id, entityType: 'approval_request', entityId: id,
+        action: 'client_refund_requested', changes: { after: { status: 'pending' } },
+        metadata: { type: 'client_refund', projectId: preview.projectId, creditId: input.creditId, amountKopecks },
+      },
+    }).catch(() => undefined)
+    return request
+  })
+}
+
+async function assertClientRefundApprovalStillValid(tx: any, approval: any) {
+  const binding = approval.binding as ClientRefundBinding | null
+  if (!binding || binding.kind !== 'client_refund' || approval.projectId !== binding.projectId || approval.counterpartyId !== null) {
+    throw new ConflictError('Согласование повреждено. Создайте новую заявку.')
+  }
+  const current = await currentClientRefundBinding(tx, {
+    projectId: approval.projectId, creditId: binding.creditId,
+    amountKopecks: Number(binding.amountKopecks), description: String(binding.description ?? ''),
+  })
+  if (current.fingerprint !== approval.paymentFingerprint) {
+    throw new ConflictError('Реквизиты получателя или условия возврата изменились. Создайте новую заявку.')
+  }
+  if (Math.round(Number(approval.amount) * 100) !== Number(binding.amountKopecks)) {
+    throw new ConflictError('Сумма согласования не совпадает с привязкой.')
+  }
+  if (current.credit.status === 'CLOSED' || current.credit.remainingKopecks < BigInt(Number(binding.amountKopecks))) {
+    throw new ConflictError('Недостаточно доступного остатка клиентской переплаты.')
+  }
+  return current.binding
+}
+
+/**
+ * FIN-C.5.5.3: inside the posting tx after FinanceCredit FOR UPDATE, lock the ApprovalRequest and verify
+ * exact binding (credit/source/amount/recipient/project) against the live fingerprint computed by the caller.
+ */
+export async function lockAndAssertClientRefundApproval(tx: any, input: {
+  approvalId: string
+  projectId: string
+  creditId: string
+  amountKopecks: number
+  description: string
+  expectedFingerprint: string
+  actorId: string
+}) {
+  if (typeof input.approvalId !== 'string' || !input.approvalId.trim()) throw new ValidationError('Согласование возврата обязательно.')
+  const rows = await tx.$queryRaw<Array<any>>`SELECT * FROM "ApprovalRequest" WHERE id = ${input.approvalId} FOR UPDATE`
+  const approval = rows[0]
+  if (!approval) throw new NotFoundError('Заявка на согласование не найдена.')
+  if (approval.type !== 'client_refund') throw new ConflictError('Заявка не является согласованием возврата клиентской переплаты.')
+  if (approval.status !== 'approved' || approval.consumedAt !== null) throw new ConflictError('Нет действующего одобренного согласования возврата.')
+  if (approval.projectId !== input.projectId || approval.entityId !== input.projectId || approval.counterpartyId !== null) {
+    throw new ConflictError('Согласование относится к другому проекту.')
+  }
+  if (approval.paymentFingerprint !== input.expectedFingerprint) {
+    throw new ConflictError('Реквизиты получателя или условия возврата изменились. Требуется новое согласование.')
+  }
+  const binding = approval.binding as ClientRefundBinding | null
+  if (!binding || binding.kind !== 'client_refund' || binding.projectId !== input.projectId ||
+      binding.creditId !== input.creditId || Number(binding.amountKopecks) !== input.amountKopecks ||
+      Math.round(Number(approval.amount) * 100) !== input.amountKopecks) {
+    throw new ConflictError('Сумма или источник возврата не совпадают с согласованными.')
+  }
+  if (!approval.requestedBy || !approval.decidedBy || approval.requestedBy === approval.decidedBy) {
+    throw new ConflictError('Согласование оформлено некорректно.')
+  }
+  if (approval.decidedBy === input.actorId) throw new FinanceForbiddenError('Исполнитель не может быть согласующим.')
+  const [decider] = await tx.$queryRaw<Array<{ ok: boolean }>>`
+    SELECT EXISTS (
+      SELECT 1 FROM "User" u
+      JOIN "UserRole" ur ON ur."userId" = u.id
+      JOIN "Role" r ON r.id = ur."roleId"
+      WHERE u.id = ${approval.decidedBy} AND u."isActive" AND u."deletedAt" IS NULL AND r.code = 'director'
+    ) AS ok
+  `
+  if (!decider?.ok) throw new ConflictError('Согласующий больше не является действующим директором.')
+  return approval
 }
 
 /**
@@ -204,6 +415,8 @@ export async function decideFinancialApproval(id: string, decision: 'approved' |
     if (approval.requestedBy === fresh.id) throw new ConflictError('Самосогласование запрещено.')
     if (decision === 'approved' && approval.type === 'supplier_advance') {
       await assertSupplierAdvanceApprovalStillValid(tx, approval)
+    } else if (decision === 'approved' && approval.type === 'client_refund') {
+      await assertClientRefundApprovalStillValid(tx, approval)
     }
     const now = new Date()
     const updated = await tx.approvalRequest.update({
