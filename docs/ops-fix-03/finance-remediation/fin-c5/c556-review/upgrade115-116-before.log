@@ -1,0 +1,2 @@
+C55_UPGRADE_SNAPSHOT phase=before {"migrations":{"total":115,"finished":115,"rolledback":0},"transactions":2,"cashDocuments":2,"credits":1,"movements":1,"approvals":1,"consumedClientRefunds":1,"clientRefundCommands":1}
+C55_UPGRADE_PRE116_FILLED_DB_SNAPSHOT_PASS
