@@ -1,0 +1,28 @@
+{
+  "stage": "FIN-C.5.5.2 remediation C552-R01..R04 (migration111 hardening) — submitted to Vera, verdict pending",
+  "generatedAt": "2026-12-25T11:25:00+10:00",
+  "runtimeBranch": "wip/fin-b4-consumption-returns",
+  "runtimeHead": "f9ada77ba814e990fc74f84b9787607fea624331",
+  "productCommit": "26362180371061ac6b6f3b8128666a77252f418a",
+  "previousProductCommit": "2f096947b607c9260c3c33a62452535f5889f7f2",
+  "migration110Untouched": true,
+  "hardeningMigration": "20261225020000_finance_approval_hardening",
+  "migrationsTotal": 111,
+  "nextReleaseMigrationNumber": 112,
+  "evidenceBranch": "acceptance/opsfix-03g-evidence",
+  "previousEvidenceSha": "f85b67d3f009ae62a955d9ab64d32a3307f8a0f4",
+  "checks": {
+    "approvalDbMatrixHardened": { "result": "PASS", "log": "approval-db-hardened.log", "ids": ["A01-A09","B01-B06","H01-H03","H07","RT01-RT08"] },
+    "approvalHttpSmokeHardened": { "result": "PASS", "log": "approval-http-hardened.log" },
+    "c54RegressionDb": { "result": "PASS", "log": "c54-regression-db.log" },
+    "c54RtDb": { "result": "PASS", "log": "c54-rt-db.log" },
+    "c54RegressionHttp": { "result": "PASS", "log": "c54-regression-http.log" },
+    "c54RtHttp": { "result": "PASS", "log": "c54-rt-http.log" },
+    "upgrade110to111": { "result": "PASS", "logs": ["upgrade110-before.log","upgrade110-before.json","upgrade110-deploy.log","upgrade110-fill.log","upgrade110-seed.log","upgrade110-deploy111.log","upgrade110-after.log"] },
+    "tsc": { "exit": 0, "log": "final-tsc.log" },
+    "vitest": { "exit": 0, "testsPassed": 1728, "testsSkipped": 10, "log": "final-vitest.log" },
+    "nextBuild": { "exit": 0, "log": "final-build.log" },
+    "canonicalFinB6": { "exit": 0, "passed": 14, "failed": 0, "total": 14, "summary": "fin-b6-summary.json", "runLog": "final-fin-b6-run.log" }
+  },
+  "hold": ["FIN-C.5.5.2 verdict pending Vera", "migration112 RELEASE/ProjectPaymentRefund HOLD", "C5.5.3-C5.5.6 HOLD", "FIN-C.6 HOLD", "main/merge/deploy/production untouched"]
+}

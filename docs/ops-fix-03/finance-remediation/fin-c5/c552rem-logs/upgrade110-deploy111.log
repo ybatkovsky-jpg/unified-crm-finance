@@ -1,0 +1,15 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "unified_crm_fin_c552up_1225_103527", schema "public" at "localhost:5432"
+
+111 migrations found in prisma/migrations
+
+Applying migration `20261225020000_finance_approval_hardening`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261225020000_finance_approval_hardening/
+    └─ migration.sql
+      
+All migrations have been successfully applied.

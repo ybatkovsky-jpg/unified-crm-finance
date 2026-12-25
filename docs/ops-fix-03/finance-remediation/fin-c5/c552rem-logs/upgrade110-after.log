@@ -1,0 +1,2 @@
+C55_UPGRADE_SNAPSHOT phase=after {"migrations":{"total":111,"finished":111,"rolledback":0},"transactions":5,"projectPayments":4,"revenueKopecks":"500000","approvals":3,"legacyPaymentApprovals":1,"pendingSupplierApprovals":1,"consumedSupplierApprovals":1,"advanceCommands":1,"credits":1}
+C55_UPGRADE_110_TO_111_DATA_PRESERVED_AND_HARDENING_INSTALLED_PASS migrations=111 finished=111 rolledBack=0 transactions=5 approvals=3 legacyPaymentApprovals=1 pendingSupplierApprovals=1 consumedSupplierApprovals=1 advanceCommands=1 credits=1
