@@ -1,0 +1,20 @@
+🌱 Seeding...
+  ✓ Role: admin
+  ✓ Role: director
+  ✓ Role: manager_designer
+  ✓ Role: technologist
+  ✓ Role: supply
+  ✓ Role: installer
+  ✓ Role: accountant
+  ✓ Role: storekeeper
+  ✓ Администратор: admin@local
+  ✓ Lead sources: 10 active (+ 4 deprecated)
+  ✓ Default pipeline with 8 stages
+  ✓ Categories: 8
+  ✓ Org expense articles (ACCT-01): 12
+  ✓ Org plan for 2026-12 (ACCT-03): 12 new articles
+  ✓ Partner: ИП Петров С.В. (плитные)
+  ✓ Partner: ООО «КаменьПро»
+  ✓ Partner: ООО «СтеклоДом»
+  ✓ Org structure (PLAT-06): 5 departments, 19 new functions
+✅ Seeding complete

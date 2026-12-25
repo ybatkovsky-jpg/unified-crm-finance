@@ -1,0 +1,59 @@
+{
+  "stage": "FIN-C.5.5.4 supplier unused-advance refund — submitted to Vera, verdict pending",
+  "generatedAt": "2026-12-25T13:30:00+10:00",
+  "runtimeBranch": "wip/fin-b4-consumption-returns",
+  "runtimeHead": "2aef849c449c39fefa52093ce2cad34b62b8b80c",
+  "productCommit": "c3f4b4f6b7ed7907c037dd50fc0fdca0069b02c5",
+  "previousProductCommit": "0751935c1e1eb965030ef11112d0da0aecd40945",
+  "previousRuntimeHead": "83e0b98e71780edb866b13977182654a0f6f3611",
+  "previousEvidenceSha": "b0b64cc2a4f63742a16cb9e650d5383688d5417f",
+  "evidenceBranch": "acceptance/opsfix-03g-evidence",
+  "migrations110to113Untouched": true,
+  "newMigration": "20261225050000_finance_supplier_refund_hardening",
+  "migrationsTotal": 114,
+  "nextReleaseMigrationNumber": 115,
+  "productFilesChanged": [
+    "apps/web/src/lib/db/finance-supplier-credits.ts",
+    "apps/web/src/app/api/finance-supplier-credits/[id]/refund/route.ts",
+    "apps/web/prisma/migrations/20261225050000_finance_supplier_refund_hardening/migration.sql"
+  ],
+  "testFiles": [
+    "apps/web/scripts/fin-c55-supplier-refund-db-verify.ts",
+    "apps/web/scripts/fin-c55-supplier-refund-http-smoke.ts",
+    "apps/web/scripts/fin-c55-upgrade-113-114-verify.ts",
+    "apps/web/scripts/fin-b3-wip-db-verify.ts"
+  ],
+  "checks": {
+    "supplierRefundDbMatrix": { "result": "PASS", "log": "supplier-refund-db.log", "migrateLog": "supplier-refund-db-migrate.log", "ids": ["D01","D01-partial","D02-negatives","D02-missing-category","D02-direct-DML(movement/amount/source/category)","D03","D04","D05"] },
+    "supplierRefundHttpSmoke": { "result": "PASS", "log": "supplier-refund-http.log", "migrateLog": "supplier-refund-http-migrate.log" },
+    "upgrade113to114": { "result": "PASS", "logs": ["upgrade113-before.log","upgrade113-before.json","upgrade113-seed.log","upgrade113-deploy113.log","upgrade113-deploy114.log","upgrade113-after.log"] },
+    "regressionC53Db": { "result": "PASS", "log": "regression-c53-db.log" },
+    "regressionC552Db": { "result": "PASS", "log": "regression-c552-db.log" },
+    "regressionC54Db": { "result": "PASS", "log": "regression-c54-db.log" },
+    "regressionC54RtDb": { "result": "PASS", "log": "regression-c54-rt-db.log" },
+    "regressionC553Db": { "result": "PASS", "log": "regression-c553-db.log" },
+    "regressionC553RemediationDb": { "result": "PASS", "log": "regression-c553-remediation-db.log" },
+    "regressionC53Http": { "result": "PASS", "log": "regression-c53-http.log" },
+    "regressionC552Http": { "result": "PASS", "log": "regression-c552-http.log" },
+    "regressionC54Http": { "result": "PASS", "log": "regression-c54-http.log" },
+    "regressionC54RtHttp": { "result": "PASS", "log": "regression-c54-rt-http.log" },
+    "regressionC553Http": { "result": "PASS", "log": "regression-c553-http.log" },
+    "tsc": { "exit": 0, "log": "final-tsc.log" },
+    "vitest": { "exit": 0, "testsPassed": 1728, "testsSkipped": 10, "filesPassed": 145, "filesSkipped": 7, "log": "final-vitest.log" },
+    "nextBuild": { "exit": 0, "log": "final-build.log" },
+    "canonicalFinB6": { "exit": 0, "passed": 14, "failed": 0, "total": 14, "summary": "fin-b6/fin-b6-summary.json", "runLog": "final-fin-b6-run.log" },
+    "canonicalFirstRunTransientFailure": { "result": "13/14 first run; designer-bonus BONUS-00b; single rerun 18/18 PASS; full rerun 14/14 PASS; cause not established", "logs": ["first-run-13of14-fin-b6-run.log","first-run-failed-designer-bonus.log","designer-bonus-single-rerun.log"], "flaggedFor": "C5.5.6 stability verification" }
+  },
+  "controlScenario": {
+    "advanceKopecks": "10000000",
+    "offsetKopecks": "6000000",
+    "refundKopecks": "3000000",
+    "remainingBeforeKopecks": "4000000",
+    "remainingAfterKopecks": "1000000",
+    "netCashExpenseBeforeKopecks": "10000000",
+    "netCashExpenseAfterKopecks": "7000000",
+    "invoicePayableAfterKopecks": "4000000",
+    "revenueCostUnchanged": true
+  },
+  "hold": ["FIN-C.5.5.4 verdict pending Vera", "C5.5.5-C5.5.6 HOLD", "migration115 RELEASE/ProjectPaymentRefund HOLD", "FIN-C.6 HOLD", "main/merge/deploy/production untouched", "SEC-102-02B mandatory pre-production gate"]
+}

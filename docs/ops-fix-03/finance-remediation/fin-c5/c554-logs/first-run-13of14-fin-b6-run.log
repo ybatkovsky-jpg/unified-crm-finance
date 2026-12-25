@@ -1,0 +1,16 @@
+FIN-B.6 finance regression: 14 isolated PostgreSQL databases, output=D:\CLAUDE\Project\acl-recovery-unified-crm\c55s-final-1315\fin-b6
+[PASS] fin-a-lock-matrix-db-verify (12337ms) FIN-A lock matrix exit0
+[PASS] fin-a-lock07-period-close-db-verify (7934ms) FIN-A LOCK-07 exit0
+[PASS] fin-a-lock09-delete-qualification-db-verify (9547ms) FIN-A LOCK-09 exit0
+[PASS] fin-b1-inventory-valuation-db-verify (9955ms) FIN-B.1 valuation exit0
+[PASS] fin-b1-inventory-concurrency-db-verify (9373ms) FIN-B.1 concurrency exit0
+[PASS] fin-b2-partial-receipt-db-verify (12717ms) FIN-B.2 partial receipt exit0
+[PASS] fin-b2-delivery-db-verify (12715ms) FIN-B.2 delivery exit0
+[PASS] fin-r01-cost-recognition-db-verify (10563ms) FIN-A/R01 cost recognition exit0
+[FAIL] fin-r01-designer-bonus-db-verify (12660ms) script exit 1
+[PASS] fin-r01-revenue-recognition-db-verify (10909ms) FIN-A/R01 revenue recognition exit0
+[PASS] fin-r03-auto-earn-concurrency-db-verify (12376ms) FIN-A/R03 auto earn concurrency exit0
+[PASS] fin-r03-installation-concurrency-db-verify (13797ms) FIN-A/R03 installation concurrency exit0
+[PASS] fin-b3-wip-db-verify (26178ms) FIN-B.3 + FIN-B.4 + FIN-B.5.2 WIP release exit0
+[PASS] fin-b5-release-db-verify (15476ms) FIN-B.5.2 act release/oracle exit0
+FIN_B6_DB SUMMARY pass=13 fail=1 total=14
