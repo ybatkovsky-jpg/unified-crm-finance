@@ -14,6 +14,7 @@ import { assertNoUnverifiedPass } from '@/lib/finance/reconciliation'
 import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
 import { financeCredits } from '@/lib/db/finance-credits'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { periodCloses } from '@/lib/db/period-closes'
 
 const root = new PrismaClient()
 const RUN = process.env.C6_LIFECYCLE_RUN || `c6life-${Date.now()}`
@@ -110,6 +111,17 @@ async function main() {
   assert(status(histLife!, 'INV-08', 'NOT_APPLICABLE').actualKopecks === null, 'LC-11 historical excludes later performer liability')
   assertNoUnverifiedPass(histLife!.findings)
   console.log('C6_LC_11_HISTORICAL_REPORT_EXCLUDES_FUTURE_OPERATIONS_NO_FALSE_PASS_PASS')
+  // LC-10: closed period rejects a new financial mutation and leaves every register unchanged; reopen restores normal ops.
+  const curPeriod = vladivostokBusinessPeriod(now).periodKey
+  const closed = await periodCloses.close({ period: curPeriod, note: 'C6 LC10 closed period test' }, actor.id)
+  const snap10 = async () => ({ costs: await root.costEvent.count({ where: { projectId: id } }), rec: await root.costRecognition.count({ where: { projectId: id } }), tx: await root.transaction.count({ where: { projectId: id } }), commands: await root.financialCommand.count({ where: { projectId: id } }), outbox: await root.financeOutbox.count({ where: { payload: { path: ['projectId'], equals: id } } }) })
+  const before10 = await snap10()
+  let err10 = ''; try { await financeCost.recordCost(id, key('lc10-rejected-after-close'), { allocationId: alloc.id, costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED', sourceId: `${RUN}-lc10-after-close`, amountKopecks: '100' }, actor) } catch (e) { err10 = e instanceof Error ? e.message : String(e) }
+  assert(err10.length > 0, 'LC-10 cost posting in closed period rejected')
+  assert(JSON.stringify(await snap10()) === JSON.stringify(before10), 'LC-10 rejected posting leaves cost/recognition/transaction/command/outbox counts unchanged')
+  await periodCloses.reopen(closed.period.id, { reason: 'C6 LC10 cleanup reopen' }, actor.id)
+  const afterReopen = await getReconciliation({ projectId: id }); assert(status(afterReopen!, 'INV-02', 'PASS').expectedKopecks === '26000000', 'LC-10 after reopen prior financial state intact')
+  console.log('C6_LC_10_CLOSED_PERIOD_REJECTS_CHANGE_SNAPSHOT_UNCHANGED_REOPEN_PRIOR_STATE_INTACT_PASS')
   console.log('FIN_C6_3_LIFECYCLE PASS')
 }
 main().catch(e => { console.error('FIN_C6_3_LIFECYCLE FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
