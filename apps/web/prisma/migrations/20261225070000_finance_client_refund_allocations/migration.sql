@@ -45,6 +45,8 @@ CREATE TRIGGER finance_payment_refund_no_truncate BEFORE TRUNCATE ON "ProjectPay
 CREATE FUNCTION finance_payment_refund_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE pp "ProjectPayment"%ROWTYPE; doc "FinanceCashDocument"%ROWTYPE; proj "Project"%ROWTYPE;
 BEGIN
+  -- R07: direct DML into ProjectPaymentRefund must take the same F3 shared period lock before any domain lock.
+  PERFORM pg_advisory_xact_lock_shared(19261216,45);
   SELECT * INTO pp FROM "ProjectPayment" WHERE id = NEW."targetPaymentId" FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'FIN_PAYMENT_REFUND_TARGET'; END IF;
   SELECT * INTO doc FROM "FinanceCashDocument" WHERE id = NEW."cashDocumentId" FOR SHARE;
@@ -61,21 +63,65 @@ BEGIN
 END $$;
 CREATE TRIGGER finance_payment_refund_guard BEFORE INSERT ON "ProjectPaymentRefund" FOR EACH ROW EXECUTE FUNCTION finance_payment_refund_guard();
 
--- Direct refund may lower ProjectPayment.receivedAmount only by the exact sum of ProjectPaymentRefund rows
--- of the currently in-progress financial command (same transaction; after COMMIT that command is POSTED).
-CREATE FUNCTION finance_project_payment_received_guard() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE pending BIGINT; decr BIGINT;
+-- R03: two-sided receivedAmount enforcement via an append-only journal written only by triggers.
+-- Each ProjectPaymentRefund allocation is recorded (ALLOCATION); each positive decrease of receivedAmount is recorded (RECEIVED_DELTA).
+-- At COMMIT the deferred reconciliation guard requires sum(ALLOCATION) == sum(RECEIVED_DELTA) for the same transaction+stage.
+-- Therefore: one allocation cannot finance two decreases; an allocation without a decrease and a decrease without an allocation are both rejected;
+-- receivedAmount can never become negative.
+ALTER TABLE "ProjectPayment" ADD CONSTRAINT "ProjectPayment_receivedAmount_nonnegative" CHECK ("receivedAmount" >= 0);
+
+CREATE TABLE "ProjectPaymentReceivedJournal" (
+  id BIGSERIAL PRIMARY KEY,
+  txid BIGINT NOT NULL,
+  "targetPaymentId" TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('ALLOCATION','RECEIVED_DELTA')),
+  "amountKopecks" BIGINT NOT NULL CHECK ("amountKopecks" > 0),
+  "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX "ProjectPaymentReceivedJournal_tx_stage_idx" ON "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind);
+
+CREATE FUNCTION finance_payment_received_journal_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'FIN_PAYMENT_RECEIVED_JOURNAL_IMMUTABLE'; END $$;
+CREATE TRIGGER finance_payment_received_journal_immutable BEFORE UPDATE OR DELETE ON "ProjectPaymentReceivedJournal" FOR EACH ROW EXECUTE FUNCTION finance_payment_received_journal_immutable();
+CREATE TRIGGER finance_payment_received_journal_no_truncate BEFORE TRUNCATE ON "ProjectPaymentReceivedJournal" FOR EACH STATEMENT EXECUTE FUNCTION finance_payment_received_journal_immutable();
+
+CREATE OR REPLACE FUNCTION finance_project_payment_refund_journal() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks")
+  VALUES (txid_current(), NEW."targetPaymentId", 'ALLOCATION', NEW."amountKopecks");
+  RETURN NULL;
+END $$;
+CREATE TRIGGER finance_project_payment_refund_journal AFTER INSERT ON "ProjectPaymentRefund" FOR EACH ROW EXECUTE FUNCTION finance_project_payment_refund_journal();
+
+CREATE OR REPLACE FUNCTION finance_project_payment_received_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE decr BIGINT;
+BEGIN
+  PERFORM pg_advisory_xact_lock_shared(19261216,45);
+  IF NEW."receivedAmount" < 0 THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_NEGATIVE'; END IF;
   IF NEW."receivedAmount" < OLD."receivedAmount" THEN
     decr := round(OLD."receivedAmount" * 100)::bigint - round(NEW."receivedAmount" * 100)::bigint;
-    SELECT COALESCE(sum(r."amountKopecks"),0)::bigint INTO pending
-      FROM "ProjectPaymentRefund" r JOIN "FinancialCommand" c ON c."idempotencyKey" = r."commandKey"
-      WHERE r."targetPaymentId" = NEW.id AND c.status = 'IN_PROGRESS';
-    IF pending <= 0 OR decr <> pending THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_DECREASE'; END IF;
+    IF decr > 0 THEN
+      INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks")
+      VALUES (txid_current(), NEW.id, 'RECEIVED_DELTA', decr);
+    END IF;
   END IF;
   RETURN NEW;
 END $$;
 CREATE TRIGGER finance_project_payment_received_guard BEFORE UPDATE ON "ProjectPayment" FOR EACH ROW EXECUTE FUNCTION finance_project_payment_received_guard();
+
+CREATE OR REPLACE FUNCTION finance_project_payment_received_commit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE stage TEXT; alloc BIGINT; delta BIGINT; rc NUMERIC;
+BEGIN
+  IF TG_TABLE_NAME='ProjectPaymentRefund' THEN stage := NEW."targetPaymentId"; ELSE stage := NEW.id; END IF;
+  SELECT COALESCE(sum("amountKopecks"),0)::bigint INTO alloc FROM "ProjectPaymentReceivedJournal" WHERE txid=txid_current() AND "targetPaymentId"=stage AND kind='ALLOCATION';
+  SELECT COALESCE(sum("amountKopecks"),0)::bigint INTO delta FROM "ProjectPaymentReceivedJournal" WHERE txid=txid_current() AND "targetPaymentId"=stage AND kind='RECEIVED_DELTA';
+  IF alloc <> delta THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_MISMATCH'; END IF;
+  SELECT "receivedAmount" INTO rc FROM "ProjectPayment" WHERE id=stage;
+  IF rc IS NOT NULL AND rc < 0 THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_NEGATIVE'; END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER finance_project_payment_refund_received_guard AFTER INSERT ON "ProjectPaymentRefund" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION finance_project_payment_received_commit_guard();
+CREATE CONSTRAINT TRIGGER finance_project_payment_received_commit_guard AFTER UPDATE OF "receivedAmount" ON "ProjectPayment" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION finance_project_payment_received_commit_guard();
 
 -- 3. Credit balance model now includes RELEASE (used = REFUND + OFFSET − RELEASE).
 CREATE OR REPLACE FUNCTION finance_credit_guard() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -126,7 +172,7 @@ BEGIN
     IF NEW."amountKopecks" > obj_applied THEN RAISE EXCEPTION 'FIN_CREDIT_RELEASE_EXCEEDS_APPLIED'; END IF;
   ELSIF NEW.kind='REFUND' THEN
     SELECT * INTO cash FROM "FinanceCashDocument" WHERE id=NEW."cashDocumentId" FOR UPDATE;
-    IF NOT FOUND OR NEW."amountKopecks"<>cash."amountKopecks" OR cash."projectId"<>preview."projectId" OR cash."counterpartyId" IS DISTINCT FROM preview."counterpartyId" OR (preview.kind='CLIENT_OVERPAYMENT' AND cash.kind<>'CLIENT_REFUND') OR (preview.kind='SUPPLIER_ADVANCE' AND cash.kind<>'SUPPLIER_REFUND') THEN RAISE EXCEPTION 'FIN_CREDIT_REFUND_MISMATCH'; END IF;
+    IF NOT FOUND OR (cash.kind='SUPPLIER_REFUND' AND NEW."amountKopecks"<>cash."amountKopecks") OR (cash.kind='CLIENT_REFUND' AND NEW."amountKopecks">cash."amountKopecks") OR cash."projectId"<>preview."projectId" OR cash."counterpartyId" IS DISTINCT FROM preview."counterpartyId" OR (preview.kind='CLIENT_OVERPAYMENT' AND cash.kind<>'CLIENT_REFUND') OR (preview.kind='SUPPLIER_ADVANCE' AND cash.kind<>'SUPPLIER_REFUND') THEN RAISE EXCEPTION 'FIN_CREDIT_REFUND_MISMATCH'; END IF;
     IF cash."periodKey"<>NEW."periodKey" OR cash."businessDate"<>NEW."businessDate" THEN RAISE EXCEPTION 'FIN_CREDIT_PERIOD_MISMATCH'; END IF;
     IF cash."commandKey"<>NEW."commandKey" OR cash."createdBy"<>NEW."createdBy" THEN RAISE EXCEPTION 'FIN_CREDIT_REFUND_COMMAND_MISMATCH'; END IF;
   ELSE
@@ -170,14 +216,19 @@ BEGIN
     IF NEW.kind='SUPPLIER_ADVANCE' THEN allowed:=ARRAY['SUPPLIER_ADVANCE','FINANCE_CREDIT_CREATE']; ELSE allowed:=ARRAY['FINANCE_CREDIT_CREATE','CLIENT_RECEIPT']; END IF;
   ELSE
     SELECT status,"projectId","actorId","commandType" INTO cmd_status,cmd_project,cmd_actor,cmd_type FROM "FinancialCommand" WHERE "idempotencyKey"=NEW."commandKey";
-    SELECT "projectId","createdBy" INTO expected_project,expected_actor FROM "FinanceCredit" WHERE id=NEW."creditId";
+    SELECT "projectId" INTO expected_project FROM "FinanceCredit" WHERE id=NEW."creditId";
+    expected_actor := NEW."createdBy";
     IF NEW.kind='OFFSET' THEN allowed:=ARRAY['FINANCE_CREDIT_OFFSET']; ELSIF NEW.kind='RELEASE' THEN allowed:=ARRAY['CLIENT_REFUND']; ELSIF EXISTS(SELECT 1 FROM "FinanceCredit" WHERE id=NEW."creditId" AND kind='CLIENT_OVERPAYMENT') THEN allowed:=ARRAY['CLIENT_REFUND']; ELSE allowed:=ARRAY['SUPPLIER_REFUND']; END IF;
   END IF;
   IF cmd_status<>'POSTED' OR cmd_project IS DISTINCT FROM expected_project OR cmd_actor<>expected_actor OR NOT (cmd_type=ANY(allowed)) THEN RAISE EXCEPTION 'FIN_CREDIT_COMMAND_MISMATCH'; END IF;
   IF TG_TABLE_NAME='FinanceCreditMovement' AND NEW.kind='RELEASE' THEN
-    IF NOT EXISTS(SELECT 1 FROM "FinanceCreditMovement" m WHERE m."commandKey"=NEW."commandKey" AND m.kind='REFUND')
+    IF NOT EXISTS(SELECT 1 FROM "FinanceCreditMovement" m WHERE m."commandKey"=NEW."commandKey" AND m.kind='REFUND' AND m."creditId"=NEW."creditId" AND m."createdBy"=NEW."createdBy" AND m."businessDate"=NEW."businessDate" AND m."periodKey"=NEW."periodKey")
        OR NOT EXISTS(SELECT 1 FROM "FinanceCashDocument" d WHERE d."commandKey"=NEW."commandKey" AND d.kind='CLIENT_REFUND') THEN
       RAISE EXCEPTION 'FINANCE_CREDIT_RELEASE_ORPHAN';
+    END IF;
+    IF (SELECT COALESCE(sum(m."amountKopecks"),0) FROM "FinanceCreditMovement" m WHERE m."commandKey"=NEW."commandKey" AND m."creditId"=NEW."creditId" AND m.kind='RELEASE')
+       > (SELECT m."amountKopecks" FROM "FinanceCreditMovement" m WHERE m."commandKey"=NEW."commandKey" AND m."creditId"=NEW."creditId" AND m.kind='REFUND') THEN
+      RAISE EXCEPTION 'FINANCE_CREDIT_RELEASE_EXCEEDS_REFUND';
     END IF;
   END IF;
   RETURN NULL;
@@ -474,6 +525,8 @@ BEGIN
       SELECT * INTO fc FROM "FinanceCredit" WHERE id = NEW.binding->>'creditId';
       IF NOT FOUND OR fc.kind IS DISTINCT FROM 'CLIENT_OVERPAYMENT' OR fc."projectId" IS DISTINCT FROM NEW."projectId"
          OR fc."counterpartyId" IS NOT NULL OR fc."sourceCashDocumentId" IS DISTINCT FROM (NEW.binding->>'sourceCashDocumentId') THEN RAISE EXCEPTION 'APPROVAL_BINDING_MISMATCH'; END IF;
+      IF EXISTS(SELECT 1 FROM "FinanceCreditMovement" WHERE "commandKey"=cmd."idempotencyKey" AND kind='RELEASE')
+         OR EXISTS(SELECT 1 FROM "ProjectPaymentRefund" WHERE "cashDocumentId"=doc.id) THEN RAISE EXCEPTION 'APPROVAL_BINDING_MISMATCH'; END IF;
       IF cmd."resultKind" IS DISTINCT FROM 'CLIENT_REFUND'
          OR cmd."resultId" IS DISTINCT FROM mv.id
          OR cmd."resultJson"->>'transactionId' IS DISTINCT FROM tx_row.id
@@ -484,6 +537,7 @@ BEGIN
          OR cmd."resultJson"->>'creditRemainingKopecks' IS DISTINCT FROM fc."remainingKopecks"::text THEN RAISE EXCEPTION 'APPROVAL_BINDING_MISMATCH'; END IF;
     ELSE
       IF NOT finance_client_refund_plan_matches(NEW.binding, cmd."idempotencyKey", doc.id) THEN RAISE EXCEPTION 'APPROVAL_BINDING_MISMATCH'; END IF;
+      IF NOT finance_client_refund_result_matches(NEW.binding, cmd."idempotencyKey", doc.id, tx_row.id) THEN RAISE EXCEPTION 'APPROVAL_BINDING_MISMATCH'; END IF;
       IF cmd."resultKind" IS DISTINCT FROM 'CLIENT_REFUND'
          OR cmd."resultId" IS DISTINCT FROM tx_row.id
          OR cmd."resultJson"->>'transactionId' IS DISTINCT FROM tx_row.id
@@ -498,4 +552,54 @@ BEGIN
     END IF;
   END IF;
   RETURN NULL;
+END $$;
+
+-- R01: reverse guard replacement from migration250000 version.
+-- CLIENT_REFUND may have 0 REFUND movements (direct-only) or 1 (credit/mixed); total allocation is enforced by finance_refund_document_commit_guard.
+-- SUPPLIER_REFUND still requires exactly one REFUND movement of a SUPPLIER_ADVANCE credit.
+CREATE OR REPLACE FUNCTION finance_cash_document_reverse_c56_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE cnt INTEGER; c "FinanceCredit"%ROWTYPE;
+BEGIN
+  IF NEW.kind = 'CLIENT_REFUND' THEN
+    SELECT count(*) INTO cnt FROM "FinanceCreditMovement" m JOIN "FinanceCredit" fc ON fc.id=m."creditId" WHERE m."cashDocumentId"=NEW.id AND m.kind='REFUND' AND fc.kind='CLIENT_OVERPAYMENT';
+    IF cnt > 1 THEN RAISE EXCEPTION 'FIN_REFUND_MOVEMENT_DUPLICATE'; END IF;
+  ELSIF NEW.kind = 'SUPPLIER_REFUND' THEN
+    SELECT count(*) INTO cnt FROM "FinanceCreditMovement" m JOIN "FinanceCredit" fc ON fc.id=m."creditId" WHERE m."cashDocumentId"=NEW.id AND m.kind='REFUND' AND fc.kind='SUPPLIER_ADVANCE';
+    IF cnt <> 1 THEN RAISE EXCEPTION 'FIN_REFUND_MOVEMENT_REQUIRED'; END IF;
+  ELSIF NEW.kind = 'SUPPLIER_ADVANCE' THEN
+    SELECT * INTO c FROM "FinanceCredit" WHERE "sourceCashDocumentId"=NEW.id AND kind='SUPPLIER_ADVANCE';
+    IF NOT FOUND OR c."originalKopecks"<>NEW."amountKopecks" THEN RAISE EXCEPTION 'FIN_SUPPLIER_ADVANCE_CREDIT_REQUIRED'; END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+-- R06: v2 resultJson must reference exactly the actual movement/allocation rows (no substituted/missing/extra/duplicate ids).
+CREATE OR REPLACE FUNCTION finance_client_refund_result_matches(b JSONB, p_command TEXT, p_doc TEXT, p_tx TEXT) RETURNS BOOLEAN LANGUAGE plpgsql VOLATILE AS $$
+DECLARE cmd "FinancialCommand"%ROWTYPE; v_credit_refund BIGINT; v_credit_id TEXT; v_mv_id TEXT;
+BEGIN
+  IF b IS NULL OR b->>'version' IS DISTINCT FROM '2' THEN RETURN FALSE; END IF;
+  SELECT * INTO cmd FROM "FinancialCommand" WHERE "idempotencyKey" = p_command;
+  IF NOT FOUND OR cmd."resultJson" IS NULL OR jsonb_typeof(cmd."resultJson") <> 'object' THEN RETURN FALSE; END IF;
+  v_credit_refund := (b->>'creditRefundKopecks')::bigint;
+  v_credit_id := CASE WHEN jsonb_typeof(b->'creditId') = 'string' THEN b->>'creditId' ELSE NULL END;
+  IF cmd."resultKind" IS DISTINCT FROM 'CLIENT_REFUND' OR cmd."resultId" IS DISTINCT FROM p_tx THEN RETURN FALSE; END IF;
+  IF cmd."resultJson"->>'transactionId' IS DISTINCT FROM p_tx OR cmd."resultJson"->>'cashDocumentId' IS DISTINCT FROM p_doc
+     OR cmd."resultJson"->>'amountKopecks' IS DISTINCT FROM (b->>'amountKopecks') THEN RETURN FALSE; END IF;
+  IF NOT (cmd."resultJson" ? 'creditId') OR (cmd."resultJson"->>'creditId') IS DISTINCT FROM v_credit_id THEN RETURN FALSE; END IF;
+  IF NOT (cmd."resultJson" ? 'refundMovementId') THEN RETURN FALSE; END IF;
+  IF v_credit_refund > 0 THEN
+    SELECT id INTO v_mv_id FROM "FinanceCreditMovement" WHERE "cashDocumentId"=p_doc AND "commandKey"=p_command AND kind='REFUND';
+    IF v_mv_id IS NULL OR cmd."resultJson"->>'refundMovementId' IS DISTINCT FROM v_mv_id THEN RETURN FALSE; END IF;
+    IF cmd."resultJson"->>'creditRemainingKopecks' IS DISTINCT FROM (SELECT "remainingKopecks"::text FROM "FinanceCredit" WHERE id=v_credit_id) THEN RETURN FALSE; END IF;
+  ELSE
+    IF jsonb_typeof(cmd."resultJson"->'refundMovementId') <> 'null' THEN RETURN FALSE; END IF;
+  END IF;
+  IF NOT (cmd."resultJson" ? 'releaseMovementIds') OR jsonb_typeof(cmd."resultJson"->'releaseMovementIds') <> 'array' THEN RETURN FALSE; END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(cmd."resultJson"->'releaseMovementIds') e WHERE jsonb_typeof(e) <> 'string') THEN RETURN FALSE; END IF;
+  IF (SELECT COALESCE(array_agg(value ORDER BY value), ARRAY[]::text[]) FROM jsonb_array_elements_text(cmd."resultJson"->'releaseMovementIds'))
+     IS DISTINCT FROM (SELECT COALESCE(array_agg(id ORDER BY id), ARRAY[]::text[]) FROM "FinanceCreditMovement" WHERE "commandKey"=p_command AND kind='RELEASE') THEN RETURN FALSE; END IF;
+  IF NOT (cmd."resultJson" ? 'directRefundIds') OR jsonb_typeof(cmd."resultJson"->'directRefundIds') <> 'array' THEN RETURN FALSE; END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(cmd."resultJson"->'directRefundIds') e WHERE jsonb_typeof(e) <> 'string') THEN RETURN FALSE; END IF;
+  IF (SELECT COALESCE(array_agg(value ORDER BY value), ARRAY[]::text[]) FROM jsonb_array_elements_text(cmd."resultJson"->'directRefundIds'))
+     IS DISTINCT FROM (SELECT COALESCE(array_agg(id ORDER BY id), ARRAY[]::text[]) FROM "ProjectPaymentRefund" WHERE "cashDocumentId"=p_doc AND "commandKey"=p_command) THEN RETURN FALSE; END IF;
+  RETURN TRUE;
 END $$;
