@@ -1,0 +1,33 @@
+FIN_C6_PERF02_CONCURRENT START c6perfc-1225-230144 N=8
+prisma:error 
+Invalid `tx.projectPayment.findUnique()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:211:45
+
+  208     return owner;
+  209   }
+  210 }
+→ 211 const preview=await tx.projectPayment.findUnique(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5046 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5042 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5032 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+FIN_C6_PERF02_CONCURRENT FAIL Error: C6_PERF02C_ASSERT: N=8 concurrent recordPayment all succeed (ok=5, errors=
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be execute | 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be execute | 
+Invalid `tx.projectPayment.findUnique()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\projec)
+    at assert (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-c6-perf02-recordpayment-concurrent-load.ts:6:67)
+    at main (D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\fin-c6-perf02-recordpayment-concurrent-load.ts:24:3)
