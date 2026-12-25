@@ -1,0 +1,22 @@
+FIN_C55R START c55r-1225-122918
+C55R_C01_PARTIAL_REFUND_ONE_CASH_DOC_MOVEMENT_CREDIT_PARTIAL_NO_PNL_PASS
+C55R_C02_FULL_REFUND_CLOSES_CREDIT_ONE_TO_ONE_PASS
+C55R_C03_OVER_REFUND_INVALID_AMOUNT_WRONG_KIND_WRONG_PROJECT_DENIED_PASS
+C55R_C04_APPROVAL_RULES_PENDING_REJECTED_REVOKED_AMOUNT_WRONGTYPE_SELF_SEPARATION_ROLE_DENIED_PASS
+prisma:error 
+Invalid `tx.transaction.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:116:28
+
+  113 const category = await tx.category.findFirst({ where: { name: CLIENT_REFUND_CATEGORY_NAME, type: 'expense', isActive: true }, orderBy: { id: 'asc' }, select: { id: true } })
+  114 if (!category) throw new ConflictError('Не настроена активная расходная категория «Возврат клиенту».')
+  115 const transactionId = randomUUID(), docId = randomUUID(), movementId = randomUUID()
+→ 116 await tx.transaction.create(
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+C55R_C05_CLOSED_PERIOD_ROLLBACK_REOPEN_REPLAY_CHANGED_FRESH_AUTHORITY_PASS
+C55R_C06_CONTROL_SCENARIO_REVENUE_COST_PROFIT_UNCHANGED_NET_RECEIPTS_OVERPAYMENT_ZERO_PASS
+C55R_C06B_D13_LEGACY_CONFIRMED_RECEIPTS_GROSS_VS_NET_AND_REFUNDS_PASS
+C55R_RT08_REPEAT_C06_C06B_GROSS_NET_CONTROL_PASS
+C55R_C07_CONCURRENT_TWO_REFUNDS_AND_REFUND_VS_OFFSET_ONE_WINNER_NO_OVERDRAW_PASS
+C55R_A04_A05_D09_BINDING_FINGERPRINT_RECIPIENT_REQUISITES_MISMATCH_DENIED_PASS
+FIN_C55R_DB PASS
