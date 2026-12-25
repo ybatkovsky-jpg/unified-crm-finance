@@ -93,17 +93,27 @@ BEGIN
 END $$;
 CREATE TRIGGER finance_project_payment_refund_journal AFTER INSERT ON "ProjectPaymentRefund" FOR EACH ROW EXECUTE FUNCTION finance_project_payment_refund_journal();
 
+-- R07A: F3 is acquired in a BEFORE UPDATE FOR EACH STATEMENT trigger, before PostgreSQL locks any ProjectPayment row.
+-- A row-level BEFORE trigger fires only after the row lock is acquired, so taking F3 there would invert the order (row -> F3).
+CREATE OR REPLACE FUNCTION finance_project_payment_received_prelock() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock_shared(19261216,45);
+  RETURN NULL;
+END $$;
+CREATE TRIGGER finance_project_payment_received_prelock BEFORE UPDATE ON "ProjectPayment" FOR EACH STATEMENT EXECUTE FUNCTION finance_project_payment_received_prelock();
+
 CREATE OR REPLACE FUNCTION finance_project_payment_received_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE decr BIGINT;
 BEGIN
-  PERFORM pg_advisory_xact_lock_shared(19261216,45);
+  -- R07A: F3 already acquired by the statement-level prelock trigger.
+  IF NEW."receivedAmount" IS DISTINCT FROM round(NEW."receivedAmount" * 100) / 100 THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_PRECISION'; END IF;
   IF NEW."receivedAmount" < 0 THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_NEGATIVE'; END IF;
   IF NEW."receivedAmount" < OLD."receivedAmount" THEN
     decr := round(OLD."receivedAmount" * 100)::bigint - round(NEW."receivedAmount" * 100)::bigint;
-    IF decr > 0 THEN
-      INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks")
-      VALUES (txid_current(), NEW.id, 'RECEIVED_DELTA', decr);
-    END IF;
+    -- DB20: a decrease that rounds to zero integer kopecks must never skip the journal / reconciliation.
+    IF decr <= 0 THEN RAISE EXCEPTION 'FIN_PROJECT_PAYMENT_RECEIVED_PRECISION'; END IF;
+    INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks")
+    VALUES (txid_current(), NEW.id, 'RECEIVED_DELTA', decr);
   END IF;
   RETURN NEW;
 END $$;
@@ -603,3 +613,39 @@ BEGIN
      IS DISTINCT FROM (SELECT COALESCE(array_agg(id ORDER BY id), ARRAY[]::text[]) FROM "ProjectPaymentRefund" WHERE "cashDocumentId"=p_doc AND "commandKey"=p_command) THEN RETURN FALSE; END IF;
   RETURN TRUE;
 END $$;
+-- R03A: protected journal owner (same pattern as FIN-B.4 / SEC-102-02A): NOLOGIN owner; runtime role has no privileges
+-- on the journal/sequence and is not a member of the owner; journal is written only by SECURITY DEFINER trigger functions
+-- with fixed search_path. Application DATABASE_URL is not switched here (SEC-102-02B remains open).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_payment_received_guard') THEN
+    CREATE ROLE crm_payment_received_guard NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO crm_payment_received_guard;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO crm_payment_received_guard;
+ALTER TABLE "ProjectPaymentReceivedJournal" OWNER TO crm_payment_received_guard;
+ALTER SEQUENCE "ProjectPaymentReceivedJournal_id_seq" OWNER TO crm_payment_received_guard;
+ALTER FUNCTION finance_payment_received_journal_immutable() OWNER TO crm_payment_received_guard;
+ALTER FUNCTION finance_project_payment_refund_journal() OWNER TO crm_payment_received_guard;
+ALTER FUNCTION finance_project_payment_received_guard() OWNER TO crm_payment_received_guard;
+ALTER FUNCTION finance_project_payment_received_commit_guard() OWNER TO crm_payment_received_guard;
+ALTER FUNCTION finance_project_payment_received_prelock() OWNER TO crm_payment_received_guard;
+ALTER FUNCTION finance_payment_received_journal_immutable() SECURITY DEFINER;
+ALTER FUNCTION finance_project_payment_refund_journal() SECURITY DEFINER;
+ALTER FUNCTION finance_project_payment_received_guard() SECURITY DEFINER;
+ALTER FUNCTION finance_project_payment_received_commit_guard() SECURITY DEFINER;
+ALTER FUNCTION finance_project_payment_received_prelock() SECURITY DEFINER;
+ALTER FUNCTION finance_payment_received_journal_immutable() SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION finance_project_payment_refund_journal() SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION finance_project_payment_received_guard() SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION finance_project_payment_received_commit_guard() SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION finance_project_payment_received_prelock() SET search_path = pg_catalog, public, pg_temp;
+REVOKE ALL ON TABLE "ProjectPaymentReceivedJournal" FROM PUBLIC;
+REVOKE ALL ON TABLE "ProjectPaymentReceivedJournal" FROM crm_finance_runtime;
+REVOKE ALL ON TABLE "ProjectPaymentReceivedJournal" FROM crm_payment_received_guard;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ProjectPaymentReceivedJournal" TO crm_payment_received_guard;
+REVOKE ALL ON SEQUENCE "ProjectPaymentReceivedJournal_id_seq" FROM PUBLIC;
+REVOKE ALL ON SEQUENCE "ProjectPaymentReceivedJournal_id_seq" FROM crm_finance_runtime;
+GRANT USAGE, SELECT, UPDATE ON SEQUENCE "ProjectPaymentReceivedJournal_id_seq" TO crm_payment_received_guard;
+-- Runtime application role must not inherit the protected owner role.
+REVOKE crm_payment_received_guard FROM crm_finance_runtime;
