@@ -60,7 +60,7 @@ All ten are conditionally declared as `it.runIf(process.env.ORG_CONTROL_TEST_DB 
 
 ## 4. Permanent operational limits / deferred tasks
 
-- **SEC-102-02B:** whole-CRM application must use the restricted least-privilege DB connection before production operation; mandatory pre-production gate, not solved by FIN-B.6.
+- **SEC-102-02B:** whole-CRM application must use the restricted least-privilege DB connection before production operation; mandatory pre-production gate, not solved by FIN-B.6. **Addendum (C5.5.2 R04A, Vera 2026-12-25):** direct SQL DML does not serialize through U0; the RT09C tests do not prove absence of all races between the last role check and COMMIT. Mandatory pre-release runtime-role privilege control must cover this; the claim «direct DML necessarily requires superuser» is not proven. See `fin-c5/VERA-FINAL-ACCEPTANCE-C5-5-2.md` / `C5-5-2-R04A-RT09.md`.
 - **FIN-D:** partial cost reversal before signing is not a supported API operation; no artificial feature added for G09. Only supported full `reverseCostEvent` is tested.
 - **FIN-D:** after revenue reversal, released WIP is restored historically; repeated signing is forbidden and B5 does **not** auto-re-release. Credit/reissue/replacement act policy is deferred to FIN-D.
 - **FIN-D:** allocated scrap/write-off follows approved WIP→COGS release preserving original class; isolating anomalous losses is deferred to FIN-D.
