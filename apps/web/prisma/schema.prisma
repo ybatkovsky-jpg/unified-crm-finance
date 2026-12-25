@@ -191,6 +191,24 @@ model FinanceCreditMovement {
   @@index([commandKey])
 }
 
+/// FIN-C.5.5.5 append-only allocation of direct client-stage refunds (D01); immutable by DB triggers.
+model ProjectPaymentRefund {
+  id              String   @id
+  cashDocumentId  String
+  targetPaymentId String
+  projectId       String
+  amountKopecks   BigInt
+  businessDate    DateTime @db.Date
+  periodKey       String   @db.Char(7)
+  commandKey      String
+  createdBy       String
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([cashDocumentId, targetPaymentId])
+  @@index([projectId])
+  @@index([targetPaymentId])
+  @@index([commandKey])
+}
+
 model Category {
   id                 String               @id
   name               String
