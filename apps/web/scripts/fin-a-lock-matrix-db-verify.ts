@@ -56,7 +56,7 @@ async function main() {
   assert(l6.ledgerRows.length === 3 && l6.ledgerRows.reduce((s, r) => s + r.amountKopecks, 0n) === 0n, 'LOCK-06 ledger ACCRUE+10000, SETTLE−4000, SETTLE−6000 sum0')
   assert(inProgress === 0, 'no IN_PROGRESS FinancialCommand')
   // LOCK-04 markPaid vs partial settlement on the same OPEN bonus liability.
-  await root.transaction.create({data:{id:`${RUN}-income`,projectId:p,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+  await root.transaction.create({data:{id:`${RUN}-income`,projectId:p,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
   const bonus1=`${RUN}-bonus1`
   await root.designerBonus.create({data:{id:bonus1,projectId:p,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
   await designerBonuses.earn(bonus1,actor.id)
@@ -82,7 +82,7 @@ async function main() {
   const ob2=await financeRecognition.createObligation(p2,{code:'OB-LOCK2',amountKopecks:'10000000'},actor)
   await financeRecognition.createAllocation(p2,{acceptanceActId:act2.data.id,obligationId:ob2.id,amountKopecks:'10000000'},actor)
   await acceptanceActs.sign(act2.data.id,{},actor)
-  await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+  await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
   const bonus2=`${RUN}-bonus2`
   await root.designerBonus.create({data:{id:bonus2,projectId:p2,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
   await designerBonuses.earn(bonus2,actor.id)
@@ -104,7 +104,7 @@ async function main() {
     const actn=await acceptanceActs.create(pn,{},actor),obn=await financeRecognition.createObligation(pn,{code:`OB-${label.toUpperCase()}`,amountKopecks:'10000000'},actor)
     await financeRecognition.createAllocation(pn,{acceptanceActId:actn.data.id,obligationId:obn.id,amountKopecks:'10000000'},actor)
     await acceptanceActs.sign(actn.data.id,{},actor)
-    await root.transaction.create({data:{id:`${pn}-income`,projectId:pn,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.transaction.create({data:{id:`${pn}-income`,projectId:pn,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
     if(earnNow){await root.designerBonus.create({data:{id:bonusId,projectId:pn,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}});await designerBonuses.earn(bonusId,actor.id)}
     else{const b=await designerBonuses.upsert(pn,{amount:100},actor.id);return {pn,bonusId:b.id}}
     return {pn,bonusId}

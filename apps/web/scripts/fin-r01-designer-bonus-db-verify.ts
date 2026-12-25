@@ -70,7 +70,7 @@ async function main() {
     const al2=await financeRecognition.createAllocation(p2,{acceptanceActId:act2.data.id,obligationId:ob2.id,amountKopecks:'5000000'},actor)
     await root.designerBonus.create({data:{id:bonus2Id,projectId:p2,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
     signFirstBonusId=bonus2Id; signFirstProjectId=p2
-    await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.transaction.create({data:{id:`${p2}-income`,projectId:p2,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
     assert(await root.costEvent.count({where:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}})===0,'not earned before act signed')
     await acceptanceActs.sign(act2.data.id,{},actor)
     const ev=await root.costEvent.findMany({where:{projectId:p2,sourceType:'DESIGNER_BONUS_EARNED'}})
@@ -84,7 +84,6 @@ async function main() {
   await check('BONUS-00c earned right survives revenue reversal/refund evidence and markPaid only settles it (EARN-02)', async () => {
     const rev2=await root.revenueRecognition.findFirstOrThrow({where:{projectId:signFirstProjectId,entryType:'ORIGINAL'}})
     await financeRecognition.reverseRevenue(rev2.id,`${RUN}-signfirst-reverse-0001`,{reasonCode:'earned right survives'},actor)
-    await root.transaction.update({where:{id:`${signFirstProjectId}-income`},data:{deletedAt:now,updatedAt:now}})
     const paid=await designerBonuses.markPaid(signFirstBonusId,false,actor.id)
     assert(paid.status==='paid'&&!!paid.paidAt,'earned bonus can be paid even though conditions later fail')
     const ev=await root.costEvent.findMany({where:{projectId:signFirstProjectId,sourceType:'DESIGNER_BONUS_EARNED'}})
@@ -94,7 +93,7 @@ async function main() {
     assert(liability.ledgerRows[0].kind==='ACCRUE'&&liability.ledgerRows[0].amountKopecks===5000n&&liability.ledgerRows[1].kind==='SETTLE'&&liability.ledgerRows[1].amountKopecks===-5000n,'ACCRUE then SETTLE−5000')
     const summary=await getProjectFinancialResult(signFirstProjectId)
     assert(summary?.recognizedRevenueKopecks==='0'&&summary.recognizedCostKopecks==='5000'&&summary.wipKopecks==='0','revenue0; bonus expense5000 retained')
-    return 'after earned: revenue reversed, income soft-deleted; markPaid still settles OPEN obligation without new expense'
+    return 'after earned: revenue reversed (classified client receipt evidence is immutable); markPaid still settles OPEN obligation without new expense; client refund-after-earned covered by C5.5.5B BRT03'
   })
   await check('BONUS-00d direct markPaid without prior earn creates OPEN then SETTLED in one transaction (deferred trigger fix)', async () => {
     const p3=`${RUN}-directpay-project`,ctc3=`${RUN}-directpay-contact`,cid3=`${p3}-contract`,bonus3Id=`${p3}-bonus`
@@ -105,7 +104,7 @@ async function main() {
     const ob3=await financeRecognition.createObligation(p3,{code:'OB-BONUS-3',amountKopecks:'5000000'},actor)
     await financeRecognition.createAllocation(p3,{acceptanceActId:act3.data.id,obligationId:ob3.id,amountKopecks:'5000000'},actor)
     await acceptanceActs.sign(act3.data.id,{},actor)
-    await root.transaction.create({data:{id:`${p3}-income`,projectId:p3,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.transaction.create({data:{id:`${p3}-income`,projectId:p3,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
     await root.designerBonus.create({data:{id:bonus3Id,projectId:p3,designerId:actor.id,percent:0.1,amount:'50.00',status:'pending',updatedAt:now}})
     const paid=await designerBonuses.markPaid(bonus3Id,false,actor.id)
     assert(paid.status==='paid'&&!!paid.paidAt,'direct markPaid completed')
@@ -128,7 +127,7 @@ async function main() {
     await financeRecognition.createAllocation(p4,{acceptanceActId:actB.data.id,obligationId:ob4.id,amountKopecks:'6000000',scopeDescription:'Второй этап'},actor)
     await acceptanceActs.sign(actA.data.id,{},actor)
     await acceptanceActs.sign(actB.data.id,{},actor)
-    await root.transaction.create({data:{id:`${p4}-income`,projectId:p4,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.transaction.create({data:{id:`${p4}-income`,projectId:p4,categoryId:cat,createdBy:actor.id,date:now,amount:'100000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
     await root.designerBonus.create({data:{id:bonus4Id,projectId:p4,designerId:actor.id,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
     await designerBonuses.earn(bonus4Id,actor.id)
     const ev=await root.costEvent.findFirstOrThrow({where:{projectId:p4,sourceType:'DESIGNER_BONUS_EARNED'},include:{costRecognitions:true}})
@@ -169,7 +168,7 @@ async function main() {
     const ob5=await financeRecognition.createObligation(p5,{code:'OB-QUAL-MANUAL',amountKopecks:'5000000'},actor)
     const al5=await financeRecognition.createAllocation(p5,{acceptanceActId:act5.data.id,obligationId:ob5.id,amountKopecks:'5000000'},actor)
     await acceptanceActs.sign(act5.data.id,{},actor)
-    await root.transaction.create({data:{id:`${p5}-income`,projectId:p5,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',updatedAt:now}})
+    await root.transaction.create({data:{id:`${p5}-income`,projectId:p5,categoryId:cat,createdBy:actor.id,date:now,amount:'50000.00',type:'income',status:'confirmed',paymentType:'other',updatedAt:now}})
     // P0-04: bonus configured after both conditions already hold must qualify and enqueue.
     const configured=await designerBonuses.upsert(p5,{amount:50},actor.id)
     const bonus5Id=configured.id
@@ -186,7 +185,6 @@ async function main() {
     assert(closeBlocked.includes('есть заработанные бонусы без проведённого начисления')&&closeBlocked.includes(bonus5Id),'period close rejected while qualification unposted')
     const rev5=await root.revenueRecognition.findFirstOrThrow({where:{projectId:p5,entryType:'ORIGINAL'}})
     await financeRecognition.reverseRevenue(rev5.id,`${RUN}-qual-manual-reverse-0001`,{reasonCode:'right already qualified'},actor)
-    await root.transaction.update({where:{id:`${p5}-income`},data:{deletedAt:now,updatedAt:now}})
     await designerBonuses.earn(bonus5Id,actor.id)
     const ev=await root.costEvent.findFirstOrThrow({where:{projectId:p5,sourceType:'DESIGNER_BONUS_EARNED'}})
     assert(ev.amountKopecks===5000n&&ev.allocationId===al5.id&&ev.occurredAt.getTime()===q.qualifiedAt.getTime(),'manual earn accrues frozen5000 at stored qualification date')
@@ -197,7 +195,7 @@ async function main() {
     const closed=await periodCloses.close({period:q.periodKey,note:'all qualified bonuses posted'},actor.id)
     assert(closed.period.isClosed,'period closes after accrual posted')
     await periodCloses.reopen(closed.period.id,{reason:'test restore open period'},actor.id)
-    return 'qualification froze amount(upsert60 rejected); unposted qualification blocked period close; after reversal+soft-deleted income manual earn accrued frozen5000 at qualifiedAt; then period close succeeded and reopened for remaining tests'
+    return 'qualification froze amount(upsert60 rejected); unposted qualification blocked period close; after revenue reversal manual earn accrued frozen5000 at qualifiedAt; then period close succeeded and reopened for remaining tests (classified client receipt is immutable, no soft-delete)'
   })
   await check('BONUS-01 earn after coverage+full payment posts COGS cost and OPEN liability outstanding10000 without payout', async () => {
     const earned = await designerBonuses.earn(bonusId, actor.id)
