@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import { lockFinancialWriter } from './financial-lock-order'
 import { lockProjectPayment } from './project-payments'
@@ -8,10 +8,11 @@ import { canViewAllProjects } from '@/lib/auth/roles'
 import { FinanceForbiddenError } from './finance-liability'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { NotFoundError, ValidationError, ConflictError } from './errors'
-import { currentClientRefundBinding, lockAndAssertClientRefundApproval, DEFAULT_CLIENT_REFUND_DESCRIPTION } from './finance-approvals'
+import { currentClientRefundBinding, lockAndAssertClientRefundApproval, DEFAULT_CLIENT_REFUND_DESCRIPTION, CLIENT_REFUND_CATEGORY_NAME } from './finance-approvals'
 
 export type ClientCreditOffsetInput = { stageId: string; amount: number; idempotencyKey: string; description?: string }
 export type ClientCreditRefundInput = { amount: number; idempotencyKey: string; approvalId: string; description?: string }
+export { CLIENT_REFUND_CATEGORY_NAME } from './finance-approvals'
 
 /** FIN-C.5.3 one command = one OFFSET movement, no cash Transaction, no accrual/outbox. */
 export class FinanceCreditRepository {
@@ -62,14 +63,18 @@ export class FinanceCreditRepository {
 
   /** FIN-C.5.5.3: refund available CLIENT_OVERPAYMENT credit with a one-use director approval and real cash-out document. */
   async refundClientCredit(creditId: string, input: ClientCreditRefundInput, actorId: string) {
-    if (!Number.isFinite(input.amount) || Math.round(input.amount * 100) <= 0 || Math.abs(Math.round(input.amount * 100) / 100 - input.amount) > 0.000001) throw new ValidationError('Некорректная сумма возврата.')
+    const amount = Math.round(input.amount * 100)
+    if (!Number.isFinite(input.amount) || !Number.isSafeInteger(amount) || amount <= 0 || Math.abs(amount / 100 - input.amount) > 0.000001) throw new ValidationError('Некорректная сумма возврата.')
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
     if (typeof input.approvalId !== 'string' || !input.approvalId.trim()) throw new ValidationError('Согласование возврата обязательно.')
     if (input.description !== undefined && typeof input.description !== 'string') throw new ValidationError('Некорректное описание.')
-    const amount = Math.round(input.amount * 100), now = new Date(), period = vladivostokBusinessPeriod(now)
+    const now = new Date(), period = vladivostokBusinessPeriod(now)
     const description = input.description ?? DEFAULT_CLIENT_REFUND_DESCRIPTION
     const commandKey = `client-refund:${creditId}:${input.idempotencyKey}`
-    const requestHash = `client-refund:${creditId}:${amount}:${description}:${input.approvalId}`
+    // Canonical typed JSON hash (fixed key order) — no ambiguous string concatenation.
+    const requestHash = createHash('sha256').update(JSON.stringify({
+      commandType: 'CLIENT_REFUND', creditId, amountKopecks: amount, description, approvalId: input.approvalId,
+    })).digest('hex')
     const preview = await prisma.financeCredit.findUnique({ where: { id: creditId }, select: { projectId: true } })
     if (!preview) throw new NotFoundError('Кредит не найден.')
     return prisma.$transaction(async extended => {
@@ -105,8 +110,8 @@ export class FinanceCreditRepository {
         approvalId: input.approvalId, projectId: preview.projectId, creditId, amountKopecks: amount,
         description, expectedFingerprint: fingerprint, actorId: fresh.id,
       })
-      const category = await tx.category.findFirst({ where: { type: 'expense', isActive: true }, orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true } })
-      if (!category) throw new ConflictError('Нет активной расходной категории.')
+      const category = await tx.category.findFirst({ where: { name: CLIENT_REFUND_CATEGORY_NAME, type: 'expense', isActive: true }, orderBy: { id: 'asc' }, select: { id: true } })
+      if (!category) throw new ConflictError('Не настроена активная расходная категория «Возврат клиенту».')
       const transactionId = randomUUID(), docId = randomUUID(), movementId = randomUUID()
       await tx.transaction.create({ data: { id: transactionId, projectId: preview.projectId, counterpartyId: null, categoryId: category.id, createdBy: fresh.id, date: now, amount: input.amount, type: 'expense', status: 'confirmed', source: 'client_refund', externalId: commandKey, description, updatedAt: now } })
       await tx.financeCashDocument.create({ data: { id: docId, transactionId, kind: 'CLIENT_REFUND', projectId: preview.projectId, counterpartyId: null, amountKopecks: BigInt(amount), currency: 'RUB', businessDate: period.businessDate, periodKey: period.periodKey, commandKey, createdBy: fresh.id } })

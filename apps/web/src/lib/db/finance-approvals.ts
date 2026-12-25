@@ -80,6 +80,8 @@ export function approvalBindingFingerprint(binding: unknown): string {
 }
 
 export const DEFAULT_CLIENT_REFUND_DESCRIPTION = 'Возврат клиентской переплаты'
+/** Dedicated expense category for client refunds (created by migration113; never "any first expense"). */
+export const CLIENT_REFUND_CATEGORY_NAME = 'Возврат клиенту'
 
 export type ClientRefundRecipient = {
   contactId: string
@@ -188,8 +190,17 @@ export async function currentClientRefundBinding(tx: any, input: {
   }
   const project = await tx.project.findUnique({ where: { id: input.projectId }, select: { contactId: true } })
   if (!project?.contactId) throw new ConflictError('У проекта не указан клиент для возврата.')
-  const contact = await tx.contact.findUnique({ where: { id: project.contactId } })
-  if (!contact) throw new ConflictError('Клиент проекта не найден.')
+  // Lock the recipient row until COMMIT: a concurrent Contact edit must either commit before this
+  // binding read (then the fingerprint mismatch denies) or wait for the refund to commit first.
+  const contactRows = await tx.$queryRaw<Array<{
+    id: string; companyName: string | null; firstName: string | null; lastName: string | null; middleName: string | null;
+    bankName: string | null; bankAccount: string | null; bankBik: string | null; bankCorrAccount: string | null; deletedAt: Date | null;
+  }>>`
+    SELECT id, "companyName", "firstName", "lastName", "middleName", "bankName", "bankAccount", "bankBik", "bankCorrAccount", "deletedAt"
+    FROM "Contact" WHERE id = ${project.contactId} FOR UPDATE
+  `
+  const contact = contactRows[0]
+  if (!contact || contact.deletedAt !== null) throw new ConflictError('Клиент проекта не найден или удалён.')
   const binding = clientRefundBinding({
     projectId: input.projectId, creditId: credit.id, sourceCashDocumentId: credit.sourceCashDocumentId,
     amountKopecks: input.amountKopecks, description: input.description,
@@ -224,6 +235,8 @@ export async function requestClientRefundApproval(input: ClientRefundApprovalInp
     `
     if (!rows.length) throw new NotFoundError('Проект не найден.')
     if (!canViewAllProjects(fresh.roleCodes) && rows[0].managerId !== fresh.id) throw new FinanceForbiddenError('Проект вне области доступа.')
+    const category = await tx.category.findFirst({ where: { name: CLIENT_REFUND_CATEGORY_NAME, type: 'expense', isActive: true }, select: { id: true } })
+    if (!category) throw new ConflictError('Не настроена активная расходная категория «Возврат клиенту».')
     const { binding, fingerprint, credit } = await currentClientRefundBinding(tx, {
       projectId: preview.projectId, creditId: input.creditId, amountKopecks, description,
     })
