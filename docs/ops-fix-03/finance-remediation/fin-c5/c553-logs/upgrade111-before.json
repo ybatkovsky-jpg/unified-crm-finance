@@ -1,0 +1,15 @@
+{
+  "migrations": {
+    "total": 111,
+    "finished": 111,
+    "rolledback": 0
+  },
+  "transactions": 1,
+  "cashDocuments": 1,
+  "credits": 1,
+  "movements": 0,
+  "approvals": 3,
+  "clientRefundApproved": 1,
+  "clientRefundPending": 1,
+  "legacyPaymentApprovals": 1
+}

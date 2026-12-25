@@ -1,0 +1,2 @@
+C55_UPGRADE_SNAPSHOT phase=after {"migrations":{"total":112,"finished":112,"rolledback":0},"transactions":1,"cashDocuments":1,"credits":1,"movements":0,"approvals":3,"clientRefundApproved":1,"clientRefundPending":1,"legacyPaymentApprovals":1}
+C55_UPGRADE_111_TO_112_DATA_PRESERVED_AND_OLD_CLIENT_REFUND_APPROVAL_EXECUTES_PASS

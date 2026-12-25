@@ -1,0 +1,61 @@
+{
+  "stage": "FIN-C.5.5.3 client overpayment refund — submitted to Vera, verdict pending",
+  "generatedAt": "2026-12-25T12:25:00+10:00",
+  "runtimeBranch": "wip/fin-b4-consumption-returns",
+  "runtimeHead": "7c7f3dd38d3d05e744f30144be9402eb6a4e4816",
+  "productCommit": "5cdfee4410735cf0c542f83286860f8dd67859f0",
+  "previousProductCommit": "26362180371061ac6b6f3b8128666a77252f418a",
+  "previousRuntimeHead": "2a2d34bf9ea12fb6dfa5aea9ea86991459295a1d",
+  "previousEvidenceSha": "424a8616a24be99b69c100c189f1022085e4d4f3",
+  "evidenceBranch": "acceptance/opsfix-03g-evidence",
+  "migration110Untouched": true,
+  "migration111Untouched": true,
+  "newMigration": "20261225030000_finance_client_refund_binding",
+  "migrationsTotal": 112,
+  "nextReleaseMigrationNumber": 113,
+  "productFiles": [
+    "apps/web/prisma/migrations/20261225030000_finance_client_refund_binding/migration.sql",
+    "apps/web/src/lib/db/finance-approvals.ts",
+    "apps/web/src/lib/db/finance-credits.ts",
+    "apps/web/src/lib/db/receivable-positions.ts",
+    "apps/web/src/app/api/approvals/route.ts",
+    "apps/web/src/app/api/finance-credits/[id]/refund/route.ts"
+  ],
+  "testFiles": [
+    "apps/web/scripts/fin-c55-client-refund-db-verify.ts",
+    "apps/web/scripts/fin-c55-client-refund-http-smoke.ts",
+    "apps/web/scripts/fin-c55-upgrade-111-112-verify.ts",
+    "apps/web/scripts/fin-b3-wip-db-verify.ts"
+  ],
+  "checks": {
+    "clientRefundDbMatrix": { "result": "PASS", "log": "client-refund-db.log", "migrateLog": "client-refund-db-migrate.log", "ids": ["C01","C02","C03","C04","C05","C06","C06b-D13","C07","A04/A05/D09"] },
+    "clientRefundHttpSmoke": { "result": "PASS", "log": "client-refund-http.log", "migrateLog": "client-refund-http-migrate.log" },
+    "upgrade111to112": { "result": "PASS", "logs": ["upgrade111-before.log","upgrade111-before.json","upgrade111-deploy111.log","upgrade111-seed.log","upgrade111-deploy112.log","upgrade111-after.log"] },
+    "c53RegressionDb": { "result": "PASS", "log": "regression-c53-db.log" },
+    "c552ApprovalDbRegression": { "result": "PASS", "log": "regression-c552-db.log" },
+    "c54SupplierCreditsDb": { "result": "PASS", "log": "regression-c54-db.log" },
+    "c54RtDb": { "result": "PASS", "log": "regression-c54-rt-db.log" },
+    "c552ApprovalHttpRegression": { "result": "PASS", "log": "regression-c552-http.log" },
+    "c54SupplierHttp": { "result": "PASS", "log": "regression-c54-http.log" },
+    "c54RtHttp": { "result": "PASS", "log": "regression-c54-rt-http.log" },
+    "tsc": { "exit": 0, "log": "final-tsc.log" },
+    "vitest": { "exit": 0, "testsPassed": 1728, "testsSkipped": 10, "filesPassed": 145, "filesSkipped": 7, "log": "final-vitest.log" },
+    "nextBuild": { "exit": 0, "log": "final-build.log" },
+    "canonicalFinB6": { "exit": 0, "passed": 14, "failed": 0, "total": 14, "summary": "fin-b6/fin-b6-summary.json", "runLog": "final-fin-b6-run.log" }
+  },
+  "controlScenario": {
+    "contractKopecks": "50000000",
+    "grossClientReceiptsKopecksBefore": "55000000",
+    "grossClientReceiptsKopecksAfter": "55000000",
+    "clientRefundsKopecksAfter": "5000000",
+    "netClientReceiptsKopecksBefore": "55000000",
+    "netClientReceiptsKopecksAfter": "50000000",
+    "overpaymentKopecksBefore": "5000000",
+    "overpaymentKopecksAfter": "0",
+    "recognizedRevenueKopecks": "50000000",
+    "recognizedCostKopecks": "24000000",
+    "grossProfitKopecks": "26000000",
+    "receivableKopecksAfter": "0"
+  },
+  "hold": ["FIN-C.5.5.3 verdict pending Vera", "C5.5.4-C5.5.6 HOLD", "migration113 RELEASE/ProjectPaymentRefund HOLD", "C5.5.5 release/direct/mixed refunds and scenario2 not implemented", "FIN-C.6 HOLD", "main/merge/deploy/production untouched", "SEC-102-02B mandatory pre-production gate"]
+}
