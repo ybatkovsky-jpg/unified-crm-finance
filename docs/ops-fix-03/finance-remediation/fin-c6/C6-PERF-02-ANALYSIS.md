@@ -40,3 +40,10 @@ Runtime `052444ef9700ddc989d848836b1024fbc3041399`; лог `c6-perf02-review/u0-
 - Контроль: holder удерживает U0 advisory lock 3s (`pg_sleep`), waiter в второй независимой interactive transaction вызывает `lockFreshActorForUpdate` с default timeout → успешно через **2804 ms** (в пределах 5s).
 - Эксперимент: holder удерживает U0 5.5s, waiter — та же fresh-actor transaction без иной работы → **P2028** `Transaction already closed` примерно через **5261 ms**; lock wait сам по себе исчерпал default 5000ms budget.
 - Вывод: глобальный U0 lock wait **достаточен** для P2028 в финансовых tx с default timeout; это подтверждает один из механизмов наблюдённых canonical сбоев (не доказывает единственную причину всех P2028). Это диагностика, не исправление: C6-PERF-02 остаётся OPEN; нужны controlled multi-profile load test, измерение wait/SQL, rollback/retry safety и выбор remediation (per-command policy, scope U0, оптимизация tx/connection, safe retry) с отдельным GO/приёмкой. Product не менялся.
+
+## Queue-load diagnostic N=8 (fresh116, tests-only)
+
+Runtime `4c0dcaecdb834ef44d5ea62e81b15e7119f0c06a`; лог `c6-perf02-review/queue-load-diagnostic.log`; скрипт `fin-c6-perf02-queue-load-diagnostic.ts`.
+- U0 holder 4200ms → 8 независимых ожидающих fresh-actor writers: все 8 OK; latency min3995/median4067/max4117 ms.
+- U0 holder 5400ms → те же 8 writers: все 8 получили P2028/timeout; latency min/median/max=5156 ms.
+- Вывод: очередь U0-ожидающих writers масштабируется предсказуемо и целиком упирается в default 5s interactive transaction budget; при превышении holder-времени все ждущие падают P2028. Это still диагностика initial lock phase, не полный financial end-to-end load/rollback/retry; C6-PERF-02 остаётся OPEN production gate до multi-profile load с реальными финансовыми командами, проверки rollback/retry и согласованного remediation.
