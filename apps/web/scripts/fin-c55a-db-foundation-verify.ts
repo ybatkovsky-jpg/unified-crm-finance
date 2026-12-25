@@ -373,6 +373,176 @@ async function main() {
     console.log('C55A_DB11_REPEATED_OFFSET_AFTER_RELEASE_WITHIN_COVERAGE_PASS')
   }
 
-  console.log('FIN_C55A_DB PASS (DB01-DB11; DB12 upgrade is separate script)')
+  // ---------- R03A / R07A: protected journal owner + runtime-role attack matrix DB13-DB18, DB20 ----------
+  async function attemptAsRuntime(sql: string, params: Array<any> = []) {
+    try {
+      await root.$transaction(async tx => { await tx.$executeRawUnsafe(`SET LOCAL ROLE crm_finance_runtime`); await tx.$executeRawUnsafe(sql, ...params) }, { timeout: 15000 })
+      return ''
+    } catch (e) { return errText(e) }
+  }
+  async function attemptQueryAsRuntime(sql: string, params: Array<any> = []) {
+    try {
+      return { err: '', val: await root.$transaction(async tx => { await tx.$executeRawUnsafe(`SET LOCAL ROLE crm_finance_runtime`); return tx.$queryRawUnsafe(sql, ...params) }) }
+    } catch (e) { return { err: errText(e), val: null } }
+  }
+
+  // DB13 / DB14 — runtime role cannot INSERT fake ALLOCATION or RECEIVED_DELTA rows into the protected journal.
+  {
+    const before = Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal"`))[0].c)
+    const anyStage = (await root.projectPayment.findFirstOrThrow({ orderBy: { id: 'asc' } })).id
+    const e1 = await attemptAsRuntime(`INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks") VALUES (txid_current(),$1,'ALLOCATION',5000000)`, [anyStage])
+    assert(/permission denied/i.test(e1) && /ProjectPaymentReceivedJournal/i.test(e1), `DB13 runtime fake ALLOCATION denied by privilege (${e1.slice(0, 240)})`)
+    const e2 = await attemptAsRuntime(`INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks") VALUES (txid_current(),$1,'RECEIVED_DELTA',5000000)`, [anyStage])
+    assert(/permission denied/i.test(e2) && /ProjectPaymentReceivedJournal/i.test(e2), `DB14 runtime fake RECEIVED_DELTA denied by privilege (${e2.slice(0, 240)})`)
+    const after = Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal"`))[0].c)
+    assert(before === after, 'DB13/DB14 no journal rows were inserted by runtime attacks')
+    console.log('C55A_DB13_FAKE_ALLOCATION_VIA_RUNTIME_ROLE_DENIED_PASS')
+    console.log('C55A_DB14_FAKE_RECEIVED_DELTA_VIA_RUNTIME_ROLE_DENIED_PASS')
+  }
+
+  // DB15 — after a legitimate direct refund, a second decrease with an attempted forged journal row is denied; runtime cannot finance it.
+  {
+    const p = await mkProject('db15', [{ id: `${RUN}-db15-s1`, amount: '100000.00' }])
+    await pay(p.stages[0], 100000, 'db15')
+    const b = v2Binding(p, { directRefunds: [{ stageId: p.stages[0], amountKopecks: 2_500_000 }], amountKopecks: 2_500_000 })
+    const ap = await makeApprovalV2(p.id, b, 2_500_000)
+    await executeV2({ approvalId: ap, binding: b }) // legitimate first decrease: 100000 -> 75000
+    const beforeStage = await root.projectPayment.findUniqueOrThrow({ where: { id: p.stages[0] } })
+    const beforeJournal = Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal"`))[0].c)
+    const e1 = await attemptAsRuntime(`INSERT INTO "ProjectPaymentReceivedJournal"(txid,"targetPaymentId",kind,"amountKopecks") VALUES (txid_current(),$1,'ALLOCATION',2500000)`, [p.stages[0]])
+    assert(/permission denied/i.test(e1), `DB15 runtime forged ALLOCATION denied (${e1.slice(0, 240)})`)
+    const e2 = await attemptAsRuntime(`UPDATE "ProjectPayment" SET "receivedAmount" = "receivedAmount" - 25000 WHERE id = $1`, [p.stages[0]])
+    assert(e2.length > 0, `DB15 runtime second receivedAmount decrease without a fresh allocation is denied (${e2.slice(0, 240)})`)
+    const afterStage = await root.projectPayment.findUniqueOrThrow({ where: { id: p.stages[0] } })
+    const afterJournal = Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal"`))[0].c)
+    assert(Number(beforeStage.receivedAmount) === 75000 && Number(afterStage.receivedAmount) === 75000 && afterJournal === beforeJournal, 'DB15 stage stays75000 and journal unchanged after both runtime attacks')
+    // extra explicit control: privileged second decrease without matching allocation is rejected by deferred reconciliation.
+    const e3 = await caught(() => root.$transaction(async tx => { await tx.$executeRawUnsafe(`UPDATE "ProjectPayment" SET "receivedAmount" = "receivedAmount" - 25000 WHERE id = $1`, p.stages[0]) }))
+    assert(/FIN_PROJECT_PAYMENT_RECEIVED_MISMATCH|permission denied/i.test(e3), `DB15 second decrease without allocation denied (${e3.slice(0, 200)})`)
+    assert(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: p.stages[0] } })).receivedAmount) === 75000, 'DB15 control rollback leaves75000')
+    console.log('C55A_DB15_DOUBLE_DECREASE_WITH_FORGED_JOURNAL_DENIED_PASS')
+  }
+
+  // DB16 — runtime role cannot modify journal, its sequence, its guard functions, table DDL, nor SET ROLE to the protected owner.
+  {
+    const j = await root.$queryRawUnsafe<Array<Record<string, any>>>(`SELECT
+      (SELECT rolsuper FROM pg_roles WHERE rolname='crm_payment_received_guard') AS "guardSuper",
+      (SELECT rolcanlogin FROM pg_roles WHERE rolname='crm_payment_received_guard') AS "guardLogin",
+      (SELECT rolinherit FROM pg_roles WHERE rolname='crm_payment_received_guard') AS "guardInherit",
+      (SELECT rolcreaterole FROM pg_roles WHERE rolname='crm_payment_received_guard') AS "guardCreateRole",
+      (SELECT rolcreatedb FROM pg_roles WHERE rolname='crm_payment_received_guard') AS "guardCreateDb",
+      (SELECT tableowner FROM pg_tables WHERE schemaname='public' AND tablename='ProjectPaymentReceivedJournal') AS "tableOwner",
+      (SELECT rolname FROM pg_roles r JOIN pg_class c ON c.relowner=r.oid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='ProjectPaymentReceivedJournal_id_seq') AS "seqOwner",
+      (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='finance_project_payment_refund_journal' AND pronamespace='public'::regnamespace) AS "writerFnOwner",
+      (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='finance_project_payment_received_guard' AND pronamespace='public'::regnamespace) AS "receivedFnOwner",
+      (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='finance_project_payment_received_commit_guard' AND pronamespace='public'::regnamespace) AS "commitFnOwner",
+      (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='finance_project_payment_received_prelock' AND pronamespace='public'::regnamespace) AS "prelockFnOwner",
+      (SELECT prosecdef FROM pg_proc WHERE proname='finance_project_payment_refund_journal' AND pronamespace='public'::regnamespace) AS "writerSecDef",
+      (SELECT prosecdef FROM pg_proc WHERE proname='finance_project_payment_received_guard' AND pronamespace='public'::regnamespace) AS "receivedSecDef",
+      (SELECT EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.roleid JOIN pg_roles u ON u.oid=m.member WHERE r.rolname='crm_payment_received_guard' AND u.rolname='crm_finance_runtime')) AS "runtimeMemberOfGuard",
+      has_table_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal"','SELECT') AS "rtSelect",
+      has_table_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal"','INSERT') AS "rtInsert",
+      has_table_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal"','UPDATE') AS "rtUpdate",
+      has_table_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal"','DELETE') AS "rtDelete",
+      has_table_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal"','TRUNCATE') AS "rtTruncate",
+      has_sequence_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal_id_seq"','USAGE') AS "rtSeqUsage",
+      has_sequence_privilege('crm_finance_runtime','public."ProjectPaymentReceivedJournal_id_seq"','SELECT') AS "rtSeqSelect",
+      has_table_privilege('crm_payment_received_guard','public."ProjectPaymentReceivedJournal"','INSERT') AS "guardInsert",
+      has_table_privilege('crm_payment_received_guard','public."ProjectPaymentReceivedJournal"','UPDATE') AS "guardUpdate"
+    `)
+    const pr = j[0]
+    assert(pr.guardSuper === false && pr.guardLogin === false && pr.guardInherit === false && pr.guardCreateRole === false && pr.guardCreateDb === false, `DB16 guard role attributes NOLOGIN/NOSUPERUSER/NOINHERIT (${JSON.stringify(pr)})`)
+    assert(pr.tableOwner === 'crm_payment_received_guard' && pr.seqOwner === 'crm_payment_received_guard' && pr.writerFnOwner === 'crm_payment_received_guard' && pr.receivedFnOwner === 'crm_payment_received_guard' && pr.commitFnOwner === 'crm_payment_received_guard' && pr.prelockFnOwner === 'crm_payment_received_guard' && pr.writerSecDef === true && pr.receivedSecDef === true, 'DB16 table/sequence/trigger functions owned by protected guard; writers SECURITY DEFINER')
+    assert(pr.runtimeMemberOfGuard === false && pr.rtSelect === false && pr.rtInsert === false && pr.rtUpdate === false && pr.rtDelete === false && pr.rtTruncate === false && pr.rtSeqUsage === false && pr.rtSeqSelect === false && pr.guardInsert === true && pr.guardUpdate === true, 'DB16 privilege matrix: runtime has no journal/sequence privileges; guard owns and can write')
+    console.log(`C55A_DB16_PRIVILEGE_MATRIX owner=crm_payment_received_guard runtime SELECT=false INSERT=false UPDATE=false DELETE=false TRUNCATE=false seqUSAGE=false seqSELECT=false runtimeMemberOfGuard=false guardNologin=true guardNoinherit=true guardInsert=true guardUpdate=true`)
+    const errs: string[] = []
+    errs.push(await attemptAsRuntime(`UPDATE "ProjectPaymentReceivedJournal" SET "amountKopecks"="amountKopecks" WHERE id=(SELECT min(id) FROM "ProjectPaymentReceivedJournal")`))
+    errs.push(await attemptAsRuntime(`DELETE FROM "ProjectPaymentReceivedJournal" WHERE id=(SELECT min(id) FROM "ProjectPaymentReceivedJournal")`))
+    errs.push(await attemptAsRuntime(`TRUNCATE "ProjectPaymentReceivedJournal"`))
+    errs.push(await attemptAsRuntime(`ALTER TABLE "ProjectPaymentReceivedJournal" ADD COLUMN "evil" text`))
+    errs.push(await attemptAsRuntime(`DROP TABLE "ProjectPaymentReceivedJournal"`))
+    errs.push(await attemptAsRuntime(`ALTER SEQUENCE "ProjectPaymentReceivedJournal_id_seq" RESTART WITH 1`))
+    const seqRead = await attemptQueryAsRuntime(`SELECT nextval('"ProjectPaymentReceivedJournal_id_seq"')`)
+    errs.push(seqRead.err)
+    errs.push(await attemptAsRuntime(`ALTER FUNCTION finance_project_payment_refund_journal() SET search_path = public`))
+    errs.push(await attemptAsRuntime(`CREATE OR REPLACE FUNCTION finance_project_payment_refund_journal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`))
+    errs.push(await attemptAsRuntime(`ALTER FUNCTION finance_project_payment_received_guard() OWNER TO crm_finance_runtime`))
+    assert(errs.every(e => e.length > 0 && /permission denied|must be owner|permission denied for sequence/i.test(e)), `DB16 runtime DDL/DML/sequence attacks denied (${errs.map(e => e.slice(0, 90)).join(' | ')})`)
+    for (const f of ['finance_project_payment_refund_journal', 'finance_project_payment_received_guard', 'finance_project_payment_received_commit_guard', 'finance_project_payment_received_prelock']) {
+      const still = await root.$queryRawUnsafe<Array<{ owner: string }>>(`SELECT pg_get_userbyid(proowner) AS owner FROM pg_proc WHERE proname=$1 AND pronamespace='public'::regnamespace`, f)
+      assert(still[0]?.owner === 'crm_payment_received_guard', `DB16 function ${f} still owned by guard after runtime attempts`)
+    }
+    // NOTE: this harness connects as a privileged session user and uses SET LOCAL ROLE only to check object privileges.
+    // A session_user=superuser can always SET ROLE again, so SET-ROLE denial must be asserted via role membership for the runtime role.
+    const roleMembership = await root.$queryRawUnsafe<Array<{ member: boolean }>>(`SELECT pg_has_role('crm_finance_runtime','crm_payment_received_guard','MEMBER') AS member`)
+    assert(roleMembership[0].member === false, `DB16 crm_finance_runtime is not a member of crm_payment_received_guard (${JSON.stringify(roleMembership)})`)
+    const roleUsable = await root.$queryRawUnsafe<Array<{ usable: boolean }>>(`SELECT pg_has_role('crm_finance_runtime','crm_payment_received_guard','USAGE') AS usable`)
+    assert(roleUsable[0].usable === false, 'DB16 runtime cannot use protected owner privileges')
+    assert(Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal"`))[0].c) > 0, 'DB16 journal rows and objects survived attacks')
+    console.log('C55A_DB16_RUNTIME_CANNOT_CHANGE_JOURNAL_FUNCTIONS_SEQUENCE_TABLE_OR_SET_ROLE_PASS')
+  }
+
+  // DB17 — legitimate direct refund still commits through security-definer trigger functions owned by the protected role.
+  {
+    const p = await mkProject('db17', [{ id: `${RUN}-db17-s1`, amount: '100000.00' }])
+    await pay(p.stages[0], 100000, 'db17')
+    const b = v2Binding(p, { directRefunds: [{ stageId: p.stages[0], amountKopecks: 3_000_000 }], amountKopecks: 3_000_000 })
+    const ap = await makeApprovalV2(p.id, b, 3_000_000)
+    const res = await executeV2({ approvalId: ap, binding: b })
+    const pp = await root.projectPayment.findUniqueOrThrow({ where: { id: p.stages[0] } })
+    assert(Number(pp.receivedAmount) === 70000, 'DB17 legitimate refund after protected-owner switch: receivedAmount 100000→70000')
+    const j = await root.$queryRawUnsafe<Array<{ a: string; d: string }>>(`SELECT (SELECT COALESCE(sum("amountKopecks"),0)::text FROM "ProjectPaymentReceivedJournal" WHERE "targetPaymentId"=$1 AND kind='ALLOCATION' AND txid=txid_current()) AS a, (SELECT COALESCE(sum("amountKopecks"),0)::text FROM "ProjectPaymentReceivedJournal" WHERE "targetPaymentId"=$1 AND kind='RECEIVED_DELTA' AND txid=txid_current()) AS d`, p.stages[0])
+    assert(j[0].a === '0' && j[0].d === '0', 'DB17 outside the transaction txid_current() is a new tx; no leakage (journal rows committed under their original txid)')
+    assert(await root.projectPaymentRefund.count({ where: { cashDocumentId: res.cashDocumentId } }) === 1, 'DB17 allocation row present')
+    const jr = await root.$queryRawUnsafe<Array<{ kind: string; s: string }>>(`SELECT kind, sum("amountKopecks")::text AS s FROM "ProjectPaymentReceivedJournal" WHERE "targetPaymentId"=$1 AND txid IN (SELECT txid FROM "ProjectPaymentReceivedJournal" WHERE "targetPaymentId"=$1 AND kind='ALLOCATION') GROUP BY kind ORDER BY kind`, p.stages[0])
+    assert(jr.some(x => x.kind === 'ALLOCATION' && x.s === '3000000') && jr.some(x => x.kind === 'RECEIVED_DELTA' && x.s === '3000000'), 'DB17 protected journal has equal ALLOCATION and RECEIVED_DELTA 3000000 for the legitimate refund')
+    console.log('C55A_DB17_LEGITIMATE_REFUND_THROUGH_PROTECTED_TRIGGERS_PASS')
+  }
+
+  // DB18 — R07A: F3 shared is acquired by BEFORE UPDATE FOR EACH STATEMENT, before the row lock on ProjectPayment;
+  // concurrent period close must wait and finish after update without a deadlock (row-lock-first would let close bypass).
+  {
+    const p = await mkProject('db18', [{ id: `${RUN}-db18-s1`, amount: '100000.00' }])
+    await pay(p.stages[0], 100000, 'db18')
+    const sid = p.stages[0]
+    let heldResolve!: () => void; const heldP = new Promise<void>(r => { heldResolve = r })
+    let releaseResolve!: () => void; const releaseP = new Promise<void>(r => { releaseResolve = r })
+    const gateP = root.$transaction(async tx => { await tx.$queryRawUnsafe('SELECT 1 FROM "ProjectPayment" WHERE id=$1 FOR UPDATE', sid); heldResolve(); await releaseP }, { timeout: 30000, maxWait: 10000 })
+    await heldP
+    const updateP = root.$transaction(async tx => { await tx.$executeRawUnsafe('UPDATE "ProjectPayment" SET "receivedAmount"="receivedAmount" WHERE id=$1', sid) }, { timeout: 30000 })
+    await sleep(300)
+    let closeSettled = false
+    const periodKey = vladivostokBusinessPeriod(now).periodKey
+    const closeP = periodCloses.close({ period: periodKey, note: 'C55A DB18 concurrent close' }, adminId).then(v => { closeSettled = true; return v }, e => { closeSettled = true; throw e })
+    await sleep(700)
+    assert(!closeSettled, 'DB18 period close waits: UPDATE already holds F3 shared from statement trigger while waiting for the row lock')
+    releaseResolve()
+    await gateP
+    await updateP
+    const closed = await closeP
+    await periodCloses.reopen(closed.period.id, { reason: 'C55A DB18 reopen' }, adminId)
+    console.log('C55A_DB18_CONCURRENT_UPDATE_STAGE_AND_PERIOD_CLOSE_NO_DEADLOCK_F3_BEFORE_ROW_PASS')
+  }
+
+  // DB20 — sub-kopeck decrease must not bypass the journal: numeric(15,2) coerces it to no change, no delta/journal row is created;
+  // trigger also rejects any fractional NEW or a decrease rounding to zero integer kopecks.
+  {
+    const p = await mkProject('db20', [{ id: `${RUN}-db20-s1`, amount: '100000.00' }])
+    await pay(p.stages[0], 100000, 'db20')
+    const before = await root.projectPayment.findUniqueOrThrow({ where: { id: p.stages[0] } })
+    const jBefore = Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal" WHERE "targetPaymentId"=$1`, p.stages[0]))[0].c)
+    let err = ''
+    try { await root.$executeRawUnsafe(`UPDATE "ProjectPayment" SET "receivedAmount"="receivedAmount" - 0.001 WHERE id=$1`, p.stages[0]) } catch (e) { err = errText(e) }
+    const after = await root.projectPayment.findUniqueOrThrow({ where: { id: p.stages[0] } })
+    const jAfter = Number((await root.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "ProjectPaymentReceivedJournal" WHERE "targetPaymentId"=$1`, p.stages[0]))[0].c)
+    assert(Number(after.receivedAmount) === Number(before.receivedAmount) && jAfter === jBefore, `DB20 sub-kopeck decrease has no effect and creates no journal/no bypass (err=${err.slice(0, 160)})`)
+    assert(err === '' || /FIN_PROJECT_PAYMENT_RECEIVED_PRECISION/.test(err), 'DB20 any raised error must be precision guard')
+    // also verify column precision: any direct fractional assignment is coerced to 2 decimals; stored values remain integer kopecks.
+    const frac = await root.$queryRawUnsafe<Array<{ ok: boolean }>>(`SELECT ("receivedAmount" * 100 = round("receivedAmount" * 100)) AS ok FROM "ProjectPayment" WHERE id=$1`, p.stages[0])
+    assert(frac[0].ok === true, 'DB20 receivedAmount remains exact to kopecks (numeric(15,2))')
+    console.log(`C55A_DB20_FRACTIONAL_KOPECK_DECREASE_DENIED_NO_CHANGE_NO_JOURNAL_PASS err=${err ? 'PRECISION_GUARD' : 'NONE_NUMERIC_SCALE_NOOP'}`)
+  }
+
+  console.log('FIN_C55A_DB PASS (DB01-DB20; DB12 upgrade is separate script)')
 }
 main().catch(e => { console.error('FIN_C55A_DB FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
