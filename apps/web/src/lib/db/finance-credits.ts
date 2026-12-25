@@ -47,7 +47,7 @@ export class FinanceCreditRepository {
       const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
       if (prior) {
         if (prior.commandType !== 'FINANCE_CREDIT_OFFSET' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
-        if (!canViewAllProjects(fresh.roleCodes)) { const still = await tx.project.findFirst({ where: { id: preview.projectId, managerId: fresh.id, deletedAt: null }, select: { id: true } }); if (!still) throw new FinanceForbiddenError('Проект вне области доступа.') }
+        const still = await tx.project.findFirst({ where: { id: preview.projectId, deletedAt: null, ...(!canViewAllProjects(fresh.roleCodes) ? { managerId: fresh.id } : {}) }, select: { id: true } }); if (!still) throw new FinanceForbiddenError('Проект вне области доступа.')
         const saved = await tx.financeCreditMovement.findFirstOrThrow({ where: { commandKey } })
         return { replay: true, movementId: saved.id, creditId, stageId: input.stageId, amountKopecks: saved.amountKopecks.toString(), creditRemainingKopecks: prior.resultJson && typeof prior.resultJson === 'object' && 'creditRemainingKopecks' in prior.resultJson ? String((prior.resultJson as any).creditRemainingKopecks) : null }
       }
@@ -102,10 +102,8 @@ export class FinanceCreditRepository {
       const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
       if (prior) {
         if (prior.commandType !== 'CLIENT_REFUND' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
-        if (!canViewAllProjects(fresh.roleCodes)) {
-          const still = await tx.project.findFirst({ where: { id: preview.projectId, managerId: fresh.id, deletedAt: null }, select: { id: true } })
-          if (!still) throw new FinanceForbiddenError('Проект вне области доступа.')
-        }
+        const still = await tx.project.findFirst({ where: { id: preview.projectId, deletedAt: null, ...(!canViewAllProjects(fresh.roleCodes) ? { managerId: fresh.id } : {}) }, select: { id: true } })
+        if (!still) throw new FinanceForbiddenError('Проект вне области доступа.')
         const saved = prior.resultJson && typeof prior.resultJson === 'object' ? prior.resultJson as any : {}
         return {
           replay: true, transactionId: saved.transactionId, cashDocumentId: saved.cashDocumentId,
@@ -197,10 +195,8 @@ export class FinanceCreditRepository {
       const prior = await tx.financialCommand.findUnique({ where: { idempotencyKey: commandKey } })
       if (prior) {
         if (prior.commandType !== 'CLIENT_REFUND' || prior.actorId !== fresh.id || prior.requestHash !== requestHash || prior.status !== 'POSTED') throw new ConflictError('Идентификатор запроса уже использован с другими данными.')
-        if (!canViewAllProjects(fresh.roleCodes)) {
-          const still = await tx.project.findFirst({ where: { id: projectId, managerId: fresh.id, deletedAt: null }, select: { id: true } })
-          if (!still) throw new FinanceForbiddenError('Проект вне области доступа.')
-        }
+        const still = await tx.project.findFirst({ where: { id: projectId, deletedAt: null, ...(!canViewAllProjects(fresh.roleCodes) ? { managerId: fresh.id } : {}) }, select: { id: true } })
+        if (!still) throw new FinanceForbiddenError('Проект вне области доступа.')
         const saved = prior.resultJson && typeof prior.resultJson === 'object' ? prior.resultJson as any : {}
         return {
           replay: true, transactionId: saved.transactionId, cashDocumentId: saved.cashDocumentId,
