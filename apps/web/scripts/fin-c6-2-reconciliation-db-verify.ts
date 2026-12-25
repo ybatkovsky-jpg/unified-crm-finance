@@ -9,6 +9,7 @@ import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/f
 import { financeCredits } from '@/lib/db/finance-credits'
 import { initializeInventoryValuation } from '@/lib/db/inventory-valuation'
 import { assertNoUnverifiedPass } from '@/lib/finance/reconciliation'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 
 const root = new PrismaClient()
 const RUN = process.env.C6_RECON_RUN || `c6recon-${Date.now()}`
@@ -64,12 +65,28 @@ async function main() {
   status(initial!, 'INV-04', 'PASS')
   assert(status(initial!, 'INV-05', 'PASS').actualKopecks === '5000000', 'INV-05 credit remaining50000')
   assert(status(initial!, 'INV-06', 'PASS').actualKopecks === '5000000', 'INV-06 opening stock value50000 counted once')
+  const inv6 = one(initial!, 'INV-06'); assert(inv6.expectedQuantityMicros === '100000000' && inv6.actualQuantityMicros === '100000000' && inv6.differenceQuantityMicros === '0', 'INV-06 quantity micros are separate from money fields and reconcile')
   status(initial!, 'INV-07', 'NOT_APPLICABLE')
   assert(status(initial!, 'INV-08', 'PASS').actualKopecks === '6000000', 'INV-08 designer liability60000 equals ACCRUE ledger')
   assert(status(initial!, 'INV-09', 'PASS').integrityUnverified === false, 'INV-09 stage650000/planned600000 paid, no refund history')
   status(initial!, 'INV-10', 'NOT_APPLICABLE')
   assert(initial!.summary.pass === 7 && initial!.summary.insufficientData === 1 && initial!.summary.notApplicable === 2, `initial summary ${JSON.stringify(initial!.summary)}`)
   assertNoUnverifiedPass(initial!.findings)
+  // Historical slice: no false PASS/VIOLATION against cumulative/current projections (C62-R01/R03/R08).
+  const curMonth = vladivostokBusinessPeriod(new Date()).periodKey
+  const hist = await getReconciliation({ projectId: id, period: curMonth })
+  assert(status(hist!, 'INV-02', 'HISTORICAL_LIMITATION').actualKopecks === null && one(hist!, 'INV-02').differenceKopecks === null, 'INV-02 period historical => HISTORICAL_LIMITATION actual=null')
+  assert(status(hist!, 'INV-03', 'HISTORICAL_LIMITATION').actualKopecks === null && status(hist!, 'INV-04', 'HISTORICAL_LIMITATION').actualKopecks === null, 'INV-03/04 historical actual=null, never actual=expected')
+  assert(status(hist!, 'INV-05', 'HISTORICAL_LIMITATION').actualKopecks === null, 'INV-05 historical does not compare stored current remaining')
+  status(hist!, 'INV-09', 'HISTORICAL_LIMITATION')
+  const pagedA = await getReconciliation({ limit: 2, offset: 0 }), pagedB = await getReconciliation({ limit: 2, offset: 0 })
+  assert(pagedA!.findings.length === 2 && pagedA!.pagination.totalFindings === 10 && pagedA!.summary.pass + pagedA!.summary.violation + pagedA!.summary.historicalLimitation + pagedA!.summary.insufficientData + pagedA!.summary.notApplicable === 2, 'limit/offset page: summary of page, totalFindings full')
+  assert(pagedA!.totalSummary.pass === 7 && pagedA!.totalSummary.notApplicable === 2, 'totalSummary describes full report')
+  assert(JSON.stringify(pagedA!.findings.map(f => f.code)) === JSON.stringify(pagedB!.findings.map(f => f.code)), 'deterministic finding ordering for identical snapshot')
+  let futureErr = ''; try { await getReconciliation({ asOf: '2999-01-01' }) } catch (e) { futureErr = e instanceof Error ? e.message : String(e) }
+  assert(futureErr.includes('будущ'), 'future asOf rejected')
+  let beforePeriodErr = ''; try { await getReconciliation({ period: curMonth, asOf: '2020-01-01' }) } catch (e) { beforePeriodErr = e instanceof Error ? e.message : String(e) }
+  assert(beforePeriodErr.includes('раньше'), 'asOf before period start rejected')
 
   // Read-only: no writes in all checked financial/audit/outbox tables.
   const afterCounts = {

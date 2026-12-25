@@ -10,7 +10,7 @@ const now = new Date()
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C6_HTTP_ASSERT: ${m}`) }
 let ipSeq = 0
 async function login(email: string, password: string) { const r = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.66.0.${++ipSeq}` }, body: JSON.stringify({ email, password }) }); assert(r.status === 200, `login ${email} ${r.status}`); const raw = (r.headers as any).getSetCookie?.() ?? [r.headers.get('set-cookie') || '']; return raw.flatMap((v: string) => v.split(/,(?=\s*pro_session=)/)).find((v: string) => v.trim().startsWith('pro_session='))?.split(';')[0].trim() || '' }
-async function get(path: string, cookie?: string) { const r = await fetch(`${base}${path}`, { headers: cookie ? { cookie } : {} }); const t = await r.text(); let j: any = null; try { j = JSON.parse(t) } catch {} return { status: r.status, json: j, text: t.slice(0, 200) } }
+async function get(path: string, cookie?: string) { const r = await fetch(`${base}${path}`, { headers: cookie ? { cookie } : {} }); const t = await r.text(); let j: any = null; try { j = JSON.parse(t) } catch {} return { status: r.status, json: j, text: t.slice(0, 200), cache: r.headers.get('cache-control') } }
 
 async function main() {
   console.log(`FIN_C6_HTTP START ${RUN}`)
@@ -51,6 +51,8 @@ async function main() {
     const r = await get('/api/finance/reconciliation' + q, cookies['admin']); assert(r.status === 400, `${label} 400 ${q} got ${r.status}`)
   }
   const c = await get('/api/finance/reconciliation', cookies['admin']); const codes = new Set((c.json?.data?.findings ?? []).map((f: any) => f.code)); assert(c.status === 200 && codes.size === 10, `company all 10 INV codes present (got ${codes.size})`)
+  const pg = await get('/api/finance/reconciliation?limit=2&offset=0', cookies['admin']); assert(pg.status === 200 && pg.json.data.findings.length === 2 && pg.json.data.pagination.totalFindings >= 10 && pg.json.data.totalSummary && pg.cache === 'no-store', `pagination/limit/totalSummary/Cache-Control:no-store (${pg.status} cache=${pg.cache})`)
+  for (const q of ['?limit=0', '?limit=201', '?limit=x', '?offset=-1', '?asOf=2999-01-01', '?period=2999-01']) assert((await get('/api/finance/reconciliation' + q, cookies['admin'])).status === 400, `invalid bound/future query 400 ${q}`)
   console.log('C6_HTTP_RECONCILIATION_ANON401_STOREKEEPER403_MANAGER_SCOPE_404_OWN200_COMPANY400_VALIDATION400_ROLES200_PASS')
   console.log('FIN_C6_HTTP PASS')
 }
