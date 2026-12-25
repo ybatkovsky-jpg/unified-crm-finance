@@ -79,6 +79,9 @@ async function main() {
   assert(status(recFinal!, 'INV-08', 'PASS').actualKopecks === '2500000', 'C6.3 INV-08 designer liability25000 equals ledger')
   status(recFinal!, 'INV-09', 'PASS'); status(recFinal!, 'INV-10', 'NOT_APPLICABLE')
   console.log('C6_3_LIFECYCLE_03_ORACLE_REVENUE500000_COST240000_GROSS260000_MARGIN52_WIP0_INV02_08_09_PASS')
+  // LC-08: earned but unpaid liability is separated from cash payout.
+  assert(liab.status === 'OPEN' && liab.outstandingKopecks === 2_500_000n && await root.transaction.count({ where: { projectId: id, source: 'performer_payout' } }) === 0 && status(recFinal!, 'INV-08', 'PASS').actualKopecks === '2500000', 'LC-08 earned OPEN liability25000, no performer payout cash yet, cost already recognized')
+  console.log('C6_LC_08_UNPAID_PERFORMER_OBLIGATION_ACCRUAL_DEBT_AND_CASH_SEPARATION_PASS')
   // 5) Payout settlement: liability SETTLED0; P&L unchanged, no recost.
   await settlePerformerLiability(liab.id, key('settle'), { amountKopecks: '2500000' }, actor)
   const afterSettle = await getProjectFinancialResult(id); assert(JSON.stringify(afterSettle) === JSON.stringify(beforeSettle), 'payout settlement does not change recognized revenue/cost/gross/margin/WIP')
@@ -99,6 +102,14 @@ async function main() {
   const inv10 = status(recAfter!, 'INV-10', 'HISTORICAL_LIMITATION'); assert(inv10.integrityUnverified === true, 'after refund INV-10 integrityUnverified limitation')
   assertNoUnverifiedPass(recFinal!.findings); assertNoUnverifiedPass(recAfter!.findings)
   console.log('C6_3_LIFECYCLE_05_CLIENT_REFUND50000_REVENUE_COST_PROFIT_UNCHANGED_RECEIVABLE50000_BONUS_NOT_REVERSED_PASS')
+  // LC-11: historical report before all current-month activity excludes later ops and never false-pass.
+  const prevAsOf = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 15)).toISOString().slice(0, 10)
+  const histLife = await getReconciliation({ projectId: id, asOf: prevAsOf })
+  assert(status(histLife!, 'INV-02', 'HISTORICAL_LIMITATION').actualKopecks === null && status(histLife!, 'INV-03', 'HISTORICAL_LIMITATION').actualKopecks === null && status(histLife!, 'INV-04', 'HISTORICAL_LIMITATION').actualKopecks === null, 'LC-11 historical revenue/receipts/receivable actual null, no current data')
+  status(histLife!, 'INV-05', 'NOT_APPLICABLE'); status(histLife!, 'INV-10', 'NOT_APPLICABLE'); status(histLife!, 'INV-09', 'HISTORICAL_LIMITATION')
+  assert(status(histLife!, 'INV-08', 'NOT_APPLICABLE').actualKopecks === null, 'LC-11 historical excludes later performer liability')
+  assertNoUnverifiedPass(histLife!.findings)
+  console.log('C6_LC_11_HISTORICAL_REPORT_EXCLUDES_FUTURE_OPERATIONS_NO_FALSE_PASS_PASS')
   console.log('FIN_C6_3_LIFECYCLE PASS')
 }
 main().catch(e => { console.error('FIN_C6_3_LIFECYCLE FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
