@@ -29,6 +29,7 @@ export type ReconciliationResult = {
   snapshot: { isolation: 'RepeatableRead'; readOnly: true; queriedAt: string }
   scope: { kind: 'COMPANY'|'PROJECT'; id?: string }
   summary: { pass: number; violation: number; historicalLimitation: number; insufficientData: number; notApplicable: number }
+  pagination: { limit: number; offset: number; totalFindings: number }
   findings: ReconciliationFinding[]
 }
 
@@ -95,5 +96,8 @@ export function summarize(findings: readonly ReconciliationFinding[]): Reconcili
 
 /** Accepted user-facing statuses must never turn an unverified history into PASS. */
 export function assertNoUnverifiedPass(findings: readonly ReconciliationFinding[]): void {
-  for (const f of findings) if (f.integrityUnverified && f.status === 'PASS') throw new Error(`Unverified integrity cannot PASS: ${f.code}`)
+  for (const f of findings) {
+    if (f.integrityUnverified && f.status === 'PASS') throw new Error(`Unverified integrity cannot PASS: ${f.code}`)
+    if (f.status === 'PASS' && (f.expectedKopecks == null || f.actualKopecks == null || f.differenceKopecks !== '0')) throw new Error(`Mismatch/incomplete data cannot PASS: ${f.code}`)
+  }
 }
