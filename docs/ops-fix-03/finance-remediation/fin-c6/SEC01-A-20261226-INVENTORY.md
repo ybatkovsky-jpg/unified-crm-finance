@@ -15,3 +15,5 @@
 crm_payment_received_guard без LOGIN и INHERIT, имеет SELECT по перечисленным таблицам и SELECT/INSERT/UPDATE/DELETE на собственном журнале. Функции finance_project_payment_received_guard, finance_project_payment_received_commit_guard, finance_payment_received_journal_immutable выполняются с SECURITY DEFINER и эффективным EXECUTE для crm_finance_runtime. Это конкретная область для сокращения прав по V5.
 
 Остаётся полный аудит ролей и эффективных столбцовых прав, триггеров и зависимостей SQL вне TypeScript, тест под runtime и защита пути подтверждения поступлений. Реализация V5 начинается после завершения технического контроля первого этапа.
+
+Дополнительная фактическая проверка: UPDATE для crm_finance_runtime разрешён только на completedAt, resultId, resultJson, resultKind, status, updatedAt таблицы FinancialCommand. Проверенные ProjectPayment и FinanceCashDocument не имеют столбцовых UPDATE. Членства crm_payment_received_guard нет. В public разрешён USAGE, CREATE отсутствует.
