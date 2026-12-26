@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * PurchaseRequest Collection API
  *
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       status: sp.get('status') ?? undefined,
       managerId: canViewAllProjects(actor.roleCodes)?undefined:actor.id,
     })
-    return NextResponse.json({ data, count: data.length })
+    return NextResponse.json(exactJson({ data, count: data.length }))
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
     console.error('Failed to list purchase requests:', error)
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if(forbidden)return forbidden
     }
     const created = await purchaseRequests.create(createData, actor, idempotencyKey)
-    return NextResponse.json({ data: created }, { status: 201 })
+    return NextResponse.json(exactJson({ data: created }), { status: 201 })
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
     return mapRepoError(error, 'create purchase request')

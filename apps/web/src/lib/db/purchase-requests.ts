@@ -1,4 +1,5 @@
 import {lockFinancialWriter} from './financial-lock-order'
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * PurchaseRequestRepository — CRUD + grouping + email + status machine
  *
@@ -197,7 +198,7 @@ export class PurchaseRequestRepository {
       for(const {item,warehouseReservation:r} of lines.sort((a,b)=>(a.warehouseReservation?.warehouseItemId??'').localeCompare(b.warehouseReservation?.warehouseItemId??''))){
         if(r)await reserveLine(tx,item,created.projectId,r.warehouseItemId,r.quantity);
       }
-      const snapshot = JSON.parse(JSON.stringify(created)) as Prisma.InputJsonValue;
+      const snapshot = exactJson(created) as Prisma.InputJsonValue;
       await tx.purchaseRequestIdempotency.create({data:{
         id:randomUUID(), actorId:actor.id, operation, idempotencyKey, requestHash,
         projectId:data.projectId, requestId:created.id, resultSnapshot:snapshot,

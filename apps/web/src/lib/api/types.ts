@@ -1075,10 +1075,12 @@ export interface PurchaseRequestData extends Omit<PurchaseRequest, 'PurchaseRequ
  */
 export type PurchaseRequestItemData = Omit<
   PurchaseRequestItem,
-  'BOMItem' | 'PurchaseRequest' | 'price'
+  'BOMItem' | 'PurchaseRequest' | 'price' | 'receivedQuantityMicros' | 'receivedValueKopecks'
 > & {
   // price: Prisma.Decimal в БД → number в API (см. lib/db/decimal-extension.ts)
   price: number;
+  receivedQuantityMicros: string;
+  receivedValueKopecks: string;
   bomItem?: BOMItemData | null;
 };
 

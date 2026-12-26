@@ -11,6 +11,8 @@ import { periodCloses } from '@/lib/db/period-closes'
 import { cashflowPayments } from '@/lib/db/cashflow-payments'
 import { transactions } from '@/lib/db/transactions'
 import { confirmMatch } from '@/lib/finance/matching-engine'
+import { purchaseRequests } from '@/lib/db/purchase-requests'
+import { exactJson } from '@/lib/api/exact-json'
 import { DESIGNER_BONUS_RECONCILE_TOPIC, processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { deepStrictEqual, rejects } from 'node:assert/strict'
 const root = new PrismaClient(), RUN = process.env.C6_PERF02X_RUN || `c6perf02x-${Date.now()}`, now = new Date()
@@ -189,6 +191,22 @@ async function main() {
   const bankPayment=await root.projectPayment.findUniqueOrThrow({where:{id:bankStage}})
   assert(bankPayment.receivedAmount.equals(3),'bank applied amount')
   console.log('DL bank receipt 3.04 posted once: 3.00 applied, 0.04 credit')
+  const supplierId=key('supplier'), bomId=key('bom'), partId=key('part')
+  await root.counterparty.create({data:{id:supplierId,name:'Supplier',type:'supplier',updatedAt:now}})
+  await root.bOM.create({data:{id:bomId,projectId:id,updatedAt:now}})
+  await root.bOMItem.create({data:{id:partId,bomId,rowNumber:1,name:'Material',quantity:10,updatedAt:now}})
+  await root.bOM.update({where:{id:bomId},data:{status:'locked'}})
+  const purchaseKey=key('purchase-request'), purchaseInput={
+    projectId:id,supplierId,items:[{bomItemId:partId,quantity:2.5,price:20}],
+  }
+  const createdPurchase=await purchaseRequests.create(purchaseInput,actor,purchaseKey)
+  const replayPurchase=await purchaseRequests.create(purchaseInput,actor,purchaseKey)
+  deepStrictEqual(exactJson(createdPurchase),exactJson(replayPurchase))
+  const purchaseSnapshot=exactJson(createdPurchase) as { PurchaseRequestItem: Array<Record<string, unknown>> }
+  assert(purchaseSnapshot.PurchaseRequestItem[0].receivedQuantityMicros==='0'
+    && purchaseSnapshot.PurchaseRequestItem[0].receivedValueKopecks==='0','purchase exact integer fields')
+  assert(await root.purchaseRequest.count({where:{projectId:id}})===1,'purchase replay duplicate')
+  console.log('DL purchase creation and replay preserve exact integer fields')
   console.log('FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS')
 }
 main().catch(e => { console.error('FIN_C6_PERF02_MIXED FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

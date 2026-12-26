@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * Read-only purchase demand detector.
  *
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     const actor = await purchaseAccess(bomId, 'bom', false)
     const data = await purchaseRequests.getDemandByBom(bomId, purchaseProjectScope(actor, false))
-    return NextResponse.json({ data })
+    return NextResponse.json(exactJson({ data }))
   } catch (error) {
     const denied = purchaseAccessResponse(error)
     if (denied) return denied

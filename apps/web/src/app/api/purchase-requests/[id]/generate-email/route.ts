@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * PurchaseRequest Email Generation API (PROC-13)
  *
@@ -21,7 +22,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
     }
     const content = await purchaseRequests.generateEmailContent(id,await purchaseAccess(id,'request',true))
     const updated = await purchaseRequests.findById(id)
-    return NextResponse.json({ data: updated, email: content })
+    return NextResponse.json(exactJson({ data: updated, email: content }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     if((error as {statusCode?:number}).statusCode===409)return NextResponse.json({error:'Conflict',message:(error as Error).message},{status:409})

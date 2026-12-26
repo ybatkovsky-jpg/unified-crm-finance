@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 /**
  * Single PurchaseRequest Item API
@@ -47,7 +48,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
         return NextResponse.json({ error: 'Validation failed', message: 'Некорректное количество позиции закупки.' }, { status: 400 })
       }
       const quantityUpdated = await purchaseRequests.updateItemQuantity(id, body.quantity)
-      return NextResponse.json({ data: quantityUpdated })
+      return NextResponse.json(exactJson({ data: quantityUpdated }))
     }
 
     if (body.available !== undefined) updateData.available = body.available
@@ -61,7 +62,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       include: { BOMItem: true },
     })
 
-    return NextResponse.json({ data: updated })
+    return NextResponse.json(exactJson({ data: updated }))
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
     const code=(error as {statusCode?:number}).statusCode
@@ -98,7 +99,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     await purchaseRequests.removeItem(id)
-    return NextResponse.json({ data: { id }, message: 'Item removed' })
+    return NextResponse.json(exactJson({ data: { id }, message: 'Item removed' }))
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
     const code=(error as {statusCode?:number}).statusCode

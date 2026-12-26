@@ -2175,6 +2175,12 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await create(part,-1,'E04-negative-'+stamp,400);assert.equal(await count(),0)
  const first=await create(part,6,'E04-first-'+stamp)
  const line=first.PurchaseRequestItem[0]
+  assert.equal(line.receivedQuantityMicros,'0')
+  assert.equal(line.receivedValueKopecks,'0')
+  assert.deepEqual(await create(part,6,'E04-first-'+stamp),first)
+  const firstDetails=await call('/api/purchase-requests/'+first.id)
+  assert.equal(firstDetails.items[0].receivedQuantityMicros,'0')
+  assert.equal(firstDetails.items[0].receivedValueKopecks,'0')
  assert.deepEqual(await balances(),[10,6,4])
  const reservation=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:line.id}})
  assert.equal(reservation.projectId,p.id);assert.equal(reservation.bomItemId,part.id);assert.equal(reservation.remaining,6)
