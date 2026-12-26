@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
-import { lockFinancialWriter } from './financial-lock-order'
+import { lockFinancePosting } from './finance-posting-access'
 import { resolveBusinessPeriod } from '@/lib/finance/business-date'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { parseCostInput, parseFinanceIdempotencyKey } from '@/lib/finance/recognition-input'
@@ -84,7 +84,7 @@ export class FinanceCostRepository {
     try {
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Tx
-        await lockFinancialWriter(tx)
+        await lockFinancePosting(tx, actor.id)
         const projectRows = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM "Project" WHERE id=${projectId} AND "deletedAt" IS NULL FOR UPDATE
         `
@@ -172,7 +172,7 @@ export class FinanceCostRepository {
     try {
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Tx
-        await lockFinancialWriter(tx)
+        await lockFinancePosting(tx, actor.id)
         const original = await tx.costEvent.findUnique({ where: { id: originalId } })
         if (!original) throw new NotFoundError('Событие затрат не найдено.')
         if (original.entryType !== 'ORIGINAL') throw new ConflictError('Сторнировать можно только оригинальное событие затрат.')

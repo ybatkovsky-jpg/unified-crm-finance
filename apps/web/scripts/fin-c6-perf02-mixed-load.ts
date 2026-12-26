@@ -19,7 +19,8 @@ async function snapshot() {
     root.projectPayment.findMany(), root.financialCommand.findMany(), root.transaction.findMany(),
     root.approvalRequest.findMany(), root.financeCashDocument.findMany(), root.projectPaymentRefund.findMany(),
     root.financeCredit.findMany(), root.financeCreditMovement.findMany(), root.auditLog.findMany(),
-    root.revenueRecognition.findMany(), root.costRecognition.findMany(),
+    root.revenueRecognition.findMany(), root.costRecognition.findMany(), root.costEvent.findMany(),
+    root.acceptanceAllocation.findMany(), root.contractObligation.findMany(),
   ])
   return rows.map(table => table.map(row => JSON.stringify(row, (_, v) => typeof v === 'bigint' ? String(v) : v)).sort())
 }
@@ -121,6 +122,21 @@ async function main() {
   const posted = await snapshot()
   for (const job of selected) if (job.kind !== 'sign') await job.run()
   deepStrictEqual(await snapshot(), posted)
+  const staleActor = { ...actor, id: dirId, roleCodes: ['director'] }
+  await root.userRole.deleteMany({ where: { userId: dirId } })
+  const denied = { statusCode: 403 }
+  await rejects(financeRecognition.createObligation(id, { code: 'revoked', amountKopecks: '100' }, staleActor), denied)
+  await rejects(financeRecognition.createAllocation(id, {
+    acceptanceActId: acts[0].actId, obligationId: 'missing', amountKopecks: '100',
+  }, staleActor), denied)
+  await rejects(financeCost.recordCost(id, key('revoked-cost'), {
+    allocationId: 'missing', costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED',
+    sourceId: 'revoked', amountKopecks: '100',
+  }, staleActor), denied)
+  await rejects(financeRecognition.reverseRevenue('missing', key('revoked-rev'), { reasonCode: 'test' }, staleActor), denied)
+  await rejects(financeCost.reverseCostEvent('missing', key('revoked-reverse'), { reasonCode: 'test' }, staleActor), denied)
+  deepStrictEqual(await snapshot(), posted)
+  console.log('DL revoked actor rejected for all five posting operations')
   console.log('FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS')
 }
 main().catch(e => { console.error('FIN_C6_PERF02_MIXED FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

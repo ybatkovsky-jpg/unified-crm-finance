@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { createHash, randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
 import { ConflictError, NotFoundError, ValidationError } from './errors'
-import { lockFinancialWriter } from './financial-lock-order'
+import { lockFinancePosting } from './finance-posting-access'
 import { toKopecks } from '@/lib/finance/money'
 import { resolveBusinessPeriod, vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import {
@@ -109,12 +109,12 @@ export class FinanceRecognitionRepository {
     return rows.map(serializeObligation)
   }
 
-  async createObligation(projectId: string, value: unknown, _actor: Actor) {
+  async createObligation(projectId: string, value: unknown, actor: Actor) {
     const data = parseObligationInput(value)
     try {
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Tx
-        await lockFinancialWriter(tx)
+        await lockFinancePosting(tx, actor.id)
         const project = await lockProjectForFinance(tx, projectId)
         if (!project.contractId) throw new ValidationError('К заказу не привязан договор.')
         if (project.currency !== 'RUB') throw new ConflictError('Финансовый учёт поддерживает только RUB.')
@@ -146,12 +146,12 @@ export class FinanceRecognitionRepository {
     return rows.map(serializeAllocation)
   }
 
-  async createAllocation(projectId: string, value: unknown, _actor: Actor) {
+  async createAllocation(projectId: string, value: unknown, actor: Actor) {
     const data = parseAllocationInput(value)
     try {
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Tx
-        await lockFinancialWriter(tx)
+        await lockFinancePosting(tx, actor.id)
         await lockProjectForFinance(tx, projectId)
         const act = await tx.acceptanceAct.findFirst({
           where: { id: data.acceptanceActId, projectId },
@@ -196,7 +196,7 @@ export class FinanceRecognitionRepository {
     try {
       return await prisma.$transaction(async extended => {
         const tx = extended as unknown as Tx
-        await lockFinancialWriter(tx)
+        await lockFinancePosting(tx, actor.id)
         const original = await tx.revenueRecognition.findUnique({ where: { id: originalId } })
         if (!original) throw new NotFoundError('Запись признания выручки не найдена.')
         if (original.entryType !== 'ORIGINAL') throw new ConflictError('Сторнировать можно только оригинальное признание.')

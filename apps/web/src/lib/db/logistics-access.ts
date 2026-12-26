@@ -6,6 +6,7 @@ import {getSession,type SessionUser} from '@/lib/auth/session'
 import {isAdminOrDirector,requireSectionWrite} from '@/lib/auth/permissions'
 import {canViewAllProjects,type Section} from '@/lib/auth/roles'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
+import {PostingForbidden} from './finance-posting-access'
 import {objectBody,parseDate} from './production-lifecycle'
 export class LogisticsForbidden extends Error {constructor(public status:number){super(status===401?'Войдите в систему.':'Нет доступа к операции.')}}
 export async function logisticsActor(section:Section){
@@ -15,6 +16,7 @@ export async function logisticsActor(section:Section){
  return actor
 }
 export function logisticsError(e:unknown,action:string){
+ if(e instanceof PostingForbidden)return NextResponse.json({error:'Forbidden',message:e.message},{status:403})
  if(e instanceof LogisticsForbidden)return NextResponse.json({error:e.status===401?'Unauthorized':'Forbidden',message:e.message},{status:e.status})
  return mapErrorToResponse(e,action)
 }
