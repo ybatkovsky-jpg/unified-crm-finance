@@ -10,6 +10,7 @@ import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
 import { cashflowPayments } from '@/lib/db/cashflow-payments'
 import { transactions } from '@/lib/db/transactions'
+import { confirmMatch } from '@/lib/finance/matching-engine'
 import { DESIGNER_BONUS_RECONCILE_TOPIC, processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { deepStrictEqual, rejects } from 'node:assert/strict'
 const root = new PrismaClient(), RUN = process.env.C6_PERF02X_RUN || `c6perf02x-${Date.now()}`, now = new Date()
@@ -171,6 +172,23 @@ async function main() {
   await rejects(transactions.softDelete(manual.id, staleCorrection), /Недоступная операция/)
   deepStrictEqual(await snapshot(), beforeOverride)
   console.log('DL manual and planned payments reject revoked roles and stale administrator override')
+  const bankStage = key('bank-stage'), statement = key('statement'), bankRow = key('bank-row')
+  await root.projectPayment.create({ data: {
+    id:bankStage, projectId:id, paymentType:'other', plannedPercent:0,
+    plannedAmount:'3.00', receivedAmount:'0.00', status:'planned', updatedAt:now,
+  } })
+  await root.bankStatement.create({data:{id:statement,statementDate:now,updatedAt:now}})
+  await root.bankTransaction.create({data:{id:bankRow,statementId:statement,transactionDate:now,
+    direction:'incoming',amount:'3.04',externalId:key('bank-external'),updatedAt:now}})
+  const bankResults=await Promise.all([1,2].map(()=>confirmMatch(bankRow,{projectPaymentId:bankStage},actor)))
+  assert(bankResults.filter(r=>r.replayed).length===1 && bankResults[0].transactionId===bankResults[1].transactionId,'bank replay')
+  const bankDoc=await root.financeCashDocument.findUniqueOrThrow({where:{transactionId:bankResults[0].transactionId}})
+  assert(bankDoc.kind==='CLIENT_RECEIPT' && bankDoc.amountKopecks===304n,'bank cash receipt')
+  const bankCredit=await root.financeCredit.findFirstOrThrow({where:{sourceCashDocumentId:bankDoc.id}})
+  assert(bankCredit.remainingKopecks===4n,'bank credit')
+  const bankPayment=await root.projectPayment.findUniqueOrThrow({where:{id:bankStage}})
+  assert(bankPayment.receivedAmount.equals(3),'bank applied amount')
+  console.log('DL bank receipt 3.04 posted once: 3.00 applied, 0.04 credit')
   console.log('FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS')
 }
 main().catch(e => { console.error('FIN_C6_PERF02_MIXED FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })
