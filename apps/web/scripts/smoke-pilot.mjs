@@ -1993,7 +1993,12 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const fixture=async(linked=true,qty=4)=>{
    const n=++seq,name='Cross receipt '+stamp+'-'+n,article='Cross-'+stamp+'-'+n
    const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:n,name,article,quantity:4,price:25,updatedAt:new Date()}})
-   const stock=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name,article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
+   const initialPart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1000+n,name,article,quantity:10,price:25,updatedAt:new Date()}})
+   const initialRequest=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'Cross-opening-'+stamp+'-'+n,projectId:p.id,supplierId:supplier.id,status:'responded',updatedAt:new Date()}})
+   const initialLine=await debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:initialRequest.id,bomItemId:initialPart.id,quantity:10,price:25}})
+   await call('/api/purchase-requests/items/'+initialLine.id+'/receive',{quantityMicros:'10000000',valueKopecks:'25000'},200,'PATCH',{...managerAuth,'Idempotency-Key':crypto.randomUUID()})
+   const openedStock=await debtDb.warehouseItem.findFirstOrThrow({where:{article}})
+   const stock=await debtDb.warehouseItem.update({where:{id:openedStock.id},data:{reservedQty:3,availableQty:7}})
    const pr=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'Cross-PR-'+stamp+'-'+n,projectId:p.id,supplierId:supplier.id,status:'responded',updatedAt:new Date()}})
    const line=await debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:pr.id,bomItemId:part.id,quantity:4,price:25}})
    // Preserve a real addressed reservation on the stock card.
@@ -2006,9 +2011,11 @@ console.log('Last admin/director protection and concurrent deactivation verified
    return {part,stock,pr,line,reservation,createBill}
  }
  const direct=x=>'/api/purchase-requests/items/'+x.line.id+'/receive'
+ const directPayload={quantityMicros:'4000000',valueKopecks:'10000'}
+ const directCall=(x,status)=>call(direct(x),directPayload,status,'PATCH',{...managerAuth,'Idempotency-Key':crypto.randomUUID()})
  const delivered=x=>'/api/deliveries/'+x.delivery.id+'/status'
- const snapshot=async x=>({stock:await debtDb.warehouseItem.findUnique({where:{id:x.stock.id}}),reserve:await debtDb.warehouseReservation.findUnique({where:{id:x.reservation.id}}),line:await debtDb.purchaseRequestItem.findUnique({where:{id:x.line.id}}),pr:await debtDb.purchaseRequest.findUnique({where:{id:x.pr.id}}),moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:x.stock.id},orderBy:{id:'asc'}})})
- const patch=async(url,body)=>{const r=await fetch(new URL(url,base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}}
+ const snapshot=async x=>({stock:await debtDb.warehouseItem.findUnique({where:{id:x.stock.id}}),reserve:await debtDb.warehouseReservation.findUnique({where:{id:x.reservation.id}}),line:await debtDb.purchaseRequestItem.findUnique({where:{id:x.line.id}}),pr:await debtDb.purchaseRequest.findUnique({where:{id:x.pr.id}}),moves:await debtDb.warehouseTransaction.findMany({where:{purchaseRequestItemId:x.line.id},orderBy:{id:'asc'}})})
+ const patch=async(url,body)=>{const r=await fetch(new URL(url,base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(url.endsWith('/receive')?directPayload:body)});return {status:r.status,body:await r.json()}}
  const x=await fixture(),ship=await x.createBill(),before=await snapshot(x)
  // Negative-only API security probes. The successful manual invoice is
  // created through the browser in crm-uat, not via a fixture.
@@ -2030,7 +2037,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(await debtDb.invoice.count({where:{projectId:p.id}}),invoiceCount)
  assert.deepEqual(await snapshot(x),before)
  console.log('INVOICE-LINK: duplicate, wrong supplier/project, missing PR and foreign actor rejected; no changes.')
- await call(direct(x),{},409,'PATCH',managerAuth)
+ await directCall(x,409)
  assert.deepEqual(await snapshot(x),before)
  const race=await Promise.all([patch(direct(x),{}),patch(delivered(ship),{status:'delivered'}),patch(delivered(ship),{status:'delivered'}),patch(direct(x),{})])
  assert.equal(race[0].status,409,JSON.stringify(race));assert.equal(race[3].status,409,JSON.stringify(race))
@@ -2039,21 +2046,28 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(after.stock.quantity,14);assert.equal(after.stock.availableQty,11);assert.equal(after.stock.reservedQty,3)
  assert.deepEqual(after.reserve,before.reserve);assert.equal(after.line.itemStatus,'received');assert.equal(after.pr.status,'closed')
  assert.equal(after.moves.length,1);assert.equal(after.moves[0].purchaseRequestItemId,x.line.id);assert.equal(after.moves[0].deliveryId,ship.delivery.id);assert.equal(after.moves[0].deliveryInvoiceItemId,ship.bill.InvoiceItem[0].id);assert.equal(after.moves[0].quantity,4)
- await call(direct(x),{},409,'PATCH',managerAuth);await call(delivered(ship),{status:'delivered'},409,'PATCH',managerAuth)
+ await directCall(x,409);await call(delivered(ship),{status:'delivered'},409,'PATCH',managerAuth)
  assert.deepEqual(await snapshot(x),after)
  // Reverse ordering: legacy direct receipt first, linked invoice later.
  const y=await fixture()
- await call(direct(y),{},200,'PATCH',managerAuth)
+ await directCall(y,200)
  const later=await y.createBill(),yBefore=await snapshot(y)
  await call(delivered(later),{status:'delivered'},409,'PATCH',managerAuth)
  assert.deepEqual(await snapshot(y),yBefore);assert.equal((await debtDb.delivery.findUnique({where:{id:later.delivery.id}})).status,'pending')
- // Ambiguous unlinked invoice and mismatched linked quantities fail closed.
- for(const [linked,qty] of [[false,4],[true,3]]){
-   const z=await fixture(linked,qty),doc=await z.createBill(),saved=await snapshot(z)
-   await call(direct(z),{},409,'PATCH',managerAuth);await call(delivered(doc),{status:'delivered'},409,'PATCH',managerAuth)
-   assert.deepEqual(await snapshot(z),saved);assert.equal((await debtDb.delivery.findUnique({where:{id:doc.delivery.id}})).status,'pending')
- }
- console.log('SEC-RECEIPT: linked delivery sole writer, 4-way cross-path race, both replays, reverse order, unlinked ambiguity and quantity mismatch; exact stock/reservations/dual traces verified.')
+ // An unlinked ambiguous invoice cannot post. A linked partial invoice can.
+ const z=await fixture(false,4),doc=await z.createBill(),saved=await snapshot(z)
+ await directCall(z,409);await call(delivered(doc),{status:'delivered'},409,'PATCH',managerAuth)
+ assert.deepEqual(await snapshot(z),saved);assert.equal((await debtDb.delivery.findUnique({where:{id:doc.delivery.id}})).status,'pending')
+ const partial=await fixture(true,3),partialDoc=await partial.createBill()
+ await directCall(partial,409)
+ await call(delivered(partialDoc),{status:'delivered'},200,'PATCH',managerAuth)
+ const partialAfter=await snapshot(partial)
+ assert.equal(partialAfter.stock.quantity,13)
+ assert.equal(partialAfter.stock.reservedQty,3)
+ assert.equal(partialAfter.line.receivedQuantityMicros,3000000n)
+ assert.equal(partialAfter.moves.length,1)
+ assert.equal(partialAfter.moves[0].quantity,3)
+ console.log('SEC-RECEIPT: linked receipt, cross-path race, repeat refusal, reverse order, unlinked ambiguity and linked partial quantity verified.')
  }
 
  // SEC-WAREHOUSE-01: shared physical stock, scoped project history.
