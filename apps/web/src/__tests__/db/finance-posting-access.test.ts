@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+vi.mock('@/lib/auth/session', () => ({ getSession: vi.fn(), getSessionForUpdate: vi.fn() }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: {} }))
 import type { Prisma } from '@prisma/client'
 import { PostingForbidden } from '@/lib/db/errors'
 import { lockFinancePosting } from '@/lib/db/finance-posting-access'
