@@ -29,7 +29,7 @@ export const periodCloses={
   async close(input:unknown,actorId:string){
     const {period,note}=parseCloseInput(input)
     return prisma.$transaction(async tx=>{
-      await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'accounting')
+      await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'period')
       const old=await tx.periodClose.findUnique({where:{period}})
       if(old?.isClosed)return {period:old,replayed:true}
       const qualifications=await tx.designerBonusQualification.findMany({where:{periodKey:{in:periodMonthKeys(period)}},select:{bonusId:true}})
@@ -47,7 +47,7 @@ export const periodCloses={
   async reopen(id:string,input:unknown,actorId:string){
     const reason=parseReopenInput(input)
     return prisma.$transaction(async tx=>{
-      await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'accounting')
+      await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'period')
       const old=await tx.periodClose.findUnique({where:{id}})
       if(!old)throw new NotFoundError('Период не найден.')
       if(!old.isClosed)throw new ConflictError('Период уже открыт.')

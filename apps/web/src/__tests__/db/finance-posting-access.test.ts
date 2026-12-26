@@ -18,7 +18,7 @@ function fixture(active: boolean, code: string) {
 describe('finance posting access', () => {
   it('uses the exclusive period lock for accounting after checking the role', async () => {
     const { tx, query } = fixture(true, 'accountant')
-    await lockFinancePosting(tx, 'actor', 'accounting')
+    await lockFinancePosting(tx, 'actor', 'period')
     expect(query.mock.calls[3][0].join('')).toContain('pg_advisory_xact_lock(19261216,45)')
   })
 
@@ -50,4 +50,13 @@ describe('finance posting access', () => {
     expect(response.status).toBe(403)
     expect(await response.json()).toEqual({ error: 'Forbidden', message: 'Нет прав' })
   })
+})
+
+it('allows planning but rejects deletion by an accountant under current roles', async () => {
+  const { tx, query } = fixture(true, 'accountant')
+  await lockFinancePosting(tx, 'actor', 'plan')
+  expect(query.mock.calls[3][0].join('')).toContain('pg_advisory_xact_lock_shared')
+  const denied = fixture(true, 'accountant')
+  await expect(lockFinancePosting(denied.tx, 'actor', 'delete-plan')).rejects.toBeInstanceOf(PostingForbidden)
+  expect(denied.query).toHaveBeenCalledTimes(2)
 })

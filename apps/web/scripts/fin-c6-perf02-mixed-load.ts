@@ -8,6 +8,8 @@ import { financeCredits } from '@/lib/db/finance-credits'
 import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
 import { disconnectPrisma } from '@/lib/db/prisma'
 import { periodCloses } from '@/lib/db/period-closes'
+import { cashflowPayments } from '@/lib/db/cashflow-payments'
+import { transactions } from '@/lib/db/transactions'
 import { DESIGNER_BONUS_RECONCILE_TOPIC, processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { deepStrictEqual, rejects } from 'node:assert/strict'
 const root = new PrismaClient(), RUN = process.env.C6_PERF02X_RUN || `c6perf02x-${Date.now()}`, now = new Date()
@@ -23,6 +25,7 @@ async function snapshot() {
     root.financeCredit.findMany(), root.financeCreditMovement.findMany(), root.auditLog.findMany(),
     root.revenueRecognition.findMany(), root.costRecognition.findMany(), root.costEvent.findMany(),
     root.acceptanceAllocation.findMany(), root.contractObligation.findMany(), root.periodClose.findMany(),
+    root.cashFlowPayment.findMany(),
   ])
   return rows.map(table => table.map(row => JSON.stringify(row, (_, v) => typeof v === 'bigint' ? String(v) : v)).sort())
 }
@@ -139,6 +142,14 @@ async function main() {
   await rejects(financeCost.reverseCostEvent('missing', key('revoked-reverse'), { reasonCode: 'test' }, staleActor), denied)
   await rejects(periodCloses.close({ period: '2026-12' }, dirId), denied)
   await rejects(periodCloses.reopen('missing', { reason: 'test' }, dirId), denied)
+  const plan = { date: now, type: 'expense' as const, amount: 100 }
+  const staleCorrection = { actorId: dirId, admin: true, reason: 'role revoked' }
+  await rejects(cashflowPayments.create(plan, dirId), denied)
+  await rejects(cashflowPayments.update('missing', plan, dirId), denied)
+  await rejects(cashflowPayments.delete('missing', dirId), denied)
+  await rejects(transactions.create({ ...plan, categoryId: RUN + '-expense', createdBy: dirId }), denied)
+  await rejects(transactions.update('missing', { amount: 101 }, staleCorrection), denied)
+  await rejects(transactions.softDelete('missing', staleCorrection), denied)
   deepStrictEqual(await snapshot(), posted)
   const taskId = key('reconcile')
   await root.financeOutbox.create({ data: {
@@ -155,6 +166,11 @@ async function main() {
   deepStrictEqual(await processPendingFinanceOutbox(), { found: 0, processed: 0 })
   deepStrictEqual(await snapshot(), posted)
   console.log('DL revoked actor rejected for five postings, close/reopen and outbox. Restored actor drained once.')
+  const manual = await transactions.create({ ...plan, categoryId: RUN + '-expense', createdBy: adminId })
+  const beforeOverride = await snapshot()
+  await rejects(transactions.softDelete(manual.id, staleCorrection), /Недоступная операция/)
+  deepStrictEqual(await snapshot(), beforeOverride)
+  console.log('DL manual and planned payments reject revoked roles and stale administrator override')
   console.log('FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS')
 }
 main().catch(e => { console.error('FIN_C6_PERF02_MIXED FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

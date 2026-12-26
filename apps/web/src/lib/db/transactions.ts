@@ -1,4 +1,5 @@
-import {lockFinancialWriter} from './financial-lock-order'
+import {lockFinancePosting} from './finance-posting-access'
+import {isAdmin} from '@/lib/auth/permissions'
 /**
  * TransactionRepository — CRUD with soft-delete and rich filtering
  *
@@ -145,7 +146,7 @@ export class TransactionRepository {
     if(data.counterpartyId&&!await prisma.counterparty.findFirst({where:{id:data.counterpartyId,deletedAt:null},select:{id:true}}))throw new ConflictError('Контрагент не найден или архивирован.');
     const created=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
-      await lockFinancialWriter(tx);
+      await lockFinancePosting(tx, data.createdBy);
       if(data.projectId)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${data.projectId} FOR UPDATE`;
       const row=await tx.transaction.create({
         data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()},
@@ -167,14 +168,14 @@ export class TransactionRepository {
   async update(id:string,data:TransactionUpdateInput,correction:TransactionCorrection):Promise<Transaction>{
     const result=await prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
-    await lockFinancialWriter(tx)
+      const fresh = await lockFinancePosting(tx, correction.actorId)
       // FINAL-02: lock source/target Projects (stable id order) before taking the Transaction row lock.
       const reference=await tx.transaction.findUnique({where:{id},select:{projectId:true}});
       if(!reference)throw new NotFoundError('Транзакция не найдена.');
       const targetProject=data.projectId===undefined?reference.projectId:data.projectId===null?null:typeof data.projectId==='string'?data.projectId:reference.projectId;
       const projectIds=[...new Set([reference.projectId,targetProject].filter((x):x is string=>!!x))].sort();
       for(const projectId of projectIds)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} FOR UPDATE`;
-      const old=await lockManual(tx,id,correction);
+      const old=await lockManual(tx,id,{...correction,admin:correction.admin && isAdmin(fresh)});
       if(old.projectId!==reference.projectId)throw new ConflictError('Привязка транзакции изменилась; повторите операцию.');
       if(data.categoryId!==undefined||data.type!==undefined){
         const cat=await tx.category.findFirst({where:{id:String(data.categoryId??old.categoryId),type:String(data.type??old.type),isActive:true},select:{id:true}});
@@ -186,8 +187,8 @@ export class TransactionRepository {
       if(updated.type==='income'&&updated.status==='confirmed'&&updated.projectId&&!updated.deletedAt&&updated.createdBy){
         await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${updated.projectId} FOR UPDATE`;
         const at=new Date();
-        await qualifyDesignerBonusInTx(tx,updated.projectId,updated.createdBy,at);
-        await enqueueDesignerBonusReconcile(tx,{projectId:updated.projectId,actorId:updated.createdBy,eventKey:`manual-transaction:${updated.id}:update:${updated.updatedAt.getTime()}`,qualifiedAt:at});
+        await qualifyDesignerBonusInTx(tx,updated.projectId,fresh.id,at);
+        await enqueueDesignerBonusReconcile(tx,{projectId:updated.projectId,actorId:fresh.id,eventKey:`manual-transaction:${updated.id}:update:${updated.updatedAt.getTime()}`,qualifiedAt:at});
       }
       return updated;
     });
@@ -197,12 +198,12 @@ export class TransactionRepository {
   async softDelete(id:string,correction:TransactionCorrection):Promise<Transaction>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
-    await lockFinancialWriter(tx)
+      const fresh = await lockFinancePosting(tx, correction.actorId)
       // FINAL-02: serialize deletion of a confirmed payment with qualification under the Project lock.
       const reference=await tx.transaction.findUnique({where:{id},select:{projectId:true}});
       if(!reference)throw new NotFoundError('Транзакция не найдена.');
       if(reference.projectId)await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${reference.projectId} FOR UPDATE`;
-      await lockManual(tx,id,correction);
+      await lockManual(tx,id,{...correction,admin:correction.admin && isAdmin(fresh)});
       return tx.transaction.update({where:{id},data:{deletedAt:new Date(),updatedAt:new Date()}});
     });
   }
