@@ -3,8 +3,8 @@ import type {Prisma} from '@prisma/client'
 import {randomUUID,createHash} from 'node:crypto'
 import {ValidationError,NotFoundError,ConflictError} from './errors'
 import type {SessionUser} from '@/lib/auth/session'
-import {canModify,isAdminOrDirector,canRecordFinance} from '@/lib/auth/permissions'
-import {canViewAllProjects} from '@/lib/auth/roles'
+import {canModify,requireSectionWrite} from '@/lib/auth/permissions'
+import {actProjectScope,type ActAccessMode as Mode} from './acceptance-act-access'
 import {LogisticsForbidden} from './logistics-access'
 import {objectBody} from './production-lifecycle'
 import {lockFinancialWriter} from './financial-lock-order'
@@ -13,7 +13,6 @@ import {releaseWipForSignedAct} from './finance-cost'
 import {qualifyDesignerBonusInTx} from './designer-bonus'
 import {enqueueDesignerBonusReconcile,processPendingFinanceOutboxAfterCommit} from './finance-outbox'
 import {lockFreshActorForUpdate} from '@/lib/auth/fresh-actor'
-import {FinanceForbiddenError} from './finance-liability'
 
 export type AcceptanceActStatus='draft'|'signed'
 export type AcceptanceSignerType='individual'|'legal'
@@ -39,15 +38,6 @@ export function signFields(value:unknown):SignActInput{
 }
 const db=prisma as unknown as Prisma.TransactionClient
 const include={SignedBy:{select:{id:true,name:true,email:true}},ActFile:true} as const
-type Mode='read'|'create'|'edit'|'sign'
-function actProjectScope(actor:SessionUser,mode:Mode):Prisma.ProjectWhereInput{
- const all=mode==='read'?canViewAllProjects(actor.roleCodes):
- mode==='sign'||mode==='create'?isAdminOrDirector(actor):actor.roleCodes.includes('admin')
- if(all)return {deletedAt:null}
- const own:Prisma.ProjectWhereInput={managerId:actor.id}
- const assigned:Prisma.ProjectWhereInput={Contact:{is:{type:'person'}},Installation:{some:{InstallationWorker:{some:{userId:actor.id}}}}}
- return {deletedAt:null,OR:[own,...(mode!=='edit'&&actor.roleCodes.includes('installer')?[assigned]:[])]}
-}
 async function access(tx:Prisma.TransactionClient,projectId:string,actor:SessionUser,mode:Mode){
  const project=await tx.project.findFirst({where:{id:projectId,...actProjectScope(actor,mode)},select:{managerId:true,Contact:{select:{type:true}}}})
  if(!project)throw new NotFoundError('Заказ не найден.')
@@ -151,7 +141,8 @@ export class AcceptanceActRepository{
     const tx=extended as unknown as Prisma.TransactionClient
     // Canonical financial order: U0 -> fresh U1 actor -> F3 -> Project/act/domain/FK locks.
     const fresh=await lockFreshActorForUpdate(tx,actor.id)
-    if(!fresh||!canRecordFinance(fresh)||!isAdminOrDirector(fresh))throw new FinanceForbiddenError('Недостаточно актуальных финансовых полномочий для подписания акта.')
+    if(!fresh)throw new LogisticsForbidden(401)
+    if(requireSectionWrite(fresh,'projects'))throw new LogisticsForbidden(403)
     await lockFinancialWriter(tx)
     const {act,project}=await lockAct(tx,id,fresh,'sign')
     const now=new Date()

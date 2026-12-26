@@ -1,7 +1,11 @@
 import type { Prisma } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
 import { prisma } from './prisma'
-import { lockFinancePosting } from './finance-posting-access'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
+import { canRecordFinance, requireSectionWrite } from '@/lib/auth/permissions'
+import { lockFinancialWriter } from './financial-lock-order'
+import { PostingForbidden } from './errors'
+import { actProjectScope } from './acceptance-act-access'
 import { tryEarnDesignerBonusInTx } from './designer-bonus'
 
 export type DesignerBonusOutboxPayload = { projectId: string; actorId: string; qualifiedAt: string }
@@ -34,13 +38,25 @@ async function processOne(id: string): Promise<boolean> {
       if (!candidate || candidate.status !== 'PENDING' || candidate.topic !== DESIGNER_BONUS_RECONCILE_TOPIC) return false
       const expected = candidate.payload as unknown as DesignerBonusOutboxPayload
       if (!expected?.actorId || !expected?.projectId) throw new Error('Invalid designer-bonus outbox payload')
-      await lockFinancePosting(tx, expected.actorId)
+      const fresh = await lockFreshActorForUpdate(tx, expected.actorId)
+      if (!fresh) throw new PostingForbidden('Нет прав на проведение финансовой операции.')
+      await lockFinancialWriter(tx)
       await tx.$queryRaw`SELECT id FROM "FinanceOutbox" WHERE id=${id} FOR UPDATE`
       const item = await tx.financeOutbox.findUnique({ where: { id } })
       if (!item || item.status !== 'PENDING' || item.topic !== DESIGNER_BONUS_RECONCILE_TOPIC || item.availableAt > new Date()) return false
       const payload = item.payload as unknown as DesignerBonusOutboxPayload
       if (payload?.projectId !== expected.projectId || payload?.actorId !== expected.actorId) throw new Error('Invalid designer-bonus outbox payload')
       await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${payload.projectId} FOR UPDATE`
+      if (!canRecordFinance(fresh) || requireSectionWrite(fresh, 'finance')) {
+        // An authorized operational signer may establish an earned bonus.
+        // Verify the originating signed act and the current project scope.
+        const signPrefix = 'designer-bonus-reconcile:acceptance-sign:'
+        const actId = item.dedupeKey.startsWith(signPrefix) ? item.dedupeKey.slice(signPrefix.length) : ''
+        if (!actId || requireSectionWrite(fresh, 'projects') || !await tx.acceptanceAct.findFirst({
+          where: { id: actId, projectId: payload.projectId, signedById: fresh.id, status: 'signed',
+            Project: actProjectScope(fresh, 'sign') }, select: { id: true },
+        })) throw new PostingForbidden('Нет прав на проведение финансовой операции.')
+      }
       await tryEarnDesignerBonusInTx(tx, payload.projectId, payload.actorId)
       await tx.financeOutbox.update({
         where: { id }, data: { status: 'PROCESSED', processedAt: new Date(), attempts: { increment: 1 }, lastError: null },

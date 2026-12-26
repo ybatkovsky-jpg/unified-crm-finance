@@ -1,4 +1,3 @@
-import { PostingForbidden } from '../db/errors'
 /**
  * Maps repository/Prisma errors to HTTP-appropriate JSON responses.
  *
@@ -53,14 +52,11 @@ function fieldHint(error: PrismaErrorLike): string | undefined {
  * @param action  short label used in the generic 500 message, e.g. "create deal".
  */
 export function mapErrorToResponse(error: unknown, action: string): NextResponse {
-  if (error instanceof PostingForbidden) {
-    return NextResponse.json({ error: 'Forbidden', message: error.message }, { status: 403 })
-  }
   // Repository-level errors with explicit status codes.
   const statusCode = (error as { statusCode?: number }).statusCode;
-  if (statusCode === 400 || statusCode === 404 || statusCode === 409) {
+  if (statusCode === 400 || statusCode === 403 || statusCode === 404 || statusCode === 409) {
     const label =
-      statusCode === 404 ? 'Not found' : statusCode === 409 ? 'Conflict' : 'Validation failed';
+      statusCode === 403 ? 'Forbidden' : statusCode === 404 ? 'Not found' : statusCode === 409 ? 'Conflict' : 'Validation failed';
     const message = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json({ error: label, message }, { status: statusCode });
   }
