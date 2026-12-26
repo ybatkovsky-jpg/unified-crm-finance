@@ -220,7 +220,7 @@ async function main() {
   await financeRecognition.createAllocation(managedProject,{acceptanceActId:managedAct.data.id,obligationId:managedOb.id,amountKopecks:'100000'},actor)
   const bonusId=key('manager-bonus')
   await root.designerBonus.create({data:{id:bonusId,projectId:managedProject,designerId:managerId,percent:0.1,amount:'100.00',status:'pending',updatedAt:now}})
-  await root.projectPayment.create({data:{id:managedStage,projectId:managedProject,paymentType:'prepayment',plannedPercent:100,plannedAmount:'1000.00',receivedAmount:'0.00',status:'planned',updatedAt:now}})
+  await root.projectPayment.create({data:{id:managedStage,projectId:managedProject,paymentType:'prepayment',plannedPercent:1,plannedAmount:'1000.00',receivedAmount:'0.00',status:'planned',updatedAt:now}})
   await projectPayments.recordPayment(managedStage,{amount:1000,idempotencyKey:key('managed-receipt')},adminId)
   assert(await root.performerLiability.count({where:{costEvent:{projectId:managedProject}}})===0,'no unearned liability')
   await root.userRole.deleteMany({where:{userId:managerId}})
