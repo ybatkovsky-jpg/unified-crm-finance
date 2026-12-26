@@ -2028,7 +2028,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
    return body
  }
  for(const headers of [auth,managerAuth]){
-   await rejectLink(payload,headers,409)
+   const additional=await call('/api/invoices',{...payload,items:[{...payload.items[0],quantity:1}]},201,'POST',headers)
+   assert.equal(additional.purchaseRequestId,x.pr.id)
+   assert.equal(additional.totalAmount,25)
+   await call('/api/invoices/'+additional.id,undefined,200,'DELETE',headers)
    const missing=await rejectLink({...payload,purchaseRequestId:crypto.randomUUID()},headers,404)
    assert.deepEqual(await rejectLink({...payload,supplierId:bodySupplier.id},headers,404),missing)
    assert.deepEqual(await rejectLink({...payload,projectId:project.id},headers,404),missing)
@@ -2036,7 +2039,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await rejectLink(payload,otherManagerAuth,404)
  assert.equal(await debtDb.invoice.count({where:{projectId:p.id}}),invoiceCount)
  assert.deepEqual(await snapshot(x),before)
- console.log('INVOICE-LINK: duplicate, wrong supplier/project, missing PR and foreign actor rejected; no changes.')
+ console.log('INVOICE-LINK: additional partial draft allowed; wrong supplier/project, missing PR and foreign actor rejected; no stock changes.')
  await directCall(x,409)
  assert.deepEqual(await snapshot(x),before)
  const race=await Promise.all([patch(direct(x),{}),patch(delivered(ship),{status:'delivered'}),patch(delivered(ship),{status:'delivered'}),patch(direct(x),{})])
