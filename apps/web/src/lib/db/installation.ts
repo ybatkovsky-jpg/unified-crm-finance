@@ -1,3 +1,4 @@
+import { lockFinancialWriter } from './financial-lock-order'
 import { rethrowFinancialPeriodError } from './financial-period-error';
 /**
  * InstallationRepository — progressive installation tracking (PROJ-10)
@@ -12,7 +13,7 @@ import type { Installation, InstallationWorker, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
-import {lockInstallationProject,installationProjectScope,LogisticsForbidden} from './logistics-access';
+import {freshLogisticsActor,lockInstallationProject,installationProjectScope,LogisticsForbidden} from './logistics-access';
 import {requireOrderKickoff} from './order-kickoff';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { toKopecks } from '@/lib/finance/money';
@@ -55,7 +56,8 @@ export class InstallationRepository {
   async create(data: InstallationCreateInput,actor:SessionUser): Promise<Installation> {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+    actor=await freshLogisticsActor(tx,actor.id,'projects');
+    await lockFinancialWriter(tx);
     await lockInstallationProject(tx,data.projectId,actor,'create');
     if(data.costAllocationId&&!await tx.acceptanceAllocation.findFirst({where:{id:data.costAllocationId,acceptanceAct:{projectId:data.projectId}},select:{id:true}}))throw new ValidationError('Распределение затрат не принадлежит проекту.')
     // Assignment belongs to the creation transaction, never to an
@@ -112,7 +114,8 @@ export class InstallationRepository {
   async update(id: string, data: InstallationUpdateInput,actor:SessionUser): Promise<Installation> {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+    actor=await freshLogisticsActor(tx,actor.id,'projects');
+    await lockFinancialWriter(tx);
     await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
     let inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
     if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
@@ -150,7 +153,8 @@ export class InstallationRepository {
   async delete(id:string,actor:SessionUser):Promise<Installation>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      actor=await freshLogisticsActor(tx,actor.id,'projects');
+      await lockFinancialWriter(tx);
       await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
       const inst=await tx.installation.findFirst({where:{id,Project:installationProjectScope(actor,'metadata')}});
       if(!inst)throw new NotFoundError('Заход на монтаж не найден.');
@@ -183,7 +187,8 @@ export class InstallationRepository {
 
     return prisma.$transaction(async extended => {
       const tx=extended as unknown as Prisma.TransactionClient;
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      actor=await freshLogisticsActor(tx,actor.id,'projects');
+      await lockFinancialWriter(tx);
       await tx.$queryRaw`SELECT id FROM "Installation" WHERE id=${id} FOR UPDATE`;
       const inst = await tx.installation.findFirst({
         where: { id,Project:installationProjectScope(actor,'installation-status') },

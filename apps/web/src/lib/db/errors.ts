@@ -37,3 +37,7 @@ export class GoneError extends Error {
     this.name = 'GoneError';
   }
 }
+
+export class PostingForbidden extends Error {
+  readonly statusCode = 403
+}

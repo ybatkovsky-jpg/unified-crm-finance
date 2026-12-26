@@ -11,6 +11,8 @@ const actor: any = { id: `${RUN}-admin`, email: `${RUN}@invalid`, name: 'AUTO12 
 async function main() {
   const p = `${RUN}-project`, ctc = `${RUN}-contact`, cid = `${p}-contract`
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: RUN + '-admin-role', code: 'admin', name: 'Test admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: RUN + '-admin-role' } })
   await root.contact.create({ data: { id: ctc, type: 'company', companyName: 'AUTO12 customer', updatedAt: now } })
   await root.contract.create({ data: { id: cid, number: `NUM-${RUN}`, contactId: ctc, title: 'AUTO12 install', amount: '100000.00', status: 'signed', signedAt: now, updatedAt: now } })
   await root.project.create({ data: { id: p, externalNumber: `EXT-${RUN}`, name: 'AUTO12 install', contractId: cid, contactId: ctc, contractAmount: '100000.00', managerId: actor.id, updatedAt: now } })

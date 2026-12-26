@@ -7,6 +7,8 @@ import { financeCost } from '@/lib/db/finance-cost'
 import { financeCredits } from '@/lib/db/finance-credits'
 import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { periodCloses } from '@/lib/db/period-closes'
+import { DESIGNER_BONUS_RECONCILE_TOPIC, processPendingFinanceOutbox } from '@/lib/db/finance-outbox'
 import { deepStrictEqual, rejects } from 'node:assert/strict'
 const root = new PrismaClient(), RUN = process.env.C6_PERF02X_RUN || `c6perf02x-${Date.now()}`, now = new Date()
 const adminId = `${RUN}-admin`, dirId = `${RUN}-director`
@@ -20,7 +22,7 @@ async function snapshot() {
     root.approvalRequest.findMany(), root.financeCashDocument.findMany(), root.projectPaymentRefund.findMany(),
     root.financeCredit.findMany(), root.financeCreditMovement.findMany(), root.auditLog.findMany(),
     root.revenueRecognition.findMany(), root.costRecognition.findMany(), root.costEvent.findMany(),
-    root.acceptanceAllocation.findMany(), root.contractObligation.findMany(),
+    root.acceptanceAllocation.findMany(), root.contractObligation.findMany(), root.periodClose.findMany(),
   ])
   return rows.map(table => table.map(row => JSON.stringify(row, (_, v) => typeof v === 'bigint' ? String(v) : v)).sort())
 }
@@ -135,8 +137,24 @@ async function main() {
   }, staleActor), denied)
   await rejects(financeRecognition.reverseRevenue('missing', key('revoked-rev'), { reasonCode: 'test' }, staleActor), denied)
   await rejects(financeCost.reverseCostEvent('missing', key('revoked-reverse'), { reasonCode: 'test' }, staleActor), denied)
+  await rejects(periodCloses.close({ period: '2026-12' }, dirId), denied)
+  await rejects(periodCloses.reopen('missing', { reason: 'test' }, dirId), denied)
   deepStrictEqual(await snapshot(), posted)
-  console.log('DL revoked actor rejected for all five posting operations')
+  const taskId = key('reconcile')
+  await root.financeOutbox.create({ data: {
+    id: taskId, topic: DESIGNER_BONUS_RECONCILE_TOPIC, dedupeKey: taskId, availableAt: now,
+    payload: { projectId: id, actorId: dirId, qualifiedAt: now.toISOString() },
+  } })
+  deepStrictEqual(await processPendingFinanceOutbox(), { found: 1, processed: 0 })
+  const pending = await root.financeOutbox.findUniqueOrThrow({ where: { id: taskId } })
+  assert(pending.status === 'PENDING' && pending.attempts === 1 && pending.lastError?.includes('Нет прав'), 'revoked outbox actor')
+  deepStrictEqual(await snapshot(), posted)
+  await root.userRole.create({ data: { userId: dirId, roleId: `${RUN}-role-director` } })
+  await root.financeOutbox.update({ where: { id: taskId }, data: { availableAt: now } })
+  deepStrictEqual(await processPendingFinanceOutbox(), { found: 1, processed: 1 })
+  deepStrictEqual(await processPendingFinanceOutbox(), { found: 0, processed: 0 })
+  deepStrictEqual(await snapshot(), posted)
+  console.log('DL revoked actor rejected for five postings, close/reopen and outbox. Restored actor drained once.')
   console.log('FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS')
 }
 main().catch(e => { console.error('FIN_C6_PERF02_MIXED FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

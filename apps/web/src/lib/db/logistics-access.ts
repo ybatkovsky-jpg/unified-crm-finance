@@ -6,7 +6,7 @@ import {getSession,type SessionUser} from '@/lib/auth/session'
 import {isAdminOrDirector,requireSectionWrite} from '@/lib/auth/permissions'
 import {canViewAllProjects,type Section} from '@/lib/auth/roles'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
-import {PostingForbidden} from './finance-posting-access'
+import {lockFreshActorForUpdate} from '@/lib/auth/fresh-actor'
 import {objectBody,parseDate} from './production-lifecycle'
 export class LogisticsForbidden extends Error {constructor(public status:number){super(status===401?'Войдите в систему.':'Нет доступа к операции.')}}
 export async function logisticsActor(section:Section){
@@ -15,8 +15,13 @@ export async function logisticsActor(section:Section){
  if(denied||!actor)throw new LogisticsForbidden(denied?.status??401)
  return actor
 }
+export async function freshLogisticsActor(tx:Prisma.TransactionClient,id:string,section:'projects'|'procurement'){
+ const actor=await lockFreshActorForUpdate(tx,id)
+ if(!actor)throw new LogisticsForbidden(401)
+ if(requireSectionWrite(actor,section))throw new LogisticsForbidden(403)
+ return actor
+}
 export function logisticsError(e:unknown,action:string){
- if(e instanceof PostingForbidden)return NextResponse.json({error:'Forbidden',message:e.message},{status:403})
  if(e instanceof LogisticsForbidden)return NextResponse.json({error:e.status===401?'Unauthorized':'Forbidden',message:e.message},{status:e.status})
  return mapErrorToResponse(e,action)
 }

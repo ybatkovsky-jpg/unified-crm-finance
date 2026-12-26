@@ -9,3 +9,9 @@ export async function lockFinancialWriter(tx:Pick<Prisma.TransactionClient,'$que
  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('crm-user-administration'))`
  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
 }
+
+// Period and project closure must not upgrade a previously shared F3 lock.
+export async function lockFinancialClosure(tx:Pick<Prisma.TransactionClient,'$queryRaw'>){
+ await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('crm-user-administration'))`
+ await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`
+}

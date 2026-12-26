@@ -17,14 +17,14 @@ import { randomUUID } from 'node:crypto';
 import { nextProjectNumber } from './sequence';
 import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
-import {lockFinancialWriter} from './financial-lock-order';
+import {lockFinancialClosure,lockFinancialWriter} from './financial-lock-order';
 import { lockStageProject } from './project-stage-lifecycle';
 import { summarizeOrderWork } from './closure-work';
 import { hasFullAcceptanceCoverage } from './acceptance-coverage';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
 import {hasSection} from '@/lib/auth/roles';
-import {LogisticsForbidden} from './logistics-access';
+import {freshLogisticsActor,LogisticsForbidden} from './logistics-access';
 import { getOrderFinances } from './order-finances';
 import { getOrderKickoff } from './order-kickoff';
 import { lockDealForTransition,transitionLockedDeal } from './deal-transition';
@@ -542,7 +542,8 @@ export class ProjectRepository {
       const tx=extended as unknown as Prisma.TransactionClient;
       // Exclusive against existing statement-level financial writer locks.
       // Acquire before Project to avoid waiting on a financial writer holding child rows.
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`;
+      actor=await freshLogisticsActor(tx,userId,'projects');
+      await lockFinancialClosure(tx);
       // Uncovered contract/production writers are serialized by table locks, not a row-lock trigger
       // (a row trigger would invert lock order against existing lifecycle operations).
       await tx.$executeRaw`LOCK TABLE "Contract", "Production" IN SHARE MODE`;

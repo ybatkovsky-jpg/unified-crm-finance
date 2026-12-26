@@ -1,3 +1,4 @@
+import { lockFinancialWriter } from './financial-lock-order'
 import {canIssueProductionMaterials} from './production-material-policy';
 /**
  * WarehouseRepository — items + stock transactions (S06)
@@ -163,6 +164,7 @@ export class WarehouseRepository {
       throw new ValidationError('Некорректный минимальный остаток.');
     }
     const run = async (client: Prisma.TransactionClient) => {
+      if (quantity > 0) await lockFinancialWriter(client);
       await assertUniqueArticle(client, data.article);
       const created = await client.warehouseItem.create({
         data: {
@@ -298,7 +300,7 @@ export class WarehouseRepository {
     }
     const apply=async (tx: Prisma.TransactionClient) => {
       await context?.authorizeSession?.(tx);
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+      await lockFinancialWriter(tx);
       // FIN-B.1: claim valuation command after F3 but before any Project/BOM/WarehouseItem lock.
       const transactionId=context?.idempotencyKey?warehouseValuedTransactionId(context.actorId,context.idempotencyKey):randomUUID();
       const valuation=await tx.inventoryValuation.findUnique({where:{warehouseItemId:itemId},select:{status:true}});

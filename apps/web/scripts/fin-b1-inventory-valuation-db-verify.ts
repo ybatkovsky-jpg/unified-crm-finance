@@ -9,6 +9,8 @@ function assert(c:unknown,m:string):asserts c{if(!c)throw new Error(m)}
 async function main(){
  const actorId=`${RUN}-admin`,itemId=`${RUN}-item`
  await root.user.create({data:{id:actorId,email:`${RUN}@invalid`,name:'INV verify',passwordHash:'not-login',updatedAt:now}})
+  await root.role.create({ data: { id: RUN + '-admin-role', code: 'admin', name: 'Test admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actorId, roleId: RUN + '-admin-role' } })
  await root.warehouseItem.create({data:{id:itemId,name:`INV ${RUN}`,article:RUN,quantity:100,reservedQty:0,availableQty:100,updatedAt:now}})
  const tx=root as any
  const opening=await root.$transaction(tx=>initializeInventoryValuation(tx as any,{warehouseItemId:itemId,actorId,entryKey:`${RUN}-opening-0001`,quantityMicros:100n*M,valueKopecks:5_000_000n}))

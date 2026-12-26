@@ -17,6 +17,8 @@ async function posted(tx: any, commandKey: string, type: string, fn: () => Promi
 async function main() {
   console.log(`FIN_C5_FOUNDATION START ${RUN} BUSINESS_DATE ${businessDate.toISOString().slice(0,10)} PERIOD ${period}`)
   await root.user.create({ data: { id: actorId, email: `${RUN}@invalid`, name: 'C5 foundation', passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: RUN + '-admin-role', code: 'admin', name: 'Test admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actorId, roleId: RUN + '-admin-role' } })
   await root.category.create({ data: { id: catIncome, name: 'C5 income', type: 'income', updatedAt: now } })
   await root.category.create({ data: { id: catExpense, name: 'C5 expense', type: 'expense', updatedAt: now } })
   await root.counterparty.create({ data: { id: supplierId, name: 'C5 supplier', type: 'supplier', updatedAt: now } })

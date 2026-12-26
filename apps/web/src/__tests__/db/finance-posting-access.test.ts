@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Prisma } from '@prisma/client'
-import { lockFinancePosting, PostingForbidden } from '@/lib/db/finance-posting-access'
-import { logisticsError } from '@/lib/db/logistics-access'
+import { PostingForbidden } from '@/lib/db/errors'
+import { lockFinancePosting } from '@/lib/db/finance-posting-access'
+import { freshLogisticsActor, logisticsError } from '@/lib/db/logistics-access'
 
 function fixture(active: boolean, code: string) {
   const query = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([
@@ -13,6 +14,17 @@ function fixture(active: boolean, code: string) {
 }
 
 describe('finance posting access', () => {
+  it('uses the exclusive period lock for accounting after checking the role', async () => {
+    const { tx, query } = fixture(true, 'accountant')
+    await lockFinancePosting(tx, 'actor', 'accounting')
+    expect(query.mock.calls[3][0].join('')).toContain('pg_advisory_xact_lock(19261216,45)')
+  })
+
+  it.each(['projects', 'procurement'] as const)('rejects inactive %s writers before any domain query', async section => {
+    const { tx, query } = fixture(false, 'admin')
+    await expect(freshLogisticsActor(tx, 'actor', section)).rejects.toMatchObject({ status: 401 })
+    expect(query).toHaveBeenCalledTimes(2)
+  })
   it('locks the user and reads current roles before taking the period lock', async () => {
     const { tx, query, roles } = fixture(true, 'accountant')
     await lockFinancePosting(tx, 'actor')

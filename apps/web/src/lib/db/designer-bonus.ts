@@ -1,3 +1,4 @@
+import { lockFinancePosting } from './finance-posting-access'
 import {lockFinancialWriter} from './financial-lock-order'
 /**
  * DesignerBonusRepository — бонус дизайнеру по проекту (минимальный след для PROJ-13).
@@ -160,11 +161,11 @@ export class DesignerBonusRepository {
    * При создании без явного amount и designerId — сумма считается как
    * percent * contractAmount, дизайнер берётся из managerId проекта.
    */
-  async upsert(projectId:string,input:DesignerBonusUpsertInput,actorId?:string):Promise<DesignerBonus>{
+  async upsert(projectId:string,input:DesignerBonusUpsertInput,actorId:string):Promise<DesignerBonus>{
     const data=parseBonus(input);
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
-    await lockFinancialWriter(tx)
+      await lockFinancePosting(tx,actorId)
       const project=await lockProject(tx,projectId);
       const old=await tx.designerBonus.findUnique({where:{projectId}});
       if(old?.status==='paid')throw new ConflictError('Выплаченный бонус нельзя изменить.');
@@ -193,7 +194,7 @@ export class DesignerBonusRepository {
   async earn(id:string,actorId:string):Promise<DesignerBonus>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Tx;
-      await lockFinancialWriter(tx);
+      await lockFinancePosting(tx,actorId);
       const initial=await tx.designerBonus.findUnique({where:{id},select:{projectId:true}});
       if(!initial)throw new NotFoundError('Бонус не найден.');
       const project=await lockProject(tx,initial.projectId);

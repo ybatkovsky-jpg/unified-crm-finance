@@ -16,9 +16,9 @@ import { prisma } from './prisma';
 import type { Delivery, Counterparty, Project, Invoice, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import type {SessionUser} from '@/lib/auth/session';
-import {lockLogisticsProject,logisticsProjectScope,missingLogistics,LogisticsForbidden,type LogisticsMode} from './logistics-access';
+import {freshLogisticsActor,lockLogisticsProject,logisticsProjectScope,missingLogistics,LogisticsForbidden,type LogisticsMode} from './logistics-access';
 import {lockFinancialWriter} from './financial-lock-order';
-import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
+
 import {lockOpenOrder} from './project-open';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { warehouse, warehouseQuantityMicros } from './warehouse';
@@ -99,6 +99,7 @@ export class DeliveryRepository {
   async create(data: DeliveryCreateInput,actor?:SessionUser): Promise<Delivery> {
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
+      if(actor)actor=await freshLogisticsActor(tx,actor.id,'procurement');
       await lockFinancialWriter(tx);
       if(actor)await lockLogisticsProject(tx,data.projectId,actor,'create');
       await lockOpenOrder(tx,data.projectId);
@@ -146,7 +147,8 @@ export class DeliveryRepository {
   async update(id: string, data: DeliveryUpdateInput,actor:SessionUser): Promise<Delivery> {
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`;
+    actor=await freshLogisticsActor(tx,actor.id,'procurement');
+    await lockFinancialWriter(tx);
     await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id=${id} FOR UPDATE`;
     let current=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(actor,'metadata')}});
     if(!current)throw missingLogistics();
@@ -174,8 +176,7 @@ export class DeliveryRepository {
     const run=()=>prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       // U0 user-admin advisory -> U1 User FOR UPDATE -> fresh roles before F3.
-      const freshActor=await lockFreshActorForUpdate(tx,actor.id);
-      if(!freshActor)throw new LogisticsForbidden(401);
+      const freshActor=await freshLogisticsActor(tx,actor.id,'procurement');
       // The delivery row and project are re-read and locked below under those fresh rights.
       const preliminary=await tx.delivery.findFirst({where:{id,Project:logisticsProjectScope(freshActor,'delivery-status')},select:{projectId:true,supplierId:true,invoiceId:true}});
       if(!preliminary)throw missingLogistics();

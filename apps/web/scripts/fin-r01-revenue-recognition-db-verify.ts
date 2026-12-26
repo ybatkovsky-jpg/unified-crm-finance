@@ -41,6 +41,8 @@ async function commands(projectId: string) { return root.financialCommand.findMa
 async function main() {
   console.log(`R01_DB_VERIFY START run=${RUN} now=${now.toISOString()}`)
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: RUN + '-admin-role', code: 'admin', name: 'Test admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: RUN + '-admin-role' } })
   await root.contact.create({ data: { id: contactId, type: 'company', companyName: 'R01 Customer', updatedAt: now } })
 
   const p1 = `${RUN}-main`

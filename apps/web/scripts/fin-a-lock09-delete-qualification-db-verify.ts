@@ -11,6 +11,8 @@ function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(m) }
 async function main() {
   const p = `${RUN}-project`, ctc = `${RUN}-contact`, cid = `${p}-contract`, cat = `${RUN}-income-cat`, bonusId = `${p}-bonus`, incomeId = `${p}-income`
   await root.user.create({ data: { id: actor.id, email: actor.email, name: actor.name, passwordHash: 'not-login', updatedAt: now } })
+  await root.role.create({ data: { id: RUN + '-admin-role', code: 'admin', name: 'Test admin', updatedAt: now } })
+  await root.userRole.create({ data: { userId: actor.id, roleId: RUN + '-admin-role' } })
   await root.contact.create({ data: { id: ctc, type: 'company', companyName: 'LOCK09 customer', updatedAt: now } })
   await root.category.create({ data: { id: cat, name: 'LOCK09 income', type: 'income', updatedAt: now } })
   await root.contract.create({ data: { id: cid, number: `NUM-${RUN}`, contactId: ctc, title: 'LOCK09', amount: '50000.00', status: 'signed', signedAt: now, updatedAt: now } })

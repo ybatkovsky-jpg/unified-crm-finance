@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client'
+import { lockFinancePosting } from './finance-posting-access'
 import { prisma } from './prisma'
 import { ConflictError,NotFoundError,ValidationError } from './errors'
 import { validBudgetPeriod } from './budget-validation'
@@ -27,7 +29,7 @@ export const periodCloses={
   async close(input:unknown,actorId:string){
     const {period,note}=parseCloseInput(input)
     return prisma.$transaction(async tx=>{
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`
+      await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'accounting')
       const old=await tx.periodClose.findUnique({where:{period}})
       if(old?.isClosed)return {period:old,replayed:true}
       const qualifications=await tx.designerBonusQualification.findMany({where:{periodKey:{in:periodMonthKeys(period)}},select:{bonusId:true}})
@@ -45,7 +47,7 @@ export const periodCloses={
   async reopen(id:string,input:unknown,actorId:string){
     const reason=parseReopenInput(input)
     return prisma.$transaction(async tx=>{
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`
+      await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'accounting')
       const old=await tx.periodClose.findUnique({where:{id}})
       if(!old)throw new NotFoundError('Период не найден.')
       if(!old.isClosed)throw new ConflictError('Период уже открыт.')
