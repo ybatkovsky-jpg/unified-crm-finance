@@ -7,13 +7,52 @@ import { financeCost } from '@/lib/db/finance-cost'
 import { financeCredits } from '@/lib/db/finance-credits'
 import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
 import { disconnectPrisma } from '@/lib/db/prisma'
+import { deepStrictEqual, rejects } from 'node:assert/strict'
 const root = new PrismaClient(), RUN = process.env.C6_PERF02X_RUN || `c6perf02x-${Date.now()}`, now = new Date()
 const adminId = `${RUN}-admin`, dirId = `${RUN}-director`
 const actor: any = { id: adminId, email: `${adminId}@invalid`, name: 'C6 PERFX admin', roleCodes: ['admin'], isActive: true }
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(`C6_PERF02X_ASSERT: ${m}`) }
 function err(e: unknown) { return (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 220) }
 let seq = 0; const key = (tag: string) => `${RUN}-${tag}-${++seq}`
+async function snapshot() {
+  const rows = await Promise.all([
+    root.projectPayment.findMany(), root.financialCommand.findMany(), root.transaction.findMany(),
+    root.approvalRequest.findMany(), root.financeCashDocument.findMany(), root.projectPaymentRefund.findMany(),
+    root.financeCredit.findMany(), root.financeCreditMovement.findMany(), root.auditLog.findMany(),
+    root.revenueRecognition.findMany(), root.costRecognition.findMany(),
+  ])
+  return rows.map(table => table.map(row => JSON.stringify(row, (_, v) => typeof v === 'bigint' ? String(v) : v)).sort())
+}
+
+// Hold the stage first only in this test session. PostgreSQL must abort the
+// application transaction, which already owns U0 and waits on our stage.
+async function verifyRollback(stage: string, pay: () => Promise<unknown>) {
+  const before = await snapshot()
+  await root.$transaction(async tx => {
+    await tx.$executeRawUnsafe("SET LOCAL deadlock_timeout = '10s'")
+    await tx.$queryRaw`SELECT id FROM "ProjectPayment" WHERE id=${stage} FOR UPDATE`
+    const failure = rejects(pay, /40P01|deadlock detected|P2034/)
+    const deadline = Date.now() + 3000
+    while (true) {
+      const [row] = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE datname=current_database() AND pg_backend_pid()=ANY(pg_blocking_pids(pid))) AS blocked`
+      if (row.blocked) break
+      assert(Date.now() < deadline, 'receipt did not wait for stage')
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    await Promise.all([failure, tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('crm-user-administration'))`])
+  }, { timeout: 15000 })
+  deepStrictEqual(await snapshot(), before)
+  console.log('DL rollback verified, retrying same key in mixed batch')
+}
+
 async function main() {
+  const url = new URL(process.env.DATABASE_URL ?? '')
+  assert(['127.0.0.1', 'localhost'].includes(url.hostname) && /^\/fin_dl_test_[a-z0-9_]+$/.test(url.pathname)
+    && !url.search && !url.hash, 'requires isolated local fin_dl_test_* database')
+  const [db] = await root.$queryRaw<Array<{ name: string }>>`SELECT current_database() AS name`
+  assert('/' + db.name === url.pathname && await root.project.count() === 0, 'expected empty test database')
   console.log(`FIN_C6_PERF02_MIXED START ${RUN}`)
   for (const [id, code] of [[adminId, 'admin'], [dirId, 'director']] as const) { await root.role.create({ data: { id: `${RUN}-role-${code}`, code, name: `C6 PERFX ${code}`, updatedAt: now } }); await root.user.create({ data: { id, email: `${id}@invalid`, name: `C6 PERFX ${code}`, passwordHash: 'not-login', updatedAt: now } }); await root.userRole.create({ data: { userId: id, roleId: `${RUN}-role-${code}` } }) }
   await root.category.create({ data: { id: `${RUN}-income`, name: 'C6 PERFX income', type: 'income', isActive: true, updatedAt: now } })
@@ -27,12 +66,26 @@ async function main() {
   for (let i = 0; i < 4; i++) { const sid = `${id}-refund-${i}`; await root.projectPayment.create({ data: { id: sid, projectId: id, paymentType: 'other', plannedPercent: 0, plannedAmount: '100000.00', receivedAmount: '0.00', status: 'planned', updatedAt: now } }); await projectPayments.recordPayment(sid, { amount: 1000, paymentMethod: 'bank', idempotencyKey: key(`refund-prepay-${i}`), description: 'C6 PERFX refund prepay' }, adminId); refundStages.push(sid) }
   for (let i = 0; i < 4; i++) { const act = await acceptanceActs.createAdditional(id, `C6PX-ACT-${i}-${RUN}`.slice(0, 120), {}, actor); const ob = await financeRecognition.createObligation(id, { code: `C6PX-OB-${i}-${RUN}`.slice(0, 100), amountKopecks: '1000000' }, actor); const alloc = await financeRecognition.createAllocation(id, { acceptanceActId: act.data.id, obligationId: ob.id, amountKopecks: '1000000' }, actor); await financeCost.recordCost(id, key(`wip-${i}`), { allocationId: alloc.id, costClass: 'MATERIALS', sourceType: 'OTHER_APPROVED', sourceId: `${RUN}-wip-${i}`, amountKopecks: '400000' }, actor); acts.push({ sid: `${id}-sign-${i}`, actId: act.data.id }) }
   for (let i = 0; i < 4; i++) { const desc = `C6 PERFX refund ${i}`; const req = await requestClientRefundApproval({ projectId: id, amount: 1000, creditRefund: 0, directRefunds: [{ stageId: refundStages[i], amountKopecks: 100000 }], description: desc }, adminId); await decideFinancialApproval(req.id, 'approved', dirId); refunds.push({ sid: refundStages[i], approvalId: req.id, amountKopecks: 100000, description: desc }) }
-  const jobs: Array<{ kind: string; run: () => Promise<any> }> = [
-    ...receiptStages.map((sid, i) => ({ kind: 'receipt', run: () => projectPayments.recordPayment(sid, { amount: 1000, paymentMethod: 'bank', idempotencyKey: key(`mix-receipt-${i}`), description: 'C6 PERFX receipt' }, adminId) })),
-    ...acts.map((a, i) => ({ kind: 'sign', run: () => acceptanceActs.sign(a.actId, {}, actor) })),
-    ...refunds.map((r, i) => ({ kind: 'refund', run: () => financeCredits.refundClientAdvance({ amount: 1000, directRefunds: [{ stageId: r.sid, amountKopecks: r.amountKopecks }], idempotencyKey: key(`mix-refund-${i}`), approvalId: r.approvalId, description: r.description }, adminId) })),
+  const receiptKeys = receiptStages.map((_, i) => key(`mix-receipt-${i}`))
+  const refundKeys = refunds.map((_, i) => key(`mix-refund-${i}`))
+  const refund = (i: number, description = refunds[i].description) => financeCredits.refundClientAdvance({
+    amount: 1000, directRefunds: [{ stageId: refunds[i].sid, amountKopecks: refunds[i].amountKopecks }],
+    idempotencyKey: refundKeys[i], approvalId: refunds[i].approvalId, description,
+  }, adminId)
+  const jobs = [
+    ...receiptStages.map((sid, i) => ({ kind: 'receipt', run: () => projectPayments.recordPayment(sid, { amount: 1000, paymentMethod: 'bank', idempotencyKey: receiptKeys[i], description: 'C6 PERFX receipt' }, adminId) })),
+    ...acts.map(a => ({ kind: 'sign', run: () => acceptanceActs.sign(a.actId, {}, actor) })),
+    ...refunds.map((_, i) => ({ kind: 'refund', run: () => refund(i) })),
   ]
   const only = process.env.C6_PERF02X_ONLY, selected = only ? jobs.filter(j => j.kind === only) : jobs
+  assert(selected.length, 'unknown job filter')
+  if (!only || only === 'refund') {
+    const before = await snapshot()
+    await rejects(refund(0, 'changed description'), /план возврата изменились/)
+    deepStrictEqual(await snapshot(), before)
+    console.log('DL mismatched refund rejected, snapshot unchanged')
+  }
+  if (!only && process.env.C6_FORCE_DEADLOCK === '1') await verifyRollback(receiptStages[0], jobs[0].run)
   console.log(`PERF02_MIXED_JOBS receipts=${receiptStages.length} refunds=${refunds.length} sign_with_WIP=${acts.length} total=${jobs.length} only=${only || 'all'} selected=${selected.length}`)
   const t = Date.now(); const res = await Promise.allSettled(selected.map(j => { const s = Date.now(); return j.run().then(v => ({ v, s })).catch(e => { const er: any = e; er.__latency = Date.now() - s; throw er }) })); const ms = Date.now() - t
   const outcome: Record<string, { ok: number; fail: number }> = {}
@@ -41,8 +94,33 @@ async function main() {
   const cogs = await root.costRecognition.groupBy({ by: ['location'], where: { projectId: id }, _sum: { amountKopecks: true } })
   const tx = await root.transaction.count({ where: { projectId: id, type: 'income', status: 'confirmed', deletedAt: null } })
   const refundDocs = await root.financeCashDocument.count({ where: { projectId: id, kind: 'CLIENT_REFUND' } })
-  assert(rev._sum.amountKopecks !== undefined, 'aggregate revenue query works')
   console.log(`PERF02_MIXED_RESULT elapsedMs=${ms} outcome=${JSON.stringify(outcome)} incomeTx=${tx} refundDocs=${refundDocs} revenue=${String(rev._sum.amountKopecks ?? 0n)} costByLocation=${JSON.stringify(cogs.map(c => ({ l: c.location, s: String(c._sum.amountKopecks ?? 0n) })))}`)
-  console.log('FIN_C6_PERF02_MIXED COMPLETE')
+  assert(res.every(r => r.status === 'fulfilled'), 'one or more mixed jobs failed')
+  const count = (kind: string) => outcome[kind]?.ok ?? 0
+  assert(tx === 4 + count('receipt') && refundDocs === count('refund'), 'cash totals')
+  assert((rev._sum.amountKopecks ?? 0n) === BigInt(count('sign')) * 1000000n, 'revenue total')
+  for (const [i, sid] of receiptStages.entries()) {
+    const stage = await root.projectPayment.findUniqueOrThrow({ where: { id: sid } })
+    assert(stage.receivedAmount.equals(count('receipt') ? 1000 : 0), 'receipt amount ' + sid)
+    if (count('refund')) {
+      const r = refunds[i]
+      const approval = await root.approvalRequest.findUniqueOrThrow({ where: { id: r.approvalId } })
+      const link = await root.projectPaymentRefund.findMany({ where: { targetPaymentId: r.sid } })
+      assert(approval.status === 'consumed' && link.length === 1 && link[0].commandKey === approval.consumedCommandKey
+        && link[0].amountKopecks === 100000n, 'refund allocation ' + r.sid)
+      const refunded = await root.projectPayment.findUniqueOrThrow({ where: { id: r.sid } })
+      assert(refunded.receivedAmount.equals(0), 'refund stage balance')
+    }
+    if (count('sign')) {
+      const revenue = await root.revenueRecognition.findMany({ where: { acceptanceActId: acts[i].actId } })
+      assert(revenue.length === 1 && revenue[0].amountKopecks === 1000000n, 'act revenue')
+      const costs = await root.costRecognition.findMany({ where: { allocationId: revenue[0].allocationId } })
+      deepStrictEqual(costs.map(c => c.location + ':' + c.amountKopecks).sort(), ['COGS:400000', 'WIP:-400000', 'WIP:400000'])
+    }
+  }
+  const posted = await snapshot()
+  for (const job of selected) if (job.kind !== 'sign') await job.run()
+  deepStrictEqual(await snapshot(), posted)
+  console.log('FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS')
 }
 main().catch(e => { console.error('FIN_C6_PERF02_MIXED FAIL', e?.stack || e); process.exitCode = 1 }).finally(async () => { try { await root.$disconnect() } catch {} try { await disconnectPrisma() } catch {} })

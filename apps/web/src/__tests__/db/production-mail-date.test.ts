@@ -22,7 +22,7 @@ describe('production mail date transaction',()=>{
  it('rejects invalid date before writes',async()=>{await expect(confirmProductionMailDate('x','2099-02-29',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.transaction).not.toHaveBeenCalled()})
  it('checks current dates and refuses invalid range',async()=>{await expect(confirmProductionMailDate('x','2099-05-31',actor)).rejects.toMatchObject({statusCode:400});expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
  it('rejects manager mail mutation under lock',async()=>{mocks.session.mockResolvedValue({...actor,roleCodes:['manager_designer']});mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'other',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:404});expect(mocks.update).not.toHaveBeenCalled()})
- it('rejects confirmation on a closed project before checking mail or writing',async()=>{mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409,message:'Заказ уже закрыт.'});expect(mocks.query).toHaveBeenCalledTimes(3);expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
+ it('rejects confirmation on a closed project before checking mail or writing',async()=>{mocks.find.mockResolvedValue({projectId:'p',status:'planning',Project:{managerId:'owner',status:'completed'},plannedStartDate:null});await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({statusCode:409,message:'Заказ уже закрыт.'});expect(mocks.query).toHaveBeenCalledTimes(4);expect(mocks.reply).not.toHaveBeenCalled();expect(mocks.update).not.toHaveBeenCalled()})
  it('requires incoming mail',async()=>{
   mocks.reply.mockResolvedValue(null)
   await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({
@@ -40,7 +40,7 @@ describe('production mail date transaction',()=>{
    await expect(confirmProductionMailDate('x','2099-06-20',actor)).rejects.toMatchObject({
     statusCode:409,message:'Нельзя изменить срок закрытого наряда.'
    })
-   expect(mocks.query).toHaveBeenCalledTimes(3)
+   expect(mocks.query).toHaveBeenCalledTimes(4)
    expect(mocks.find).toHaveBeenCalledTimes(2)
    expect(mocks.reply).not.toHaveBeenCalled()
    expect(mocks.update).not.toHaveBeenCalled()
@@ -56,24 +56,26 @@ describe('production mail date transaction',()=>{
    expect(mocks.update).toHaveBeenCalledTimes(1)
   })
  }
- it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(4)
-  expect(mocks.query.mock.calls[3].slice(1)).toEqual(['owner','confirm-date'])
-  expect(mocks.query.mock.invocationCallOrder[3]).toBeLessThan(mocks.update.mock.invocationCallOrder[0])
+ it('locks then checks fresh row and commits both fields together',async()=>{await confirmProductionMailDate('x','2099-06-20',actor);expect(mocks.query).toHaveBeenCalledTimes(5)
+  expect(mocks.query.mock.calls[4].slice(1)).toEqual(['owner','confirm-date'])
+  expect(mocks.query.mock.invocationCallOrder[4]).toBeLessThan(mocks.update.mock.invocationCallOrder[0])
   const sql=mocks.query.mock.calls.map(([strings])=>strings.join(' ').replace(/\s+/g,' '))
-  expect(sql[0]).toContain('pg_advisory_xact_lock_shared(19261216,45)')
-  expect(sql[1]).toMatch(/FROM "Production".*FOR UPDATE/)
-  expect(sql[2]).toMatch(/FROM "Project".*FOR UPDATE/)
-  expect(mocks.query.mock.calls[1][1]).toBe('x')
-  expect(mocks.query.mock.calls[2][1]).toBe('p')
+  expect(sql[0]).toContain("pg_advisory_xact_lock(hashtext('crm-user-administration'))")
+  expect(sql[1]).toContain('pg_advisory_xact_lock_shared(19261216,45)')
+  expect(sql[2]).toMatch(/FROM "Production".*FOR UPDATE/)
+  expect(sql[3]).toMatch(/FROM "Project".*FOR UPDATE/)
+  expect(mocks.query.mock.calls[2][1]).toBe('x')
+  expect(mocks.query.mock.calls[3][1]).toBe('p')
   const locks=mocks.query.mock.invocationCallOrder
   const reads=mocks.find.mock.invocationCallOrder
   expect(mocks.find).toHaveBeenCalledTimes(2)
   expect(locks[0]).toBeLessThan(locks[1])
-  expect(locks[1]).toBeLessThan(reads[0])
-  expect(reads[0]).toBeLessThan(locks[2])
-  expect(locks[2]).toBeLessThan(reads[1])
+  expect(locks[1]).toBeLessThan(locks[2])
+  expect(locks[2]).toBeLessThan(reads[0])
+  expect(reads[0]).toBeLessThan(locks[3])
+  expect(locks[3]).toBeLessThan(reads[1])
   expect(reads[1]).toBeLessThan(mocks.reply.mock.invocationCallOrder[0])
-  expect(locks[0]).toBeLessThan(reads[0]);expect(mocks.reply.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);expect(mocks.update).toHaveBeenCalledWith({where:{id:'x',deletedAt:null},data:{plannedEndDate:new Date('2099-06-20'),partnerConfirmedAt:expect.any(Date),updatedAt:expect.any(Date)}})})
+  expect(locks[1]).toBeLessThan(reads[0]);expect(mocks.reply.mock.invocationCallOrder[0]).toBeLessThan(mocks.update.mock.invocationCallOrder[0]);expect(mocks.update).toHaveBeenCalledWith({where:{id:'x',deletedAt:null},data:{plannedEndDate:new Date('2099-06-20'),partnerConfirmedAt:expect.any(Date),updatedAt:expect.any(Date)}})})
 })
 
 describe('E2 manual mail admission and replay',()=>{
