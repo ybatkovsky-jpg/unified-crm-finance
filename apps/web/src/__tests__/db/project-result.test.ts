@@ -5,6 +5,28 @@ const date = new Date('2026-12-10')
 const entry = (type: string, amount: number, invoiceId: string | null = null) =>
   ({ type, amount, invoiceId, date, source: 'manual', externalId: null })
 
+it('учитывает выплату по обязательству дизайнера один раз и только у своего бонуса', () => {
+  const payout = (amount: number, id = 'bonus-1') => ({
+    ...entry('expense', amount), source: 'performer_payout',
+    performerPayoutLedger: { costEvent: { sourceType: 'DESIGNER_BONUS_EARNED', sourceId: 'designer-bonus:' + id } },
+  })
+  const project = {
+    Invoice: [], Delivery: [], Installation: [],
+    DesignerBonus: { id: 'bonus-1', amount: 10000, status: 'paid', paidAt: date },
+  }
+  const payments = [entry('income', 100000), entry('expense', 65000), payout(4000), payout(6000)]
+  expect(projectResult({ ...project, Transaction: payments })).toMatchObject({
+    expense: 75000, profit: 25000, margin: 25, expenseBreakdown: { designerBonus: 0 },
+  })
+  expect(projectResult({ ...project, Transaction: [payout(4000), payout(1000, 'other')] })).toMatchObject({
+    expense: 11000, expenseBreakdown: { designerBonus: 6000 },
+  })
+  const earlier = { ...payout(10000), date: new Date('2026-11-30') }
+  expect(projectResult({ ...project, Transaction: [earlier] }, {
+    start: new Date('2026-12-01'), end: new Date('2026-12-31'),
+  }).expense).toBe(0)
+})
+
 it('складывает проведённые и отдельные расходы, не повторяя оплаченные счета', () => {
   const result = projectResult({
     Transaction: [entry('income', 240000), entry('expense', 100000, 'invoice-1'), entry('expense', 50000)],

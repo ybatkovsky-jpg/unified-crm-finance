@@ -13,7 +13,7 @@ import { parsePeriodToDateRange,validReportPeriod } from '@/lib/periods'
 import { getSession } from '@/lib/auth/session'
 import { analyticsManagerScope } from '@/lib/auth/analytics-rbac'
 import { hasSection } from '@/lib/auth/roles'
-import { projectResultKopecks, serializeProjectResult } from '@/lib/finance/project-result'
+import { payoutSourceSelect, projectResultKopecks, serializeProjectResult } from '@/lib/finance/project-result'
 import {budgetWindow,effectiveBudget,budgetMeta} from '@/lib/finance/effective-budget'
 import {fromKopecks,toKopecks,percent,roundRatio} from '@/lib/finance/money'
 import { warehouseIssueSelect } from '@/lib/db/warehouse'
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         WarehouseTransaction: warehouseIssueSelect,
         Transaction: {
           where: { deletedAt: null, status: 'confirmed' },
-          select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true },
+          select: { type: true, amount: true, date: true, invoiceId: true, source: true, externalId: true, performerPayoutLedger: payoutSourceSelect },
         },
         Budget: {
           where:{Category:{type:'expense'}},

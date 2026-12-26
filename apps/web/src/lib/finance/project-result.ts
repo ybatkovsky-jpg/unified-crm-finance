@@ -7,7 +7,12 @@ interface LedgerEntry {
   invoiceId: string | null
   source: string
   externalId: string | null
+  performerPayoutLedger?: { costEvent: { sourceType: string; sourceId: string } } | null
 }
+
+export const payoutSourceSelect = {
+  select: { costEvent: { select: { sourceType: true, sourceId: true } } },
+} as const
 
 interface ProjectCosts {
   Transaction: LedgerEntry[]
@@ -45,8 +50,18 @@ export function projectResultKopecks(data: ProjectCosts, range?: { start: Date; 
     item.status === 'completed' && inPeriod(item.actualEndDate) && !recordedSources.has(`installation_cost:${item.id}`)
       ? sum + costOf(item.cost) : sum, 0n)
   const bonus = data.DesignerBonus
-  const designerBonus = bonus?.status === 'paid' && inPeriod(bonus.paidAt) && !recordedSources.has(`designer_bonus:${bonus.id}`)
-    ? costOf(bonus.amount) : 0n
+  // Cash payouts are already included in ledger. Match through the actual
+  // liability, including payouts made before the selected reporting period.
+  let designerBonus = 0n
+  if (bonus?.status === 'paid' && inPeriod(bonus.paidAt) && !recordedSources.has(`designer_bonus:${bonus.id}`)) {
+    const paid = expenses.reduce((sum, entry) => {
+      const event = entry.performerPayoutLedger?.costEvent
+      return event?.sourceType === 'DESIGNER_BONUS_EARNED' && event.sourceId === `designer-bonus:${bonus.id}`
+        ? sum + costOf(entry.amount) : sum
+    }, 0n)
+    const remainder = costOf(bonus.amount) - paid
+    designerBonus = remainder > 0n ? remainder : 0n
+  }
   // Движения по материалу, выставленному этому же заказу, покрывает его счёт.
   const invoicedQuantity = new Map<string, number>()
   for (const invoice of data.Invoice) {
