@@ -1404,9 +1404,12 @@ try {
  assert.deepEqual((await financeCall('/api/accounting/pnl?period=2093-08')).summary,stageOld)
  // Real race: an already inserted fact owns shared lock, close waits; reverse order waits and rejects.
  const raceDate='2093-05-15T12:00:00Z',racePeriod='2093-05'
- const waitForLock=async()=>{
+ const waitForLock=async(holder)=>{
+   const [backend]=await holder.$queryRaw`SELECT pg_backend_pid() AS pid`
    for(let i=0;i<80;i++){
-     const [row]=await debtDb.$queryRaw`SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND classid=19261216 AND objid=45 AND NOT granted`
+     // Closure now locks the current actor before F3. A raw write can
+     // hold a User FK lock, so the waiter may be waiting on that row first.
+     const [row]=await debtDb.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND ${backend.pid}=ANY(pg_blocking_pids(pid))`
      if(row.n>0)return
      await new Promise(resolve=>setTimeout(resolve,25))
    }
@@ -1416,7 +1419,7 @@ try {
  await debtDb.$transaction(async tx=>{
    await tx.transaction.create({data:{id:crypto.randomUUID(),projectId:dp,categoryId:debtIncome.id,createdBy:accountantUser.id,date:new Date(raceDate),amount:0.1,type:'income',status:'confirmed',source:'manual',updatedAt:new Date()}})
    closeRace=closePeriod(racePeriod)
-   await waitForLock()
+   await waitForLock(tx)
  },{timeout:10000})
  const raceClosed=await closeRace
  assert.equal(raceClosed.isClosed,true)
@@ -1427,7 +1430,7 @@ try {
    const now=new Date()
    await tx.periodClose.create({data:{id:crypto.randomUUID(),period:race2Period,closedBy:accountantUser.id,closedAt:now,updatedAt:now}})
    blockedRace=createTx(race2Date,0.2,409)
-   await waitForLock()
+   await waitForLock(tx)
  },{timeout:10000})
  periodError(await blockedRace,race2Period)
  assert.equal(await debtDb.transaction.count({where:{projectId:dp,date:new Date(race2Date)}}),0)
