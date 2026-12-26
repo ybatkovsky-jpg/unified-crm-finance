@@ -3,11 +3,12 @@ import { jwtVerify } from 'jose'
 import type { Prisma } from '@prisma/client'
 import { canViewAllProjects, isRoleCode } from '@/lib/auth/roles'
 import type { GrantSigningKey, TrustedGrantAuthority } from './issue-grant'
+import type { ReceiptOperationGrant } from '@/lib/finance/receipt-grant-contract'
 
-type BrokerReadDatabase = Pick<Prisma.TransactionClient, 'refreshToken' | 'project'>
+type BrokerDatabase = Pick<Prisma.TransactionClient, 'refreshToken' | 'project' | '$queryRaw'>
 
 interface AuthorityOptions {
-  db: BrokerReadDatabase
+  db: BrokerDatabase
   sessionVerificationKey: Uint8Array
   issuer: string
   audience: string
@@ -67,5 +68,12 @@ export function createTrustedSessionAuthority(options: AuthorityOptions): Truste
       return project !== null
     },
     activeSigningKey: options.activeSigningKey,
+    async registerGrant(grant: ReceiptOperationGrant) {
+      try {
+        await options.db.$queryRaw`SELECT crm_finance_guard.register_grant(${grant.payload}, ${grant.mac})`
+      } catch {
+        throw new Error('GRANT_REGISTRATION_DENIED')
+      }
+    },
   }
 }

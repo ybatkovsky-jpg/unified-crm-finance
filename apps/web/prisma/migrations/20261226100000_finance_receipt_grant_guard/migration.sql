@@ -6,8 +6,13 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_payment_receipt_guard') THEN
     CREATE ROLE crm_payment_receipt_guard NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'crm_finance_auth_broker') THEN
+    CREATE ROLE crm_finance_auth_broker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
 END $$;
 REVOKE crm_payment_receipt_guard FROM crm_finance_runtime;
+REVOKE crm_payment_receipt_guard FROM crm_finance_auth_broker;
+REVOKE crm_finance_auth_broker FROM crm_finance_runtime;
 CREATE SCHEMA crm_finance_guard AUTHORIZATION crm_payment_receipt_guard;
 REVOKE ALL ON SCHEMA crm_finance_guard FROM PUBLIC, crm_finance_runtime;
 
@@ -46,6 +51,10 @@ CREATE TABLE crm_finance_guard.operation_grant (
 ALTER TABLE crm_finance_guard.auth_keyver OWNER TO crm_payment_receipt_guard;
 ALTER TABLE crm_finance_guard.operation_grant OWNER TO crm_payment_receipt_guard;
 REVOKE ALL ON ALL TABLES IN SCHEMA crm_finance_guard FROM PUBLIC, crm_finance_runtime;
+GRANT USAGE ON SCHEMA public TO crm_payment_receipt_guard;
+GRANT SELECT ON public."User", public."UserRole", public."Role", public."RefreshToken" TO crm_payment_receipt_guard;
+-- Row locks require UPDATE privilege on at least one column.
+GRANT UPDATE (id) ON public."User", public."RefreshToken" TO crm_payment_receipt_guard;
 
 -- Private verification primitive. The future broker registration and financial RPC
 -- must call this inside their own transactions. The key lock serializes revocation.
@@ -128,11 +137,16 @@ REVOKE ALL ON FUNCTION crm_finance_guard.verify_payload(text, text) FROM PUBLIC,
 CREATE FUNCTION crm_finance_guard.register_grant(p_payload text, p_mac text)
 RETURNS uuid
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE claims jsonb;
 BEGIN
   claims := crm_finance_guard.verify_payload(p_payload, p_mac);
+  IF NOT EXISTS (SELECT 1 FROM crm_finance_guard.auth_keyver
+    WHERE version = claims->>'keyVersion' AND status = 'ACTIVE') THEN
+    RAISE EXCEPTION 'GRANT_KEY_UNAVAILABLE';
+  END IF;
   INSERT INTO crm_finance_guard.operation_grant
     (jti, subject, session_hash, operation_hash, key_version, issued_at, not_before, expires_at, payload_hash)
   VALUES ((claims->>'jti')::uuid, claims->>'sub', claims->>'sidHash',
@@ -182,8 +196,43 @@ BEGIN
     WHERE jti = p_jti AND consumed_at IS NULL AND expires_at > clock_timestamp();
   IF NOT FOUND THEN RAISE EXCEPTION 'GRANT_CONSUME_DENIED'; END IF;
 END $$;
+
+-- Admission into the canonical financial lock order. Domain checks and effects
+-- will use the returned subject in the future trusted RPC.
+CREATE FUNCTION crm_finance_guard.authorize_grant(p_payload text, p_mac text, p_operation text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE claims jsonb;
+BEGIN
+  claims := crm_finance_guard.lock_grant(p_payload, p_mac, p_operation);
+  PERFORM pg_advisory_xact_lock(hashtext('crm-user-administration'));
+  PERFORM 1 FROM public."User"
+    WHERE id = claims->>'sub' AND "isActive" AND "deletedAt" IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'GRANT_ACTOR_DENIED'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."UserRole" ur JOIN public."Role" r ON r.id = ur."roleId"
+    WHERE ur."userId" = claims->>'sub' AND r.code IN ('admin', 'director', 'accountant')) THEN
+    RAISE EXCEPTION 'GRANT_ACTOR_DENIED';
+  END IF;
+  PERFORM 1 FROM public."RefreshToken"
+    WHERE "userId" = claims->>'sub' AND token = claims->>'sidHash'
+      AND "revokedAt" IS NULL AND "expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'GRANT_SESSION_DENIED'; END IF;
+  PERFORM pg_advisory_xact_lock_shared(19261216, 45);
+  PERFORM crm_finance_guard.verify_payload(p_payload, p_mac);
+  IF NOT EXISTS (SELECT 1 FROM public."RefreshToken" WHERE "userId" = claims->>'sub'
+    AND token = claims->>'sidHash' AND "revokedAt" IS NULL
+    AND "expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')) THEN
+    RAISE EXCEPTION 'GRANT_SESSION_DENIED';
+  END IF;
+  RETURN claims;
+END $$;
 ALTER FUNCTION crm_finance_guard.register_grant(text, text) OWNER TO crm_payment_receipt_guard;
 ALTER FUNCTION crm_finance_guard.lock_grant(text, text, text) OWNER TO crm_payment_receipt_guard;
 ALTER FUNCTION crm_finance_guard.consume_grant(uuid) OWNER TO crm_payment_receipt_guard;
+ALTER FUNCTION crm_finance_guard.authorize_grant(text, text, text) OWNER TO crm_payment_receipt_guard;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA crm_finance_guard FROM PUBLIC, crm_finance_runtime;
+GRANT USAGE ON SCHEMA crm_finance_guard TO crm_finance_auth_broker;
+GRANT EXECUTE ON FUNCTION crm_finance_guard.register_grant(text, text) TO crm_finance_auth_broker;
 COMMIT;

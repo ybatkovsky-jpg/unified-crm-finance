@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { createTrustedSessionAuthority } from '@/server/finance-auth-broker/session-authority'
 import { issueReceiptGrant } from '@/server/finance-auth-broker/issue-grant'
-import type { ReceiptOperation } from '@/lib/finance/receipt-grant-contract'
+import { canonicalReceiptOperation, type ReceiptOperation } from '@/lib/finance/receipt-grant-contract'
 
 const database = new URL(process.env.DATABASE_URL ?? '')
 assert(['127.0.0.1', 'localhost'].includes(database.hostname) &&
@@ -42,11 +42,15 @@ async function main() {
   } })
   await root.project.create({ data: { id: projectId, name: 'Broker fixture', externalNumber: projectId, managerId: userId, updatedAt: now } })
 
-  // Random temporary role has read-only access to the minimal authority tables.
-  await root.$executeRawUnsafe(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD '${password}'`)
+  // Temporary broker login inherits only registration and authority-table reads.
+  await root.$executeRawUnsafe(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT PASSWORD '${password}'`)
   roleCreated = true
   await root.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO "${role}"`)
   await root.$executeRawUnsafe(`GRANT SELECT ON "RefreshToken", "User", "UserRole", "Role", "Project" TO "${role}"`)
+  await root.$executeRawUnsafe(`GRANT crm_finance_auth_broker TO "${role}"`)
+  await root.$executeRaw`INSERT INTO crm_finance_guard.auth_keyver
+    (version, material, status, valid_from, valid_until)
+    VALUES ('test-v1', ${financeKey}, 'ACTIVE', to_timestamp(${epoch - 1}::bigint), to_timestamp(${epoch + 60}::bigint))`
   const brokerUrl = new URL(database)
   brokerUrl.username = role; brokerUrl.password = password
   broker = new PrismaClient({ datasourceUrl: brokerUrl.toString() })
@@ -86,23 +90,40 @@ async function main() {
   const workerBytes = Buffer.from(workerGrant.payload, 'base64url')
   assert.equal(JSON.parse(workerBytes.toString()).sub, userId)
   assert.equal(workerGrant.mac, createHmac('sha256', financeKey).update(workerBytes).digest('base64url'))
+  const workerJti = JSON.parse(workerBytes.toString()).jti
+  const registered = await root.$queryRaw<{ count: bigint }[]>`SELECT count(*) FROM crm_finance_guard.operation_grant WHERE jti = ${workerJti}::uuid`
+  assert.equal(registered[0].count, 1n, 'registration committed before worker returned')
+  await assert.rejects(broker.$queryRawUnsafe('SELECT material FROM crm_finance_guard.auth_keyver'))
+  await assert.rejects(broker.$queryRawUnsafe('SELECT * FROM crm_finance_guard.operation_grant'))
+  await assert.rejects(broker.$queryRaw`SELECT crm_finance_guard.verify_payload(${workerGrant.payload}, ${workerGrant.mac})`)
+  const authorize = () => root.$transaction(async tx => {
+    await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+    return tx.$queryRaw<{ claims: { sub: string } }[]>
+      `SELECT crm_finance_guard.authorize_grant(${workerGrant.payload}, ${workerGrant.mac}, ${canonicalReceiptOperation(operation)}) AS claims`
+  })
+  assert.equal((await authorize())[0].claims.sub, userId)
   await assert.rejects(issueReceiptGrant(authority, await token(randomBytes(32), userId, sessionId), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, await token(trustedSessionKey, userId, randomUUID()), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, { ...operation, projectId: randomUUID() }, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(broker.refreshToken.update({ where: { id: sessionId }, data: { revokedAt: now } }))
   await assert.rejects(broker.userRole.deleteMany({ where: { userId } }))
+  await root.userRole.deleteMany({ where: { userId } })
+  await assert.rejects(authorize(), /GRANT_ACTOR_DENIED/)
+  await root.userRole.create({ data: { userId, roleId: userRole.id } })
   await root.refreshToken.update({ where: { id: sessionId }, data: { revokedAt: now } })
+  await assert.rejects(authorize(), /GRANT_SESSION_DENIED/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, operation, clock), /GRANT_FORBIDDEN/)
   const revokedWorker = executeWorker(trustedToken)
   assert.equal(revokedWorker.status, 1)
   assert.deepEqual(JSON.parse(revokedWorker.stdout), { error: 'GRANT_DENIED' })
-  console.log('SEC01-B separate broker process verifies active session; revoked session denied PASS')
+  console.log('SEC01-B/C separate broker registers grant; guard fresh role and session denial PASS')
   console.log('SEC01-B broker grant: real read-only session verification, role from DB, forgery, missing session, scope and revocation PASS')
 }
 
 main().catch(error => {
   // Never emit tokens, keys, connection strings or provider error messages.
-  console.error('SEC01-B broker verification failed:', error instanceof Error ? error.name : 'unknown')
+  const reason = error instanceof Error ? error.message.match(/GRANT_[A-Z_]+|permission denied for (?:table|schema|function) [A-Za-z_]+|could not serialize access/)?.[0] : undefined
+  console.error('SEC01-B broker verification failed:', error instanceof Error ? error.name : 'unknown', reason ?? '')
   process.exitCode = 1
 }).finally(async () => {
   await broker?.$disconnect()

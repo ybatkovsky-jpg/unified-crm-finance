@@ -17,6 +17,7 @@ export interface TrustedGrantAuthority {
   authenticateSession(token: string): Promise<(SessionUser & { expiresAtSeconds: number }) | null>
   activeSigningKey(): Promise<GrantSigningKey | null>
   isProjectAuthorized(actor: SessionUser, projectId: string): Promise<boolean>
+  registerGrant(grant: ReceiptOperationGrant): Promise<void>
 }
 
 export const RECEIPT_GRANT_TTL_SECONDS = 30
@@ -54,8 +55,10 @@ export async function issueReceiptGrant(
     keyVersion: key.version,
   }
   const bytes = Buffer.from(JSON.stringify(payload), 'utf8')
-  return {
+  const grant = {
     payload: bytes.toString('base64url'),
     mac: createHmac('sha256', key.material).update(bytes).digest('base64url'),
   }
+  await authority.registerGrant(grant)
+  return grant
 }

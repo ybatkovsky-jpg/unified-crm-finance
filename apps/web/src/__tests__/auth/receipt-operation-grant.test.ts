@@ -18,6 +18,7 @@ function fixture() {
     authenticateSession: vi.fn(async () => ({ ...actor, roleCodes: [...actor.roleCodes], expiresAtSeconds: now + 60 })),
     isProjectAuthorized: vi.fn(async () => true),
     activeSigningKey: vi.fn(async () => key),
+    registerGrant: vi.fn(async () => {}),
   }
   return { key, authority }
 }
@@ -38,6 +39,8 @@ describe('isolated receipt grant contract', () => {
     expect(a.mac).toBe(createHmac('sha256', key.material).update(bytes).digest('base64url'))
     expect(JSON.parse(Buffer.from(b.payload, 'base64url').toString('utf8')).jti).not.toBe(payload.jti)
     expect(bytes.toString()).not.toContain(token)
+    expect(authority.registerGrant).toHaveBeenNthCalledWith(1, a)
+    expect(authority.registerGrant).toHaveBeenNthCalledWith(2, b)
     expect(authority.isProjectAuthorized).toHaveBeenCalledWith(expect.objectContaining({ id: 'accountant' }), 'project-1')
     const forged = Buffer.from(JSON.stringify({ ...payload, sub: 'director' }))
     expect(createHmac('sha256', key.material).update(forged).digest('base64url')).not.toBe(a.mac)
@@ -86,5 +89,7 @@ describe('isolated receipt grant contract', () => {
     key.validUntil = now + 5
     const result = await issueReceiptGrant(authority, 'token', receipt, () => now * 1000)
     expect(JSON.parse(Buffer.from(result.payload, 'base64url').toString()).exp).toBe(now + 5)
+    vi.mocked(authority.registerGrant).mockRejectedValueOnce(new Error('GRANT_REGISTRATION_DENIED'))
+    await expect(issueReceiptGrant(authority, 'token', receipt, () => now * 1000)).rejects.toThrow('GRANT_REGISTRATION_DENIED')
   })
 })
