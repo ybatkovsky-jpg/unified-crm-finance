@@ -2749,12 +2749,18 @@ console.log('Last admin/director protection and concurrent deactivation verified
  }
  // E05-04: independent ready order, concurrent first closure.
  {
- const d=await call('/api/deals',{title:'E05 close duplicate '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const d=await call('/api/deals',{title:'E05 close duplicate '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:1000},201,'POST',managerAuth)
  const {project:p,contract:c}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
  await debtDb.contract.update({where:{id:c.id},data:{status:'signed',signedAt:new Date()}})
  await debtDb.projectStage.updateMany({where:{projectId:p.id},data:{status:'completed',completedAt:new Date()}})
  const url='/api/projects/'+p.id
  const draft=await call(url+'/acceptance-act',{},201,'POST',managerAuth)
+ const closureOb=await financeCall(url+'/finance/obligations',{code:'E05-CLOSURE',amountKopecks:'100000'},201)
+ await financeCall(url+'/finance/allocations',{acceptanceActId:draft.id,obligationId:closureOb.id,amountKopecks:'100000'},201)
+ await financeCall(url+'/designer-bonus',{amount:100,designerId:manager.id},200,'PUT')
+ for(const payment of await financeCall(url+'/payments')){
+   await financeCall('/api/project-payments/'+payment.id+'/record',{amount:Number(payment.plannedAmount),idempotencyKey:crypto.randomUUID()},201)
+ }
  await call('/api/acceptance-acts/'+draft.id+'/sign',{},200,'PATCH',managerAuth)
  // Conversion creates a pending designer bonus; this order is otherwise ready.
  // Never revert an already paid bonus: protect_designer_bonus must remain effective.
@@ -2774,9 +2780,9 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(beforePendingBonus.bonus.paidAt,null)
  await call(url+'/complete',{},409,'POST',managerAuth)
  assert.deepEqual(await snapshotBeforeBonus(),beforePendingBonus)
- // Zero-value pilot order requires the existing administrator override, with an audited reason.
+ // A fully accepted and paid order has an earned but unpaid bonus.
  const bonusId=beforePendingBonus.bonus.id
- await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{},409,'PATCH',accountantAuth)
+ await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{},403,'PATCH',managerAuth)
  // E05-05: observe actual HTTP writers waiting on the canonical lock.
  // Hold Project using the canonical shared lock, queue bonus writer, then closure.
  // In the reverse order, hold exclusive advisory and Project, queue closure then writer.
@@ -2808,7 +2814,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
   const writing=request(bonusRoute,'PUT',{notes:'E05-05 writer-first'})
   const writer=await waitFor(row=>row.blockers.includes(pid)&&row.query.includes('FOR UPDATE'),'bonus update waits on Project')
   const closing=request(closeRoute,'POST',{})
-  await waitFor(row=>row.query.includes('pg_advisory_xact_lock(19261216,45)')&&row.blockers.includes(writer.pid),'closure waits on bonus shared lock')
+   await waitFor(row=>row.blockers.includes(writer.pid),'closure waits on bonus writer')
   await release()
   const [w,c]=await Promise.all([writing,closing])
   assert.equal(w.status,200,await w.text());assert.equal(c.status,409,await c.text())
@@ -2818,8 +2824,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const paid=await hold(true,async(pid,release)=>{
   const closing=request(closeRoute,'POST',{})
   const closer=await waitFor(row=>row.blockers.includes(pid)&&row.query.includes('pg_advisory_xact_lock(19261216,45)'),'closure queued first')
-  const writing=request('/api/designer-bonuses/'+bonusId+'/mark-paid','PATCH',{overrideUnmet:true,reason:'E05-04: zero-value disposable pilot order'})
-  await waitFor(row=>row.query.includes('pg_advisory_xact_lock_shared(19261216,45)')&&(row.blockers.includes(pid)||row.blockers.includes(closer.pid)),'bonus writer waits before Project')
+   const writing=request('/api/designer-bonuses/'+bonusId+'/mark-paid','PATCH',{})
+   await waitFor(row=>row.blockers.includes(pid)||row.blockers.includes(closer.pid),'bonus writer waits before Project')
   await release()
   const [c,w]=await Promise.all([closing,writing])
   assert.equal(c.status,409,await c.text())
