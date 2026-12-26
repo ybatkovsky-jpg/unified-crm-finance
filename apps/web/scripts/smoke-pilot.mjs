@@ -1354,8 +1354,13 @@ try {
  const liveMonth=new Date().toISOString().slice(0,7)
  const deliveryPart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId,rowNumber:2,name:'E02-05 новая поставка '+stamp,quantity:1,price:0.5,updatedAt:new Date()}})
  const deliveryInvoice=await debtDb.invoice.create({data:{id:crypto.randomUUID(),number:'E02-05-delivery-'+stamp,projectId:dp,supplierId:bankSupplierId,totalAmount:0.5,status:'received',receivedAt:new Date(openDate),updatedAt:new Date(),InvoiceItem:{create:{id:crypto.randomUUID(),bomItemId:deliveryPart.id,name:deliveryPart.name,quantity:1,price:0.5,totalPrice:0.5,isMatch:true}}}})
- const liveDelivery=await call('/api/deliveries',{projectId:dp,supplierId:bankSupplierId,invoiceId:deliveryInvoice.id,cost:0.5},201)
- const liveInstall=await call(ep+'/installations',{cost:0.5},201)
+ const liveAct=await call(ep+'/acceptance-act',{},201)
+ const liveObligation=await financeCall(ep+'/finance/obligations',{code:'E02-05-LIVE',amountKopecks:'1001'},201)
+ const liveAllocation=await financeCall(ep+'/finance/allocations',{
+   acceptanceActId:liveAct.id,obligationId:liveObligation.id,amountKopecks:'1001',
+ },201)
+ const liveDelivery=await call('/api/deliveries',{projectId:dp,supplierId:bankSupplierId,invoiceId:deliveryInvoice.id,cost:0.5,costAllocationId:liveAllocation.id},201)
+ const liveInstall=await call(ep+'/installations',{cost:0.5,costAllocationId:liveAllocation.id},201)
  // Seed an already-started operation in the isolated fixture; original E01 pilot tests actual kickoff/contract/prepayment gates.
  await debtDb.installation.update({where:{id:liveInstall.id},data:{status:'started',actualStartDate:new Date(),updatedAt:new Date()}})
  const liveBonus=await financeCall('/api/projects/'+overlapProject.id+'/designer-bonus',{amount:0.1,designerId:manager.id},200,'PUT')
@@ -1370,7 +1375,7 @@ try {
  assert.equal(await debtDb.warehouseItem.count({where:{name:deliveryPart.name}}),0)
  periodError(await call('/api/installations/'+liveInstall.id+'/status',{status:'completed'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.installation.findUnique({where:{id:liveInstall.id}})).status,'started')
- periodError(await call('/api/designer-bonuses/'+liveBonus.id+'/mark-paid',{overrideUnmet:true,reason:'Тест закрытия'},409,'PATCH'),liveMonth)
+ assert.match((await call('/api/designer-bonuses/'+liveBonus.id+'/mark-paid',{overrideUnmet:true,reason:'Тест закрытия'},409,'PATCH')).message,/полное исполнение договора не подтверждено/)
  assert.equal((await debtDb.designerBonus.findUnique({where:{id:liveBonus.id}})).status,'pending')
  await reopenPeriod(livePeriod)
  const completedDelivery=await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},200,'PATCH')
