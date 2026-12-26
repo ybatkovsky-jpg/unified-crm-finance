@@ -1883,17 +1883,26 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const part=async(name,article)=>debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:receiptBom.id,rowNumber:++rowNumber,name,article,quantity:10,unit:'шт',price:25,updatedAt:new Date()}})
  const line=async(p,quantity)=>debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:pr.id,bomItemId:p.id,quantity,price:20,availableQty:1}})
  const url=i=>'/api/purchase-requests/items/'+i.id+'/receive'
- const receive=(i,status=200,headers=managerAuth)=>call(url(i),{},status,'PATCH',headers)
+ const receiptPayload=i=>({quantityMicros:String(Math.round((i.quantity??1)*1e6)),valueKopecks:String(Math.round((i.quantity??1)*2000))})
+ const receive=(i,status=200,headers=managerAuth)=>call(url(i),receiptPayload(i),status,'PATCH',{...headers,'Idempotency-Key':crypto.randomUUID()})
  const race=async items=>Promise.all(items.map(async i=>{
-   const res=await fetch(new URL(url(i),base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:'{}'})
+   const res=await fetch(new URL(url(i),base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(receiptPayload(i))})
    return {status:res.status,body:await res.json()}
  }))
- const movement=i=>debtDb.warehouseTransaction.findUnique({where:{purchaseRequestItemId:i.id}})
+ const movement=async i=>{
+   const rows=await debtDb.warehouseTransaction.findMany({where:{purchaseRequestItemId:i.id}})
+   assert.ok(rows.length<=1,'Full receipt must not duplicate stock movements')
+   return rows[0]??null
+ }
  const state=i=>debtDb.purchaseRequestItem.findUnique({where:{id:i.id}})
  const stockFor=p=>debtDb.warehouseItem.findMany({where:{OR:[{name:p.name},{article:p.article}]}})
  const p1=await part('E04 same receipt '+stamp,'E04-a-'+stamp)
  const i1=await line(p1,2.5)
- const existing=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name:p1.name,article:p1.article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
+ const initialPart=await part(p1.name,p1.article)
+ const initialLine=await line(initialPart,10)
+ await receive(initialLine)
+ const initialStock=(await stockFor(p1))[0]
+ const existing=await debtDb.warehouseItem.update({where:{id:initialStock.id},data:{reservedQty:3,availableQty:7}})
  // SEC-02: both users have procurement access, but neither owns this project.
   // Compare actual and absent IDs, preserving the denied mutation assertions.
   assert.equal(receiptProject.managerId,manager.id)
