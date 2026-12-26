@@ -189,7 +189,9 @@ export class FinanceCreditRepository {
     }
     const requestHash = createHash('sha256').update(JSON.stringify(planForHash)).digest('hex')
     const commandKey = creditRefundKopecks > 0 ? `client-refund:${creditId}:${input.idempotencyKey}` : `client-refund-advance:${projectId}:${input.idempotencyKey}`
-    return prisma.$transaction(async extended => {
+    let entered = false
+    const attempt = () => prisma.$transaction(async extended => {
+      entered = true
       const tx = extended as any
       const fresh = await lockFreshActorForUpdate(tx, actorId)
       if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.')
@@ -283,6 +285,13 @@ export class FinanceCreditRepository {
         amountKopecks: amountKopecks.toString(), creditRemainingKopecks: creditRemaining !== null ? creditRemaining.toString() : null,
         approvalId: input.approvalId,
       }
+    })
+    return attempt().catch((error: unknown) => {
+      // Pool admission timeout: the transaction callback never executed.
+      // A single retry keeps the original approval, request hash and key.
+      if (entered || !(error instanceof Error) || !('code' in error) ||
+          error.code !== 'P2028' || !/unable to start a transaction/i.test(error.message)) throw error
+      return attempt()
     })
   }
 }
