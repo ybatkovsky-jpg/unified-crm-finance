@@ -595,10 +595,15 @@ await supplyCall('/api/cashflow-payments/'+orgCalendar.id,undefined,404)
 await call('/api/cashflow-payments/'+orgCalendar.id,undefined,200,'DELETE')
 console.log('Approval integrity: real concurrent requests, invoice amount, role and repeat creation verified.')
 
-const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
+const act=await call(prefix+'/acceptance-act',{},201)
+const pilotObligation=await financeCall(prefix+'/finance/obligations',{code:'PILOT-ORDER',amountKopecks:'10000000'},201)
+const pilotAllocation=await financeCall(prefix+'/finance/allocations',{
+ acceptanceActId:act.id,obligationId:pilotObligation.id,amountKopecks:'10000000',
+},201)
+const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000,costAllocationId:pilotAllocation.id},201)
 await financeCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},404,'PATCH')
 await supplyCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
-const job=await call(prefix+'/installations',{cost:5000},201)
+const job=await call(prefix+'/installations',{cost:5000,costAllocationId:pilotAllocation.id},201)
 const jobUrl='/api/installations/'+job.id+'/status'
 await call(jobUrl,{status:'started'},409,'PATCH')
 const earlyJob = await call(prefix+'/installations',{cost:0},201)
@@ -656,9 +661,12 @@ await supplyCall('/api/finance/statements/'+imported.id+'/match', {}, 403)
 await financeCall(payUrl, { amount: 25000.01 }, 400)
 await financeCall(payUrl, { amount: 10000 }, 400)
 const partialKey = crypto.randomUUID()
-await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
+const partialPayment=await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
 assert.equal(Number((await financeCall(calendarUrl)).amount),15000)
-await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey }, 409)
+const partialReplay=await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
+assert.equal(partialReplay.replay,true)
+assert.equal(partialReplay.transaction.id,partialPayment.transaction.id)
+await financeCall(payUrl, { amount: 10001, idempotencyKey: partialKey }, 409)
 const payResponses = await Promise.all(Array.from({ length: 2 }, async () => {
  const response = await fetch(new URL(payUrl, base), { method: 'POST', headers: { ...accountantAuth, 'content-type': 'application/json' }, body: '{}' })
  return { status: response.status, body: await response.json() }
@@ -675,12 +683,21 @@ console.log('Payment integrity: roles, approval, partial replay, overpayment and
 await call(jobUrl,{status:'started'},200,'PATCH')
 await call(jobUrl,{status:'completed'},200,'PATCH')
 await call(earlyJobUrl,{status:'completed'},200,'PATCH')
-const act=await call(prefix+'/acceptance-act',{},201)
 const signed=await call('/api/acceptance-acts/'+act.id+'/sign',{signedById:'forged'},200,'PATCH')
 assert.notEqual(signed.signedById,'forged')
 const bonus=await call(prefix+'/designer-bonus')
 const bonusPaidUrl='/api/designer-bonuses/'+bonus.id+'/mark-paid'
 await call(bonusPaidUrl,{},403,'PATCH',managerAuth)
+{
+ const url=new URL(process.env.DATABASE_URL)
+ assert.ok(['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname==='/crm_smoke'&&base.port==='3026')
+ const {PrismaClient}=await import('@prisma/client')
+ const setup=new PrismaClient()
+ try{
+  const category=await setup.category.create({data:{id:crypto.randomUUID(),type:'expense',name:'Выплаты исполнителям '+stamp,updatedAt:new Date()}})
+  await setup.setting.create({data:{id:crypto.randomUUID(),key:'finance.performerPayoutCategoryId',value:category.id}})
+ }finally{await setup.$disconnect()}
+}
 const bonusPaidResults=await Promise.all([financeCall(bonusPaidUrl,{},200,'PATCH'),financeCall(bonusPaidUrl,{},200,'PATCH')])
 assert.equal(bonusPaidResults[0].status,'paid')
 assert.equal(bonusPaidResults[0].paidAt,bonusPaidResults[1].paidAt)
@@ -868,7 +885,8 @@ assert.equal(closed.deal.stageId,stages.find(s=>s.isWonStage).id)
 
 const summary=await financeCall(prefix+'/finances')
 assert.equal(summary.received,100000)
-assert.equal(summary.spent,55000)
+assert.equal(summary.spent,65000)
+assert.equal(summary.operations.filter(row=>row.source==='performer_payout').length,1)
 assert.equal(summary.result.expense,75000)
 assert.equal(summary.result.profit,25000)
 assert.equal(summary.result.margin,25)
