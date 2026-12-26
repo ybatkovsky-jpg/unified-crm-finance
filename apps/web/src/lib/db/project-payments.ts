@@ -186,7 +186,10 @@ export class ProjectPaymentRepository {
     const hashDate=input.transactionDate?date.toISOString():'SERVER_NOW';
     const requestHash=`client-receipt:${id}:${amount}:${input.paymentMethod??null}:${hashDate}:${input.description??''}`;
     let replay=false;
-    const updated=await prisma.$transaction(async extended=>{
+    // A long wait on U0/F3 can exhaust Prisma's transaction budget. Allow one
+    // fresh transaction only while the first attempt was still read-only.
+    let writeStarted=false;
+    const attempt=()=>prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       const fresh=await lockFreshActorForUpdate(tx,actorId);
       if(!fresh||!canRecordFinance(fresh))throw new FinanceForbiddenError('Недостаточно финансовых полномочий.');
@@ -210,6 +213,7 @@ export class ProjectPaymentRepository {
       }
       const preview=await tx.projectPayment.findUnique({where:{id},select:{projectId:true}});
       if(!preview)throw new NotFoundError('Этап оплаты не найден.');
+      writeStarted=true;
       await tx.financialCommand.create({data:{idempotencyKey:commandKey,commandType:'CLIENT_RECEIPT',actorId:fresh.id,scopeKind:'PROJECT',scopeId:preview.projectId,projectId:preview.projectId,requestHash}});
       const projectRows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Project" WHERE id=${preview.projectId} AND "deletedAt" IS NULL FOR UPDATE`;
       if(!projectRows.length)throw new NotFoundError('Проект не найден.');
@@ -244,6 +248,12 @@ export class ProjectPaymentRepository {
       await qualifyDesignerBonusInTx(tx,stage.projectId,fresh.id,now);
       await enqueueDesignerBonusReconcile(tx,{projectId:stage.projectId,actorId:fresh.id,eventKey:`project-payment:${transaction.id}`,qualifiedAt:now});
       return updated;
+    });
+    const updated=await attempt().catch((error: unknown)=>{
+      if(writeStarted || replay || input.idempotencyKey===undefined ||
+        !(error instanceof Error) || !('code' in error) || error.code!=='P2028' ||
+        !/expired|timeout/i.test(error.message))throw error;
+      return attempt();
     });
     if(!replay)await processPendingFinanceOutboxAfterCommit();
     return updated;
