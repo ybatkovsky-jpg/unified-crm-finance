@@ -1,0 +1,18 @@
+﻿Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "fin_dl_test_final_upgrade", schema "public" at "127.0.0.1:56611"
+
+128 migrations found in prisma/migrations
+
+Applying migration `20261226200000_finance_guard_least_privilege`
+Applying migration `20261226210000_finance_guard_consume_key_recheck`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261226200000_finance_guard_least_privilege/
+    └─ migration.sql
+  └─ 20261226210000_finance_guard_consume_key_recheck/
+    └─ migration.sql
+      
+All migrations have been successfully applied.

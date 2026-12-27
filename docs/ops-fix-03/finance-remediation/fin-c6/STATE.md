@@ -1,5 +1,18 @@
 # FIN-C.6 / GLOBAL — STATE
 
+## 2026-12-27 — C6-SEC-02A candidate for independent review
+
+- **Product:** `wip/fin-sec01-broker` at `7c51726e6f429db4cecf1f9f18365589410279f1` (pushed; 128 migrations). Base for this package: `f4db8042…` (126 migrations). `main` = `0d9393e8…`, not changed; no merge/deploy/production.
+- **Vera verdict 2026-12-27:** C6-SEC-01 Implementation — **FAIL / acceptance incomplete** (trusted mechanisms work, but T01–T26, protected approval/user administration, OS/secret-store isolation and full integrated regression open); **C6-SEC-02A — GO** on isolated test bench. Her P0 SEC-R01 was broad `crm_payment_receipt_guard` SELECT on auth tables including `User.passwordHash`.
+- **Lev SEC02-A implementation `7c51726e`:** migration 127 restrict three guard roles, auth broker and trusted issuer to allowlisted tables/columns; revoke PUBLIC/runtime EXECUTE on guard triggers; guard default EXECUTE owner-only; schema CREATE denied. Migration 128 is forward key-state recheck in `consume_grant()` after JWT-row lock wait; published 119 not modified. Exact matrix and test instructions: `C6-SEC-02A-PRIVILEGE-MATRIX.md`, raw logs `sec02a-review/`.
+- **Local verification at `7c51726e`:** fresh 0→128 migrate PASS; 126→128 upgrade PASS; `fin-sec02-guard-privileges-db-verify.ts` PASS fresh and upgraded (exact allowlists + negative SQL + real runtime session cannot SET ROLE); keyring PASS upgraded; broker cutover PASS fresh; trusted session PASS fresh; B3 WIP, C55 client refund, C55 supplier refund PASS; tsc exit 0; Vitest 1763 passed / 10 skipped. CI `CRM container` run `52061125455` SUCCESS.
+- **State:** SEC02-A IMPLEMENTED + locally PostgreSQL VERIFIED; awaiting Vera independent review/acceptance. Independent C6-SEC-01 acceptance is still open; do not report package as accepted. Next after verdict: SEC02-B, then SEC01 Final/SEC03/SEC-102-02B/C6-PERF-02. Runtime's pre-existing table SELECT on RefreshToken metadata remains a documented SEC02-B residual.
+- **Preserved unrelated WIP:** local stash `stash@{0}` (on `wip/fin-sec01-broker`) contains prior uncommitted supplier-advance replay snapshot + two `deletedAt` reverse filters + supplier-refund verifier change; not part of `7c51726e`.
+
+---
+
+## Historical state (earlier 2026-12-25/26 entries; superseded where contradictory)
+
 - **Дата:** 2026-12-25, Vladivostok.
 - **Product:** `9dfb5768be6f03128330845a1db2f4939b85b876`
 - **Final Runtime:** `a53cd9fe5ed94126a8414be5bce8bb187ebfc2b0` (tests-only)
