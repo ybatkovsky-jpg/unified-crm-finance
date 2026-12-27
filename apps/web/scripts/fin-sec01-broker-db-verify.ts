@@ -10,6 +10,9 @@ import { issueReceiptGrant } from '@/server/finance-auth-broker/issue-grant'
 import { canonicalReceiptOperation, type ReceiptOperation } from '@/lib/finance/receipt-grant-contract'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { bankExternalId } from '@/lib/finance/bank-identity'
+import { requestClientRefundApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
+import { financeCredits } from '@/lib/db/finance-credits'
+import { disconnectPrisma } from '@/lib/db/prisma'
 
 const database = new URL(process.env.DATABASE_URL ?? '')
 assert(['127.0.0.1', 'localhost'].includes(database.hostname) &&
@@ -29,7 +32,7 @@ let roleCreated = false
 async function token(key: Uint8Array, sub: string, jti: string) {
   return new SignJWT({ roleCodes: ['admin'] }).setProtectedHeader({ alg: 'HS256' })
     .setSubject(sub).setJti(jti).setIssuer(issuer).setAudience(audience)
-    .setIssuedAt(epoch).setExpirationTime(epoch + 60).sign(key)
+    .setIssuedAt(epoch).setExpirationTime(epoch + 180).sign(key)
 }
 
 async function main() {
@@ -40,12 +43,15 @@ async function main() {
   await root.userRole.create({ data: { userId, roleId: userRole.id } })
   await root.refreshToken.create({ data: {
     id: sessionId, userId, token: createHash('sha256').update(trustedToken).digest('hex'),
-    expiresAt: new Date((epoch + 60) * 1000),
+    expiresAt: new Date((epoch + 180) * 1000),
   } })
-  await root.project.create({ data: { id: projectId, name: 'Broker fixture', externalNumber: projectId, managerId: userId, updatedAt: now } })
+  const contactId = randomUUID()
+  await root.contact.create({ data: { id: contactId, type: 'company', companyName: 'Refund client', bankName: 'Test bank',
+    bankAccount: '40702810000000000001', bankBik: '044525225', bankCorrAccount: '30101810400000000225', updatedAt: now } })
+  await root.project.create({ data: { id: projectId, contactId, name: 'Broker fixture', externalNumber: projectId, managerId: userId, updatedAt: now } })
   const categoryId = randomUUID()
   await root.category.create({ data: { id: categoryId, name: 'Receipt test', type: 'income', updatedAt: now } })
-  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage', 'full-stage', 'bank-stage'].map(id => ({
+  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage', 'full-stage', 'bank-stage', 'offset-stage'].map(id => ({
     id, projectId, paymentType: 'other', plannedPercent: 0.5, plannedAmount: 123.45, updatedAt: now,
   })) })
 
@@ -57,13 +63,13 @@ async function main() {
   await root.$executeRawUnsafe(`GRANT crm_finance_auth_broker TO "${role}"`)
   await root.$executeRaw`INSERT INTO crm_finance_guard.auth_keyver
     (version, material, status, valid_from, valid_until)
-    VALUES ('test-v1', ${financeKey}, 'ACTIVE', to_timestamp(${epoch - 1}::bigint), to_timestamp(${epoch + 60}::bigint))`
+    VALUES ('test-v1', ${financeKey}, 'ACTIVE', to_timestamp(${epoch - 1}::bigint), to_timestamp(${epoch + 180}::bigint))`
   const brokerUrl = new URL(database)
   brokerUrl.username = role; brokerUrl.password = password
   broker = new PrismaClient({ datasourceUrl: brokerUrl.toString() })
   const authority = createTrustedSessionAuthority({
     db: broker, sessionVerificationKey: trustedSessionKey, issuer, audience, clock,
-    activeSigningKey: async () => ({ version: 'test-v1', material: financeKey, status: 'ACTIVE', validFrom: epoch - 1, validUntil: epoch + 60 }),
+    activeSigningKey: async () => ({ version: 'test-v1', material: financeKey, status: 'ACTIVE', validFrom: epoch - 1, validUntil: epoch + 180 }),
   })
   const operation: ReceiptOperation = {
     endpoint: 'project-payment.record', projectId, commandKey: 'test-receipt',
@@ -83,7 +89,7 @@ async function main() {
   Object.assign(workerEnvironment, {
     FIN_BROKER_TEST: '1', FIN_BROKER_DATABASE_URL: brokerUrl.toString(),
     FIN_BROKER_HMAC_KEY: financeKey.toString('hex'), FIN_BROKER_SESSION_KEY: trustedSessionKey.toString('hex'),
-    FIN_BROKER_KEY_VERSION: 'test-v1', FIN_BROKER_KEY_VALID_FROM: String(epoch - 1), FIN_BROKER_KEY_VALID_UNTIL: String(epoch + 60),
+    FIN_BROKER_KEY_VERSION: 'test-v1', FIN_BROKER_KEY_VALID_FROM: String(epoch - 1), FIN_BROKER_KEY_VALID_UNTIL: String(epoch + 180),
   })
   const executeWorker = (sessionToken: string) => spawnSync(process.execPath, [
     join(process.cwd(), 'node_modules', 'tsx', 'dist', 'cli.mjs'), 'scripts/fin-sec01-broker-worker.ts',
@@ -237,6 +243,60 @@ async function main() {
     details: { ...bankOperation.details, bankTransactionId: copiedBank.id, amountKopecks: '15100' } }
   await assert.rejects(postBank(duplicate), /BANK_RECEIPT_DUPLICATE/)
   assert.equal((await root.bankTransaction.findUniqueOrThrow({ where: { id: copiedBank.id } })).matchingStatus, 'unmatched')
+  const director = await root.user.create({ data: { id: randomUUID(), email: 'director-fixture@invalid',
+    name: 'Test director', passwordHash: 'no-login', updatedAt: now } })
+  const directorRole = await root.role.create({ data: { id: randomUUID(), code: 'director', name: 'Director', updatedAt: now } })
+  await root.userRole.create({ data: { userId: director.id, roleId: directorRole.id } })
+  const approve = async (input: Parameters<typeof requestClientRefundApproval>[0]) => {
+    const request = await requestClientRefundApproval(input, userId)
+    await decideFinancialApproval(request.id, 'approved', director.id)
+    return request.id
+  }
+  const postRefund = async (op: ReceiptOperation, signed?: { payload: string; mac: string }) => {
+    const executionGrant = signed ?? await issueReceiptGrant(authority, trustedToken, op)
+    return root.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+      return (await tx.$queryRaw<{ result: { transactionId: string; replay: boolean; creditRemainingKopecks: string | null } }[]>
+        `SELECT crm_finance_guard.post_client_refund(${executionGrant.payload}, ${executionGrant.mac}, ${canonicalReceiptOperation(op)}) AS result`)[0].result
+    })
+  }
+  const v1Approval = await approve({ creditId: credit.id, amount: 10 })
+  const v1Operation: ReceiptOperation = {
+    endpoint: 'client-refund.credit', projectId, commandKey: 'client-refund:' + credit.id + ':' + randomUUID(),
+    details: { approvalId: v1Approval, creditId: credit.id, amountKopecks: '1000', description: null },
+  }
+  await assert.rejects(postRefund({ ...v1Operation, details: { ...v1Operation.details, amountKopecks: '1001' } }), /REFUND_APPROVAL_MISMATCH/)
+  const v1Grant = await issueReceiptGrant(authority, trustedToken, v1Operation)
+  const refundV1 = await postRefund(v1Operation, v1Grant)
+  assert.equal(refundV1.creditRemainingKopecks, '7655')
+  assert.equal((await root.approvalRequest.findUniqueOrThrow({ where: { id: v1Approval } })).status, 'consumed')
+  await assert.rejects(postRefund(v1Operation, v1Grant), /GRANT_ALREADY_CONSUMED/)
+  assert.deepEqual(await postRefund(v1Operation), { ...refundV1, replay: true })
+  await financeCredits.offsetClientCreditToStage(credit.id, { stageId: 'offset-stage', amount: 50, idempotencyKey: randomUUID() }, userId)
+  const v2Approval = await approve({ projectId, creditId: credit.id, amount: 50, creditRefund: 40,
+    releases: [{ stageId: 'offset-stage', amountKopecks: 1345 }], directRefunds: [{ stageId: 'bank-stage', amountKopecks: 1000 }] })
+  const v2Operation: ReceiptOperation = {
+    endpoint: 'client-refund.advance', projectId, commandKey: 'client-refund:' + credit.id + ':' + randomUUID(),
+    details: { approvalId: v2Approval, creditId: credit.id, amountKopecks: '5000', creditRefundKopecks: '4000',
+      releases: [{ stageId: 'offset-stage', amountKopecks: '1345' }], directRefunds: [{ stageId: 'bank-stage', amountKopecks: '1000' }], description: null },
+  }
+  const refundV2 = await postRefund(v2Operation)
+  assert.equal(refundV2.creditRemainingKopecks, '0')
+  assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'bank-stage' } })).receivedAmount), 113.45)
+  assert.deepEqual(await postRefund(v2Operation), { ...refundV2, replay: true })
+  const directApproval = await approve({ projectId, amount: 5, creditRefund: 0, directRefunds: [{ stageId: 'bank-stage', amountKopecks: 500 }] })
+  const directOperation: ReceiptOperation = {
+    endpoint: 'client-refund.advance', projectId, commandKey: 'client-refund-advance:' + projectId + ':' + randomUUID(),
+    details: { approvalId: directApproval, creditId: null, amountKopecks: '500', creditRefundKopecks: '0',
+      releases: [], directRefunds: [{ stageId: 'bank-stage', amountKopecks: '500' }], description: null },
+  }
+  await root.contact.update({ where: { id: contactId }, data: { bankAccount: '40702810000000000002' } })
+  await assert.rejects(postRefund(directOperation), /REFUND_APPROVAL_MISMATCH/)
+  assert.equal(await root.financialCommand.count({ where: { idempotencyKey: directOperation.commandKey } }), 0)
+  await root.contact.update({ where: { id: contactId }, data: { bankAccount: '40702810000000000001' } })
+  const directResult = await postRefund(directOperation)
+  assert.equal(directResult.creditRemainingKopecks, null)
+  assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'bank-stage' } })).receivedAmount), 108.45)
   await assert.rejects(issueReceiptGrant(authority, await token(randomBytes(32), userId, sessionId), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, await token(trustedSessionKey, userId, randomUUID()), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, { ...operation, projectId: randomUUID() }, clock), /GRANT_FORBIDDEN/)
@@ -251,7 +311,7 @@ async function main() {
   const revokedWorker = executeWorker(trustedToken)
   assert.equal(revokedWorker.status, 1)
   assert.deepEqual(JSON.parse(revokedWorker.stdout), { error: 'GRANT_DENIED' })
-  console.log('SEC01-B/C/D separate broker registers grant; live authority, receipt provenance, private manual and bank RPCs PASS')
+  console.log('SEC01-B/C/D separate broker registers grant; live authority, private manual/bank receipts and v1/v2 refunds PASS')
   console.log('SEC01-B broker grant: real read-only session verification, role from DB, forgery, missing session, scope and revocation PASS')
 }
 
@@ -270,4 +330,5 @@ main().catch(error => {
     await root.$executeRawUnsafe(`DROP ROLE "${role}"`)
   }
   await root.$disconnect()
+  await disconnectPrisma()
 })
