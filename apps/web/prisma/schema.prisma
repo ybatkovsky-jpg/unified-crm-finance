@@ -294,6 +294,7 @@ model Contact {
   Interaction     Interaction[]
   Project         Project[]
   Task            Task[]
+  ClaimCase       ClaimCase[]
 
   @@index([deletedAt])
   @@index([status])
@@ -1629,6 +1630,8 @@ model User {
   workshopWipOperationsApproved                     WorkshopWipOperation[] @relation("WorkshopWipOperationApprover")
   claimCasesResponsible                            ClaimCase[]           @relation("ClaimCase_Responsible")
   claimCasesCreated                                ClaimCase[]           @relation("ClaimCase_CreatedBy")
+  claimCasesApproved                               ClaimCase[]           @relation("ClaimCase_ApprovedBy")
+  claimCasesClosed                                 ClaimCase[]           @relation("ClaimCase_ClosedBy")
   claimEvents                                      ClaimEvent[]          @relation("ClaimEvent_Actor")
 
   @@index([deletedAt])
@@ -2641,6 +2644,7 @@ model ClaimCase {
   id                   String                 @id
   number               String                 @unique
   projectId            String
+  contactId            String?
   acceptanceActId      String?
   caseType             ClaimCaseType
   reasonCode           String
@@ -2657,12 +2661,16 @@ model ClaimCase {
   closedAt             DateTime?
   cancelReason         String?
   version              Int                    @default(1)
+  mutationTxid         BigInt?
   createdAt            DateTime               @default(now())
   updatedAt            DateTime
   Project              Project                @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  Contact              Contact?               @relation(fields: [contactId], references: [id], onDelete: Restrict)
   AcceptanceAct        AcceptanceAct?         @relation(fields: [acceptanceActId], references: [id], onDelete: Restrict)
   ResponsibleUser      User?                  @relation("ClaimCase_Responsible", fields: [responsibleUserId], references: [id], onDelete: Restrict)
   Creator              User                   @relation("ClaimCase_CreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  Approver             User?                  @relation("ClaimCase_ApprovedBy", fields: [approvedBy], references: [id], onDelete: Restrict)
+  Closer               User?                  @relation("ClaimCase_ClosedBy", fields: [closedBy], references: [id], onDelete: Restrict)
   Events               ClaimEvent[]
   Lines                ClaimLine[]
 
@@ -2675,6 +2683,7 @@ model ClaimCase {
 model ClaimEvent {
   id           String                  @id
   claimId      String
+  claimVersion Int?
   eventType    ClaimEventType
   fromStatus   ClaimOperationStatus?
   toStatus     ClaimOperationStatus?
@@ -2687,6 +2696,7 @@ model ClaimEvent {
 
   @@index([claimId, createdAt])
   @@index([actorId])
+  @@unique([claimId, claimVersion])
 }
 
 model ClaimLine {

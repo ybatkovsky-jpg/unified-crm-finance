@@ -33,6 +33,7 @@ describe('FIN-D.2A claim policy', () => {
     expect(canEditDraft(manager, { ...baseClaim, operationStatus: 'SUBMITTED' })).toBe(false)
     expect(canAssignResponsible(director, { createdBy: manager.id, operationStatus: 'APPROVED' })).toBe(true)
     expect(canAssignResponsible(manager, { createdBy: manager.id, operationStatus: 'RESOLVED' })).toBe(false)
+    expect(canEditDraft(accountant, { ...baseClaim, responsibleUserId: accountant.id })).toBe(false)
   })
   it('allows only legal workflow transitions with the responsible/supervisor authorities', () => {
     expect(CLAIM_TRANSITIONS.submit).toEqual({ from: 'DRAFT', to: 'SUBMITTED' })
@@ -44,6 +45,8 @@ describe('FIN-D.2A claim policy', () => {
     expect(canActClaim(actor('installer', 'installer'), { ...baseClaim, operationStatus: 'APPROVED' }, 'start')).toBe(true)
     expect(canActClaim(director, { ...baseClaim, operationStatus: 'RESOLVED' }, 'close')).toBe(true)
     expect(canActClaim(manager, { ...baseClaim, operationStatus: 'IN_PROGRESS' }, 'cancel')).toBe(false)
+    expect(canActClaim(accountant, { ...baseClaim, responsibleUserId: accountant.id, operationStatus: 'APPROVED' }, 'start')).toBe(false)
+    expect(canActClaim(director, { ...baseClaim, operationStatus: 'REJECTED' }, 'cancel')).toBe(false)
     for (const status of ['REJECTED', 'CLOSED', 'CANCELLED'] as const) expect(CLAIM_STATUS_READ_ONLY.has(status)).toBe(true)
   })
 })

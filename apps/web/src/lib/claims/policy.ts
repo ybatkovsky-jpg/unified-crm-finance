@@ -10,38 +10,44 @@ const CLAIM_VIEW_ALL = new Set(['admin', 'director', 'accountant', 'technologist
 const CLAIM_CREATORS = new Set(['admin', 'director', 'manager_designer', 'technologist', 'supply', 'installer', 'storekeeper'])
 const readable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED', 'IN_PROGRESS', 'RESOLVED'])
 const assignable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED', 'IN_PROGRESS'])
-const cancellable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'])
+const cancellable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED'])
 
 export function isClaimSupervisor(actor: Pick<SessionUser, 'roleCodes'>) {
   return actor.roleCodes.some(role => SUPERVISORS.has(role))
 }
+export function canViewAllClaims(actor: SessionUser) {
+  return actor.isActive && actor.roleCodes.some(role => CLAIM_VIEW_ALL.has(role))
+}
+function canOperateClaim(actor: SessionUser) {
+  return actor.isActive && actor.roleCodes.some(role => CLAIM_CREATORS.has(role))
+}
 
 export function canViewClaim(actor: SessionUser, project: ClaimAccessProject, isActiveMember: boolean) {
-  return actor.roleCodes.some(role => CLAIM_VIEW_ALL.has(role)) ||
-    project.managerId === actor.id || isActiveMember
+  return actor.isActive && (canViewAllClaims(actor) || project.managerId === actor.id || isActiveMember)
 }
 
 export function canCreateClaim(actor: SessionUser, project: ClaimAccessProject, isActiveMember: boolean) {
-  return actor.roleCodes.some(role => CLAIM_CREATORS.has(role)) && canViewClaim(actor, project, isActiveMember)
+  return canOperateClaim(actor) && canViewClaim(actor, project, isActiveMember)
 }
 
 export function canEditDraft(actor: SessionUser, claim: { createdBy: string; responsibleUserId: string | null; operationStatus: ClaimStatus }) {
-  return claim.operationStatus === 'DRAFT' &&
+  return canOperateClaim(actor) && claim.operationStatus === 'DRAFT' &&
     (isClaimSupervisor(actor) || claim.createdBy === actor.id || claim.responsibleUserId === actor.id)
 }
 
 export function canAssignResponsible(actor: SessionUser, claim: { createdBy: string; operationStatus: ClaimStatus }) {
-  return assignable.has(claim.operationStatus) && (isClaimSupervisor(actor) || claim.createdBy === actor.id)
+  return canOperateClaim(actor) && assignable.has(claim.operationStatus) && (isClaimSupervisor(actor) || claim.createdBy === actor.id)
 }
 
 /** Reviewer independence: only admin/director, and never the author of the claim. */
 export function canReviewClaim(actor: SessionUser, claim: { createdBy: string; operationStatus: ClaimStatus }) {
-  return claim.operationStatus === 'SUBMITTED' && isClaimSupervisor(actor) && claim.createdBy !== actor.id
+  return canOperateClaim(actor) && claim.operationStatus === 'SUBMITTED' && isClaimSupervisor(actor) && claim.createdBy !== actor.id
 }
 
 export function canActClaim(actor: SessionUser, claim: {
   createdBy: string; responsibleUserId: string | null; operationStatus: ClaimStatus; settlementStatus: string
 }, action: ClaimAction) {
+  if (!canOperateClaim(actor)) return false
   if (action === 'assign') return canAssignResponsible(actor, claim)
   if (action === 'approve' || action === 'reject') return canReviewClaim(actor, claim)
   if (action === 'submit') return claim.operationStatus === 'DRAFT' &&
