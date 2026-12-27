@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createTrustedSessionAuthority } from '@/server/finance-auth-broker/session-authority'
 import { issueReceiptGrant } from '@/server/finance-auth-broker/issue-grant'
 import { canonicalReceiptOperation, type ReceiptOperation } from '@/lib/finance/receipt-grant-contract'
+import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 
 const database = new URL(process.env.DATABASE_URL ?? '')
 assert(['127.0.0.1', 'localhost'].includes(database.hostname) &&
@@ -41,6 +42,11 @@ async function main() {
     expiresAt: new Date((epoch + 60) * 1000),
   } })
   await root.project.create({ data: { id: projectId, name: 'Broker fixture', externalNumber: projectId, managerId: userId, updatedAt: now } })
+  const categoryId = randomUUID()
+  await root.category.create({ data: { id: categoryId, name: 'Receipt test', type: 'income', updatedAt: now } })
+  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage'].map(id => ({
+    id, projectId, paymentType: 'other', plannedPercent: 0.5, plannedAmount: 123.45, updatedAt: now,
+  })) })
 
   // Temporary broker login inherits only registration and authority-table reads.
   await root.$executeRawUnsafe(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT PASSWORD '${password}'`)
@@ -102,6 +108,50 @@ async function main() {
       `SELECT crm_finance_guard.authorize_grant(${workerGrant.payload}, ${workerGrant.mac}, ${canonicalReceiptOperation(operation)}) AS claims`
   })
   assert.equal((await authorize())[0].claims.sub, userId)
+  // Root fixture materializes matching financial documents, then the private
+  // guard validates typed provenance. No runtime RPC is exposed in this phase.
+  const financialId = randomUUID(), cashId = randomUUID(), applicationId = randomUUID()
+  const period = vladivostokBusinessPeriod(now)
+  const postFixture = (amount: number, stageId: string, receivedAmount: number | null = 123.45) => root.$transaction(async tx => {
+    await tx.$queryRaw`SELECT crm_finance_guard.authorize_grant(${grant.payload}, ${grant.mac}, ${canonicalReceiptOperation(operation)})`
+    await tx.financialCommand.create({ data: {
+      idempotencyKey: operation.commandKey, commandType: 'CLIENT_RECEIPT', actorId: userId, scopeKind: 'PROJECT',
+      scopeId: projectId, projectId, requestHash: payload.operationHash,
+    } })
+    await tx.transaction.create({ data: {
+      id: financialId, projectId, categoryId, createdBy: userId, date: now, amount: 123.45, type: 'income',
+      status: 'confirmed', source: 'client_receipt', externalId: operation.commandKey, paymentMethod: 'bank', updatedAt: now,
+    } })
+    await tx.financeCashDocument.create({ data: {
+      id: cashId, transactionId: financialId, kind: 'CLIENT_RECEIPT', projectId, amountKopecks: 12345n,
+      currency: 'RUB', businessDate: period.businessDate, periodKey: period.periodKey, commandKey: operation.commandKey, createdBy: userId,
+    } })
+    await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+    await tx.$executeRaw`INSERT INTO crm_finance_guard.receipt_application
+      (id, transaction_id, cash_document_id, project_id, command_key, grant_jti, actor_id, amount_kopecks)
+      VALUES (${applicationId}::uuid, ${financialId}, ${cashId}, ${projectId}, ${operation.commandKey}, ${payload.jti}::uuid, ${userId}, 12345)`
+    await tx.$executeRaw`INSERT INTO crm_finance_guard.receipt_stage_allocation
+      (application_id, stage_id, amount_kopecks) VALUES (${applicationId}::uuid, ${stageId}, ${amount}::bigint)`
+    await tx.$executeRaw`SELECT crm_finance_guard.consume_grant(${payload.jti}::uuid)`
+    await tx.$executeRawUnsafe('RESET ROLE')
+    if (receivedAmount !== null) await tx.projectPayment.update({ where: { id: stageId }, data: { receivedAmount, transactionId: financialId, status: 'paid', receivedAt: now } })
+    await tx.financialCommand.update({ where: { idempotencyKey: operation.commandKey }, data: {
+      status: 'POSTED', completedAt: now, resultKind: 'CLIENT_RECEIPT', resultId: financialId,
+      resultJson: { transactionId: financialId, cashDocumentId: cashId, stageId, appliedKopecks: 12345, creditKopecks: 0, creditId: null },
+    } })
+  })
+  await assert.rejects(postFixture(12346, 'stage-fixture'), /RECEIPT_OVERALLOCATED/)
+  await assert.rejects(postFixture(12345, 'other-stage'), /RECEIPT_OPERATION_MISMATCH/)
+  await assert.rejects(postFixture(12345, 'stage-fixture', 123.44), /RECEIPT_STAGE_DELTA_MISMATCH/)
+  await assert.rejects(postFixture(12345, 'stage-fixture', null), /RECEIPT_STAGE_DELTA_MISMATCH/)
+  assert.equal(await root.transaction.count({ where: { id: financialId } }), 0, 'failed provenance rolls back financial fixture')
+  await postFixture(12345, 'stage-fixture')
+  await assert.rejects(postFixture(12345, 'stage-fixture'), /GRANT_ALREADY_CONSUMED/)
+  await assert.rejects(root.$executeRaw`UPDATE crm_finance_guard.receipt_application SET amount_kopecks = 1 WHERE id = ${applicationId}::uuid`, /RECEIPT_PROVENANCE_IMMUTABLE/)
+  await assert.rejects(root.$transaction(async tx => {
+    await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
+    await tx.$queryRawUnsafe('SELECT * FROM crm_finance_guard.receipt_stage_allocation')
+  }), /permission denied/)
   await assert.rejects(issueReceiptGrant(authority, await token(randomBytes(32), userId, sessionId), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, await token(trustedSessionKey, userId, randomUUID()), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, { ...operation, projectId: randomUUID() }, clock), /GRANT_FORBIDDEN/)
@@ -116,7 +166,7 @@ async function main() {
   const revokedWorker = executeWorker(trustedToken)
   assert.equal(revokedWorker.status, 1)
   assert.deepEqual(JSON.parse(revokedWorker.stdout), { error: 'GRANT_DENIED' })
-  console.log('SEC01-B/C separate broker registers grant; guard fresh role and session denial PASS')
+  console.log('SEC01-B/C/D separate broker registers grant; guard fresh role/session and typed receipt provenance PASS')
   console.log('SEC01-B broker grant: real read-only session verification, role from DB, forgery, missing session, scope and revocation PASS')
 }
 

@@ -41,6 +41,9 @@ CREATE TABLE crm_finance_guard.operation_grant (
   not_before timestamptz NOT NULL,
   expires_at timestamptz NOT NULL,
   payload_hash bytea NOT NULL CHECK (octet_length(payload_hash) = 32),
+  claimed_txid bigint,
+  authorized_txid bigint,
+  authorized_operation jsonb,
   consumed_at timestamptz,
   consumed_txid bigint,
   CHECK (expires_at > issued_at AND expires_at <= issued_at + interval '30 seconds'),
@@ -180,6 +183,9 @@ BEGIN
   IF registered.consumed_at IS NOT NULL THEN RAISE EXCEPTION 'GRANT_ALREADY_CONSUMED'; END IF;
   -- Recheck wall clock and retirement window after waiting for the JTI lock.
   PERFORM crm_finance_guard.verify_payload(p_payload, p_mac);
+  UPDATE crm_finance_guard.operation_grant SET claimed_txid = txid_current(), authorized_txid = NULL,
+    authorized_operation = NULL
+    WHERE jti = registered.jti;
   RETURN claims;
 END $$;
 
@@ -193,7 +199,8 @@ AS $$
 BEGIN
   UPDATE crm_finance_guard.operation_grant
     SET consumed_at = clock_timestamp(), consumed_txid = txid_current()
-    WHERE jti = p_jti AND consumed_at IS NULL AND expires_at > clock_timestamp();
+    WHERE jti = p_jti AND claimed_txid = txid_current() AND authorized_txid = txid_current()
+      AND consumed_at IS NULL AND expires_at > clock_timestamp();
   IF NOT FOUND THEN RAISE EXCEPTION 'GRANT_CONSUME_DENIED'; END IF;
 END $$;
 
@@ -204,9 +211,21 @@ RETURNS jsonb
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE claims jsonb;
+DECLARE claims jsonb; operation jsonb;
 BEGIN
   claims := crm_finance_guard.lock_grant(p_payload, p_mac, p_operation);
+  BEGIN
+    operation := p_operation::jsonb;
+    IF jsonb_typeof(operation) <> 'object' OR
+      NOT operation ?& ARRAY['endpoint','projectId','commandKey','details']
+      OR (SELECT count(*) FROM jsonb_object_keys(operation)) <> 4
+      OR jsonb_typeof(operation->'details') <> 'object'
+      OR coalesce(operation->>'endpoint', '') NOT IN ('project-payment.record','bank.confirm-receipt','client-refund.advance','client-refund.credit')
+      OR coalesce(operation->>'projectId', '') = '' OR coalesce(operation->>'commandKey', '') = '' THEN
+      RAISE EXCEPTION 'GRANT_OPERATION_INVALID';
+    END IF;
+  EXCEPTION WHEN OTHERS THEN RAISE EXCEPTION 'GRANT_OPERATION_INVALID';
+  END;
   PERFORM pg_advisory_xact_lock(hashtext('crm-user-administration'));
   PERFORM 1 FROM public."User"
     WHERE id = claims->>'sub' AND "isActive" AND "deletedAt" IS NULL FOR UPDATE;
@@ -226,6 +245,8 @@ BEGIN
     AND "expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')) THEN
     RAISE EXCEPTION 'GRANT_SESSION_DENIED';
   END IF;
+  UPDATE crm_finance_guard.operation_grant SET authorized_txid = txid_current(), authorized_operation = operation
+    WHERE jti = (claims->>'jti')::uuid AND claimed_txid = txid_current();
   RETURN claims;
 END $$;
 ALTER FUNCTION crm_finance_guard.register_grant(text, text) OWNER TO crm_payment_receipt_guard;
