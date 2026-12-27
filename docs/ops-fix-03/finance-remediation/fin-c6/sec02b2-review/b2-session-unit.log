@@ -1,0 +1,10 @@
+﻿
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+ ✓ src/__tests__/auth/session-revocation.test.ts (13 tests) 26ms
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  16:24:56
+   Duration  1.61s (transform 149ms, setup 0ms, import 829ms, tests 26ms, environment 0ms)
+

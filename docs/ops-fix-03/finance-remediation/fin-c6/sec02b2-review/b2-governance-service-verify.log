@@ -1,0 +1,3 @@
+﻿B2_HEALTH_PASS: real separate HTTP process and crm_governance_svc readiness
+B2_LOGOUT_PASS: own session revoked, second session intact, replay idempotent with unchanged revokedAt, expired signed token revoke succeeds, invalid/wrong-issuer rejected
+B2_SERVICE_GRANTS_PASS: governance login has no table DML/passwordHash/lock_session; runtime has no logout DB RPC
