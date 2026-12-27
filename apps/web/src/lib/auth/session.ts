@@ -7,12 +7,45 @@ import { verifySession } from './jwt';
 import { SESSION_COOKIE } from './cookies';
 import { isRoleCode, type RoleCode } from './roles';
 
+type SessionRow = {
+  user_id: string;
+  email: string;
+  name: string;
+  role_codes: string[] | null;
+  sid: string;
+  expires_at: Date | string;
+};
+
 export interface SessionUser {
   id: string;
   email: string;
   name: string;
   roleCodes: RoleCode[]; // может быть несколько ролей
   isActive: boolean;
+}
+
+async function loadSession(
+  token: string,
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  lock: boolean,
+): Promise<SessionUser | null> {
+  const payload = await verifySession(token);
+  if (!payload?.sid) return null;
+  const digest = sessionDigest(token);
+  const rows = lock
+    ? await tx.$queryRaw<SessionRow[]>`SELECT * FROM crm_identity_guard.lock_session(${digest})`
+    : await tx.$queryRaw<SessionRow[]>`SELECT * FROM crm_identity_guard.resolve_session(${digest})`;
+  const row = rows[0];
+  if (!row || row.user_id !== payload.sub || row.sid !== payload.sid) return null;
+  const roleCodes = (row.role_codes ?? []).filter(isRoleCode);
+  if (roleCodes.length === 0) return null;
+  return {
+    id: row.user_id,
+    email: row.email,
+    name: row.name,
+    roleCodes,
+    isActive: true,
+  };
 }
 
 /**
@@ -35,37 +68,12 @@ export async function getSessionForUpdate(tx: Prisma.TransactionClient): Promise
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const payload = await verifySession(token);
-  if (!payload?.sid) return null;
-  await tx.$queryRaw`SELECT id FROM "User" WHERE id=${payload.sub} FOR UPDATE`;
-  await tx.$queryRaw`SELECT id FROM "RefreshToken" WHERE id=${payload.sid} AND "userId"=${payload.sub} FOR UPDATE`;
-  return resolveSession(token, tx);
+  return loadSession(token, tx, true);
 }
 
 /** Resolve a signed cookie against the current database session and role state. */
 export async function resolveSession(token:string,tx:Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient):Promise<SessionUser|null>{
-  const payload = await verifySession(token);
-  if (!payload?.sid) return null;
-  const activeSession=await tx.refreshToken.findFirst({where:{id:payload.sid,userId:payload.sub,token:sessionDigest(token),revokedAt:null,expiresAt:{gt:new Date()}},select:{id:true}});
-  if(!activeSession)return null;
-
-  const user = await tx.user.findUnique({
-    where: { id: payload.sub },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      isActive: true,
-      deletedAt: true,
-      UserRole: { select: { Role: { select: { code: true } } } },
-    },
-  });
-  if (!user || !user.isActive || user.deletedAt) return null;
-
-  const roleCodes = user.UserRole.map((ur) => ur.Role.code).filter(isRoleCode);
-  if (roleCodes.length === 0) return null;
-
-  return { id: user.id, email: user.email, name: user.name, roleCodes, isActive: user.isActive };
+  return loadSession(token, tx, false);
 }
 
 export async function requireSession(): Promise<SessionUser> {

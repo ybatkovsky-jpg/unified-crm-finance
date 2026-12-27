@@ -1,0 +1,1816 @@
+{
+  "version": 1,
+  "roles": [
+    {
+      "rolname": "crm_finance_auth_broker",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_finance_runtime",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": true,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_governance_guard",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_identity_guard",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_payment_receipt_guard",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_payment_received_guard",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_trusted_session_issuer",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "crm_wip_guard",
+      "super": false,
+      "login": false,
+      "createdb": false,
+      "createrole": false,
+      "inherit": false,
+      "bypassrls": false
+    },
+    {
+      "rolname": "postgres",
+      "super": true,
+      "login": true,
+      "createdb": true,
+      "createrole": true,
+      "inherit": true,
+      "bypassrls": true
+    }
+  ],
+  "memberships": [],
+  "schemas": [
+    {
+      "name": "crm_finance_guard",
+      "owner": "crm_payment_receipt_guard",
+      "acl": "crm_finance_runtime:USAGE,crm_payment_receipt_guard:CREATE,crm_payment_receipt_guard:USAGE,crm_finance_auth_broker:USAGE"
+    },
+    {
+      "name": "crm_governance",
+      "owner": "crm_governance_guard",
+      "acl": "crm_governance_guard:CREATE,crm_governance_guard:USAGE"
+    },
+    {
+      "name": "crm_identity_guard",
+      "owner": "crm_identity_guard",
+      "acl": "crm_finance_runtime:USAGE,crm_identity_guard:CREATE,crm_identity_guard:USAGE"
+    },
+    {
+      "name": "public",
+      "owner": "pg_database_owner",
+      "acl": "PUBLIC:USAGE,pg_database_owner:CREATE,pg_database_owner:USAGE,crm_finance_runtime:USAGE,crm_wip_guard:USAGE,crm_payment_received_guard:USAGE,crm_payment_receipt_guard:USAGE,crm_finance_auth_broker:USAGE,crm_trusted_session_issuer:USAGE,crm_identity_guard:USAGE"
+    }
+  ],
+  "tables": [
+    {
+      "role": "crm_finance_runtime",
+      "object": "AcceptanceAct",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "AcceptanceAllocation",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ApprovalRequest",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "BankStatement",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "BankTransaction",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "Category",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "Contact",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "Contract",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ContractObligation",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "CostEvent",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "CostRecognition",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinanceCashDocument",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinanceCredit",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinanceCreditMovement",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinanceOutbox",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "PeriodClose",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "Project",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPaymentRefund",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "RefreshToken",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "RevenueRecognition",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "Role",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "Transaction",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "TransactionMatchingAudit",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "UnresolvedTransaction",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "UserRole",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "WorkshopWipLot",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "AcceptanceAct",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "AcceptanceAllocation",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ApprovalRequest",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "AuditLog",
+      "kind": "r",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "BankStatement",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "BankTransaction",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Category",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Contact",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ContractObligation",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "DesignerBonus",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "DesignerBonusQualification",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCashDocument",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCredit",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCreditMovement",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceOutbox",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "PeriodClose",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Project",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "kind": "r",
+      "privileges": "DELETE,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPaymentRefund",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "RevenueRecognition",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Transaction",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "TransactionMatchingAudit",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "UnresolvedTransaction",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_received_guard",
+      "object": "ProjectPayment",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_received_guard",
+      "object": "ProjectPaymentReceivedJournal",
+      "kind": "r",
+      "privileges": "DELETE,INSERT,SELECT,UPDATE"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "CostEvent",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "InventoryValuation",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "InventoryValuationLedger",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "Production",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "WarehouseTransaction",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "WorkshopWipLot",
+      "kind": "r",
+      "privileges": "DELETE,INSERT,SELECT,UPDATE"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "WorkshopWipMovement",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_wip_guard",
+      "object": "WorkshopWipOperation",
+      "kind": "r",
+      "privileges": "SELECT"
+    }
+  ],
+  "columns": [
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "Project",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "Project",
+      "column": "managerId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "Project",
+      "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "RefreshToken",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "RefreshToken",
+      "column": "token",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "RefreshToken",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "RefreshToken",
+      "column": "expiresAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "RefreshToken",
+      "column": "revokedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "Role",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "Role",
+      "column": "code",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "User",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "User",
+      "column": "email",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "User",
+      "column": "name",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "User",
+      "column": "isActive",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "User",
+      "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "UserRole",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_auth_broker",
+      "object": "UserRole",
+      "column": "roleId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ContractObligation",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinanceCredit",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "column": "resultKind",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "column": "resultId",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "column": "resultJson",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "FinancialCommand",
+      "column": "completedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "id",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "projectId",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "paymentType",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "plannedPercent",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "plannedAmount",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "status",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "dueDate",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "receivedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "notes",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "createdAt",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "ProjectPayment",
+      "column": "updatedAt",
+      "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "User",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "User",
+      "column": "email",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "User",
+      "column": "name",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "User",
+      "column": "isActive",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "object": "User",
+      "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "RefreshToken",
+      "column": "id",
+      "privileges": "SELECT,UPDATE"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "RefreshToken",
+      "column": "token",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "RefreshToken",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "RefreshToken",
+      "column": "expiresAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "RefreshToken",
+      "column": "revokedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "Role",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "Role",
+      "column": "code",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "User",
+      "column": "id",
+      "privileges": "SELECT,UPDATE"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "User",
+      "column": "email",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "User",
+      "column": "name",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "User",
+      "column": "isActive",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "User",
+      "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "UserRole",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_identity_guard",
+      "object": "UserRole",
+      "column": "roleId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ApprovalRequest",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ApprovalRequest",
+      "column": "consumedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ApprovalRequest",
+      "column": "consumedBy",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ApprovalRequest",
+      "column": "consumedCommandKey",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "BankStatement",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "BankTransaction",
+      "column": "matchingStatus",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "BankTransaction",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Category",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Contact",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCashDocument",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCredit",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCredit",
+      "column": "remainingKopecks",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCredit",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinanceCredit",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "idempotencyKey",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "resultKind",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "resultId",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "resultJson",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "FinancialCommand",
+      "column": "completedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Project",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "receivedAmount",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "paymentMethod",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "transactionId",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "receivedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "ProjectPayment",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "RefreshToken",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "RefreshToken",
+      "column": "token",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "RefreshToken",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "RefreshToken",
+      "column": "expiresAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "RefreshToken",
+      "column": "revokedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Role",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Role",
+      "column": "code",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "Transaction",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "UnresolvedTransaction",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "UnresolvedTransaction",
+      "column": "resolvedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "UnresolvedTransaction",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "User",
+      "column": "id",
+      "privileges": "SELECT,UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "User",
+      "column": "isActive",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "User",
+      "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "UserRole",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "object": "UserRole",
+      "column": "roleId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "RefreshToken",
+      "column": "id",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "RefreshToken",
+      "column": "token",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "RefreshToken",
+      "column": "userId",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "RefreshToken",
+      "column": "expiresAt",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "RefreshToken",
+      "column": "createdAt",
+      "privileges": "INSERT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "Role",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "Role",
+      "column": "code",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "email",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "name",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "passwordHash",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "isActive",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "lastLoginAt",
+      "privileges": "SELECT,UPDATE"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "updatedAt",
+      "privileges": "SELECT,UPDATE"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "User",
+      "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "UserRole",
+      "column": "userId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_trusted_session_issuer",
+      "object": "UserRole",
+      "column": "roleId",
+      "privileges": "SELECT"
+    }
+  ],
+  "sequences": [
+    {
+      "role": "crm_payment_received_guard",
+      "object": "ProjectPaymentReceivedJournal_id_seq",
+      "privileges": "SELECT,UPDATE,USAGE"
+    }
+  ],
+  "functions": [
+    {
+      "owner": "crm_identity_guard",
+      "schema": "crm_identity_guard",
+      "name": "lock_session",
+      "args": "p_token_digest text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE,crm_identity_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_identity_guard",
+      "schema": "crm_identity_guard",
+      "name": "resolve_session",
+      "args": "p_token_digest text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE,crm_identity_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "authorize_grant",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "bank_external_id",
+      "args": "p_account text, p_row \"BankTransaction\"",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "bank_rows_overlap",
+      "args": "a_account text, a \"BankTransaction\", b_account text, b \"BankTransaction\"",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "check_receipt_commit",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "check_refund_commit",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "consume_grant",
+      "args": "p_jti uuid",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "delete_empty_stage",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE,crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "full_acceptance_coverage",
+      "args": "p_project text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "json_scalar_fields",
+      "args": "p_value jsonb, p_keys text[]",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "lock_grant",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "net_client_receipts",
+      "args": "p_project text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_bank_receipt",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE,crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_client_refund",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE,crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_manual_receipt",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE,crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_receipt_effects",
+      "args": "p_jti uuid, p_stage \"ProjectPayment\", p_receipt_date timestamp without time zone, p_now timestamp with time zone, p_description text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "protect_stage_plan_history",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "qualify_and_enqueue_receipt_bonus",
+      "args": "p_project text, p_actor text, p_event_key text, p_at timestamp with time zone",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "record_receipt_delta",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "record_refund_delta",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "refund_allocation_json",
+      "args": "p_value jsonb",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "refund_binding_fingerprint",
+      "args": "p_binding jsonb",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "refund_numeric_allocations",
+      "args": "p_rows jsonb",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "refund_request_hash",
+      "args": "p_binding jsonb, p_approval text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "register_grant",
+      "args": "p_payload text, p_mac text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE,crm_finance_auth_broker:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "reject_provenance_mutation",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "require_active_grant_for_cash",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "require_cash_provenance_commit",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "require_refund_application",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "stage_boundary_and_guard",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "stamp_provenance_cutover",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "validate_receipt_allocation",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "validate_receipt_application",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "validate_refund_application",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "verify_payload",
+      "args": "p_payload text, p_mac text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "public",
+      "name": "require_active_financial_project",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_payment_received_journal_immutable",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_received_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_received_commit_guard",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_received_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_received_guard",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_received_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_received_prelock",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_received_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_refund_journal",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_payment_received_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_issue_creates_lot",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_wip_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_lot_internal_only",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_wip_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_lot_no_truncate",
+      "args": "",
+      "secdef": false,
+      "config": "",
+      "execute_acl": "crm_wip_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_lot_reconcile",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_wip_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_movement_validate",
+      "args": "",
+      "secdef": true,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "crm_wip_guard:EXECUTE"
+    }
+  ],
+  "defaults": [
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "<global>",
+      "objtype": "f",
+      "acl": "crm_payment_receipt_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "<global>",
+      "objtype": "f",
+      "acl": "crm_payment_received_guard:EXECUTE"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "<global>",
+      "objtype": "f",
+      "acl": "crm_wip_guard:EXECUTE"
+    }
+  ],
+  "securityDefiner": [
+    {
+      "owner": "crm_identity_guard",
+      "schema": "crm_identity_guard",
+      "name": "lock_session",
+      "args": "p_token_digest text",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_identity_guard",
+      "schema": "crm_identity_guard",
+      "name": "resolve_session",
+      "args": "p_token_digest text",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "check_receipt_commit",
+      "args": "",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "check_refund_commit",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "delete_empty_stage",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_bank_receipt",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_client_refund",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "post_manual_receipt",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "protect_stage_plan_history",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "record_receipt_delta",
+      "args": "",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "record_refund_delta",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "register_grant",
+      "args": "p_payload text, p_mac text",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "require_active_grant_for_cash",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "require_cash_provenance_commit",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "require_refund_application",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "stage_boundary_and_guard",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "public",
+      "name": "require_active_financial_project",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_payment_received_journal_immutable",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_received_commit_guard",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_received_guard",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_received_prelock",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_received_guard",
+      "schema": "public",
+      "name": "finance_project_payment_refund_journal",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_issue_creates_lot",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_lot_reconcile",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_wip_guard",
+      "schema": "public",
+      "name": "workshop_wip_movement_validate",
+      "args": "",
+      "config": "search_path=pg_catalog, public, pg_temp"
+    }
+  ]
+}
