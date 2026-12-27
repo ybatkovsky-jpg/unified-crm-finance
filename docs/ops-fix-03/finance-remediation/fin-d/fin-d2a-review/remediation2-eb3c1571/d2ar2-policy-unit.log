@@ -1,0 +1,10 @@
+﻿
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+ ✓ src/__tests__/claims/policy.test.ts (5 tests) 10ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  22:30:37
+   Duration  489ms (transform 58ms, setup 0ms, import 91ms, tests 10ms, environment 0ms)
+

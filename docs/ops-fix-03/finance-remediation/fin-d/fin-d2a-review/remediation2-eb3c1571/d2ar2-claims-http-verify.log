@@ -1,0 +1,6 @@
+﻿D2A HTTP PASS: real cookies/session, pagination, draft lines, RBAC, approval, blocked financial close, logout rejection
+D2A_R01_HTTP_DIRECTOR_ONLY_PASS: admin/accountant/creator HTTP approve or reject 403; director succeeds
+D2A_R02_R06_HTTP_VERSION_CONCURRENCY_PASS: missing/stale expectedVersion 400/409; concurrent PATCH one200 one409; loser no state/history
+D2A_R03_HTTP_HISTORY_DETAIL_PASS: line before/after amount/kind/status in actual API event; approval line status detail
+D2A_R04_HTTP_INVALID_JSON_PASS: malformed/non-object action body 400, detail snapshot identical
+D2A_R05_HTTP_REJECT_FINANCIAL_PASS: standalone rejected financial claim, line cancelled, settlement NOT_REQUIRED
