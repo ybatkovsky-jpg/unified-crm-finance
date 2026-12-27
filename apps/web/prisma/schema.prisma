@@ -796,6 +796,7 @@ model Project {
   Installation         Installation[]
   ChangeOrder          ChangeOrder[]
   ClaimCase            ClaimCase[]
+  SettlementFence       ClaimSettlementFence?
   PurchaseRequest      PurchaseRequest[]
   Task                 Task[]
   Transaction          Transaction[]
@@ -1633,6 +1634,10 @@ model User {
   claimCasesApproved                               ClaimCase[]           @relation("ClaimCase_ApprovedBy")
   claimCasesClosed                                 ClaimCase[]           @relation("ClaimCase_ClosedBy")
   claimEvents                                      ClaimEvent[]          @relation("ClaimEvent_Actor")
+  claimSettlementsCreated                          ClaimSettlement[]     @relation("ClaimSettlement_Creator")
+  claimSettlementsApproved                         ClaimSettlement[]     @relation("ClaimSettlement_Approver")
+  claimSettlementsRejected                         ClaimSettlement[]     @relation("ClaimSettlement_Rejector")
+  claimSettlementsVoided                           ClaimSettlement[]     @relation("ClaimSettlement_Voider")
 
   @@index([deletedAt])
   @@index([isActive])
@@ -2673,6 +2678,7 @@ model ClaimCase {
   Closer               User?                  @relation("ClaimCase_ClosedBy", fields: [closedBy], references: [id], onDelete: Restrict)
   Events               ClaimEvent[]
   Lines                ClaimLine[]
+  Settlements          ClaimSettlement[]
 
   @@index([projectId, operationStatus])
   @@index([responsibleUserId])
@@ -2709,9 +2715,69 @@ model ClaimLine {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   Claim          ClaimCase         @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  SettlementLines ClaimSettlementLine[]
 
   @@index([claimId])
   @@index([status])
+}
+
+/// FIN-D.2B independent financial authorization proposal. No ledger posting yet.
+model ClaimSettlement {
+  id              String                        @id
+  claimId         String
+  claimVersion    Int
+  idempotencyKey  String                        @unique
+  requestHash     String
+  status          ClaimSettlementProposalStatus @default(SUBMITTED)
+  version         Int                           @default(1)
+  mutationTxid    BigInt                        @default(dbgenerated("txid_current()"))
+  createdBy       String
+  approvedBy      String?
+  approvedAt      DateTime?
+  rejectedBy      String?
+  rejectedAt      DateTime?
+  reason          String?
+  voidedBy        String?
+  voidedAt        DateTime?
+  voidReason      String?
+  createdAt       DateTime                      @default(now())
+  updatedAt       DateTime                      @updatedAt
+  Claim           ClaimCase                     @relation(fields: [claimId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  Creator         User                          @relation("ClaimSettlement_Creator", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  Approver        User?                         @relation("ClaimSettlement_Approver", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  Rejector        User?                         @relation("ClaimSettlement_Rejector", fields: [rejectedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  Voider          User?                         @relation("ClaimSettlement_Voider", fields: [voidedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  Lines           ClaimSettlementLine[]
+
+  @@index([claimId, status])
+}
+
+model ClaimSettlementLine {
+  id              String          @id
+  settlementId    String
+  claimLineId     String
+  lineKind        ClaimLineKind
+  amountKopecks   BigInt
+  binding         Json
+  Settlement      ClaimSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ClaimLine       ClaimLine       @relation(fields: [claimLineId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([settlementId, claimLineId])
+  @@index([claimLineId])
+}
+
+/// Internal project concurrency fence for authorization, claim cancellation and soft deletion.
+model ClaimSettlementFence {
+  projectId String    @id
+  epoch   BigInt    @default(0)
+  Project Project @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+}
+
+enum ClaimSettlementProposalStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  VOIDED
 }
 
 enum ClaimCaseType {

@@ -523,7 +523,7 @@ export async function requestClientRefundApproval(input: ClientRefundApprovalInp
     return request
   })
 }
-async function assertClientRefundApprovalStillValid(tx: any, approval: any) {
+export async function assertClientRefundApprovalStillValid(tx: any, approval: any) {
   const binding = approval.binding as ClientRefundBindingAny | null
   if (!binding || binding.kind !== 'client_refund' || approval.projectId !== binding.projectId || approval.counterpartyId !== null) {
     throw new ConflictError('Согласование повреждено. Создайте новую заявку.')

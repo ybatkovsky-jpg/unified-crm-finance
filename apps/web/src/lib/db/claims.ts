@@ -8,7 +8,7 @@ import { isRoleCode } from '@/lib/auth/roles'
 import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canViewAllClaims, canViewClaim, OPERATIONAL_CLAIM_LINE_KINDS, type ClaimAction } from '@/lib/claims/policy'
 
 type Tx = Prisma.TransactionClient
-type ClaimAuthorization = (tx: Tx) => Promise<SessionUser | null>
+export type ClaimAuthorization = (tx: Tx) => Promise<SessionUser | null>
 const operationStatuses: ClaimOperationStatus[] = ['DRAFT','SUBMITTED','APPROVED','REJECTED','IN_PROGRESS','RESOLVED','CLOSED','CANCELLED']
 const enumLineKinds: ClaimLineKind[] = ['ADDITIONAL_MATERIAL', 'ADDITIONAL_PRODUCTION', 'ADDITIONAL_DELIVERY', 'ADDITIONAL_INSTALLATION', 'REVENUE_CORRECTION', 'COST_CORRECTION', 'CLIENT_COMPENSATION', 'SUPPLIER_RECOVERY', 'STOCK_RETURN']
 const fullInclude = {
@@ -101,7 +101,7 @@ async function assertResponsible(tx: Tx, userId: string, projectId: string, proj
     project, await isProjectMember(tx, projectId, user.id))) throw new ValidationError('Ответственный не имеет операционного доступа к проекту.')
   return user.id
 }
-async function isProjectMember(tx: any, projectId: string, userId: string) {
+export async function isProjectMember(tx: Tx, projectId: string, userId: string) {
   const member = await tx.projectMember.findFirst({ where: { projectId, userId, leftAt: null }, select: { id: true } })
   return Boolean(member)
 }
@@ -110,12 +110,12 @@ async function detailTx(tx: Tx, id: string) {
   if (!claim) throw new NotFoundError('Рекламация не найдена.')
   return claim
 }
-async function freshClaimActor(tx: Tx, actor: SessionUser, authorize?: ClaimAuthorization) {
+export async function freshClaimActor(tx: Tx, actor: SessionUser, authorize?: ClaimAuthorization) {
   const fresh = authorize ? await authorize(tx) : await lockFreshActorForUpdate(tx, actor.id)
   if (!fresh || fresh.id !== actor.id) throw new PostingForbidden('Сессия или полномочия устарели.')
   return fresh
 }
-async function lockClaim(tx: Tx, id: string) {
+export async function lockClaim(tx: Tx, id: string) {
   const reference = await tx.claimCase.findUnique({ where: { id }, select: { projectId: true } })
   if (!reference) throw new NotFoundError('Рекламация не найдена.')
   const project = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Project" WHERE id=${reference.projectId} AND "deletedAt" IS NULL FOR UPDATE`
@@ -157,7 +157,7 @@ export const claims = {
   async get(id: string, actor: SessionUser) {
     const claim = await prisma.claimCase.findFirst({ where: { id, Project: { deletedAt: null } }, include: fullInclude })
     if (!claim) throw new NotFoundError('Рекламация не найдена.')
-    if (!canViewClaim(actor, claim.Project, await isProjectMember(prisma, claim.projectId, actor.id))) throw new NotFoundError('Рекламация не найдена.')
+    if (!canViewClaim(actor, claim.Project, await isProjectMember(prisma as unknown as Tx, claim.projectId, actor.id))) throw new NotFoundError('Рекламация не найдена.')
     return dto(claim)
   },
 
@@ -312,6 +312,9 @@ export const claims = {
         return dto(await detailTx(tx, id))
       }
       if (action === 'close' && !['SETTLED', 'NOT_REQUIRED'].includes(claim.settlementStatus)) throw new ConflictError('Операционное закрытие запрещено при неурегулированных финансовых обязательствах.')
+      if (action === 'cancel' && await tx.claimSettlement.findFirst({ where: { claimId: id, status: { in: ['SUBMITTED', 'APPROVED'] } }, select: { id: true } })) {
+        throw new ConflictError('Сначала завершите рассмотрение или отзовите финансовое урегулирование.')
+      }
       const nextStatus = action === 'cancel' ? 'CANCELLED' as const : ({
         submit: 'SUBMITTED', approve: 'APPROVED', reject: 'REJECTED', start: 'IN_PROGRESS', resolve: 'RESOLVED', close: 'CLOSED',
       } as const)[action]

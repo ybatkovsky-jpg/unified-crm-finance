@@ -255,6 +255,11 @@ export class ProjectRepository {
           OR EXISTS (SELECT 1 FROM "WarehouseTransaction" WHERE "projectId" = ${id})) AS present
       `;
       if (retained?.present) throw new ConflictError('Нельзя удалить проект с финансовыми документами или планом оплаты. Используйте закрытие проекта.');
+      const [liveSettlement] = await tx.$queryRaw<Array<{ present: boolean }>>`
+        SELECT EXISTS (SELECT 1 FROM "ClaimSettlement" s JOIN "ClaimCase" c ON c.id=s."claimId"
+          WHERE c."projectId"=${id} AND s.status IN ('SUBMITTED','APPROVED')) AS present
+      `;
+      if (liveSettlement?.present) throw new ConflictError('Нельзя удалить проект с действующим финансовым урегулированием рекламации.');
       const deleted = await tx.project.update({
         where: { id },
         data: { deletedAt: new Date() },
