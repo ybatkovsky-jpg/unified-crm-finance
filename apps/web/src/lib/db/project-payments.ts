@@ -21,6 +21,7 @@ import { canRecordFinance } from '@/lib/auth/permissions';
 import { canViewAllProjects } from '@/lib/auth/roles';
 import { FinanceForbiddenError } from './finance-liability';
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date';
+import { executeTrustedReceipt } from './trusted-receipt-execution';
 
 export type ProjectPaymentType = 'prepayment' | 'final' | 'other';
 export type ProjectPaymentStatus = 'planned' | 'partial' | 'paid';
@@ -176,13 +177,25 @@ export class ProjectPaymentRepository {
   }
 
   /** Record client receipt and classify it explicitly as CLIENT_RECEIPT cash document. */
-  async recordPayment(id:string,input:RecordPaymentInput,actorId:string):Promise<ProjectPayment> {
+  async recordPayment(id:string,input:RecordPaymentInput,actorId:string,sessionToken?:string):Promise<ProjectPayment> {
     if(!validBudgetAmount(input.amount)||input.amount<=0)throw new ValidationError('Некорректная сумма платежа.');
     if(input.idempotencyKey!==undefined&&!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey))throw new ValidationError('Некорректный ключ запроса.');
     const now=new Date(),date=input.transactionDate?new Date(input.transactionDate):now;
     if(!Number.isFinite(date.getTime()))throw new ValidationError('Некорректная дата.');
     const amount=Math.round(input.amount*100),transactionId=randomUUID();
     const commandKey=input.idempotencyKey===undefined?`client-payment:${id}:${transactionId}`:`client-payment:${id}:${input.idempotencyKey}`;
+    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) {
+      const stage = await prisma.projectPayment.findUnique({ where: { id }, select: { projectId: true } });
+      if (!stage) throw new NotFoundError('Этап оплаты не найден.');
+      const result = await executeTrustedReceipt<{stageId:string; replayed:boolean}>({
+        endpoint: 'project-payment.record', projectId: stage.projectId, commandKey,
+        details: { stageId: id, amountKopecks: String(amount), paymentMethod: input.paymentMethod ?? null,
+          transactionDate: input.transactionDate ? date.toISOString() : null, description: input.description ?? null,
+          idempotencyKeyProvided: input.idempotencyKey !== undefined },
+      }, sessionToken);
+      if (!result.replayed) await processPendingFinanceOutboxAfterCommit();
+      return prisma.projectPayment.findUniqueOrThrow({ where: { id: result.stageId } });
+    }
     const hashDate=input.transactionDate?date.toISOString():'SERVER_NOW';
     const requestHash=`client-receipt:${id}:${amount}:${input.paymentMethod??null}:${hashDate}:${input.description??''}`;
     let replay=false;
@@ -325,7 +338,16 @@ export class ProjectPaymentRepository {
     return prisma.$transaction(calculate, { isolationLevel: 'RepeatableRead', timeout: 15000 });
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, sessionToken?: string): Promise<void> {
+    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) {
+      const stage = await prisma.projectPayment.findUnique({ where: { id }, select: { projectId: true } });
+      if (!stage) throw new NotFoundError('Этап оплаты не найден.');
+      await executeTrustedReceipt<{ id: string }>({
+        endpoint: 'project-payment.delete', projectId: stage.projectId,
+        commandKey: `project-payment-delete:${id}:${randomUUID()}`, details: { stageId: id },
+      }, sessionToken);
+      return;
+    }
     await prisma.$transaction(async extended => {
       const tx = extended as any;
       await lockFinancialWriter(tx);

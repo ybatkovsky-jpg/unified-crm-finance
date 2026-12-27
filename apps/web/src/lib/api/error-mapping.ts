@@ -54,9 +54,10 @@ function fieldHint(error: PrismaErrorLike): string | undefined {
 export function mapErrorToResponse(error: unknown, action: string): NextResponse {
   // Repository-level errors with explicit status codes.
   const statusCode = (error as { statusCode?: number }).statusCode;
-  if (statusCode === 400 || statusCode === 403 || statusCode === 404 || statusCode === 409) {
+  if (statusCode === 400 || statusCode === 403 || statusCode === 404 || statusCode === 409 || statusCode === 503) {
     const label =
-      statusCode === 403 ? 'Forbidden' : statusCode === 404 ? 'Not found' : statusCode === 409 ? 'Conflict' : 'Validation failed';
+      statusCode === 403 ? 'Forbidden' : statusCode === 404 ? 'Not found' : statusCode === 409 ? 'Conflict' :
+        statusCode === 503 ? 'Service unavailable' : 'Validation failed';
     const message = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json({ error: label, message }, { status: statusCode });
   }

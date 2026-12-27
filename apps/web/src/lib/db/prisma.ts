@@ -25,7 +25,7 @@ export const prisma =
     new PrismaClient<Prisma.PrismaClientOptions>({
       // Explicit passwordHash selection is used by login only; never return it in relation includes.
       omit: { user: { passwordHash: true }, refreshToken: { token: true } },
-      log: process.env.PRISMA_LOG_QUERY === '1'
+      log: process.env.AUTH_TRUSTED_PUBLIC_KEY ? [] : process.env.PRISMA_LOG_QUERY === '1'
         ? ['query', 'error', 'warn']
         : ['error'],
     }),

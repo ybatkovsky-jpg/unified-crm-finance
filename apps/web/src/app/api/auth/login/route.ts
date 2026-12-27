@@ -8,6 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {sessionDigest} from '@/lib/auth/session';
 import { isRoleCode } from '@/lib/auth/roles';
 import { checkRateLimit, getClientIP } from '@/lib/auth/rate-limiter';
+import { trustedBrokerLogin } from '@/lib/auth/trusted-broker-client';
 
 export async function POST(request: Request) {
   // Rate limiting: 5 попыток в минуту на IP
@@ -32,6 +33,20 @@ export async function POST(request: Request) {
   const password = typeof body.password === 'string' ? body.password : '';
   if (!email || !password) {
     return NextResponse.json({ error: 'Введите email и пароль' }, { status: 400 });
+  }
+
+  if (process.env.AUTH_TRUSTED_PUBLIC_KEY) {
+    try {
+      const session = await trustedBrokerLogin(email, password);
+      if (!session) return NextResponse.json({ error: 'Неверный email или пароль' }, { status: 401 });
+      if (!session.token || !session.user?.id) throw new Error('BROKER_RESPONSE');
+      const store = await cookies();
+      store.set(SESSION_COOKIE, session.token, sessionCookieOptions);
+      const { id, email: userEmail, name, roleCodes } = session.user;
+      return NextResponse.json({ user: { id, email: userEmail, name, roleCodes } });
+    } catch {
+      return NextResponse.json({ error: 'Служба авторизации недоступна. Попробуйте позже.' }, { status: 503 });
+    }
   }
 
   const user = await prisma.user.findUnique({

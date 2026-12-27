@@ -8,6 +8,7 @@ import { canViewAllProjects } from '@/lib/auth/roles'
 import { FinanceForbiddenError } from './finance-liability'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
 import { NotFoundError, ValidationError, ConflictError } from './errors'
+import { executeTrustedReceipt } from './trusted-receipt-execution'
 import {
   currentClientRefundBinding, currentClientRefundPlanBinding, lockAndAssertClientRefundApproval,
   lockAndAssertClientRefundPlanApproval, normalizeClientRefundAllocations, nonNegativeKopeckAmount,
@@ -79,7 +80,7 @@ export class FinanceCreditRepository {
   }
 
   /** FIN-C.5.5.3: refund available CLIENT_OVERPAYMENT credit with a one-use director approval and real cash-out document. */
-  async refundClientCredit(creditId: string, input: ClientCreditRefundInput, actorId: string) {
+  async refundClientCredit(creditId: string, input: ClientCreditRefundInput, actorId: string, sessionToken?: string) {
     const amount = Math.round(input.amount * 100)
     if (!Number.isFinite(input.amount) || !Number.isSafeInteger(amount) || amount <= 0 || Math.abs(amount / 100 - input.amount) > 0.000001) throw new ValidationError('Некорректная сумма возврата.')
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
@@ -96,6 +97,13 @@ export class FinanceCreditRepository {
     const legacyRequestHash = `client-refund:${creditId}:${amount}:${description}:${input.approvalId}`
     const preview = await prisma.financeCredit.findUnique({ where: { id: creditId }, select: { projectId: true } })
     if (!preview) throw new NotFoundError('Кредит не найден.')
+    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) {
+      return executeTrustedReceipt<{ replay: boolean; transactionId: string; cashDocumentId: string; movementId: string;
+        creditId: string; amountKopecks: string; creditRemainingKopecks: string; approvalId: string }>({
+        endpoint: 'client-refund.credit', projectId: preview.projectId, commandKey,
+        details: { creditId, approvalId: input.approvalId, amountKopecks: String(amount), description },
+      }, sessionToken)
+    }
     return prisma.$transaction(async extended => {
       const tx = extended as any
       const fresh = await lockFreshActorForUpdate(tx, actorId)
@@ -148,7 +156,7 @@ export class FinanceCreditRepository {
    * free CLIENT_OVERPAYMENT credit (v1-compatible pure credit is delegated to refundClientCredit),
    * previously offset credit (RELEASE + REFUND) and direct stage receipts (ProjectPaymentRefund).
    */
-  async refundClientAdvance(input: ClientAdvanceRefundInput, actorId: string) {
+  async refundClientAdvance(input: ClientAdvanceRefundInput, actorId: string, sessionToken?: string) {
     if (!input || typeof input !== 'object') throw new ValidationError('Некорректные данные возврата.')
     if (typeof input.amount !== 'number') throw new ValidationError('Некорректная сумма возврата.')
     if (typeof input.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new ValidationError('Некорректный ключ запроса.')
@@ -172,7 +180,10 @@ export class FinanceCreditRepository {
       if (typeof input.creditId !== 'string' || !input.creditId.trim() || input.creditRefund !== undefined || input.releases !== undefined || input.directRefunds !== undefined) {
         throw new ConflictError('Согласование v1 допускает только возврат доступной переплаты из кредита.')
       }
-      const legacy = await this.refundClientCredit(input.creditId, { amount: input.amount, idempotencyKey: input.idempotencyKey, approvalId: input.approvalId, description: input.description }, actorId)
+      const legacyInput = { amount: input.amount, idempotencyKey: input.idempotencyKey, approvalId: input.approvalId, description: input.description }
+      const legacy = process.env.AUTH_TRUSTED_PUBLIC_KEY
+        ? await this.refundClientCredit(input.creditId, legacyInput, actorId, sessionToken)
+        : await this.refundClientCredit(input.creditId, legacyInput, actorId)
       return { ...legacy, refundMovementId: legacy.movementId ?? null, releaseMovementIds: [] as string[], directRefundIds: [] as string[] }
     }
     if (!preview.projectId) throw new NotFoundError('Проект согласования не найден.')
@@ -189,6 +200,17 @@ export class FinanceCreditRepository {
     }
     const requestHash = createHash('sha256').update(JSON.stringify(planForHash)).digest('hex')
     const commandKey = creditRefundKopecks > 0 ? `client-refund:${creditId}:${input.idempotencyKey}` : `client-refund-advance:${projectId}:${input.idempotencyKey}`
+    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) {
+      return executeTrustedReceipt<{ replay: boolean; transactionId: string; cashDocumentId: string; movementId: string | null;
+        refundMovementId: string | null; releaseMovementIds: string[]; directRefundIds: string[];
+        creditId: string | null; amountKopecks: string; creditRemainingKopecks: string | null; approvalId: string }>({
+        endpoint: 'client-refund.advance', projectId, commandKey,
+        details: { approvalId: input.approvalId, creditId, amountKopecks: String(amountKopecks),
+          creditRefundKopecks: String(creditRefundKopecks), description,
+          releases: releases.map(row => ({ stageId: row.stageId, amountKopecks: String(row.amountKopecks) })),
+          directRefunds: directRefunds.map(row => ({ stageId: row.stageId, amountKopecks: String(row.amountKopecks) })) },
+      }, sessionToken)
+    }
     let entered = false
     const attempt = () => prisma.$transaction(async extended => {
       entered = true

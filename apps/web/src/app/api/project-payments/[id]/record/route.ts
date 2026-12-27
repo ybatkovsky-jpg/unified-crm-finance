@@ -18,6 +18,7 @@ import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
 import { canRecordFinance } from '@/lib/auth/permissions';
 import { validBudgetAmount } from '@/lib/db/budget-validation';
 import { validPaymentDate } from '@/lib/db/cashflow-validation';
+import { SESSION_COOKIE } from '@/lib/auth/cookies';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -48,13 +49,16 @@ export async function POST(
       );
     }
 
-    const updated = await projectPayments.recordPayment(id, {
+    const paymentInput = {
       amount: body.amount,
       paymentMethod: body.paymentMethod as PaymentMethod | undefined,
       transactionDate: body.transactionDate,
       description: body.description,
       idempotencyKey: body.idempotencyKey,
-    }, session.id);
+    };
+    const updated = process.env.AUTH_TRUSTED_PUBLIC_KEY
+      ? await projectPayments.recordPayment(id, paymentInput, session.id, request.cookies.get(SESSION_COOKIE)?.value)
+      : await projectPayments.recordPayment(id, paymentInput, session.id);
 
     // PLAT-02: уведомление о поступлении оплаты клиента (директору + менеджеру).
     void (async () => {

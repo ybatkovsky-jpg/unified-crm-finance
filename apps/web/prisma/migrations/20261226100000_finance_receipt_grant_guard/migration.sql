@@ -220,7 +220,7 @@ BEGIN
       NOT operation ?& ARRAY['endpoint','projectId','commandKey','details']
       OR (SELECT count(*) FROM jsonb_object_keys(operation)) <> 4
       OR jsonb_typeof(operation->'details') <> 'object'
-      OR coalesce(operation->>'endpoint', '') NOT IN ('project-payment.record','bank.confirm-receipt','client-refund.advance','client-refund.credit')
+      OR coalesce(operation->>'endpoint', '') NOT IN ('project-payment.record','bank.confirm-receipt','client-refund.advance','client-refund.credit','project-payment.delete')
       OR coalesce(operation->>'projectId', '') = '' OR coalesce(operation->>'commandKey', '') = '' THEN
       RAISE EXCEPTION 'GRANT_OPERATION_INVALID';
     END IF;

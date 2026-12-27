@@ -21,6 +21,7 @@ import { bankKopecks,bankStoredAmount } from './bank-money';
 import { fromKopecks } from './money';
 import { supplierBalance } from './debt-balance';
 import { bankExternalId,bankRowsOverlap } from './bank-identity';
+import { executeTrustedReceipt } from '@/lib/db/trusted-receipt-execution';
 
 export interface MatchResult {
   bankTransactionId: string;
@@ -105,7 +106,24 @@ export async function confirmMatch(
   bankTransactionId: string,
   options: { invoiceId?: string; projectPaymentId?: string },
   actor: SessionUser,
+  sessionToken?: string,
 ): Promise<{ transactionId: string; replayed: boolean; projectId: string; stageOverpayment: number | null }> {
+  if (process.env.AUTH_TRUSTED_PUBLIC_KEY && options.projectPaymentId && !options.invoiceId) {
+    const bank = await prisma.bankTransaction.findUnique({ where: { id: bankTransactionId },
+      include: { BankStatement: { select: { accountNumber: true } } } });
+    if (!bank) throw new NotFoundError('Банковская операция не найдена.');
+    if (bank.direction !== 'incoming') throw new ValidationError('Выберите счёт поставщика.');
+    const stage = await prisma.projectPayment.findUnique({ where: { id: options.projectPaymentId }, select: { projectId: true } });
+    if (!stage) throw new NotFoundError('Этап оплаты не найден.');
+    const externalId = bankExternalId(bank.BankStatement.accountNumber, bank) ?? bank.id;
+    const result = await executeTrustedReceipt<{ transactionId: string; replayed: boolean; projectId: string; stageOverpayment: number | null }>({
+      endpoint: 'bank.confirm-receipt', projectId: stage.projectId, commandKey: `bank-receipt:${externalId}`,
+      details: { bankTransactionId, stageId: options.projectPaymentId, amountKopecks: bankKopecks(bank.amount).toString(),
+        transactionDate: bank.transactionDate.toISOString() },
+    }, sessionToken);
+    if (!result.replayed) await processPendingFinanceOutboxAfterCommit();
+    return result;
+  }
   const result = await prisma.$transaction(async (tx) => {
     actor = await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actor.id)
     let bt = await tx.bankTransaction.findUnique({

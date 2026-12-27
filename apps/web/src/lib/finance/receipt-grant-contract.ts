@@ -7,6 +7,7 @@ export type ReceiptEndpoint =
   | 'bank.confirm-receipt'
   | 'client-refund.advance'
   | 'client-refund.credit'
+  | 'project-payment.delete'
 
 export interface ReceiptOperation {
   endpoint: ReceiptEndpoint
@@ -16,7 +17,7 @@ export interface ReceiptOperation {
 }
 
 const endpoints: readonly ReceiptEndpoint[] = [
-  'project-payment.record', 'bank.confirm-receipt', 'client-refund.advance', 'client-refund.credit',
+  'project-payment.record', 'bank.confirm-receipt', 'client-refund.advance', 'client-refund.credit', 'project-payment.delete',
 ]
 
 const isText = (value: CanonicalValue | undefined): value is string => typeof value === 'string' && value.length > 0
@@ -46,6 +47,11 @@ function allocationTotal(value: CanonicalValue | undefined): bigint {
 
 function assertDetails(operation: ReceiptOperation) {
   const details = operation.details
+  if (operation.endpoint === 'project-payment.delete') {
+    assertFields(details, ['stageId'])
+    if (!isText(details.stageId)) throw new Error('OPERATION_INVALID_FIELDS')
+    return
+  }
   if (!isAmount(details.amountKopecks) || BigInt(details.amountKopecks) <= 0n) throw new Error('OPERATION_INVALID_AMOUNT')
   switch (operation.endpoint) {
     case 'project-payment.record':

@@ -19,6 +19,12 @@ export type ReconciliationFinding = {
   actualQuantityMicros: string | null
   differenceQuantityMicros: string | null
   integrityUnverified: boolean
+  receiptIntegrity?: {
+    boundaryAt: string
+    openingKopecks: string
+    verifiedNetDeltaKopecks: string
+    verifiedFromStart: boolean
+  }
   registryRefs: RegistryRef[]
   registryRefsTruncated: boolean
   reason?: { code: string; text: string }

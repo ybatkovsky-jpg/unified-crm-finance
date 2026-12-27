@@ -33,6 +33,7 @@ function txPeriodKey(d: Date): string { return vladivostokBusinessPeriod(d).peri
 function lowerDate(a: Date, b: Date): Date { return a.getTime() <= b.getTime() ? a : b }
 function baseFinding(code: string, project: { id: string; name: string } | null, period: string | null, status: ReconciliationFinding['status'], severity: ReconciliationFinding['severity'], opts: {
   expected?: bigint | null; actual?: bigint | null; registryRefs?: RegistryRef[]; integrityUnverified?: boolean;
+  receiptIntegrity?: ReconciliationFinding['receiptIntegrity'];
   expectedQuantityMicros?: bigint | null; actualQuantityMicros?: bigint | null;
   reason?: { code: string; text: string }; remediation?: ReconciliationFinding['remediation']; limitations?: string[];
 }) {
@@ -40,7 +41,7 @@ function baseFinding(code: string, project: { id: string; name: string } | null,
     code, status, severity, projectId: project?.id, projectName: project?.name, period,
     expected: opts.expected ?? null, actual: opts.actual ?? null, registryRefs: opts.registryRefs,
     expectedQuantityMicros: opts.expectedQuantityMicros, actualQuantityMicros: opts.actualQuantityMicros,
-    integrityUnverified: opts.integrityUnverified, reason: opts.reason, remediation: opts.remediation, limitations: opts.limitations,
+    integrityUnverified: opts.integrityUnverified, receiptIntegrity: opts.receiptIntegrity, reason: opts.reason, remediation: opts.remediation, limitations: opts.limitations,
   })
 }
 
@@ -104,6 +105,8 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
       projects = await tx.project.findMany({ where: { deletedAt: null }, select: { id: true, name: true, contractAmount: true }, orderBy: { id: 'asc' } })
     }
     const projectById = new Map(projects.map(p => [p.id, p]))
+    const [{ active: protectedReceipts }] = await tx.$queryRaw<{ active: boolean }[]>`
+      SELECT active FROM crm_finance_guard.cutover_status`
 
     if (!options.projectId) {
       // INV-01 — company cash flow identity. No approved opening-balance register exists before FIN-E.
@@ -196,24 +199,52 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
       const refundRows = stageIds.length ? await tx.projectPaymentRefund.findMany({ where: { targetPaymentId: { in: stageIds } }, select: { id: true, targetPaymentId: true, amountKopecks: true } }) : []
       const releaseRows = stageIds.length ? await tx.financeCreditMovement.findMany({ where: { targetPaymentId: { in: stageIds }, kind: 'RELEASE' }, select: { id: true, targetPaymentId: true, amountKopecks: true } }) : []
       const offsetRows = stageIds.length ? await tx.financeCreditMovement.findMany({ where: { targetPaymentId: { in: stageIds }, kind: 'OFFSET' }, select: { id: true, targetPaymentId: true, amountKopecks: true } }) : []
+      const protectedStages = protectedReceipts && stageIds.length
+        ? await tx.$queryRaw<{ stage_id: string; boundary_at: Date; opening_kopecks: bigint;
+          verified_net_delta_kopecks: bigint; verified_from_start: boolean; reconciled: boolean; historical_unverified: boolean }[]>`
+          SELECT stage_id,boundary_at,opening_kopecks,verified_net_delta_kopecks::bigint,
+            verified_from_start,reconciled,historical_unverified FROM crm_finance_guard.stage_received_integrity
+          WHERE stage_id IN (SELECT id FROM "ProjectPayment" WHERE "projectId"=${p.id})`
+        : []
+      const integrityByStage = new Map(protectedStages.map(row => [row.stage_id, row]))
       for (const s of stages) {
         const offset = offsetRows.filter(m => m.targetPaymentId === s.id).reduce((sum, m) => sum + m.amountKopecks, 0n)
         const release = releaseRows.filter(m => m.targetPaymentId === s.id).reduce((sum, m) => sum + m.amountKopecks, 0n)
         const direct = toKopecks(s.receivedAmount), planned = toKopecks(s.plannedAmount)
         const coverage = direct + offset - release
-        const unverified = refundRows.some(r => r.targetPaymentId === s.id) || release > 0n
+        const integrity = integrityByStage.get(s.id)
+        const unverified = protectedReceipts ? !integrity || integrity.historical_unverified
+          : refundRows.some(r => r.targetPaymentId === s.id) || release > 0n
+        const receiptIntegrity = integrity ? { boundaryAt: integrity.boundary_at.toISOString(),
+          openingKopecks: integrity.opening_kopecks.toString(), verifiedNetDeltaKopecks: integrity.verified_net_delta_kopecks.toString(),
+          verifiedFromStart: integrity.verified_from_start } : undefined
         const refs: RegistryRef[] = [{ registry: 'ProjectPayment', id: s.id, role: 'stage' }, ...offsetRows.filter(m => m.targetPaymentId === s.id).map(m => ({ registry: 'FinanceCreditMovement', id: m.id, role: 'OFFSET' })), ...releaseRows.filter(m => m.targetPaymentId === s.id).map(m => ({ registry: 'FinanceCreditMovement', id: m.id, role: 'RELEASE' })), ...refundRows.filter(r => r.targetPaymentId === s.id).map(r => ({ registry: 'ProjectPaymentRefund', id: r.id, role: 'ALLOCATION' }))]
         const expectedStatus = coverage <= 0n ? 'planned' : coverage >= planned ? 'paid' : 'partial'
         const receivedAtBad = expectedStatus === 'paid' ? s.receivedAt == null : s.receivedAt != null
         const formalBad = coverage < 0n || s.status !== expectedStatus || receivedAtBad
         if (!current) push(baseFinding('INV-09', p, period, 'HISTORICAL_LIMITATION', 'HIGH', { expected: null, actual: null, registryRefs: refs, integrityUnverified: unverified, reason: { code: 'HISTORICAL_STAGE_STATE_NOT_STORED', text: 'Прошлое состояние ProjectPayment/статуса/receivedAt не хранится; текущее состояние нельзя сравнивать с историческим периодом.' }, limitations: ['Для исторического среза доступны только текущие status/receivedAmount; PASS не заявляется.'] }))
-        else if (formalBad) push(baseFinding('INV-09', p, period, 'VIOLATION', 'HIGH', { expected: coverage, actual: direct + (nets.get(s.id) ?? 0n), registryRefs: refs, integrityUnverified: unverified, reason: { code: 'STAGE_COVERAGE_STATUS_MISMATCH', text: `Покрытие этапа требует статус ${expectedStatus}${expectedStatus === 'paid' ? ' с receivedAt' : ' без receivedAt'}; фактически ${s.status}.` }, remediation: { mode: 'MANUAL_REVIEW', text: 'Не изменять receivedAmount вручную; проверить историю платежей/возвратов.' } }))
-        else if (unverified) push(baseFinding('INV-09', p, period, 'HISTORICAL_LIMITATION', 'HIGH', { expected: coverage, actual: direct + (nets.get(s.id) ?? 0n), registryRefs: refs, integrityUnverified: true, reason: { code: 'REFUND_ALLOCATION_HISTORY_INTEGRITY_UNVERIFIED', text: 'Есть история возвратов/RELEASE; открытый C6-SEC-01 не позволяет подтвердить целостность журнала распределений — PASS запрещён.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Отдельно подтвердить/закрыть C6-SEC-01; до этого не считать INV-09 безусловно PASS.' }, limitations: ['C6-SEC-01 OPEN'] }))
-        else push(baseFinding('INV-09', p, period, 'PASS', 'INFO', { expected: coverage, actual: direct + (nets.get(s.id) ?? 0n), registryRefs: refs }))
+        else if (protectedReceipts && (!integrity || !integrity.reconciled)) push(baseFinding('INV-09', p, period, 'VIOLATION', 'HIGH', {
+          expected: integrity ? integrity.opening_kopecks + integrity.verified_net_delta_kopecks : null, actual: direct,
+          registryRefs: refs, integrityUnverified: true, receiptIntegrity,
+          reason: { code: 'RECEIPT_PROVENANCE_MISMATCH', text: 'Фактические поступления не совпадают с начальным остатком и подтверждёнными изменениями.' },
+          remediation: { mode: 'MANUAL_REVIEW', text: 'Проверить защищённый журнал и начальный остаток этапа.' },
+        }))
+        else if (formalBad) push(baseFinding('INV-09', p, period, 'VIOLATION', 'HIGH', { expected: coverage, actual: direct + (nets.get(s.id) ?? 0n), registryRefs: refs, integrityUnverified: unverified, receiptIntegrity, reason: { code: 'STAGE_COVERAGE_STATUS_MISMATCH', text: `Покрытие этапа требует статус ${expectedStatus}${expectedStatus === 'paid' ? ' с receivedAt' : ' без receivedAt'}; фактически ${s.status}.` }, remediation: { mode: 'MANUAL_REVIEW', text: 'Не изменять receivedAmount вручную; проверить историю платежей/возвратов.' } }))
+        else if (unverified) push(baseFinding('INV-09', p, period, 'HISTORICAL_LIMITATION', 'HIGH', { expected: coverage, actual: direct + (nets.get(s.id) ?? 0n), registryRefs: refs, integrityUnverified: true, receiptIntegrity, reason: { code: 'REFUND_ALLOCATION_HISTORY_INTEGRITY_UNVERIFIED', text: protectedReceipts
+          ? 'Изменения после установки защиты сверены. Начальная история этапа не подтверждена.'
+          : 'Есть история возвратов/RELEASE; открытый C6-SEC-01 не позволяет подтвердить целостность журнала распределений — PASS запрещён.' }, remediation: { mode: 'MANUAL_REVIEW', text: protectedReceipts
+          ? 'Проверить документы, сформировавшие начальный остаток этапа.'
+          : 'Отдельно подтвердить/закрыть C6-SEC-01; до этого не считать INV-09 безусловно PASS.' }, limitations: protectedReceipts ? ['История до границы защищённого учёта не проверена.'] : ['C6-SEC-01 OPEN'] }))
+        else push(baseFinding('INV-09', p, period, 'PASS', 'INFO', { expected: coverage, actual: direct + (nets.get(s.id) ?? 0n), registryRefs: refs, receiptIntegrity }))
       }
 
       // INV-10 — refund document amount = direct allocations + REFUND movements; historical refund docs unverified until C6-SEC-01.
       const clientRefundDocs = await tx.financeCashDocument.findMany({ where: { projectId: p.id, kind: 'CLIENT_REFUND', businessDate: { lt: upper, ...(pStart ? { gte: pStart } : {}) } }, select: { id: true, amountKopecks: true, businessDate: true } })
+      const protectedRefunds = protectedReceipts && clientRefundDocs.length
+        ? await tx.$queryRaw<{ cash_document_id: string; historical_unverified: boolean }[]>`
+          SELECT cash_document_id,historical_unverified FROM crm_finance_guard.refund_document_integrity WHERE project_id=${p.id}`
+        : []
+      const protectedRefundById = new Map(protectedRefunds.map(row => [row.cash_document_id, row]))
       if (!clientRefundDocs.length) na('INV-10', p, 'У проекта нет CLIENT_REFUND документов.')
       for (const d of clientRefundDocs) {
         const alloc = await tx.projectPaymentRefund.findMany({ where: { cashDocumentId: d.id }, select: { id: true, amountKopecks: true } })
@@ -222,7 +253,13 @@ export async function getReconciliation(options: ReconciliationOptions): Promise
         const refs = [{ registry: 'FinanceCashDocument', id: d.id, role: 'CLIENT_REFUND' }, ...alloc.map(a => ({ registry: 'ProjectPaymentRefund', id: a.id, role: 'ALLOCATION' })), ...moves.map(m => ({ registry: 'FinanceCreditMovement', id: m.id, role: 'REFUND' }))]
         if (!current) push(baseFinding('INV-10', p, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected: d.amountKopecks, actual: null, registryRefs: refs, integrityUnverified: true, reason: { code: 'HISTORICAL_REFUND_DISTRIBUTION_NOT_STORED', text: 'Исторический срез распределений/движений возврата не подтверждает текущую сумму; PASS не заявляется.' }, limitations: ['C6-SEC-01 OPEN; исторический INV-10 не PASS.'] }))
         else if (actual !== d.amountKopecks) push(baseFinding('INV-10', p, period, 'VIOLATION', 'HIGH', { expected: d.amountKopecks, actual, registryRefs: refs, integrityUnverified: true, reason: { code: 'REFUND_DOCUMENT_ALLOCATION_SUM_MISMATCH', text: 'Сумма распределений возврата не равна сумме документа возврата.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Не исправлять документы автоматически; проверить движения/распределения.' } }))
-        else push(baseFinding('INV-10', p, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected: d.amountKopecks, actual, registryRefs: refs, integrityUnverified: true, reason: { code: 'REFUND_ALLOCATION_HISTORY_INTEGRITY_UNVERIFIED', text: 'Формальная сумма сходится, но целостность истории распределений не подтверждена из-за открытого C6-SEC-01.' }, remediation: { mode: 'MANUAL_REVIEW', text: 'Подтвердить/закрыть C6-SEC-01; до этого не считать исторический возврат безусловно PASS.' }, limitations: ['C6-SEC-01 OPEN'] }))
+        else if (protectedReceipts && protectedRefundById.get(d.id)?.historical_unverified === false)
+          push(baseFinding('INV-10', p, period, 'PASS', 'INFO', { expected: d.amountKopecks, actual, registryRefs: refs }))
+        else push(baseFinding('INV-10', p, period, 'HISTORICAL_LIMITATION', 'MEDIUM', { expected: d.amountKopecks, actual, registryRefs: refs, integrityUnverified: true, reason: { code: 'REFUND_ALLOCATION_HISTORY_INTEGRITY_UNVERIFIED', text: protectedReceipts
+          ? 'Сумма сходится. Возврат связан с историей до границы защищённого учёта.'
+          : 'Формальная сумма сходится, но целостность истории распределений не подтверждена из-за открытого C6-SEC-01.' }, remediation: { mode: 'MANUAL_REVIEW', text: protectedReceipts
+          ? 'Проверить исходные исторические документы возврата.'
+          : 'Подтвердить/закрыть C6-SEC-01; до этого не считать исторический возврат безусловно PASS.' }, limitations: protectedReceipts ? ['Историческая целостность не подтверждена.'] : ['C6-SEC-01 OPEN'] }))
       }
     }
 

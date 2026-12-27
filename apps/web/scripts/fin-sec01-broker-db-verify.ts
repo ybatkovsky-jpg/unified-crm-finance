@@ -26,6 +26,7 @@ const issuer = 'crm-broker-test', audience = 'crm-broker-users'
 const now = new Date(), epoch = Math.floor(now.getTime() / 1000)
 const clock = () => now.getTime()
 const userId = randomUUID(), sessionId = randomUUID(), projectId = randomUUID()
+const cutoverActive = process.env.FIN_SEC01_CUTOVER === '1'
 let broker: PrismaClient | null = null
 let roleCreated = false
 
@@ -54,6 +55,31 @@ async function main() {
   await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage', 'full-stage', 'bank-stage', 'offset-stage'].map(id => ({
     id, projectId, paymentType: 'other', plannedPercent: 0.5, plannedAmount: 123.45, updatedAt: now,
   })) })
+  if (cutoverActive) {
+    await root.projectPayment.create({ data: { id: 'legacy-opening', projectId, paymentType: 'other', plannedPercent: 0.1,
+      plannedAmount: 100, receivedAmount: 75, status: 'partial', updatedAt: now } })
+    await assert.rejects(root.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SELECT crm_finance_guard.activate_receipt_cutover()')
+      throw new Error('injected cutover rollback')
+    }), /injected cutover rollback/)
+    const rolledBack = await root.$queryRaw<{ markers: bigint; boundaries: bigint }[]>`
+      SELECT (SELECT count(*) FROM crm_finance_guard.receipt_cutover) AS markers,
+        (SELECT count(*) FROM crm_finance_guard.received_boundary) AS boundaries`
+    assert.deepEqual(rolledBack[0], { markers: 0n, boundaries: 0n })
+    await root.$executeRawUnsafe('SELECT crm_finance_guard.activate_receipt_cutover()')
+    await root.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
+      await tx.$executeRaw`INSERT INTO "ProjectPayment" (id,"projectId","paymentType","plannedPercent","plannedAmount","updatedAt")
+        VALUES ('verified-stage',${projectId},'other',0.1,100,${now})`
+    })
+    await assert.rejects(root.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
+      await tx.$executeRawUnsafe('UPDATE "ProjectPayment" SET "receivedAmount"=99 WHERE id=\'verified-stage\'')
+    }), /permission denied/)
+    await assert.rejects(root.projectPayment.update({ where: { id: 'verified-stage' }, data: { receivedAmount: 99 } }), /RECEIPT_STAGE_DELTA_UNAUTHORIZED/)
+    await assert.rejects(root.projectPayment.create({ data: { id: 'forged-stage', projectId, paymentType: 'other', plannedPercent: 1,
+      plannedAmount: 100, receivedAmount: 99, updatedAt: now } }), /RECEIPT_STAGE_OPENING_DENIED/)
+  }
 
   // Temporary broker login inherits only registration and authority-table reads.
   await root.$executeRawUnsafe(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT PASSWORD '${password}'`)
@@ -168,7 +194,7 @@ async function main() {
   const postManual = async (op: ReceiptOperation, signed?: { payload: string; mac: string }) => {
     const executionGrant = signed ?? await issueReceiptGrant(authority, trustedToken, op)
     return root.$transaction(async tx => {
-      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+      await tx.$executeRawUnsafe(cutoverActive ? 'SET LOCAL ROLE crm_finance_runtime' : 'SET LOCAL ROLE crm_payment_receipt_guard')
       return (await tx.$queryRaw<{ result: { transactionId: string; replayed: boolean } }[]>
         `SELECT crm_finance_guard.post_manual_receipt(${executionGrant.payload}, ${executionGrant.mac}, ${canonicalReceiptOperation(op)}) AS result`)[0].result
     })
@@ -176,7 +202,7 @@ async function main() {
   await assert.rejects(postManual(manual('1000', false)), /RECEIPT_IDEMPOTENCY_REQUIRED/)
   const partialOperation = manual('1000')
   const partialGrant = await issueReceiptGrant(authority, trustedToken, partialOperation)
-  await assert.rejects(root.$transaction(async tx => {
+  if (!cutoverActive) await assert.rejects(root.$transaction(async tx => {
     await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
     await tx.$queryRaw`SELECT crm_finance_guard.post_manual_receipt(${partialGrant.payload}, ${partialGrant.mac}, ${canonicalReceiptOperation(partialOperation)})`
   }), /permission denied/)
@@ -202,6 +228,18 @@ async function main() {
   assert.equal(await root.financialCommand.count({ where: { idempotencyKey: fullOperation.commandKey } }), 0)
   await postManual(fullOperation)
   assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'full-stage' } })).receivedAmount), 123.45)
+  if (cutoverActive) {
+    const fullVerified = manual('10000', false)
+    await postManual({ ...fullVerified, commandKey: 'client-payment:verified-stage:' + randomUUID(),
+      details: { ...fullVerified.details, stageId: 'verified-stage' } })
+    const rows = await root.$queryRaw<{ stage_id: string; opening_kopecks: bigint; reconciled: boolean; historical_unverified: boolean }[]>`
+      SELECT stage_id,opening_kopecks,reconciled,historical_unverified FROM crm_finance_guard.stage_received_integrity
+      WHERE stage_id IN ('legacy-opening','verified-stage') ORDER BY stage_id`
+    assert.deepEqual(rows, [
+      { stage_id: 'legacy-opening', opening_kopecks: 7500n, reconciled: true, historical_unverified: true },
+      { stage_id: 'verified-stage', opening_kopecks: 0n, reconciled: true, historical_unverified: false },
+    ])
+  }
   const statement = await root.bankStatement.create({ data: {
     id: randomUUID(), accountNumber: '40702810000000000001', statementDate: now, updatedAt: now,
   } })
@@ -219,7 +257,7 @@ async function main() {
   const postBank = async (op: ReceiptOperation, signed?: { payload: string; mac: string }) => {
     const executionGrant = signed ?? await issueReceiptGrant(authority, trustedToken, op)
     return root.$transaction(async tx => {
-      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+      await tx.$executeRawUnsafe(cutoverActive ? 'SET LOCAL ROLE crm_finance_runtime' : 'SET LOCAL ROLE crm_payment_receipt_guard')
       return (await tx.$queryRaw<{ result: { transactionId: string; projectId: string; replayed: boolean; stageOverpayment: number } }[]>
         `SELECT crm_finance_guard.post_bank_receipt(${executionGrant.payload}, ${executionGrant.mac}, ${canonicalReceiptOperation(op)}) AS result`)[0].result
     })
@@ -255,7 +293,7 @@ async function main() {
   const postRefund = async (op: ReceiptOperation, signed?: { payload: string; mac: string }) => {
     const executionGrant = signed ?? await issueReceiptGrant(authority, trustedToken, op)
     return root.$transaction(async tx => {
-      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+      await tx.$executeRawUnsafe(cutoverActive ? 'SET LOCAL ROLE crm_finance_runtime' : 'SET LOCAL ROLE crm_payment_receipt_guard')
       return (await tx.$queryRaw<{ result: { transactionId: string; replay: boolean; creditRemainingKopecks: string | null } }[]>
         `SELECT crm_finance_guard.post_client_refund(${executionGrant.payload}, ${executionGrant.mac}, ${canonicalReceiptOperation(op)}) AS result`)[0].result
     })
@@ -297,6 +335,27 @@ async function main() {
   const directResult = await postRefund(directOperation)
   assert.equal(directResult.creditRemainingKopecks, null)
   assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'bank-stage' } })).receivedAmount), 108.45)
+  if (cutoverActive) {
+    const verifiedApproval = await approve({ projectId, amount: 10, creditRefund: 0,
+      directRefunds: [{ stageId: 'verified-stage', amountKopecks: 1000 }] })
+    const verifiedRefund = await postRefund({
+      endpoint: 'client-refund.advance', projectId, commandKey: 'client-refund-advance:' + projectId + ':' + randomUUID(),
+      details: { approvalId: verifiedApproval, creditId: null, creditRefundKopecks: '0', amountKopecks: '1000',
+        releases: [], directRefunds: [{ stageId: 'verified-stage', amountKopecks: '1000' }], description: null },
+    })
+    const { getReconciliation } = await import('@/lib/db/finance-reconciliation')
+    const reconciliation = await getReconciliation({ projectId, codes: ['INV-09','INV-10'], limit: 200 })
+    assert(reconciliation)
+    const verifiedStage = reconciliation.findings.find(f => f.code === 'INV-09' && f.registryRefs.some(ref => ref.id === 'verified-stage'))
+    assert.equal(verifiedStage?.status, 'PASS')
+    assert.equal(verifiedStage?.receiptIntegrity?.verifiedNetDeltaKopecks, '9000')
+    const historicalStage = reconciliation.findings.find(f => f.code === 'INV-09' && f.registryRefs.some(ref => ref.id === 'legacy-opening'))
+    assert.equal(historicalStage?.status, 'HISTORICAL_LIMITATION')
+    assert.equal(historicalStage?.receiptIntegrity?.openingKopecks, '7500')
+    const doc = await root.financeCashDocument.findUniqueOrThrow({ where: { transactionId: verifiedRefund.transactionId } })
+    const verifiedFinding = reconciliation.findings.find(f => f.code === 'INV-10' && f.registryRefs.some(ref => ref.id === doc.id))
+    assert.equal(verifiedFinding?.status, 'PASS')
+  }
   await assert.rejects(issueReceiptGrant(authority, await token(randomBytes(32), userId, sessionId), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, await token(trustedSessionKey, userId, randomUUID()), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, { ...operation, projectId: randomUUID() }, clock), /GRANT_FORBIDDEN/)

@@ -9,7 +9,8 @@ type BrokerDatabase = Pick<Prisma.TransactionClient, 'refreshToken' | 'project' 
 
 interface AuthorityOptions {
   db: BrokerDatabase
-  sessionVerificationKey: Uint8Array
+  sessionVerificationKey: Uint8Array | CryptoKey
+  sessionAlgorithm?: 'HS256' | 'ES256'
   issuer: string
   audience: string
   activeSigningKey(): Promise<GrantSigningKey | null>
@@ -30,7 +31,7 @@ export function createTrustedSessionAuthority(options: AuthorityOptions): Truste
         const { payload } = await jwtVerify(token, options.sessionVerificationKey, {
           issuer: options.issuer,
           audience: options.audience,
-          algorithms: ['HS256'],
+          algorithms: [options.sessionAlgorithm ?? 'HS256'],
           requiredClaims: ['sub', 'jti', 'iat', 'exp'],
           currentDate: now,
         })
