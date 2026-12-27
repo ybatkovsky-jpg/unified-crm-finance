@@ -794,6 +794,7 @@ model Project {
   Production           Production[]
   Installation         Installation[]
   ChangeOrder          ChangeOrder[]
+  ClaimCase            ClaimCase[]
   PurchaseRequest      PurchaseRequest[]
   Task                 Task[]
   Transaction          Transaction[]
@@ -842,6 +843,7 @@ model AcceptanceAct {
   ActFile    FileEntity? @relation("AcceptanceAct_ActFile", fields: [actFileId], references: [id], onDelete: Restrict)
   financeAllocations AcceptanceAllocation[]
   financeRevenueRecognitions RevenueRecognition[]
+  ClaimCase          ClaimCase[]
 
   @@index([projectId])
   @@index([status])
@@ -1625,6 +1627,9 @@ model User {
   workshopWipMovements                              WorkshopWipMovement[] @relation("WorkshopWipActor")
   workshopWipOperationsActor                        WorkshopWipOperation[] @relation("WorkshopWipOperationActor")
   workshopWipOperationsApproved                     WorkshopWipOperation[] @relation("WorkshopWipOperationApprover")
+  claimCasesResponsible                            ClaimCase[]           @relation("ClaimCase_Responsible")
+  claimCasesCreated                                ClaimCase[]           @relation("ClaimCase_CreatedBy")
+  claimEvents                                      ClaimEvent[]          @relation("ClaimEvent_Actor")
 
   @@index([deletedAt])
   @@index([isActive])
@@ -2629,6 +2634,130 @@ model InventoryValuationLedger {
   @@unique([valuationId, sequence])
   @@index([commandKey])
   @@index([periodKey])
+}
+
+/// FIN-D.2A operational warranty/reclamation case. Not a financial ledger row.
+model ClaimCase {
+  id                   String                 @id
+  number               String                 @unique
+  projectId            String
+  acceptanceActId      String?
+  caseType             ClaimCaseType
+  reasonCode           String
+  description          String
+  discoveredAt         DateTime               @db.Date
+  businessDate         DateTime               @db.Date
+  operationStatus      ClaimOperationStatus   @default(DRAFT)
+  settlementStatus     ClaimSettlementStatus  @default(PENDING)
+  responsibleUserId    String?
+  createdBy            String
+  approvedBy           String?
+  approvedAt           DateTime?
+  closedBy             String?
+  closedAt             DateTime?
+  cancelReason         String?
+  version              Int                    @default(1)
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime
+  Project              Project                @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  AcceptanceAct        AcceptanceAct?         @relation(fields: [acceptanceActId], references: [id], onDelete: Restrict)
+  ResponsibleUser      User?                  @relation("ClaimCase_Responsible", fields: [responsibleUserId], references: [id], onDelete: Restrict)
+  Creator              User                   @relation("ClaimCase_CreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  Events               ClaimEvent[]
+  Lines                ClaimLine[]
+
+  @@index([projectId, operationStatus])
+  @@index([responsibleUserId])
+  @@index([createdBy])
+  @@index([discoveredAt])
+}
+
+model ClaimEvent {
+  id           String                  @id
+  claimId      String
+  eventType    ClaimEventType
+  fromStatus   ClaimOperationStatus?
+  toStatus     ClaimOperationStatus?
+  actorId      String
+  reason       String?
+  payload      Json?
+  createdAt    DateTime                @default(now())
+  Claim        ClaimCase               @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  Actor        User                    @relation("ClaimEvent_Actor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@index([actorId])
+}
+
+model ClaimLine {
+  id             String            @id
+  claimId        String
+  lineKind       ClaimLineKind
+  amountKopecks  BigInt
+  description    String
+  status         ClaimLineStatus   @default(DRAFT)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  Claim          ClaimCase         @relation(fields: [claimId], references: [id], onDelete: Restrict)
+
+  @@index([claimId])
+  @@index([status])
+}
+
+enum ClaimCaseType {
+  WARRANTY
+  NON_WARRANTY
+}
+
+enum ClaimOperationStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+enum ClaimSettlementStatus {
+  NOT_REQUIRED
+  PENDING
+  PARTIAL
+  SETTLED
+  BLOCKED
+}
+
+enum ClaimLineKind {
+  ADDITIONAL_MATERIAL
+  ADDITIONAL_PRODUCTION
+  ADDITIONAL_DELIVERY
+  ADDITIONAL_INSTALLATION
+  REVENUE_CORRECTION
+  COST_CORRECTION
+  CLIENT_COMPENSATION
+  SUPPLIER_RECOVERY
+  STOCK_RETURN
+}
+
+enum ClaimLineStatus {
+  DRAFT
+  APPROVED
+  EXECUTED
+  CANCELLED
+}
+
+enum ClaimEventType {
+  CREATED
+  UPDATED
+  ASSIGNED
+  SUBMITTED
+  APPROVED
+  REJECTED
+  STARTED
+  RESOLVED
+  CLOSED
+  CANCELLED
 }
 
 enum WorkshopMovementKind {

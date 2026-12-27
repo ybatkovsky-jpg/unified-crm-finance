@@ -1,0 +1,238 @@
+import { randomUUID } from 'node:crypto'
+import type { ClaimEventType, ClaimLineKind, ClaimOperationStatus, ClaimSettlementStatus, Prisma } from '@prisma/client'
+import { prisma } from '@/lib/db/prisma'
+import { ConflictError, NotFoundError, PostingForbidden, ValidationError } from '@/lib/db/errors'
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
+import type { SessionUser } from '@/lib/auth/session'
+import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canViewClaim, type ClaimAction } from '@/lib/claims/policy'
+
+type Tx = Prisma.TransactionClient
+const enumLineKinds: ClaimLineKind[] = ['ADDITIONAL_MATERIAL', 'ADDITIONAL_PRODUCTION', 'ADDITIONAL_DELIVERY', 'ADDITIONAL_INSTALLATION', 'REVENUE_CORRECTION', 'COST_CORRECTION', 'CLIENT_COMPENSATION', 'SUPPLIER_RECOVERY', 'STOCK_RETURN']
+const fullInclude = {
+  Lines: { orderBy: { createdAt: 'asc' as const } },
+  Events: { orderBy: { createdAt: 'asc' as const } },
+  Project: { select: { id: true, name: true, contactId: true, managerId: true, warrantyStartDate: true, warrantyEndDate: true, Contact: { select: { id: true } } } },
+  AcceptanceAct: { select: { id: true, number: true, status: true, signedAt: true } },
+} satisfies Prisma.ClaimCaseInclude
+type ClaimFull = Prisma.ClaimCaseGetPayload<{ include: typeof fullInclude }>
+
+function dto(claim: ClaimFull) {
+  const { Lines, Events, ...rest } = claim
+  return {
+    ...rest,
+    lines: Lines.map(line => ({ ...line, amountKopecks: line.amountKopecks.toString() })),
+    events: Events,
+  }
+}
+
+function object(value: unknown, label = 'Запрос'): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ValidationError(`${label}: ожидается JSON-объект.`)
+  return value as Record<string, unknown>
+}
+function rejectUnknown(body: Record<string, unknown>, allowed: string[]) {
+  const unknown = Object.keys(body).filter(key => !allowed.includes(key))
+  if (unknown.length) throw new ValidationError(`Неизвестное поле запроса: ${unknown[0]}.`)
+}
+function requiredText(value: unknown, label: string, max: number) {
+  if (typeof value !== 'string') throw new ValidationError(`Поле ${label} обязательно.`)
+  const text = value.trim()
+  if (!text || text.length > max || /[\u0000-\u001f]/.test(text)) throw new ValidationError(`Поле ${label}: непустой текст до ${max} символов.`)
+  return text
+}
+function optionalText(value: unknown, label: string, max: number) {
+  if (value === undefined || value === null || value === '') return null
+  return requiredText(value, label, max)
+}
+function calendarDate(value: unknown, label: string) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError(`${label}: дата в формате YYYY-MM-DD.`)
+  const date = new Date(`${value}T00:00:00.000Z`)
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new ValidationError(`${label}: некорректная дата.`)
+  return date
+}
+function decimalKopecks(value: unknown) {
+  let amount: bigint
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) amount = BigInt(value)
+  else if (typeof value === 'string' && /^\d{1,16}$/.test(value)) amount = BigInt(value)
+  else throw new ValidationError('amountKopecks должен быть целым положительным числом копеек.');
+  if (amount <= 0n || amount > 999_999_999_999_999n) throw new ValidationError('Некорректная сумма строки рекламации.')
+  return amount
+}
+function parseLines(value: unknown) {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 100) throw new ValidationError('lines: массив до 100 строк.')
+  return value.map((raw, index) => {
+    const line = object(raw, `Строка ${index + 1}`)
+    rejectUnknown(line, ['lineKind', 'amountKopecks', 'description'])
+    if (typeof line.lineKind !== 'string' || !enumLineKinds.includes(line.lineKind as ClaimLineKind)) throw new ValidationError('Некорректный вид строки рекламации.')
+    return {
+      id: randomUUID(), lineKind: line.lineKind as ClaimLineKind,
+      amountKopecks: decimalKopecks(line.amountKopecks),
+      description: requiredText(line.description, 'описание строки', 2000),
+    }
+  })
+}
+
+async function assertResponsible(tx: Tx, userId: string) {
+  const user = await tx.user.findFirst({ where: { id: userId, isActive: true, deletedAt: null }, select: { id: true } })
+  if (!user) throw new ValidationError('Ответственный не найден или неактивен.')
+  return user.id
+}
+async function isProjectMember(tx: any, projectId: string, userId: string) {
+  const member = await tx.projectMember.findFirst({ where: { projectId, userId, leftAt: null }, select: { id: true } })
+  return Boolean(member)
+}
+async function detailTx(tx: Tx, id: string) {
+  const claim = await tx.claimCase.findUnique({ where: { id }, include: fullInclude })
+  if (!claim) throw new NotFoundError('Рекламация не найдена.')
+  return claim
+}
+async function event(tx: Tx, claimId: string, eventType: ClaimEventType, fromStatus: ClaimOperationStatus | null,
+  toStatus: ClaimOperationStatus | null, actorId: string, reason: string | null = null, payload?: Prisma.InputJsonValue) {
+  await tx.claimEvent.create({ data: { id: randomUUID(), claimId, eventType, fromStatus, toStatus, actorId, reason, ...(payload === undefined ? {} : { payload }) } })
+}
+
+export const claims = {
+  async list(actor: SessionUser, filters: { projectId?: string | null; operationStatus?: string | null } = {}) {
+    const where: Prisma.ClaimCaseWhereInput = {}
+    if (filters.projectId) where.projectId = filters.projectId
+    if (filters.operationStatus) where.operationStatus = filters.operationStatus as ClaimOperationStatus
+    const viewAll = actor.roleCodes.some(role => ['admin', 'director', 'accountant', 'technologist', 'supply'].includes(role))
+    if (!viewAll) where.OR = [
+      { Project: { managerId: actor.id } },
+      { Project: { ProjectMember: { some: { userId: actor.id, leftAt: null } } } },
+    ]
+    const rows = await prisma.claimCase.findMany({ where, include: fullInclude, orderBy: { createdAt: 'desc' }, take: 500 })
+    return rows.map(dto)
+  },
+
+  async get(id: string, actor: SessionUser) {
+    const claim = await prisma.claimCase.findUnique({ where: { id }, include: fullInclude })
+    if (!claim) throw new NotFoundError('Рекламация не найдена.')
+    if (!canViewClaim(actor, claim.Project, await isProjectMember(prisma, claim.projectId, actor.id))) throw new NotFoundError('Рекламация не найдена.')
+    return dto(claim)
+  },
+
+  async create(actor: SessionUser, raw: unknown) {
+    const input = object(raw)
+    rejectUnknown(input, ['projectId', 'acceptanceActId', 'caseType', 'reasonCode', 'description', 'discoveredAt', 'businessDate', 'responsibleUserId', 'lines'])
+    const projectId = requiredText(input.projectId, 'projectId', 128)
+    const caseType = input.caseType
+    if (caseType !== 'WARRANTY' && caseType !== 'NON_WARRANTY') throw new ValidationError('caseType: WARRANTY или NON_WARRANTY.')
+    const reasonCode = requiredText(input.reasonCode, 'reasonCode', 100)
+    const description = requiredText(input.description, 'description', 10000)
+    const discoveredAt = calendarDate(input.discoveredAt, 'discoveredAt')
+    const businessDate = input.businessDate === undefined ? discoveredAt : calendarDate(input.businessDate, 'businessDate')
+    const acceptanceActId = optionalText(input.acceptanceActId, 'acceptanceActId', 128)
+    const responsibleInput = optionalText(input.responsibleUserId, 'responsibleUserId', 128)
+    const lines = parseLines(input.lines)
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as Prisma.TransactionClient
+      const fresh = await lockFreshActorForUpdate(tx, actor.id)
+      if (!fresh) throw new PostingForbidden('Сессия или полномочия устарели.')
+      const project = await tx.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { id: true, managerId: true, warrantyStartDate: true, warrantyEndDate: true } })
+      if (!project) throw new NotFoundError('Проект не найден.')
+      if (!canCreateClaim(fresh, project, await isProjectMember(tx, project.id, fresh.id))) throw new PostingForbidden('Недостаточно прав для создания рекламации по этому проекту.')
+      if (caseType === 'WARRANTY') {
+        if (!project.warrantyStartDate || !project.warrantyEndDate) throw new ValidationError('Не установлен гарантийный срок проекта.')
+        const discovered = discoveredAt.toISOString().slice(0, 10)
+        if (discovered < project.warrantyStartDate.toISOString().slice(0, 10) || discovered > project.warrantyEndDate.toISOString().slice(0, 10)) throw new ConflictError('Дата обнаружения вне гарантийного срока проекта.')
+      }
+      if (acceptanceActId) {
+        const act = await tx.acceptanceAct.findFirst({ where: { id: acceptanceActId, projectId: project.id }, select: { id: true } })
+        if (!act) throw new ValidationError('Акт приёмки не принадлежит выбранному проекту.')
+      }
+      const responsibleUserId = responsibleInput ? await assertResponsible(tx, responsibleInput) : null
+      const year = businessDate.getUTCFullYear(), prefix = `CLM-${year}-`
+      const last = await tx.claimCase.findFirst({ where: { number: { startsWith: prefix } }, orderBy: { number: 'desc' }, select: { number: true } })
+      const next = last ? Number(last.number.slice(prefix.length)) + 1 : 1
+      if (!Number.isSafeInteger(next) || next > 99999) throw new ConflictError('Исчерпан диапазон номеров рекламаций на год.')
+      const id = randomUUID(), now = new Date()
+      await tx.claimCase.create({ data: {
+        id, number: `${prefix}${String(next).padStart(5, '0')}`, projectId: project.id, acceptanceActId,
+        caseType, reasonCode, description, discoveredAt, businessDate,
+        operationStatus: 'DRAFT', settlementStatus: lines.length ? 'PENDING' : 'NOT_REQUIRED',
+        responsibleUserId, createdBy: fresh.id, updatedAt: now,
+        Lines: { create: lines },
+      } })
+      await event(tx, id, 'CREATED', null, 'DRAFT', fresh.id, null, { lineIds: lines.map(line => line.id) })
+      return dto(await detailTx(tx, id))
+    }, { timeout: 15000, maxWait: 10000 })
+  },
+
+  async updateDraft(id: string, actor: SessionUser, raw: unknown) {
+    const input = object(raw)
+    rejectUnknown(input, ['description', 'reasonCode'])
+    const data: Prisma.ClaimCaseUpdateInput = {}
+    if (input.description !== undefined) data.description = requiredText(input.description, 'description', 10000)
+    if (input.reasonCode !== undefined) data.reasonCode = requiredText(input.reasonCode, 'reasonCode', 100)
+    if (!Object.keys(data).length) throw new ValidationError('Нет полей для изменения черновика.')
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as Prisma.TransactionClient
+      const fresh = await lockFreshActorForUpdate(tx, actor.id)
+      if (!fresh) throw new PostingForbidden('Сессия или полномочия устарели.')
+      const claim = await tx.claimCase.findUnique({ where: { id }, include: { Project: { select: { managerId: true } } } })
+      if (!claim) throw new NotFoundError('Рекламация не найдена.')
+      if (!canViewClaim(fresh, claim.Project, await isProjectMember(tx, claim.projectId, fresh.id))) throw new NotFoundError('Рекламация не найдена.')
+      if (!canEditDraft(fresh, claim)) throw new ConflictError('Черновик рекламации уже недоступен для редактирования.')
+      await tx.claimCase.update({ where: { id }, data: { ...data, version: { increment: 1 }, updatedAt: new Date() } })
+      await event(tx, id, 'UPDATED', 'DRAFT', 'DRAFT', fresh.id, null, { fields: Object.keys(data) })
+      return dto(await detailTx(tx, id))
+    }, { timeout: 15000, maxWait: 10000 })
+  },
+
+  async act(id: string, action: ClaimAction, actor: SessionUser, raw: unknown = {}) {
+    const actions: ClaimAction[] = ['assign', 'submit', 'approve', 'reject', 'start', 'resolve', 'close', 'cancel']
+    if (!actions.includes(action)) throw new NotFoundError('Действие рекламации не найдено.')
+    const input = object(raw)
+    const actionKeys: Record<ClaimAction, string[]> = {
+      assign: ['responsibleUserId'], submit: ['reason'], approve: ['reason'], reject: ['reason'],
+      start: ['reason'], resolve: ['reason'], close: ['reason'], cancel: ['reason'],
+    }
+    rejectUnknown(input, actionKeys[action])
+    return prisma.$transaction(async extended => {
+      const tx = extended as unknown as Prisma.TransactionClient
+      const fresh = await lockFreshActorForUpdate(tx, actor.id)
+      if (!fresh) throw new PostingForbidden('Сессия или полномочия устарели.')
+      const claim = await tx.claimCase.findUnique({ where: { id }, include: { Project: { select: { managerId: true } } } })
+      if (!claim) throw new NotFoundError('Рекламация не найдена.')
+      if (!canViewClaim(fresh, claim.Project, await isProjectMember(tx, claim.projectId, fresh.id))) throw new NotFoundError('Рекламация не найдена.')
+      if (!canActClaim(fresh, claim, action)) {
+        const statusInvalid = (action === 'submit' && claim.operationStatus !== 'DRAFT') ||
+          (action === 'approve' || action === 'reject') && claim.operationStatus !== 'SUBMITTED' ||
+          (action === 'start' && claim.operationStatus !== 'APPROVED') ||
+          (action === 'resolve' && claim.operationStatus !== 'IN_PROGRESS') ||
+          (action === 'close' && claim.operationStatus !== 'RESOLVED')
+        throw statusInvalid ? new ConflictError('Переход статуса рекламации недопустим.') : new PostingForbidden('Недостаточно прав для этого действия с рекламацией.')
+      }
+      const reason = optionalText(input.reason, 'reason', 2000)
+      if ((action === 'reject' || action === 'cancel') && !reason) throw new ValidationError('Укажите причину.')
+      const now = new Date()
+      const eventType: Record<ClaimAction, ClaimEventType> = {
+        assign: 'ASSIGNED', submit: 'SUBMITTED', approve: 'APPROVED', reject: 'REJECTED',
+        start: 'STARTED', resolve: 'RESOLVED', close: 'CLOSED', cancel: 'CANCELLED',
+      }
+      if (action === 'assign') {
+        if (!canAssignResponsible(fresh, claim)) throw new PostingForbidden('Недостаточно прав для назначения ответственного.')
+        const responsibleUserId = await assertResponsible(tx, requiredText(input.responsibleUserId, 'responsibleUserId', 128))
+        await tx.claimCase.update({ where: { id }, data: { responsibleUserId, version: { increment: 1 }, updatedAt: now } })
+        await event(tx, id, 'ASSIGNED', claim.operationStatus, claim.operationStatus, fresh.id, reason, { responsibleUserId })
+        return dto(await detailTx(tx, id))
+      }
+      if (action === 'close' && !['SETTLED', 'NOT_REQUIRED'].includes(claim.settlementStatus)) throw new ConflictError('Операционное закрытие запрещено при неурегулированных финансовых обязательствах.')
+      const nextStatus = action === 'cancel' ? 'CANCELLED' as const : ({
+        submit: 'SUBMITTED', approve: 'APPROVED', reject: 'REJECTED', start: 'IN_PROGRESS', resolve: 'RESOLVED', close: 'CLOSED',
+      } as const)[action]
+      const data: Prisma.ClaimCaseUpdateInput = { operationStatus: nextStatus, version: { increment: 1 }, updatedAt: now }
+      if (action === 'approve') { data.approvedBy = fresh.id; data.approvedAt = now }
+      if (action === 'close') { data.closedBy = fresh.id; data.closedAt = now }
+      if (action === 'cancel') data.cancelReason = reason
+      await tx.claimCase.update({ where: { id }, data })
+      if (action === 'approve') await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT' }, data: { status: 'APPROVED', updatedAt: now } })
+      if (action === 'reject' || action === 'cancel') await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT' }, data: { status: 'CANCELLED', updatedAt: now } })
+      await event(tx, id, eventType[action], claim.operationStatus, nextStatus, fresh.id, reason)
+      return dto(await detailTx(tx, id))
+    }, { timeout: 15000, maxWait: 10000 })
+  },
+}
+
+export type { ClaimAction }
