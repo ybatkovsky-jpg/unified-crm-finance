@@ -126,6 +126,50 @@ async function main() {
   assert.equal((await claimSettlements.review(compensation.id, compensationProposal.data.id, 'approve', { expectedVersion: 1 }, director2)).status, 'APPROVED')
   assert.equal((await db.approvalRequest.findUniqueOrThrow({ where: { id: refundApproval.id } })).consumedAt, null)
   assert.deepEqual(await financialCounts(), cashBaseline)
+  async function refundProposal(amount: number, tag: string, creditId?: string) {
+    const request = await requestClientRefundApproval({ projectId: project.id, amount, creditRefund: creditId ? amount : 0,
+      ...(creditId ? { creditId } : { directRefunds: [{ stageId: stage.id, amountKopecks: amount * 100 }] }), description: `Возврат ${tag}` }, admin.id)
+    await decideFinancialApproval(request.id, 'approved', director.id)
+    return request.id
+  }
+  async function multiRefund(amount: number, tag: string, creditId?: string) {
+    const first = await refundProposal(amount, `${tag}-1`, creditId), second = await refundProposal(amount, `${tag}-2`, creditId)
+    const current = await approvedClaim([{ lineKind: 'CLIENT_COMPENSATION', amountKopecks: String(amount * 100), description: 'Возврат 1' },
+      { lineKind: 'CLIENT_COMPENSATION', amountKopecks: String(amount * 100), description: 'Возврат 2' }])
+    return { current, input: { expectedClaimVersion: current.version, lines: current.lines.map((line, index) => ({ claimLineId: line.id, binding: { approvalRequestId: index ? second : first } })) } }
+  }
+  const excessiveRefund = await multiRefund(200, 'excess')
+  await assert.rejects(claimSettlements.submit(excessiveRefund.current.id, 'd2b-proposal-key-0009', excessiveRefund.input, accountant), code(400))
+  async function rawProposal(fixture: Awaited<ReturnType<typeof multiRefund>>) {
+    const { current, input } = fixture
+    return db.$transaction(async tx => {
+      const [row] = await tx.$queryRaw<{ hash: string }[]>`SELECT public.crm_claim_settlement_request_hash(${current.id},${current.version}::integer,${JSON.stringify(input.lines)}::jsonb) AS hash`
+      return tx.claimSettlement.create({ data: {
+        id: randomUUID(), claimId: current.id, claimVersion: current.version, createdBy: accountant.id,
+        idempotencyKey: randomUUID(), requestHash: row.hash,
+        Lines: { create: current.lines.map(line => ({ id: randomUUID(), claimLineId: line.id, lineKind: line.lineKind,
+          amountKopecks: BigInt(line.amountKopecks), binding: input.lines.find(item => item.claimLineId === line.id)!.binding })) },
+      } })
+    })
+  }
+  await assert.rejects(rawProposal(excessiveRefund), /CLAIM_SETTLEMENT_REFUND_STAGE_AGGREGATE_EXCEEDED/)
+  assert.equal(await db.claimSettlement.count({ where: { claimId: excessiveRefund.current.id } }), 0)
+  const validRefund = await multiRefund(100, 'valid')
+  const multi = await claimSettlements.submit(validRefund.current.id, 'd2b-proposal-key-0010', validRefund.input, accountant)
+  assert.equal((await claimSettlements.review(validRefund.current.id, multi.data.id, 'approve', { expectedVersion: 1 }, director2)).status, 'APPROVED')
+  assert.deepEqual(await financialCounts(), cashBaseline)
+  await projectPayments.recordPayment(stage.id, { amount: 1200, paymentMethod: 'bank', idempotencyKey: 'd2b-fixture-receipt-002', description: 'Переплата' }, admin.id)
+  const credit = await db.financeCredit.findFirstOrThrow({ where: { projectId: project.id, kind: 'CLIENT_OVERPAYMENT' } })
+  assert.equal(credit.remainingKopecks, 50000n)
+  const creditBaseline = await financialCounts()
+  const excessiveCredit = await multiRefund(300, 'credit-excess', credit.id)
+  await assert.rejects(claimSettlements.submit(excessiveCredit.current.id, 'd2b-proposal-key-0011', excessiveCredit.input, accountant), code(400))
+  await assert.rejects(rawProposal(excessiveCredit), /CLAIM_SETTLEMENT_REFUND_CREDIT_AGGREGATE_EXCEEDED/)
+  const validCredit = await multiRefund(200, 'credit-valid', credit.id)
+  const creditProposal = await claimSettlements.submit(validCredit.current.id, 'd2b-proposal-key-0012', validCredit.input, accountant)
+  assert.equal((await claimSettlements.review(validCredit.current.id, creditProposal.data.id, 'approve', { expectedVersion: 1 }, director2)).status, 'APPROVED')
+  assert.deepEqual(await financialCounts(), creditBaseline)
+  console.log('D2B_REFUND_SOURCE_AGGREGATE_PASS: two distinct FIN-C approvals over one stage exceed balance rejected; within balance approved without posting')
   console.log('D2B_SERVICE_AUTHORIZATION_PASS: scoped proposal, exact line snapshot, idempotency, accountant preparation, independent director review, stale/concurrent rejection, cancellation guard and void/replacement, invalid refund binding, no financial effects')
 }
 

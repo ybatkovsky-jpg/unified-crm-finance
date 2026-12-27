@@ -1,7 +1,7 @@
 import type { ClaimLineKind, Prisma } from '@prisma/client'
 import { ValidationError } from '@/lib/db/errors'
 import { calculateWorkshopWipOutflowValue } from '@/lib/finance/workshop-wip-cost'
-import { assertClientRefundApprovalStillValid } from '@/lib/db/finance-approvals'
+import { assertClientRefundApprovalStillValid, normalizeClientRefundAllocations } from '@/lib/db/finance-approvals'
 
 type Tx = Prisma.TransactionClient
 type ClaimScope = { projectId: string; acceptanceActId: string | null; contactId: string | null }
@@ -106,7 +106,7 @@ export async function assertSettlementBinding(tx: Tx, claim: ClaimScope, line: S
       const decider = await tx.user.findFirst({ where: { id: approval.decidedBy, isActive: true, deletedAt: null, UserRole: { some: { Role: { code: 'director' } } } }, select: { id: true } })
       if (!decider) invalid()
       await assertClientRefundApprovalStillValid(tx, approval)
-      return
+      return approvedBinding
     }
     case 'SUPPLIER_RECOVERY': {
       requireKeys(binding, ['creditId'])
@@ -128,9 +128,23 @@ export async function assertSettlementBindings(tx: Tx, claim: ClaimScope,
   const totals = new Map<string, { field: string; id: string; amount: bigint }>()
   const approvals = new Set<string>()
   const lots = new Set<string>()
+  const refundStages = new Map<string, bigint>()
+  const refundCredits = new Map<string, { amount: bigint; count: number; hasRelease: boolean }>()
   const limitedFields = ['originalRevenueRecognitionId', 'originalCostRecognitionId', 'compensationCashDocumentId', 'compensationClaimLineId', 'creditId']
   for (const line of lines) {
-    await assertSettlementBinding(tx, claim, line, line.binding, allLines)
+    const refund = await assertSettlementBinding(tx, claim, line, line.binding, allLines)
+    if (refund) {
+      const version2 = refund.version === 2
+      const directRefunds = version2 ? normalizeClientRefundAllocations(refund.directRefunds, 'directRefunds') : []
+      const releases = version2 ? normalizeClientRefundAllocations(refund.releases, 'releases') : []
+      for (const row of directRefunds) refundStages.set(row.stageId, (refundStages.get(row.stageId) ?? 0n) + BigInt(row.amountKopecks))
+      if (typeof refund.creditId === 'string') {
+        const amount = BigInt(Number(version2 ? refund.creditRefundKopecks : refund.amountKopecks))
+        const previous = refundCredits.get(refund.creditId)
+        refundCredits.set(refund.creditId, { amount: (previous?.amount ?? 0n) + amount, count: (previous?.count ?? 0) + 1,
+          hasRelease: Boolean(previous?.hasRelease || releases.length) })
+      }
+    }
     for (const field of limitedFields) {
       const id = line.binding[field]
       if (!id) continue
@@ -159,5 +173,16 @@ export async function assertSettlementBindings(tx: Tx, claim: ClaimScope,
       case 'creditId': limit = (await tx.financeCredit.findUnique({ where: { id } }))?.remainingKopecks; break
     }
     if (limit === undefined || amount > limit) invalid()
+  }
+  for (const [id, amount] of refundStages) {
+    const stage = await tx.projectPayment.findUnique({ where: { id }, select: { receivedAmount: true } })
+    if (!stage || amount > BigInt(Math.round(Number(stage.receivedAmount) * 100))) invalid()
+  }
+  for (const [id, total] of refundCredits) {
+    if (total.count < 2) continue
+    // Two separately approved release plans are bound to the same starting
+    // credit balance. Combine releases into one FIN-C approval before posting.
+    const credit = await tx.financeCredit.findUnique({ where: { id }, select: { remainingKopecks: true } })
+    if (!credit || total.hasRelease || total.amount > credit.remainingKopecks) invalid()
   }
 }

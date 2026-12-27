@@ -2504,6 +2504,17 @@
     {
       "owner": "postgres",
       "schema": "public",
+      "name": "crm_claim_settlement_refund_aggregate_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
       "name": "crm_claim_settlement_request_hash",
       "args": "p_claim_id text, p_claim_version integer, p_lines jsonb",
       "secdef": false,
