@@ -1,0 +1,10 @@
+﻿B2_R07_SURFACE_SECRETS_METHODS_PASS: only GET /health + POST /session/logout; 405 with Allow, unknown paths 404, response bodies safe
+B2_R06_NEGATIVE_MATRIX_PASS: corrupt/wrong issuer/audience/each missing sub,jti,iat,exp,iss,aud and sub/sid mismatch all 401 with zero side effects
+B2_R01_STATE_MACHINE_PASS: ACTIVE/EXPIRED/ALREADY_REVOKED explicit; INVALID/IDENTITY_MISMATCH rejected; authority INVALID/EXPIRED/IDENTITY_MISMATCH/NOT_ACTIVE/DB_ERROR explicit; DB error gives 503 without mutation
+B2_R02_DB_IDENTITY_REVOKE_PASS: logout_session(text,text,text) compares sub/sid with locked row inside transaction; forged identity 401 no mutation
+B2_LOGOUT_PASS: own session revoked, second session intact, replay idempotent with unchanged revokedAt, expired signed token revoke succeeds
+B2_R03_RESPONSE_CONTRACT_PASS: malformed 200 ok/revoked contracts become TrustedGovernanceUnavailable and route 503, no fallback
+B2_R04_SERVICE_RESTART_PASS: real child process stopped -> runtime client unavailable, session intact; restarted same port -> logout succeeds
+B2_R05_LOGOUT_CONCURRENCY_PASS: simultaneous logout one revoke/one idempotent; logout waiting on U0 preserved external initial revokedAt; replay did not overwrite
+B2_HEALTH_PASS: real separate HTTP process and crm_governance_svc readiness
+B2_SERVICE_GRANTS_PASS: governance login has no table DML/passwordHash/lock_session; runtime has no logout DB RPC

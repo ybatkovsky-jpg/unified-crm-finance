@@ -1,0 +1,7 @@
+﻿B1_SESSION_NEGATIVE_MATRIX_PASS: resolve_session and lock_session both deny expired/revoked/disabled/deleted/no-role/unknown/invalid
+B1_RPC_EXEC_PASS: resolve/lock valid minimal DTO; both work after rolled-back revoke simulation
+B1_GRANTS_PASS: NOLOGIN guards, no memberships, exact 14 column grants identity guard, zero public table grants, owner-only SD functions with fixed search_path, no passwordHash/token metadata access
+B1_DIRECT_SQL_DENIAL_PASS: runtime, identity and governance direct SQL denials executed for secrets, auth/admin/approval DML, trigger/DDL surfaces
+B1_AUDIT_PASS: append-only UPDATE/DELETE/TRUNCATE rejected, triggers ENABLE ALWAYS, app roles cannot disable/write audit
+B1_DEFAULT_ACL_PASS: future functions of crm_identity_guard/crm_governance_guard owner-only, PUBLIC EXECUTE absent
+B1_SESSION_CONCURRENCY_PASS: lock_session revalidated after U0 wait following concurrent revoke, user disable and expiry
