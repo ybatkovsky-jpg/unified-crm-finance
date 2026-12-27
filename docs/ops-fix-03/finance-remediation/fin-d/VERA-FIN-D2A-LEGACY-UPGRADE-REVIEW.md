@@ -21,7 +21,8 @@
 - `fin-d2a-legacy-approval-db-verify.ts`: fixture на 134, воспроизводимый отказ на 135 и проверка rollback, успешное переназначение на 136 при сохранении исходной суммы, строки, событий и PENDING — PASS.
 - Prisma migrate deploy 134→136 — PASS.
 - Полный реальный PostgreSQL сценарий D.2A на 136, в том числе R01, R02/R06, R03, R05, immutability, RBAC и concurrency — PASS.
+- Активированный PostgreSQL ACL manifest на 136 — PASS: 10 roles, 77 table grants, 122 column grants, 1 sequence grant, 200 effective function ACLs, 5 default ACL rows, 26 SECURITY DEFINER functions.
 - TypeScript и Vitest: 1772 пройдено, 10 пропущено.
-- [CI 52110430131](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52110430131) на SHA 64d1614c запущен, результат ожидается.
+- [CI 52110430131](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52110430131) на SHA 64d1614c — SUCCESS (container build, types/tests, pilot and backup recovery; optional jobs skipped).
 
-Статус: повторная проверка R01–R08 подтверждена по представленным доказательствам; дополнение 136 проверено локально, точный CI и независимая приёмка этого дополнения остаются открытыми. D.2B, финансовые эффекты, расчёты и production остаются за пределами D.2A. Объединение веток после всего плана и итоговой регрессии.
+Статус: повторная проверка R01–R08 подтверждена по представленным доказательствам; дополнение 136 проверено локально и в exact-SHA CI, независимая приёмка этого дополнения остаётся открытой. D.2B, финансовые эффекты, расчёты и production остаются за пределами D.2A. Объединение веток после всего плана и итоговой регрессии.
