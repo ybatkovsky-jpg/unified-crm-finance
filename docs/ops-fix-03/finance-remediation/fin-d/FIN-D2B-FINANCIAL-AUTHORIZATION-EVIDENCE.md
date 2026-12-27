@@ -26,6 +26,12 @@ Product `e5fdd89db9d51bb24d5017064a6d7589efe59c8c` на `wip/fin-sec01-broker`, 
 | Active ACL manifest | PASS, 10 roles, 77 table grants, 122 column grants, 1 sequence grant, 208 function ACLs, 5 default ACLs, 26 SECURITY DEFINER functions |
 | TypeScript | PASS |
 | Vitest | 1772 passed, 10 skipped (151 files passed, 7 skipped) |
-| GitHub container / build | [Run 52115675976](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52115675976) in progress on exact SHA |
+| GitHub container / build | [Run 52115675976](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52115675976) SUCCESS on e5fdd89d |
 
-Статус: повторная независимая приёмка и exact-SHA CI ожидаются. Дальше типизированные эффекты с FK, отрицательные корректировки и атомарное проведение по утверждённому плану. Main и production HOLD до финальных ворот.
+## Дополнительная ремедиация 138
+
+Независимый ревьюер обнаружил обход суммарного лимита несколькими различными утверждёнными FIN-C заявками на один этап оплаты или кредит. Коммит `0fb37605242f8e52373493a1e0f43705efb7a454` добавляет проверку совокупного остатка на уровне приложения и PostgreSQL. Несколько заявок на один кредит с освобождением ранее зачтённых сумм требуют единого FIN-C плана, поскольку отдельные неизменяемые планы рассчитаны на один начальный остаток. Отклонение и отзыв сохраняют доступность при изменившихся источниках.
+
+Fresh 0→138 PASS, действительная PostgreSQL проверка превышения и допустимого остатка по общему этапу и кредиту PASS. Прямой SQL отвергает превышение в обеих ситуациях, допустимые предложения проходят независимое утверждение без проводок. ACL 209 функций PASS; TypeScript PASS; полный Vitest 1772 passed / 10 skipped. [CI 52178490569](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52178490569) запущен на новом SHA.
+
+Статус: повторная независимая приёмка и CI миграции 138 ожидаются. Далее типизированные эффекты с FK, отрицательные корректировки и атомарное проведение. Main и production HOLD до финальной регрессии.
