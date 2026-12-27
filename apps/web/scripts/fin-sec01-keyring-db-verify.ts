@@ -99,12 +99,57 @@ async function main() {
   release()
   await Promise.all([holder, waiter])
   assert.equal(blocked, true, 'the second request waited for a live JTI')
+  const retiringNow = Math.floor(Date.now() / 1000)
+  const retiringClaims = { ...claims, jti: randomUUID(), iat: retiringNow, nbf: retiringNow, exp: retiringNow + 15 }
+  const retiringBytes = Buffer.from(JSON.stringify(retiringClaims))
+  const retiringPayload = retiringBytes.toString('base64url')
+  const retiringMac = createHmac('sha256', key).update(retiringBytes).digest('base64url')
+  await db.$queryRaw`SELECT crm_finance_guard.register_grant(${retiringPayload}, ${retiringMac})`
   await db.$executeRaw`UPDATE crm_finance_guard.auth_keyver
-    SET status = 'RETIRING', retire_at = clock_timestamp() + interval '10 seconds' WHERE version = ${version}`
+    SET status = 'RETIRING', retire_at = clock_timestamp() + interval '3 seconds' WHERE version = ${version}`
   assert.deepEqual((await verify(payload, mac))[0].claims, claims)
+  await assert.rejects(db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT crm_finance_guard.authorize_grant(${retiringPayload}, ${retiringMac}, ${operation})`
+    await new Promise(resolve => setTimeout(resolve, 3200))
+    await tx.$executeRaw`SELECT crm_finance_guard.consume_grant(${retiringClaims.jti}::uuid)`
+  }, { timeout: 10000 }), /GRANT_KEY_UNAVAILABLE/)
   await db.$executeRaw`UPDATE crm_finance_guard.auth_keyver
     SET status = 'REVOKED', revoked_at = clock_timestamp(), revoke_reason = 'test' WHERE version = ${version}`
   await assert.rejects(verify(payload, mac), /GRANT_KEY_UNAVAILABLE/)
+  const nextVersion = randomUUID(), nextKey = randomBytes(32), nextNow = Math.floor(Date.now() / 1000)
+  await db.$executeRaw`INSERT INTO crm_finance_guard.auth_keyver(version,material,status,valid_from,valid_until)
+    VALUES(${nextVersion},${nextKey},'ACTIVE',to_timestamp(${nextNow-1}::bigint),to_timestamp(${nextNow+60}::bigint))`
+  const nextClaims = { ...claims, keyVersion: nextVersion, jti: randomUUID(), iat: nextNow, nbf: nextNow, exp: nextNow + 20 }
+  const nextBytes = Buffer.from(JSON.stringify(nextClaims)), nextPayload = nextBytes.toString('base64url')
+  const nextMac = createHmac('sha256', nextKey).update(nextBytes).digest('base64url')
+  await db.$queryRaw`SELECT crm_finance_guard.register_grant(${nextPayload}, ${nextMac})`
+  let releaseKey!: () => void
+  let keyLocked!: () => void
+  const heldKey = new Promise<void>(resolve => { keyLocked = resolve })
+  const unlockKey = new Promise<void>(resolve => { releaseKey = resolve })
+  const keyHolder = db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT crm_finance_guard.authorize_grant(${nextPayload}, ${nextMac}, ${operation})`
+    keyLocked()
+    await unlockKey
+    await tx.$executeRaw`SELECT crm_finance_guard.consume_grant(${nextClaims.jti}::uuid)`
+  }, { timeout: 10000 })
+  await heldKey
+  const revoke = db.$executeRaw`UPDATE crm_finance_guard.auth_keyver
+    SET status='REVOKED',revoked_at=clock_timestamp(),revoke_reason='concurrent test' WHERE version=${nextVersion}`
+  // Start the lazy Prisma query before polling its lock.
+  const revocation = revoke.then(count => count)
+  let keyWaitObserved = false
+  for (let attempt = 0; attempt < 20 && !keyWaitObserved; attempt++) {
+    const waits = await db.$queryRaw<{ blocked: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
+        AND query LIKE '%UPDATE crm_finance_guard.auth_keyver%') AS blocked`
+    keyWaitObserved = waits[0].blocked
+    if (!keyWaitObserved) await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  releaseKey()
+  await Promise.all([keyHolder,revocation])
+  assert(keyWaitObserved)
+  await assert.rejects(verify(nextPayload,nextMac), /GRANT_KEY_UNAVAILABLE/)
   console.log('SEC01-C keyring: HMAC, lifetime, runtime denial, registration, rollback, concurrent JTI, expiry during lock, retiring and revoked key PASS')
 }
 

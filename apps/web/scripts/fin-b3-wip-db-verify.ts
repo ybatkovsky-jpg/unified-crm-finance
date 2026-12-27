@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import { createHash, randomUUID } from 'node:crypto'
+import { readdirSync } from 'node:fs'
 import { warehouse } from '@/lib/db/warehouse'
 import { initializeInventoryValuation, postInventoryIssue, preclaimInventoryMovement } from '@/lib/db/inventory-valuation'
 import { disconnectPrisma } from '@/lib/db/prisma'
@@ -38,10 +39,12 @@ async function main() {
   await root.bOM.create({ data: { id: bomId, projectId, status: 'draft', updatedAt: now } })
   let rowNumber = 0
 
-  const migrationCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
-    `SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+  const migrations = await root.$queryRawUnsafe<Array<{ migration_name: string }>>(
+    `SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`,
   )
-  assert(migrationCount[0].count === 116, 'fresh migration count is 116')
+  const expectedMigrations = readdirSync(new URL('../prisma/migrations/', import.meta.url), { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
+  assert(isDeepStrictEqual(migrations.map(row => row.migration_name).sort(), expectedMigrations), 'all current migrations applied')
   const tableCount = await root.$queryRawUnsafe<Array<{ count: number }>>(
     `SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public' AND table_name='WorkshopWipMovement'`,
   )

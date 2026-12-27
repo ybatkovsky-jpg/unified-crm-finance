@@ -239,6 +239,22 @@ async function main() {
       { stage_id: 'legacy-opening', opening_kopecks: 7500n, reconciled: true, historical_unverified: true },
       { stage_id: 'verified-stage', opening_kopecks: 0n, reconciled: true, historical_unverified: false },
     ])
+    // Interception is a bearer-grant threat: a copied, unused grant can run
+    // the already authorized exact operation once, but cannot change amount,
+    // actor, target or create a second financial fact.
+    await root.projectPayment.create({ data: { id: 'intercept-stage', projectId, paymentType: 'other',
+      plannedPercent: 0.1, plannedAmount: 10, updatedAt: now } })
+    const interceptedOperation: ReceiptOperation = {
+      ...manual('1000'), commandKey: 'client-payment:intercept-stage:' + randomUUID(),
+      details: { ...manual('1000').details, stageId: 'intercept-stage' },
+    }
+    const copiedGrant = await issueReceiptGrant(authority, trustedToken, interceptedOperation)
+    await assert.rejects(postManual({ ...interceptedOperation,
+      details: { ...interceptedOperation.details, amountKopecks: '1001' } }, copiedGrant), /GRANT_OPERATION_MISMATCH/)
+    const firstUse = await postManual(interceptedOperation, copiedGrant)
+    await assert.rejects(postManual(interceptedOperation, copiedGrant), /GRANT_ALREADY_CONSUMED/)
+    assert.deepEqual(await postManual(interceptedOperation), { ...firstUse, replayed: true })
+    assert.equal(await root.transaction.count({ where: { externalId: interceptedOperation.commandKey } }), 1)
   }
   const statement = await root.bankStatement.create({ data: {
     id: randomUUID(), accountNumber: '40702810000000000001', statementDate: now, updatedAt: now,
