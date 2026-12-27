@@ -1,6 +1,6 @@
 # FIN-D.2A — operational integrity remediation
 
-Status: implementation candidate, pending independent acceptance and exact-SHA CI.
+Status: implementation candidate; exact-SHA CI passed, independent acceptance pending.
 
 Product branch `wip/fin-sec01-broker`, commit `b031ab4123bced1dfd1a5a2d2c46329a00979b7c`, includes foundation `861dda8a` and preceding finance authorization fix `0adee308`.
 
@@ -24,6 +24,6 @@ Product branch `wip/fin-sec01-broker`, commit `b031ab4123bced1dfd1a5a2d2c46329a0
 | TypeScript | PASS |
 | Vitest | 1772 passed, 10 skipped (151 files passed, 7 skipped) |
 | Local Next webpack build | PASS before final responsible-user and pagination validation changes |
-| GitHub CRM container | [Run 52101303440](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52101303440), exact-SHA verification in progress |
+| GitHub CRM container | [Run 52101303440](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52101303440), exact-SHA smoke PASS (image build, typecheck/tests, pilot and backup recovery); optional legacy-upgrade and dependency-evidence jobs skipped |
 
 Reproducible checks are in `apps/web/scripts/fin-d2a-claims-db-verify.ts`, `fin-d2a-claims-upgrade-db-verify.ts`, and `fin-d2a-claims-http-verify.ts`. The PostgreSQL and HTTP checks ran on isolated local instances. Independent acceptance remains pending. Main merge and production remain held until the authorized gates are satisfied.
