@@ -166,7 +166,11 @@ async function main() {
     'User.deletedAt:SELECT', 'User.email:SELECT', 'User.id:SELECT,UPDATE', 'User.isActive:SELECT', 'User.name:SELECT',
     'UserRole.roleId:SELECT', 'UserRole.userId:SELECT',
   ])
-  assert.deepEqual(await grants('crm_governance_guard'), [])
+  // B.2 deliberately adds only the exact session-logout surface to governance guard.
+  assert.deepEqual(await grants('crm_governance_guard'), [
+    'RefreshToken.expiresAt:SELECT', 'RefreshToken.id:SELECT', 'RefreshToken.revokedAt:SELECT,UPDATE',
+    'RefreshToken.token:SELECT', 'RefreshToken.userId:SELECT',
+  ])
   for (const role of ['crm_identity_guard','crm_governance_guard']) {
     const tablePrivileges = await db.$queryRaw<{ count: number }[]>`
       SELECT count(*)::int AS count FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -224,7 +228,7 @@ async function main() {
     'SELECT 1 FROM public."User" LIMIT 1',
     'UPDATE public."User" SET "isActive"=false WHERE false',
     'INSERT INTO public."UserRole"("userId","roleId") VALUES (\'b1\',\'b1\')',
-    'SELECT 1 FROM public."RefreshToken" LIMIT 1',
+    'SELECT "userAgent" FROM public."RefreshToken" LIMIT 1',
     'SELECT 1 FROM public."ApprovalRequest" LIMIT 1',
     'CREATE TABLE public.b1_governance_should_not_exist(id int)',
   ]

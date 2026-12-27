@@ -1,4 +1,4 @@
-import {describe,it,expect,vi,beforeEach} from 'vitest';
+import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 const {db,store,jwt}=vi.hoisted(()=>({db:{$queryRaw:vi.fn(),refreshToken:{updateMany:vi.fn()}},store:{get:vi.fn(),delete:vi.fn()},jwt:{verifySession:vi.fn()}}));
 vi.mock('next/headers',()=>({cookies:async()=>store}));
 vi.mock('@/lib/db/prisma',()=>({prisma:db}));
@@ -41,4 +41,36 @@ describe('database-backed session',()=>{
  });
  it('logout revokes only matching token',async()=>{expect((await logout()).status).toBe(200);expect(db.refreshToken.updateMany).toHaveBeenCalledWith({where:{id:'s',userId:'u',token:sessionDigest('signed-token'),revokedAt:null},data:{revokedAt:expect.any(Date)}});expect(store.delete).toHaveBeenCalledWith('pro_session');});
  it('invalid logout clears cookie without mutating sessions',async()=>{jwt.verifySession.mockResolvedValue(null);expect((await logout()).status).toBe(200);expect(db.refreshToken.updateMany).not.toHaveBeenCalled();expect(store.delete).toHaveBeenCalledWith('pro_session');});
+});
+describe('governance logout delegation',()=>{
+ afterEach(()=>{vi.unstubAllGlobals();delete process.env.GOVERNANCE_ENABLED;delete process.env.GOVERNANCE_SERVICE_URL;});
+ const reply=(status:number,body:unknown)=>({status,ok:status>=200&&status<300,json:async()=>body});
+ it('uses only the trusted HTTP service when the feature flag is enabled',async()=>{
+   process.env.GOVERNANCE_ENABLED='1';process.env.GOVERNANCE_SERVICE_URL='http://governance.invalid';
+   const fetchMock=vi.fn().mockResolvedValue(reply(200,{ok:true,revoked:true}));
+   vi.stubGlobal('fetch',fetchMock);
+   expect((await logout()).status).toBe(200);
+   expect(fetchMock).toHaveBeenCalledTimes(1);
+   const [url,init]=fetchMock.mock.calls[0];
+   expect(String(url)).toBe('http://governance.invalid/session/logout');
+   expect(init.method).toBe('POST');
+   expect(init.headers.Authorization).toBe('Bearer signed-token');
+   expect(db.refreshToken.updateMany).not.toHaveBeenCalled();
+   expect(store.delete).toHaveBeenCalledWith('pro_session');
+ });
+ it('fails closed 503 when service is unavailable, with no direct-DML fallback',async()=>{
+   process.env.GOVERNANCE_ENABLED='1';process.env.GOVERNANCE_SERVICE_URL='http://governance.invalid';
+   vi.stubGlobal('fetch',vi.fn().mockRejectedValue(new Error('offline')));
+   const response=await logout();
+   expect(response.status).toBe(503);
+   expect(db.refreshToken.updateMany).not.toHaveBeenCalled();
+   expect(store.delete).not.toHaveBeenCalled();
+ });
+ it('clears an invalid/expired cookie when service answers 401 without mutating via Prisma',async()=>{
+   process.env.GOVERNANCE_ENABLED='1';process.env.GOVERNANCE_SERVICE_URL='http://governance.invalid';
+   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(reply(401,{ok:false,error:'UNAUTHORIZED'})));
+   expect((await logout()).status).toBe(200);
+   expect(db.refreshToken.updateMany).not.toHaveBeenCalled();
+   expect(store.delete).toHaveBeenCalledWith('pro_session');
+ });
 });
