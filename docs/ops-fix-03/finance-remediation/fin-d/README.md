@@ -4,5 +4,8 @@
 - `FIN-D-1-AUDIT-DRAFT.md` — первичная инвентаризация (черновик, сохранён).
 - `FIN-D-1-REMEDIATION.md` — D1-FIX-01…05, политика Веры (требует подтверждения владельца), схема/локи/оракулы, CLM-T19…T26.
 - `STATE.md` — статус/следующие шаги.
+- `FIN-D-2A-BASELINE-AUDIT.md` — baseline132/as-is существующего CRM и границы D.2A.
+- `LEV-FIN-D2A-IMPLEMENTATION.md` — foundation `861dda8a…` (migration133, ClaimCase/Event/Line, RBAC/workflow, initial logs в `fin-d2a-review/`).
+- `FIN-D-2A-OPERATIONAL-INTEGRITY-EVIDENCE.md` + `LEV-FIN-D2A-REMEDIATION-REPORT.md` + `fin-d2a-review/final-b031/` — final candidate product `b031ab41…` (migration134): versioned events, contact snapshot, PG/HTTP integrity, actual Next build/HTTP, fresh/upgrade/Vitest/CI. Awaiting Vera acceptance; financial settlement/UI не включены.
 
-**Статус:** только архитектура; продуктовый код/миграции FIN-D не изменялись. FIN-C.6 технически CLOSED with conditions; C6-PERF-02/security gates OPEN; main/merge/deploy/production HOLD.
+**Статус:** FIN-D.2 OWNER APPROVED; FIN-D.2A implementation candidate `b031ab41…` awaiting independent acceptance. FIN-C.6 технически CLOSED with conditions; C6-PERF-02/security gates OPEN; main/merge/deploy/production HOLD.
