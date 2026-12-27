@@ -1,6 +1,7 @@
 # FIN-C.6 — единая сверка финансовых регистров
 
 - `C6-SEC-02A-PRIVILEGE-MATRIX.md` + `sec02a-review/` + `VERA-ACCEPTANCE-C6-SEC-02A.md` — **PASS WITH CONDITIONS (Вера, 2026-12-27):** `wip/fin-sec01-broker` @ `7c51726e…` (128 миграций), effective privilege hardening guard/broker/issuer, forward key-recheck 128, свежая/upgrade PostgreSQL, негативные SQL-тесты, broker/trusted/keyring/финансовые регрессии, CI 52061125455 SUCCESS. A-R01–A-R05 обязательны до SEC01 Final; A-R06 — P0 SEC02-B. SEC01 Implementation acceptance этим не выдан.
+- `C6-SEC-02B-DESIGN.md` — **DESIGN DRAFT на ревью (2026-12-27):** инвентаризация всех auth/admin/approval writers, trust boundaries, предлагаемые session SQL RPC и trusted-governance-service команды, матрица прав, канонический lock order, тест-сценарии B-T01–B-T25, решения D1–D5. Продуктовый код SEC02-B ещё не менялся.
 - `C6-1-ARCHITECTURE.md` — архитектурный аудит C6.1: источники истины, регистры, INV-01…INV-10, инвентаризация читателей, подтверждённые расхождения, read-only механизм диагностики, план C6.2–C6.4, матрица тестирования, риски/безопасность/открытые вопросы.
 - `PLAN.md` — план FIN-C.6 и последующих этапов GLOBAL GOAL.
 - `STATE.md` — текущее состояние и следующее действие.
