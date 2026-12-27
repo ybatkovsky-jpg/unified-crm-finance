@@ -39,6 +39,7 @@ function serializeCostEvent(e: {
 function serializeCostRecognition(r: {
   id: string; costEventId: string; projectId: string; allocationId: string | null; costClass: string
   location: string; amountKopecks: bigint; entryType: string; reversalOfId: string | null
+  correctionOfId?: string | null; claimSettlementLineId?: string | null; compensationCashDocumentId?: string | null
   revenueRecognitionId: string | null; businessDate: Date; periodKey: string; commandKey: string
   entryKey: string; createdAt: Date
 }) {
@@ -46,6 +47,8 @@ function serializeCostRecognition(r: {
     id: r.id, costEventId: r.costEventId, projectId: r.projectId, allocationId: r.allocationId,
     costClass: r.costClass, location: r.location, amountKopecks: r.amountKopecks.toString(),
     entryType: r.entryType, reversalOfId: r.reversalOfId, revenueRecognitionId: r.revenueRecognitionId,
+    correctionOfId: r.correctionOfId ?? null, claimSettlementLineId: r.claimSettlementLineId ?? null,
+    compensationCashDocumentId: r.compensationCashDocumentId ?? null,
     businessDate: r.businessDate.toISOString().slice(0, 10), periodKey: r.periodKey,
     commandKey: r.commandKey, entryKey: r.entryKey, createdAt: r.createdAt.toISOString(),
   }
@@ -121,6 +124,9 @@ export class FinanceCostRepository {
           if (!event || recognitions.length !== saved.costRecognitionIds.length) throw new ConflictError('Результат команды затрат не найден.')
           return { data: { event: serializeCostEvent(event), recognitions: recognitions.map(serializeCostRecognition) }, replayed: true }
         }
+        if (data.sourceType === 'CLAIM_COST' || ['CLAIM_MATERIAL', 'CLAIM_WORK', 'WARRANTY'].includes(data.costClass)) {
+          throw new ConflictError('Затраты по рекламациям проводятся только через утверждённое финансовое урегулирование.')
+        }
         const location = allocation.acceptanceAct.status === 'signed' ? 'COGS' : 'WIP'
         if (!['draft', 'signed'].includes(allocation.acceptanceAct.status)) throw new ConflictError('Некорректный статус акта для затрат.')
         await tx.financialCommand.create({
@@ -195,10 +201,15 @@ export class FinanceCostRepository {
           if (!event || recognitions.length !== saved.recognitionIds.length) throw new ConflictError('Результат сторнирования затрат не найден.')
           return { data: { event: serializeCostEvent(event), recognitions: recognitions.map(serializeCostRecognition) }, replayed: true }
         }
+        await tx.$queryRaw`SELECT id FROM "CostEvent" WHERE id=${originalId} FOR UPDATE`
+        await tx.$queryRaw`SELECT id FROM "CostRecognition" WHERE "costEventId"=${originalId} AND "entryType"='ORIGINAL' ORDER BY id FOR UPDATE`
         const already = await tx.costEvent.findUnique({ where: { reversalOfId: originalId } })
         if (already) throw new ConflictError('Затрата уже сторнирована.')
         const originals = await tx.costRecognition.findMany({ where: { costEventId: originalId, entryType: 'ORIGINAL' } })
         if (!originals.length) throw new ConflictError('У события затрат нет оригинального признания.')
+        if (await tx.costRecognition.findFirst({ where: { correctionOfId: { in: originals.map(row => row.id) } }, select: { id: true } })) {
+          throw new ConflictError('Затрата частично скорректирована. Полное сторнирование недоступно.')
+        }
         const existingReversals = await tx.costRecognition.findMany({
           where: { reversalOfId: { in: originals.map(r => r.id) } }, select: { reversalOfId: true },
         })

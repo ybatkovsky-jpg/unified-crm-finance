@@ -34,8 +34,10 @@ export type RevenueRecognitionData = {
   allocationId: string
   recognitionGeneration: number
   amountKopecks: string
-  entryType: 'ORIGINAL' | 'REVERSAL'
+  entryType: 'ORIGINAL' | 'REVERSAL' | 'CORRECTION'
   reversalOfId: string | null
+  correctionOfId?: string | null
+  claimSettlementLineId?: string | null
   reasonCode: string | null
   businessDate: string
   periodKey: string
@@ -53,8 +55,11 @@ export type CostRecognitionData = {
   costClass: string
   location: 'WIP' | 'COGS'
   amountKopecks: string
-  entryType: 'ORIGINAL' | 'REVERSAL'
+  entryType: 'ORIGINAL' | 'REVERSAL' | 'CORRECTION'
   reversalOfId: string | null
+  correctionOfId?: string | null
+  claimSettlementLineId?: string | null
+  compensationCashDocumentId?: string | null
   revenueRecognitionId: string | null
   businessDate: string
   periodKey: string

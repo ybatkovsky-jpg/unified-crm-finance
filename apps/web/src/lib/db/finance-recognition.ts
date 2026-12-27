@@ -52,12 +52,14 @@ export function serializeRevenue(r: {
   id: string; projectId: string; acceptanceActId: string; allocationId: string
   recognitionGeneration: number; amountKopecks: bigint; entryType: string
   reversalOfId: string | null; reasonCode: string | null; businessDate: Date
+  correctionOfId?: string | null; claimSettlementLineId?: string | null
   periodKey: string; occurredAt: Date; commandKey: string; entryKey: string; createdAt: Date
 }) {
   return {
     id: r.id, projectId: r.projectId, acceptanceActId: r.acceptanceActId, allocationId: r.allocationId,
     recognitionGeneration: r.recognitionGeneration, amountKopecks: r.amountKopecks.toString(),
     entryType: r.entryType, reversalOfId: r.reversalOfId, reasonCode: r.reasonCode,
+    correctionOfId: r.correctionOfId ?? null, claimSettlementLineId: r.claimSettlementLineId ?? null,
     businessDate: r.businessDate.toISOString().slice(0, 10), periodKey: r.periodKey,
     occurredAt: r.occurredAt.toISOString(), commandKey: r.commandKey, entryKey: r.entryKey,
     createdAt: r.createdAt.toISOString(),
@@ -222,8 +224,12 @@ export class FinanceRecognitionRepository {
           if (!existing) throw new ConflictError('Результат ранее выполненной команды не найден.')
           return { data: serializeRevenue(existing), replayed: true }
         }
+        await tx.$queryRaw`SELECT id FROM "RevenueRecognition" WHERE id=${originalId} FOR UPDATE`
         const already = await tx.revenueRecognition.findUnique({ where: { reversalOfId: originalId } })
         if (already) throw new ConflictError('Признание выручки уже сторнировано.')
+        if (await tx.revenueRecognition.findFirst({ where: { correctionOfId: originalId }, select: { id: true } })) {
+          throw new ConflictError('Признание выручки частично скорректировано. Полное сторнирование недоступно.')
+        }
         if (original.amountKopecks <= 0n) throw new ConflictError('Оригинальное признание имеет некорректную сумму.')
         await tx.financialCommand.create({
           data: {
@@ -247,6 +253,13 @@ export class FinanceRecognitionRepository {
           where: { revenueRecognitionId: originalId, entryType: 'ORIGINAL', projectId: original.projectId, costClass: { not: 'DESIGNER_BONUS' } },
           orderBy: { id: 'asc' },
         })
+        if (released.length) {
+          const releaseIds = released.map(row => row.id)
+          await tx.$queryRaw`SELECT id FROM "CostRecognition" WHERE "revenueRecognitionId"=${originalId} AND "entryType"='ORIGINAL' AND "projectId"=${original.projectId} AND "costClass"<>'DESIGNER_BONUS' ORDER BY id FOR UPDATE`
+          if (await tx.costRecognition.findFirst({ where: { correctionOfId: { in: releaseIds } }, select: { id: true } })) {
+            throw new ConflictError('Связанные затраты частично скорректированы. Полное сторнирование недоступно.')
+          }
+        }
         for (const row of released) {
           await tx.costRecognition.create({
             data: {

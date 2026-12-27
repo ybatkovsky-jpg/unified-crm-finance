@@ -130,6 +130,7 @@ export async function assertSettlementBindings(tx: Tx, claim: ClaimScope,
   const lots = new Set<string>()
   const refundStages = new Map<string, bigint>()
   const refundCredits = new Map<string, { amount: bigint; count: number; hasRelease: boolean }>()
+  const costLocationTotals = new Map<string, { costEventId: string; location: 'WIP' | 'COGS'; amount: bigint }>()
   const limitedFields = ['originalRevenueRecognitionId', 'originalCostRecognitionId', 'compensationCashDocumentId', 'compensationClaimLineId', 'creditId']
   for (const line of lines) {
     const refund = await assertSettlementBinding(tx, claim, line, line.binding, allLines)
@@ -166,13 +167,37 @@ export async function assertSettlementBindings(tx: Tx, claim: ClaimScope,
   for (const { field, id, amount } of totals.values()) {
     let limit: bigint | undefined
     switch (field) {
-      case 'originalRevenueRecognitionId': limit = (await tx.revenueRecognition.findUnique({ where: { id } }))?.amountKopecks; break
-      case 'originalCostRecognitionId': limit = (await tx.costRecognition.findUnique({ where: { id } }))?.amountKopecks; break
-      case 'compensationCashDocumentId': limit = (await tx.financeCashDocument.findUnique({ where: { id } }))?.amountKopecks; break
+      case 'originalRevenueRecognitionId': {
+        const original = await tx.revenueRecognition.findUnique({ where: { id } })
+        const prior = await tx.revenueRecognition.aggregate({ where: { correctionOfId: id }, _sum: { amountKopecks: true } })
+        if (original) limit = original.amountKopecks + (prior._sum.amountKopecks ?? 0n)
+        break
+      }
+      case 'originalCostRecognitionId': {
+        const original = await tx.costRecognition.findUnique({ where: { id } })
+        const prior = await tx.costRecognition.aggregate({ where: { correctionOfId: id }, _sum: { amountKopecks: true } })
+        if (original) {
+          limit = original.amountKopecks + (prior._sum.amountKopecks ?? 0n)
+          const key = `${original.costEventId}:${original.location}`
+          const total = costLocationTotals.get(key)
+          costLocationTotals.set(key, { costEventId: original.costEventId, location: original.location, amount: (total?.amount ?? 0n) + amount })
+        }
+        break
+      }
+      case 'compensationCashDocumentId': {
+        const document = await tx.financeCashDocument.findUnique({ where: { id } })
+        const prior = await tx.costRecognition.aggregate({ where: { compensationCashDocumentId: id }, _sum: { amountKopecks: true } })
+        if (document) limit = document.amountKopecks + (prior._sum.amountKopecks ?? 0n)
+        break
+      }
       case 'compensationClaimLineId': limit = allLines.get(id)?.amountKopecks; break
       case 'creditId': limit = (await tx.financeCredit.findUnique({ where: { id } }))?.remainingKopecks; break
     }
     if (limit === undefined || amount > limit) invalid()
+  }
+  for (const { costEventId, location, amount } of costLocationTotals.values()) {
+    const net = await tx.costRecognition.aggregate({ where: { costEventId, location }, _sum: { amountKopecks: true } })
+    if (amount > (net._sum.amountKopecks ?? 0n)) invalid()
   }
   for (const [id, amount] of refundStages) {
     const stage = await tx.projectPayment.findUnique({ where: { id }, select: { receivedAmount: true } })

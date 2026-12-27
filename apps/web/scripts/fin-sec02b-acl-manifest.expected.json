@@ -2372,6 +2372,39 @@
     {
       "owner": "postgres",
       "schema": "public",
+      "name": "crm_claim_correction_proposal_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_cost_correction_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_cost_event_reversal_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
       "name": "crm_claim_event_review_guard",
       "args": "",
       "secdef": false,
@@ -2384,6 +2417,17 @@
       "owner": "postgres",
       "schema": "public",
       "name": "crm_claim_event_version_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_financial_effect_guard",
       "args": "",
       "secdef": false,
       "config": "search_path=pg_catalog, public, pg_temp",
@@ -2420,6 +2464,17 @@
       "args": "",
       "secdef": false,
       "config": "",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_revenue_correction_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
       "execute_acl": "postgres:EXECUTE",
       "public_execute": false,
       "effective_crm_execute": ""

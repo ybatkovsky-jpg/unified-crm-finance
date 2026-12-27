@@ -43,6 +43,7 @@ function message(error: unknown, fallback: string) {
 function isCostReversible(e: CostEventData, events: CostEventData[]): boolean {
   if (e.entryType !== "ORIGINAL") return false
   if (events.some(x => x.entryType === "REVERSAL" && x.reversalOfId === e.id)) return false
+  if (e.costRecognitions.some(r => r.entryType === "CORRECTION")) return false
   const reversedRecognitionIds = new Set(
     e.costRecognitions.filter(r => r.entryType === "REVERSAL" && r.reversalOfId).map(r => r.reversalOfId!)
   )
@@ -147,6 +148,9 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
   }, () => { setReversingCostId(null); setReverseCostReason("") })
 
   const reversedOriginalIds = new Set(revenues.filter(r => r.entryType === "REVERSAL" && r.reversalOfId).map(r => r.reversalOfId!))
+  const correctedOriginalIds = new Set(revenues.filter(r => r.entryType === "CORRECTION" && r.correctionOfId).map(r => r.correctionOfId!))
+  const correctedCostRevenueIds = new Set(costEvents.flatMap(event => event.costRecognitions)
+    .filter(row => row.entryType === "CORRECTION" && row.revenueRecognitionId).map(row => row.revenueRecognitionId!))
   const netKopecks = revenues.reduce((sum, r) => sum + BigInt(r.amountKopecks), 0n)
   const draftActs = acts.filter(a => a.status === "draft")
   const openObligations = obligations.filter(o => o.status === "OPEN")
@@ -220,11 +224,11 @@ export function FinanceRecognitionCard({ projectId, canRecord, onUpdate }: Props
                   <div key={r.id} className="rounded-md border px-3 py-2 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span>
-                        <span className="font-mono">{r.entryType === "REVERSAL" ? "Сторно" : "Признание"}</span>{" · "}
+                        <span className="font-mono">{r.entryType === "REVERSAL" ? "Сторно" : r.entryType === "CORRECTION" ? "Корректировка" : "Признание"}</span>{" · "}
                         Акт {acts.find(a => a.id === r.acceptanceActId)?.number ? `№${acts.find(a => a.id === r.acceptanceActId)!.number}` : r.acceptanceActId.slice(0, 8)}{" · "}
                         <strong>{formatKopecks(r.amountKopecks)}</strong>{" · "}{r.businessDate} · период {r.periodKey}
                       </span>
-                      {canRecord && r.entryType === "ORIGINAL" && !reversedOriginalIds.has(r.id) && reversingId !== r.id && (
+                      {canRecord && r.entryType === "ORIGINAL" && !reversedOriginalIds.has(r.id) && !correctedOriginalIds.has(r.id) && !correctedCostRevenueIds.has(r.id) && reversingId !== r.id && (
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => { setReversingId(r.id); setReverseReason("") }}>Сторнировать</Button>
                       )}
                     </div>

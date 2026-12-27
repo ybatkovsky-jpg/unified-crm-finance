@@ -152,6 +152,8 @@ model FinanceCashDocument {
   createdAt       DateTime @default(now()) @db.Timestamptz(6)
   @@index([projectId, kind])
   @@index([counterpartyId, kind])
+  claimFinancialEffect ClaimFinancialEffect?
+  claimCostCorrections CostRecognition[] @relation("ClaimCompensationCash")
 }
 
 /// FIN-C.5 available client overpayment / supplier advance credit balance.
@@ -189,6 +191,7 @@ model FinanceCreditMovement {
   createdAt       DateTime @default(now()) @db.Timestamptz(6)
   @@index([creditId, createdAt])
   @@index([commandKey])
+  claimFinancialEffect ClaimFinancialEffect?
 }
 
 /// FIN-C.5.5.5 append-only allocation of direct client-stage refunds (D01); immutable by DB triggers.
@@ -207,6 +210,7 @@ model ProjectPaymentRefund {
   @@index([projectId])
   @@index([targetPaymentId])
   @@index([commandKey])
+  claimFinancialEffect ClaimFinancialEffect?
 }
 
 model Category {
@@ -2331,6 +2335,7 @@ model ProductionMaterialAllocationHistory {
 enum FinanceEntryType {
   ORIGINAL
   REVERSAL
+  CORRECTION
 }
 
 enum FinanceCostClass {
@@ -2436,6 +2441,14 @@ model RevenueRecognition {
   @@index([periodKey, projectId])
   @@index([allocationId])
   @@index([commandKey])
+  correctionOfId String?
+  claimSettlementLineId String?
+  correctionOf RevenueRecognition? @relation("RevenueRecognitionCorrection", fields:[correctionOfId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  corrections RevenueRecognition[] @relation("RevenueRecognitionCorrection")
+  claimSettlementLine ClaimSettlementLine? @relation(fields:[claimSettlementLineId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  claimFinancialEffect ClaimFinancialEffect?
+  @@unique([claimSettlementLineId, correctionOfId])
+  @@index([correctionOfId])
 }
 
 model CostEvent {
@@ -2470,6 +2483,7 @@ model CostEvent {
   @@index([periodKey, projectId])
   @@index([commandKey])
   @@index([sourceType, sourceId, sourceRevision])
+  claimFinancialEffect ClaimFinancialEffect?
 }
 
 model PerformerLiability {
@@ -2543,6 +2557,17 @@ model CostRecognition {
   @@index([costEventId])
   @@index([revenueRecognitionId])
   @@index([commandKey])
+  correctionOfId String?
+  claimSettlementLineId String?
+  compensationCashDocumentId String?
+  correctionOf CostRecognition? @relation("CostRecognitionCorrection",fields:[correctionOfId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  corrections CostRecognition[] @relation("CostRecognitionCorrection")
+  claimSettlementLine ClaimSettlementLine? @relation(fields:[claimSettlementLineId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  compensationCashDocument FinanceCashDocument? @relation("ClaimCompensationCash",fields:[compensationCashDocumentId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  claimFinancialEffect ClaimFinancialEffect?
+  @@unique([claimSettlementLineId, correctionOfId])
+  @@index([correctionOfId])
+  @@index([compensationCashDocumentId])
 }
 
 model FinancialCommand {
@@ -2573,6 +2598,7 @@ model FinancialCommand {
   @@index([commandType, resultId])
   @@index([scopeKind, scopeId])
   @@index([projectId, createdAt])
+  claimFinancialEffects ClaimFinancialEffect[]
 }
 
 model FinanceOutbox {
@@ -2642,6 +2668,7 @@ model InventoryValuationLedger {
   @@unique([valuationId, sequence])
   @@index([commandKey])
   @@index([periodKey])
+  claimFinancialEffect ClaimFinancialEffect?
 }
 
 /// FIN-D.2A operational warranty/reclamation case. Not a financial ledger row.
@@ -2684,6 +2711,7 @@ model ClaimCase {
   @@index([responsibleUserId])
   @@index([createdBy])
   @@index([discoveredAt])
+  claimFinancialEffects ClaimFinancialEffect[]
 }
 
 model ClaimEvent {
@@ -2719,6 +2747,7 @@ model ClaimLine {
 
   @@index([claimId])
   @@index([status])
+  claimFinancialEffects ClaimFinancialEffect[]
 }
 
 /// FIN-D.2B independent financial authorization proposal. No ledger posting yet.
@@ -2750,6 +2779,7 @@ model ClaimSettlement {
   Lines           ClaimSettlementLine[]
 
   @@index([claimId, status])
+  claimFinancialEffects ClaimFinancialEffect[]
 }
 
 model ClaimSettlementLine {
@@ -2764,6 +2794,9 @@ model ClaimSettlementLine {
 
   @@unique([settlementId, claimLineId])
   @@index([claimLineId])
+  claimFinancialEffects ClaimFinancialEffect[]
+  revenueCorrections RevenueRecognition[]
+  costCorrections CostRecognition[]
 }
 
 /// Internal project concurrency fence for authorization, claim cancellation and soft deletion.
@@ -2908,6 +2941,7 @@ model WorkshopWipMovement {
   @@index([projectId, periodKey])
   @@index([operationId])
   @@index([sourceIssueMovementId])
+  claimFinancialEffect ClaimFinancialEffect?
 }
 
 /// FIN-B.4 internal per-lot remaining quantity/value row. The append-only
@@ -2965,4 +2999,53 @@ model PurchaseItemReceipt {
   @@index([invoiceLineId])
   @@index([commandKey])
   @@index([periodKey])
+}
+
+/// FIN-D.2B typed ledger attribution. Posting is disabled until D.3 authorization.
+model ClaimFinancialEffect {
+  id String @id
+  claimId String
+  claimLineId String
+  settlementId String
+  settlementLineId String
+  kind ClaimFinancialEffectKind
+  amountKopecks BigInt
+  commandKey String
+  businessDate DateTime @db.Date
+  periodKey String @db.Char(7)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  revenueRecognitionId String? @unique
+  costRecognitionId String? @unique
+  costEventId String? @unique
+  financeCashDocumentId String? @unique
+  financeCreditMovementId String? @unique
+  projectPaymentRefundId String? @unique
+  inventoryValuationLedgerId String? @unique
+  workshopWipMovementId String? @unique
+  claim ClaimCase @relation(fields:[claimId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  claimLine ClaimLine @relation(fields:[claimLineId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  settlement ClaimSettlement @relation(fields:[settlementId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  settlementLine ClaimSettlementLine @relation(fields:[settlementLineId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  revenueRecognition RevenueRecognition? @relation(fields:[revenueRecognitionId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  costRecognition CostRecognition? @relation(fields:[costRecognitionId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  costEvent CostEvent? @relation(fields:[costEventId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  financeCashDocument FinanceCashDocument? @relation(fields:[financeCashDocumentId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  financeCreditMovement FinanceCreditMovement? @relation(fields:[financeCreditMovementId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  projectPaymentRefund ProjectPaymentRefund? @relation(fields:[projectPaymentRefundId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  inventoryValuationLedger InventoryValuationLedger? @relation(fields:[inventoryValuationLedgerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  workshopWipMovement WorkshopWipMovement? @relation(fields:[workshopWipMovementId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  command FinancialCommand @relation(fields:[commandKey],references:[idempotencyKey],onDelete:Restrict,onUpdate:Restrict)
+  @@index([claimId,settlementId])
+  @@index([settlementLineId])
+  @@index([commandKey])
+}
+
+enum ClaimFinancialEffectKind {
+  ADDITIONAL_COST
+  REVENUE_CORRECTION
+  COST_CORRECTION
+  CLIENT_REFUND
+  SUPPLIER_REFUND
+  STOCK_RETURN
+  WIP_OUTFLOW
 }
