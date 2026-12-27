@@ -127,7 +127,15 @@ export function createTrustedGovernanceService(options: TrustedGovernanceOptions
       }
       request.resume()
       const token = bearer(request)
-      if (!token || !await signedSessionForLogout(token)) {
+      if (!token) {
+        respond(response, 401, { ok: false, error: 'UNAUTHORIZED' })
+        return
+      }
+      // Active sessions pass the common ES256 + live DB-session authority.
+      // Only an already expired/revoked signed token falls back to the
+      // idempotent revocation path; it cannot gain any authority from it.
+      const liveSession = await authenticateSession(token)
+      if (!liveSession && !await signedSessionForLogout(token)) {
         respond(response, 401, { ok: false, error: 'UNAUTHORIZED' })
         return
       }
