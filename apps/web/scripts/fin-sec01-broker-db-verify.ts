@@ -44,7 +44,7 @@ async function main() {
   await root.project.create({ data: { id: projectId, name: 'Broker fixture', externalNumber: projectId, managerId: userId, updatedAt: now } })
   const categoryId = randomUUID()
   await root.category.create({ data: { id: categoryId, name: 'Receipt test', type: 'income', updatedAt: now } })
-  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage'].map(id => ({
+  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage', 'full-stage'].map(id => ({
     id, projectId, paymentType: 'other', plannedPercent: 0.5, plannedAmount: 123.45, updatedAt: now,
   })) })
 
@@ -66,7 +66,7 @@ async function main() {
   })
   const operation: ReceiptOperation = {
     endpoint: 'project-payment.record', projectId, commandKey: 'test-receipt',
-    details: { stageId: 'stage-fixture', amountKopecks: '12345', paymentMethod: 'bank', transactionDate: null, description: null },
+    details: { stageId: 'stage-fixture', amountKopecks: '12345', paymentMethod: 'bank', transactionDate: null, description: null, idempotencyKeyProvided: true },
   }
   const actor = await authority.authenticateSession(trustedToken)
   assert.deepEqual(actor?.roleCodes, ['accountant'], 'database role, not the JWT role claim')
@@ -152,6 +152,49 @@ async function main() {
     await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
     await tx.$queryRawUnsafe('SELECT * FROM crm_finance_guard.receipt_stage_allocation')
   }), /permission denied/)
+  // The actual manual posting function runs entirely as the private guard.
+  const manual = (amountKopecks: string, idempotencyKeyProvided = true): ReceiptOperation => ({
+    endpoint: 'project-payment.record', projectId, commandKey: 'client-payment:other-stage:' + randomUUID(),
+    details: { stageId: 'other-stage', amountKopecks, paymentMethod: 'bank', transactionDate: null,
+      description: 'Manual RPC fixture', idempotencyKeyProvided },
+  })
+  const postManual = async (op: ReceiptOperation, signed?: { payload: string; mac: string }) => {
+    const executionGrant = signed ?? await issueReceiptGrant(authority, trustedToken, op)
+    return root.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+      return (await tx.$queryRaw<{ result: { transactionId: string; replayed: boolean } }[]>
+        `SELECT crm_finance_guard.post_manual_receipt(${executionGrant.payload}, ${executionGrant.mac}, ${canonicalReceiptOperation(op)}) AS result`)[0].result
+    })
+  }
+  await assert.rejects(postManual(manual('1000', false)), /RECEIPT_IDEMPOTENCY_REQUIRED/)
+  const partialOperation = manual('1000')
+  const partialGrant = await issueReceiptGrant(authority, trustedToken, partialOperation)
+  await assert.rejects(root.$transaction(async tx => {
+    await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime')
+    await tx.$queryRaw`SELECT crm_finance_guard.post_manual_receipt(${partialGrant.payload}, ${partialGrant.mac}, ${canonicalReceiptOperation(partialOperation)})`
+  }), /permission denied/)
+  const partial = await postManual(partialOperation, partialGrant)
+  assert.equal(partial.replayed, false)
+  assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'other-stage' } })).receivedAmount), 10)
+  await assert.rejects(postManual(partialOperation, partialGrant), /GRANT_ALREADY_CONSUMED/)
+  const replay = await postManual(partialOperation)
+  assert.deepEqual(replay, { transactionId: partial.transactionId, stageId: 'other-stage', replayed: true })
+  await assert.rejects(postManual({ ...partialOperation, details: { ...partialOperation.details, amountKopecks: '1001' } }),
+    /RECEIPT_COMMAND_CONFLICT/)
+  const overpayment = await postManual(manual('20000'))
+  assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'other-stage' } })).receivedAmount), 123.45)
+  const credit = await root.financeCredit.findFirstOrThrow({ where: { sourceCashDocumentId: (await root.financeCashDocument.findUniqueOrThrow({
+    where: { transactionId: overpayment.transactionId },
+  })).id } })
+  assert.equal(credit.originalKopecks, 8655n)
+  const full = manual('12345', false)
+  const fullOperation = { ...full, commandKey: 'client-payment:full-stage:' + randomUUID(), details: { ...full.details, stageId: 'full-stage' } }
+  await root.periodClose.create({ data: { id: randomUUID(), period: '2025-01', closedBy: userId, closedAt: now, updatedAt: now } })
+  const blockedOperation = { ...fullOperation, details: { ...fullOperation.details, transactionDate: '2025-01-15T12:00:00.000Z' } }
+  await assert.rejects(postManual(blockedOperation), /CRM_PERIOD_CLOSED/)
+  assert.equal(await root.financialCommand.count({ where: { idempotencyKey: fullOperation.commandKey } }), 0)
+  await postManual(fullOperation)
+  assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'full-stage' } })).receivedAmount), 123.45)
   await assert.rejects(issueReceiptGrant(authority, await token(randomBytes(32), userId, sessionId), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, await token(trustedSessionKey, userId, randomUUID()), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, { ...operation, projectId: randomUUID() }, clock), /GRANT_FORBIDDEN/)
@@ -166,14 +209,17 @@ async function main() {
   const revokedWorker = executeWorker(trustedToken)
   assert.equal(revokedWorker.status, 1)
   assert.deepEqual(JSON.parse(revokedWorker.stdout), { error: 'GRANT_DENIED' })
-  console.log('SEC01-B/C/D separate broker registers grant; guard fresh role/session and typed receipt provenance PASS')
+  console.log('SEC01-B/C/D separate broker registers grant; live authority, receipt provenance and private manual RPC partial/overpayment/replay PASS')
   console.log('SEC01-B broker grant: real read-only session verification, role from DB, forgery, missing session, scope and revocation PASS')
 }
 
 main().catch(error => {
   // Never emit tokens, keys, connection strings or provider error messages.
-  const reason = error instanceof Error ? error.message.match(/GRANT_[A-Z_]+|permission denied for (?:table|schema|function) [A-Za-z_]+|could not serialize access/)?.[0] : undefined
-  console.error('SEC01-B broker verification failed:', error instanceof Error ? error.name : 'unknown', reason ?? '')
+  const meta = error && typeof error === 'object' && 'meta' in error ? error.meta as { code?: string; message?: string } : undefined
+  const detail = error instanceof Error ? error.message + '\n' + (meta?.message ?? '') : ''
+  const reason = detail.match(/(?:GRANT|FIN|RECEIPT)_[A-Z_]+|permission denied for (?:table|schema|function|sequence) "?[A-Za-z_]+"?|column reference "[A-Za-z_]+" is ambiguous|column "[A-Za-z_]+" (?:does not exist|of relation "[A-Za-z_]+" does not exist)|relation "[A-Za-z_.]+" does not exist|could not serialize access|violates not-null constraint|operator does not exist|function [A-Za-z_."0-9]+\([A-Za-z_., "0-9\[\]]*\) does not exist/)?.[0]
+  console.error('SEC01-B broker verification failed:', error instanceof Error ? error.name : 'unknown', reason ?? '',
+    meta?.code && /^[0-9A-Z]{5}$/.test(meta.code) ? meta.code : '')
   process.exitCode = 1
 }).finally(async () => {
   await broker?.$disconnect()

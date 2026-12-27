@@ -49,9 +49,10 @@ function assertDetails(operation: ReceiptOperation) {
   if (!isAmount(details.amountKopecks) || BigInt(details.amountKopecks) <= 0n) throw new Error('OPERATION_INVALID_AMOUNT')
   switch (operation.endpoint) {
     case 'project-payment.record':
-      assertFields(details, ['stageId', 'amountKopecks', 'paymentMethod', 'transactionDate', 'description'])
+      assertFields(details, ['stageId', 'amountKopecks', 'paymentMethod', 'transactionDate', 'description', 'idempotencyKeyProvided'])
       if (!isText(details.stageId) || !isNullableText(details.paymentMethod) ||
-          !isNullableText(details.transactionDate) || !isNullableText(details.description)) throw new Error('OPERATION_INVALID_FIELDS')
+          !isNullableText(details.transactionDate) || !isNullableText(details.description) ||
+          typeof details.idempotencyKeyProvided !== 'boolean') throw new Error('OPERATION_INVALID_FIELDS')
       return
     case 'bank.confirm-receipt':
       assertFields(details, ['bankTransactionId', 'stageId', 'amountKopecks', 'transactionDate'])

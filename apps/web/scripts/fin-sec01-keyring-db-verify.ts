@@ -24,7 +24,7 @@ async function main() {
   await db.$executeRaw`INSERT INTO crm_finance_guard.auth_keyver
     (version, material, status, valid_from, valid_until)
     VALUES (${version}, ${key}, 'ACTIVE', to_timestamp(${now - 60}::bigint), to_timestamp(${now + 120}::bigint))`
-  const operation = '{"commandKey":"test","details":{"amountKopecks":"100","stageId":"stage","paymentMethod":null,"transactionDate":null,"description":null},"endpoint":"project-payment.record","projectId":"project"}'
+  const operation = '{"commandKey":"test","details":{"amountKopecks":"100","stageId":"stage","paymentMethod":null,"transactionDate":null,"description":null,"idempotencyKeyProvided":true},"endpoint":"project-payment.record","projectId":"project"}'
   const claims = {
     iss: 'crm-auth-broker', aud: 'finance_receipt_rpc', jti: randomUUID(), sub: actorId,
     sidHash: 'a'.repeat(64), operationHash: createHash('sha256').update(operation).digest('hex'), iat: now, nbf: now, exp: now + 30,

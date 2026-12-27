@@ -6,7 +6,7 @@ import { issueReceiptGrant, type GrantSigningKey, type TrustedGrantAuthority } f
 const now = 1800000000
 const receipt: ReceiptOperation = {
   endpoint: 'project-payment.record', projectId: 'project-1', commandKey: 'receipt-key',
-  details: { stageId: 'stage-1', amountKopecks: '12345', paymentMethod: 'bank', transactionDate: null, description: 'Оплата' },
+  details: { stageId: 'stage-1', amountKopecks: '12345', paymentMethod: 'bank', transactionDate: null, description: 'Оплата', idempotencyKeyProvided: true },
 }
 
 function fixture() {
