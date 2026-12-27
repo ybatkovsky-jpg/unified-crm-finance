@@ -150,6 +150,49 @@ async function main() {
   await Promise.all([keyHolder,revocation])
   assert(keyWaitObserved)
   await assert.rejects(verify(nextPayload,nextMac), /GRANT_KEY_UNAVAILABLE/)
+  const roleVersion = randomUUID(), roleKey = randomBytes(32), roleNow = Math.floor(Date.now() / 1000)
+  await db.$executeRaw`INSERT INTO crm_finance_guard.auth_keyver(version,material,status,valid_from,valid_until)
+    VALUES(${roleVersion},${roleKey},'ACTIVE',to_timestamp(${roleNow-1}::bigint),to_timestamp(${roleNow+60}::bigint))`
+  const makeRoleGrant = async () => {
+    const roleClaims = { ...claims, keyVersion: roleVersion, jti: randomUUID(), iat: roleNow, nbf: roleNow, exp: roleNow + 25 }
+    const bytes = Buffer.from(JSON.stringify(roleClaims)), encoded = bytes.toString('base64url')
+    const signature = createHmac('sha256', roleKey).update(bytes).digest('base64url')
+    await db.$queryRaw`SELECT crm_finance_guard.register_grant(${encoded},${signature})`
+    return { encoded, signature, jti: roleClaims.jti }
+  }
+  const roleWinner = await makeRoleGrant(), roleLoser = await makeRoleGrant()
+  let releaseActor!: () => void
+  let actorLocked!: () => void
+  const heldActor = new Promise<void>(resolve => { actorLocked = resolve })
+  const unlockActor = new Promise<void>(resolve => { releaseActor = resolve })
+  const actorWriter = db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT crm_finance_guard.authorize_grant(${roleWinner.encoded},${roleWinner.signature},${operation})`
+    actorLocked()
+    await unlockActor
+    await tx.$executeRaw`SELECT crm_finance_guard.consume_grant(${roleWinner.jti}::uuid)`
+  }, { timeout: 10000 })
+  await heldActor
+  const revokeActor = db.$transaction(async tx => {
+    await tx.$queryRawUnsafe("SELECT 1 FROM pg_advisory_xact_lock(hashtext('crm-user-administration'))")
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id=${actorId} FOR UPDATE`
+    await tx.userRole.deleteMany({ where: { userId: actorId } })
+  }, { timeout: 10000 })
+  let actorWaitObserved = false
+  for (let attempt = 0; attempt < 20 && !actorWaitObserved; attempt++) {
+    const waits = await db.$queryRaw<{ blocked: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
+        AND query LIKE '%crm-user-administration%') AS blocked`
+    actorWaitObserved = waits[0].blocked
+    if (!actorWaitObserved) await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  releaseActor()
+  await Promise.all([actorWriter,revokeActor])
+  assert(actorWaitObserved)
+  await assert.rejects(db.$queryRaw`SELECT crm_finance_guard.authorize_grant(${roleLoser.encoded},${roleLoser.signature},${operation})`, /GRANT_ACTOR_DENIED/)
+  const consumedRows = await db.$queryRaw<{ jti: string; consumed: boolean }[]>`
+    SELECT jti::text,consumed_at IS NOT NULL AS consumed FROM crm_finance_guard.operation_grant WHERE jti IN (${roleWinner.jti}::uuid,${roleLoser.jti}::uuid)`
+  assert.equal(consumedRows.find(row => row.jti === roleWinner.jti)?.consumed, true)
+  assert.equal(consumedRows.find(row => row.jti === roleLoser.jti)?.consumed, false)
   console.log('SEC01-C keyring: HMAC, lifetime, runtime denial, registration, rollback, concurrent JTI, expiry during lock, retiring and revoked key PASS')
 }
 

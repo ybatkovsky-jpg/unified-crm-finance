@@ -147,8 +147,9 @@ export async function preparePurchaseReceiptBatch(tx:Prisma.TransactionClient,in
   // The object/ownership scope is read after fresh auth and rechecked under row locks.
   const authRefs:Array<{requestId:string;projectId:string}>=[]
   for(const input of normalized){
-    const ref=await tx.purchaseRequestItem.findUnique({where:{id:input.purchaseRequestItemId},select:{requestId:true,PurchaseRequest:{select:{projectId:true,Project:{select:{managerId:true}}}}}})
+    const ref=await tx.purchaseRequestItem.findUnique({where:{id:input.purchaseRequestItemId},select:{requestId:true,PurchaseRequest:{select:{projectId:true,Project:{select:{managerId:true,deletedAt:true}}}}}})
     if(!ref)throw new NotFoundError('PurchaseRequestItem not found')
+    if(ref.PurchaseRequest.Project.deletedAt)throw new NotFoundError('Проект не найден.')
     if(!canReceiveSource(freshActor,input.sourceKind,ref.PurchaseRequest.Project.managerId===freshActor.id))throw new ReceiptForbiddenError()
     authRefs.push({requestId:ref.requestId,projectId:ref.PurchaseRequest.projectId})
   }
@@ -225,9 +226,12 @@ export async function postPurchaseItemReceiptInTx(tx:Prisma.TransactionClient,pr
   const freshActor=await lockFreshActorForUpdate(tx,prepared.actor.id)
   if(!freshActor)throw new ReceiptForbiddenError()
   if(prepared.replayed){
-    const replayRef=await tx.purchaseRequestItem.findUnique({where:{id:prepared.itemId},select:{PurchaseRequest:{select:{Project:{select:{managerId:true}}}}}})
+    const replayRef=await tx.purchaseRequestItem.findUnique({where:{id:prepared.itemId},select:{PurchaseRequest:{select:{projectId:true}}}})
     if(!replayRef)throw new NotFoundError('PurchaseRequestItem not found')
-    if(!canReceiveSource(freshActor,prepared.sourceKind,replayRef.PurchaseRequest.Project.managerId===freshActor.id))throw new ReceiptForbiddenError()
+    const projects=await tx.$queryRaw<Array<{managerId:string|null}>>`
+      SELECT "managerId" FROM "Project" WHERE id=${replayRef.PurchaseRequest.projectId} AND "deletedAt" IS NULL FOR UPDATE`
+    if(!projects.length)throw new NotFoundError('Проект не найден.')
+    if(!canReceiveSource(freshActor,prepared.sourceKind,projects[0].managerId===freshActor.id))throw new ReceiptForbiddenError()
     return {...prepared.result,replayed:true}
   }
   const input=prepared.input
