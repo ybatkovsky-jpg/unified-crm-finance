@@ -24,8 +24,8 @@ export async function trustedGovernanceLogout(sessionToken: string): Promise<{ r
     if (response.status === 401 || response.status === 403) return { revoked: false }
     if (!response.ok) throw new Error('GOVERNANCE_UNAVAILABLE')
     const body = await response.json() as { ok?: unknown; revoked?: unknown }
-    if (body.ok !== true) throw new Error('GOVERNANCE_RESPONSE')
-    return { revoked: body.revoked === true }
+    if (body.ok !== true || typeof body.revoked !== 'boolean') throw new Error('GOVERNANCE_RESPONSE')
+    return { revoked: body.revoked }
   } catch {
     throw new TrustedGovernanceUnavailable()
   }

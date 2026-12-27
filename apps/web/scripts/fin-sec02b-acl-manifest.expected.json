@@ -1603,7 +1603,7 @@
       "owner": "crm_governance_guard",
       "schema": "crm_governance",
       "name": "logout_session",
-      "args": "p_token_digest text",
+      "args": "p_token_digest text, p_user_id text, p_sid text",
       "secdef": true,
       "config": "search_path=pg_catalog, pg_temp",
       "execute_acl": "crm_governance_guard:EXECUTE,crm_governance_svc:EXECUTE",
@@ -3749,7 +3749,7 @@
       "owner": "crm_governance_guard",
       "schema": "crm_governance",
       "name": "logout_session",
-      "args": "p_token_digest text",
+      "args": "p_token_digest text, p_user_id text, p_sid text",
       "config": "search_path=pg_catalog, pg_temp"
     },
     {

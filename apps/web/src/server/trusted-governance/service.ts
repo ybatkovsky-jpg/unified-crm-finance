@@ -31,15 +31,28 @@ type SessionRow = {
   expires_at: Date | string
 }
 
+export type AuthenticationResult =
+  | { state: 'ACTIVE'; session: GovernanceSession }
+  | { state: 'EXPIRED' }
+  | { state: 'INVALID' }
+  | { state: 'IDENTITY_MISMATCH' }
+  | { state: 'NOT_ACTIVE' }
+  | { state: 'DB_ERROR' }
+
+type SignedIdentity =
+  | { state: 'VALID' | 'EXPIRED'; sub: string; sid: string }
+  | { state: 'INVALID' }
+
 const digest = (token: string) => createHash('sha256').update(token, 'utf8').digest('hex')
 
-function respond(response: ServerResponse, status: number, body: unknown) {
+function respond(response: ServerResponse, status: number, body: unknown, extraHeaders: Record<string, string> = {}) {
   const payload = JSON.stringify(body)
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Content-Length': Buffer.byteLength(payload),
+    ...extraHeaders,
   })
   response.end(payload)
 }
@@ -66,48 +79,79 @@ function rowToSession(row: SessionRow): GovernanceSession {
   }
 }
 
+function jwtErrorCode(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code?: unknown }).code) : ''
+}
+
+/**
+ * Common authority for future privileged commands. It is deliberately
+ * fail-closed: only ACTIVE with matching identity is usable; expired invalid,
+ * inactive/mismatched and DB failures are distinct, never a successful actor.
+ * The HTTP logout path uses verifySignedIdentity only to reach the atomic DB
+ * state machine in crm_governance.logout_session; it never gains authority.
+ */
+export function createGovernanceAuthority(options: TrustedGovernanceOptions) {
+  const issuer = options.issuer ?? process.env.AUTH_ISSUER ?? 'pro-mebel-erp'
+  const audience = options.audience ?? process.env.AUTH_AUDIENCE ?? 'pro-mebel-erp-users'
+
+  async function authenticate(token: string): Promise<AuthenticationResult> {
+    let payload: JWTPayload
+    try {
+      const verified = await jwtVerify(token, options.verificationKey, {
+        issuer, audience, algorithms: ['ES256'], requiredClaims: ['sub', 'jti', 'iat', 'exp'],
+      })
+      payload = verified.payload
+    } catch (error) {
+      return { state: jwtErrorCode(error) === 'ERR_JWT_EXPIRED' ? 'EXPIRED' : 'INVALID' }
+    }
+    if (!payload.sub || !payload.jti) return { state: 'INVALID' }
+    let row: SessionRow | undefined
+    try {
+      const rows = await options.db.$queryRawUnsafe<SessionRow[]>(
+        'SELECT * FROM crm_identity_guard.resolve_session($1)', digest(token),
+      )
+      row = rows[0]
+    } catch {
+      return { state: 'DB_ERROR' }
+    }
+    if (!row) return { state: 'NOT_ACTIVE' }
+    if (row.user_id !== payload.sub || row.sid !== payload.jti) return { state: 'IDENTITY_MISMATCH' }
+    return { state: 'ACTIVE', session: rowToSession(row) }
+  }
+
+  async function verifySignedIdentity(token: string): Promise<SignedIdentity> {
+    try {
+      // The destructive/idempotent path may revoke an already expired browser
+      // session. Signature and claims are still checked; DB compares ownership.
+      await compactVerify(token, options.verificationKey, { algorithms: ['ES256'] })
+      const payload = decodeJwt(token)
+      if (payload.iss !== issuer || !audienceMatches(payload.aud, audience)) return { state: 'INVALID' }
+      if (typeof payload.sub !== 'string' || !payload.sub ||
+          typeof payload.jti !== 'string' || !payload.jti ||
+          typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) ||
+          typeof payload.iat !== 'number' || !Number.isFinite(payload.iat)) return { state: 'INVALID' }
+      if (typeof payload.nbf === 'number' && payload.nbf > Math.floor(Date.now() / 1000) + 5) return { state: 'INVALID' }
+      return {
+        state: payload.exp <= Math.floor(Date.now() / 1000) ? 'EXPIRED' : 'VALID',
+        sub: payload.sub, sid: payload.jti,
+      }
+    } catch {
+      return { state: 'INVALID' }
+    }
+  }
+
+  return { issuer, audience, authenticate, verifySignedIdentity }
+}
+
 /**
  * Separate trusted governance boundary. It has only a verification public key
  * and the crm_governance_svc DB login; tokens and headers are never logged.
  * B.2 exposes only health and idempotent self-logout.
  */
 export function createTrustedGovernanceService(options: TrustedGovernanceOptions) {
-  const issuer = options.issuer ?? process.env.AUTH_ISSUER ?? 'pro-mebel-erp'
-  const audience = options.audience ?? process.env.AUTH_AUDIENCE ?? 'pro-mebel-erp-users'
   const version = options.version ?? 'sec02b2'
-
-  async function authenticateSession(token: string): Promise<GovernanceSession | null> {
-    try {
-      const { payload } = await jwtVerify(token, options.verificationKey, {
-        issuer, audience, algorithms: ['ES256'], requiredClaims: ['sub', 'jti', 'iat', 'exp'],
-      })
-      if (!payload.sub || !payload.jti) return null
-      const rows = await options.db.$queryRawUnsafe<SessionRow[]>(
-        'SELECT * FROM crm_identity_guard.resolve_session($1)', digest(token),
-      )
-      const row = rows[0]
-      if (!row || row.user_id !== payload.sub || row.sid !== payload.jti) return null
-      return rowToSession(row)
-    } catch {
-      return null
-    }
-  }
-
-  async function signedSessionForLogout(token: string): Promise<boolean> {
-    try {
-      // Logout is idempotent and must also clear an expired/re-visited browser
-      // session. Validate signature, issuer, audience and identity claims here;
-      // expiry is intentionally not a reason to deny revocation of this token.
-      await compactVerify(token, options.verificationKey, { algorithms: ['ES256'] })
-      const payload = decodeJwt(token)
-      return payload.iss === issuer && audienceMatches(payload.aud, audience) &&
-        typeof payload.sub === 'string' && payload.sub.length > 0 &&
-        typeof payload.jti === 'string' && payload.jti.length > 0 &&
-        typeof payload.exp === 'number' && Number.isFinite(payload.exp)
-    } catch {
-      return false
-    }
-  }
+  const authority = createGovernanceAuthority(options)
 
   return createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (request, response) => {
     const path = request.url ?? ''
@@ -122,7 +166,7 @@ export function createTrustedGovernanceService(options: TrustedGovernanceOptions
     }
     if (path === '/session/logout') {
       if (request.method !== 'POST') {
-        respond(response, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' })
+        respond(response, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' }, { Allow: 'POST' })
         return
       }
       request.resume()
@@ -131,22 +175,36 @@ export function createTrustedGovernanceService(options: TrustedGovernanceOptions
         respond(response, 401, { ok: false, error: 'UNAUTHORIZED' })
         return
       }
-      // Active sessions pass the common ES256 + live DB-session authority.
-      // Only an already expired/revoked signed token falls back to the
-      // idempotent revocation path; it cannot gain any authority from it.
-      const liveSession = await authenticateSession(token)
-      if (!liveSession && !await signedSessionForLogout(token)) {
+      const identity = await authority.verifySignedIdentity(token)
+      if (identity.state === 'INVALID') {
         respond(response, 401, { ok: false, error: 'UNAUTHORIZED' })
         return
       }
       try {
-        const rows = await options.db.$queryRawUnsafe<Array<{ changed: boolean }>>(
-          'SELECT crm_governance.logout_session($1) AS changed', digest(token),
+        // B2-R02: ownership is decided inside the same locked DB transaction
+        // that performs the conditional UPDATE of revokedAt. The result is an
+        // explicit state, never a bare "not active => allow".
+        const rows = await options.db.$queryRawUnsafe<Array<{ state: string }>>(
+          'SELECT crm_governance.logout_session($1,$2,$3) AS state',
+          digest(token), identity.sub, identity.sid,
         )
-        respond(response, 200, { ok: true, revoked: Boolean(rows[0]?.changed) })
+        const state = rows[0]?.state
+        if (state === 'ACTIVE_REVOKED' || state === 'EXPIRED_REVOKED') {
+          respond(response, 200, { ok: true, revoked: true })
+        } else if (state === 'ALREADY_REVOKED') {
+          respond(response, 200, { ok: true, revoked: false })
+        } else if (state === 'INVALID' || state === 'IDENTITY_MISMATCH' || state === 'INACTIVE') {
+          respond(response, 401, { ok: false, error: 'UNAUTHORIZED' })
+        } else {
+          respond(response, 503, { ok: false, error: 'SERVICE_UNAVAILABLE' })
+        }
       } catch {
         respond(response, 503, { ok: false, error: 'SERVICE_UNAVAILABLE' })
       }
+      return
+    }
+    if (path === '/health') {
+      respond(response, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' }, { Allow: 'GET' })
       return
     }
     respond(response, 404, { ok: false, error: 'NOT_FOUND' })

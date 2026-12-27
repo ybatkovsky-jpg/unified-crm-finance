@@ -73,4 +73,13 @@ describe('governance logout delegation',()=>{
    expect(db.refreshToken.updateMany).not.toHaveBeenCalled();
    expect(store.delete).toHaveBeenCalledWith('pro_session');
  });
+ it('fails closed 503 on malformed 2xx success contract and never clears the cookie',async()=>{
+   process.env.GOVERNANCE_ENABLED='1';process.env.GOVERNANCE_SERVICE_URL='http://governance.invalid';
+   for(const body of [{ok:true,revoked:'true'},{ok:true},{ok:'yes',revoked:true}]){
+     vi.stubGlobal('fetch',vi.fn().mockResolvedValue(reply(200,body)));
+     expect((await logout()).status).toBe(503);
+   }
+   expect(db.refreshToken.updateMany).not.toHaveBeenCalled();
+   expect(store.delete).not.toHaveBeenCalled();
+ });
 });
