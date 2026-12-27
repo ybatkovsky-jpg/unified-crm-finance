@@ -2350,6 +2350,17 @@
     {
       "owner": "postgres",
       "schema": "public",
+      "name": "crm_claim_case_review_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
       "name": "crm_claim_commit_guard",
       "args": "",
       "secdef": false,
@@ -2361,7 +2372,29 @@
     {
       "owner": "postgres",
       "schema": "public",
+      "name": "crm_claim_event_review_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
       "name": "crm_claim_event_version_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_line_financial_guard",
       "args": "",
       "secdef": false,
       "config": "search_path=pg_catalog, public, pg_temp",

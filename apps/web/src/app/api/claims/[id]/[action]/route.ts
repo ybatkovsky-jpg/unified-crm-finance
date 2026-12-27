@@ -12,8 +12,14 @@ export async function POST(request: NextRequest, { params }: Params) {
     const actor = await getSession()
     if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { id, action } = await params
-    const body = await request.json().catch(() => ({}))
-    const data = await claims.act(id, action as ClaimAction, actor, body ?? {}, getSessionForUpdate)
+    let body: unknown
+    try { body = await request.json() } catch {
+      return NextResponse.json({ error: 'Validation failed', message: 'Некорректный JSON запроса.' }, { status: 400 })
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Validation failed', message: 'Ожидается JSON-объект.' }, { status: 400 })
+    }
+    const data = await claims.act(id, action as ClaimAction, actor, body, getSessionForUpdate)
     return NextResponse.json({ data })
   } catch (error) { return mapErrorToResponse(error, 'change claim status') }
 }

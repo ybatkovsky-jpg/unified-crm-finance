@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canReviewClaim, canViewClaim, CLAIM_STATUS_READ_ONLY, CLAIM_TRANSITIONS } from '@/lib/claims/policy'
+import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canReviewClaim, canViewClaim, CLAIM_STATUS_READ_ONLY, CLAIM_TRANSITIONS, isClaimDirector } from '@/lib/claims/policy'
 import type { SessionUser } from '@/lib/auth/session'
 
 const actor = (id: string, ...roles: SessionUser['roleCodes']): SessionUser => ({ id, email: `${id}@invalid`, name: id, roleCodes: roles, isActive: true })
@@ -21,11 +21,24 @@ describe('FIN-D.2A claim policy', () => {
     expect(canCreateClaim(actor('installer', 'installer'), project, false)).toBe(false)
     expect(canCreateClaim(accountant, project, false)).toBe(false)
   })
-  it('enforces reviewer independence and director/admin-only review', () => {
-    expect(canReviewClaim(director, { createdBy: manager.id, operationStatus: 'SUBMITTED' })).toBe(true)
-    expect(canReviewClaim(manager, { createdBy: 'other', operationStatus: 'SUBMITTED' })).toBe(false)
-    expect(canReviewClaim(director, { createdBy: director.id, operationStatus: 'SUBMITTED' })).toBe(false)
+  it('allows only an independent director to approve or reject: admin, creator, accountant, inactive denied', () => {
+    const submitted = { createdBy: manager.id, operationStatus: 'SUBMITTED' as const }
+    const admin = actor('admin', 'admin'), creatorDirector = actor('creator-director', 'director')
+    const inactiveDirector = { ...actor('inactive-director', 'director'), isActive: false }
+    expect(canReviewClaim(director, submitted)).toBe(true)
+    expect(canActClaim(director, { ...baseClaim, operationStatus: 'SUBMITTED' }, 'approve')).toBe(true)
+    expect(canActClaim(director, { ...baseClaim, operationStatus: 'SUBMITTED' }, 'reject')).toBe(true)
+    expect(canReviewClaim(admin, submitted)).toBe(false)
+    expect(canActClaim(admin, { ...baseClaim, operationStatus: 'SUBMITTED' }, 'approve')).toBe(false)
+    expect(canActClaim(admin, { ...baseClaim, operationStatus: 'SUBMITTED' }, 'reject')).toBe(false)
+    expect(canReviewClaim(manager, submitted)).toBe(false)
+    expect(canReviewClaim(creatorDirector, { createdBy: creatorDirector.id, operationStatus: 'SUBMITTED' })).toBe(false)
+    expect(canActClaim(creatorDirector, { ...baseClaim, createdBy: creatorDirector.id, operationStatus: 'SUBMITTED' }, 'reject')).toBe(false)
+    expect(canReviewClaim(accountant, submitted)).toBe(false)
+    expect(canReviewClaim(inactiveDirector, submitted)).toBe(false)
     expect(canReviewClaim(director, { createdBy: manager.id, operationStatus: 'DRAFT' })).toBe(false)
+    expect(isClaimDirector(actor('both', 'admin', 'director'))).toBe(true)
+    expect(canReviewClaim(director, { createdBy: manager.id, operationStatus: 'SUBMITTED' })).toBe(true)
   })
   it('protects draft editing and responsible assignment by status and role', () => {
     expect(canEditDraft(manager, baseClaim)).toBe(true)

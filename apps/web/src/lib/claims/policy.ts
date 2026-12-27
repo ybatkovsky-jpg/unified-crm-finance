@@ -8,12 +8,18 @@ export type ClaimAction = 'assign' | 'submit' | 'approve' | 'reject' | 'start' |
 const SUPERVISORS = new Set(['admin', 'director'])
 const CLAIM_VIEW_ALL = new Set(['admin', 'director', 'accountant', 'technologist', 'supply'])
 const CLAIM_CREATORS = new Set(['admin', 'director', 'manager_designer', 'technologist', 'supply', 'installer', 'storekeeper'])
+export const OPERATIONAL_CLAIM_LINE_KINDS = ['ADDITIONAL_MATERIAL', 'ADDITIONAL_PRODUCTION', 'ADDITIONAL_DELIVERY', 'ADDITIONAL_INSTALLATION'] as const
+export const FINANCIAL_CLAIM_LINE_KINDS = ['REVENUE_CORRECTION', 'COST_CORRECTION', 'CLIENT_COMPENSATION', 'SUPPLIER_RECOVERY', 'STOCK_RETURN'] as const
 const readable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED', 'IN_PROGRESS', 'RESOLVED'])
 const assignable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED', 'IN_PROGRESS'])
 const cancellable = new Set<ClaimStatus>(['DRAFT', 'SUBMITTED', 'APPROVED'])
 
 export function isClaimSupervisor(actor: Pick<SessionUser, 'roleCodes'>) {
   return actor.roleCodes.some(role => SUPERVISORS.has(role))
+}
+/** FIN-D.1 policy: only a director may decide a claim (D.2A financial lines stay DRAFT). */
+export function isClaimDirector(actor: Pick<SessionUser, 'roleCodes' | 'isActive'>) {
+  return actor.isActive && actor.roleCodes.includes('director')
 }
 export function canViewAllClaims(actor: SessionUser) {
   return actor.isActive && actor.roleCodes.some(role => CLAIM_VIEW_ALL.has(role))
@@ -39,9 +45,9 @@ export function canAssignResponsible(actor: SessionUser, claim: { createdBy: str
   return canOperateClaim(actor) && assignable.has(claim.operationStatus) && (isClaimSupervisor(actor) || claim.createdBy === actor.id)
 }
 
-/** Reviewer independence: only admin/director, and never the author of the claim. */
+/** Reviewer independence: only director and never the author of the claim; applies to approve and reject. */
 export function canReviewClaim(actor: SessionUser, claim: { createdBy: string; operationStatus: ClaimStatus }) {
-  return canOperateClaim(actor) && claim.operationStatus === 'SUBMITTED' && isClaimSupervisor(actor) && claim.createdBy !== actor.id
+  return canOperateClaim(actor) && claim.operationStatus === 'SUBMITTED' && isClaimDirector(actor) && claim.createdBy !== actor.id
 }
 
 export function canActClaim(actor: SessionUser, claim: {

@@ -39,7 +39,7 @@ async function after() {
   assert.equal(claim.Events[0].reason,'Historical event')
   assert.equal(claim.Events[0].claimVersion,null)
   const updated = await claims.updateDraft(claimId,{id:userId,email:'d2a-upgrade@invalid',name:'Legacy manager',
-    roleCodes:['manager_designer'],isActive:true},{description:'Updated after migration'})
+    roleCodes:['manager_designer'],isActive:true},{description:'Updated after migration',expectedVersion:1})
   assert.equal(updated.version,2)
   assert.equal(updated.events.find(e=>e.id===eventId)?.claimVersion,null)
   assert.equal(updated.events.find(e=>e.eventType==='UPDATED')?.claimVersion,2)

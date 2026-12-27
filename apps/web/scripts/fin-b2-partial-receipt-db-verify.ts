@@ -67,6 +67,16 @@ async function main(){
  await receivePurchaseItemPartial(newItem,{requestKey:`${RUN}-newstock-0001`,quantityMicros:10n*M,valueKopecks:50_000n},actor)
  const newStock=await root.warehouseItem.findFirstOrThrow({where:{article:newArt}});const nv=await root.inventoryValuation.findUniqueOrThrow({where:{warehouseItemId:newStock.id},include:{ledgerRows:{orderBy:{sequence:'asc'}}}})
  assert(newStock.quantity===10&&nv.status==='ACTIVE'&&nv.quantityMicros===10n*M&&nv.valueKopecks===50_000n&&nv.ledgerRows.length===2&&nv.ledgerRows[0].kind==='OPENING'&&nv.ledgerRows[0].quantityDeltaMicros===0n&&nv.ledgerRows[1].kind==='RECEIPT','new stock auto OPENING0/0 plus RECEIPT')
+ // D2A-R08: an exact idempotent replay must also refuse a soft-deleted project; no receipt/ledger side effects.
+ const receiptsBeforeDeletedReplay=await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})
+ // Fixture-only superuser bypass: historical/financially populated projects cannot normally be soft-deleted.
+ // Simulate such a legacy deleted project so the receipt replay guard can be tested in isolation.
+ await root.$transaction(async tx=>{await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");await tx.project.update({where:{id:projectId},data:{deletedAt:new Date()}})})
+ let deletedReplay='';try{await receivePurchaseItemPartial(itemId,{requestKey:`${RUN}-receipt-a-0001`,quantityMicros:40n*M,valueKopecks:2_080_000n,sourceDocumentRef:'UPD 125'},actor)}catch(e){deletedReplay=String((e as any)?.message||e)}
+ await root.$transaction(async tx=>{await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");await tx.project.update({where:{id:projectId},data:{deletedAt:null}})})
+ assert(deletedReplay.toLowerCase().includes('не найден'),'D2A-R08 exact replay after project soft-delete must be denied')
+ assert(await root.purchaseItemReceipt.count({where:{purchaseRequestItemId:itemId}})===receiptsBeforeDeletedReplay,'D2A-R08 deleted-project replay left receipt rows unchanged')
+ console.log('D2A_R08_DELETED_PROJECT_REPLAY_DENIED_PASS')
  console.log(JSON.stringify({run:RUN,receipts:rs.map(r=>({q:r.quantityMicros.toString(),v:r.valueKopecks.toString(),source:r.sourceKind})),itemStatus:item.itemStatus,receivedQuantityMicros:item.receivedQuantityMicros.toString(),receivedValueKopecks:item.receivedValueKopecks.toString(),stockQuantityMicros:v.quantityMicros.toString(),stockValueKopecks:v.valueKopecks.toString(),replayed:replay.replayed}))
  console.log('FIN_B2_PARTIAL_DIRECT PASS')
 }

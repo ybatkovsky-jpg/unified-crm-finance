@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, PostingForbidden, ValidationError } from 
 import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
 import type { SessionUser } from '@/lib/auth/session'
 import { isRoleCode } from '@/lib/auth/roles'
-import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canViewAllClaims, canViewClaim, type ClaimAction } from '@/lib/claims/policy'
+import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canViewAllClaims, canViewClaim, OPERATIONAL_CLAIM_LINE_KINDS, type ClaimAction } from '@/lib/claims/policy'
 
 type Tx = Prisma.TransactionClient
 type ClaimAuthorization = (tx: Tx) => Promise<SessionUser | null>
@@ -79,6 +79,17 @@ function parseLines(value: unknown, allowExisting = false) {
   if (new Set(rows.map(row => row.id)).size !== rows.length) throw new ValidationError('Строка указана повторно.')
   return rows
 }
+function expectedVersion(input: Record<string, unknown>) {
+  const value = input.expectedVersion
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+    throw new ValidationError('Укажите expectedVersion — версию рекламации, которую вы просмотрели.')
+  }
+  return value
+}
+function lineSnapshot(line: { id: string; lineKind: ClaimLineKind; amountKopecks: bigint; description: string; status: string }) {
+  return { id: line.id, lineKind: line.lineKind, amountKopecks: line.amountKopecks.toString(), description: line.description, status: line.status }
+}
+type JsonLineSnapshot = { id: string; lineKind: ClaimLineKind; amountKopecks: string; description: string; status: string }
 
 async function assertResponsible(tx: Tx, userId: string, projectId: string, project: { managerId: string | null }) {
   const user = await tx.user.findFirst({ where: { id: userId, isActive: true, deletedAt: null }, select: {
@@ -193,17 +204,23 @@ export const claims = {
         responsibleUserId, createdBy: fresh.id, updatedAt: now,
         Lines: { create: lines.map(({ existing: _existing, ...line }) => line) },
       } })
-      await event(tx, id, 1, 'CREATED', null, 'DRAFT', fresh.id, null, { lineIds: lines.map(line => line.id) })
+      await event(tx, id, 1, 'CREATED', null, 'DRAFT', fresh.id, null, {
+        lineIds: lines.map(line => line.id),
+        lines: lines.map(line => ({ id: line.id, lineKind: line.lineKind, amountKopecks: line.amountKopecks.toString(), description: line.description, status: 'DRAFT' })),
+      })
       return dto(await detailTx(tx, id))
     }, { timeout: 15000, maxWait: 10000 })
   },
 
   async updateDraft(id: string, actor: SessionUser, raw: unknown, authorize?: ClaimAuthorization) {
     const input = object(raw)
-    rejectUnknown(input, ['description', 'reasonCode', 'lines'])
+    rejectUnknown(input, ['description', 'reasonCode', 'lines', 'expectedVersion'])
+    const expected = expectedVersion(input)
     const data: Prisma.ClaimCaseUpdateInput = {}
-    if (input.description !== undefined) data.description = requiredText(input.description, 'description', 10000)
-    if (input.reasonCode !== undefined) data.reasonCode = requiredText(input.reasonCode, 'reasonCode', 100)
+    const nextDescription = input.description === undefined ? undefined : requiredText(input.description, 'description', 10000)
+    const nextReasonCode = input.reasonCode === undefined ? undefined : requiredText(input.reasonCode, 'reasonCode', 100)
+    if (nextDescription !== undefined) data.description = nextDescription
+    if (nextReasonCode !== undefined) data.reasonCode = nextReasonCode
     const lines = input.lines === undefined ? undefined : parseLines(input.lines, true)
     if (!Object.keys(data).length && !lines) throw new ValidationError('Нет полей для изменения черновика.')
     return prisma.$transaction(async extended => {
@@ -212,22 +229,44 @@ export const claims = {
       const claim = await lockClaim(tx,id)
       if (!canViewClaim(fresh, claim.Project, await isProjectMember(tx, claim.projectId, fresh.id))) throw new NotFoundError('Рекламация не найдена.')
       if (!canEditDraft(fresh, claim)) throw new ConflictError('Черновик рекламации уже недоступен для редактирования.')
-      const currentLines = lines ? await tx.claimLine.findMany({ where: { claimId: id, status: 'DRAFT' }, select: { id: true } }) : []
+      if (claim.version !== expected) throw new ConflictError('Версия рекламации устарела. Обновите данные и повторите.')
+      const currentLines = lines ? await tx.claimLine.findMany({ where: { claimId: id, status: 'DRAFT' }, orderBy: { createdAt: 'asc' } }) : []
       const draftIds = new Set(currentLines.map(line => line.id))
       if (lines?.some(line => line.existing && !draftIds.has(line.id))) throw new ValidationError('Строка не принадлежит черновику рекламации.')
       if (lines) data.settlementStatus = lines.length ? 'PENDING' : 'NOT_REQUIRED'
-      await tx.claimCase.update({ where: { id }, data: { ...data, version: { increment: 1 }, updatedAt: new Date() } })
+      const fieldChanges: Record<string, { from: string; to: string }> = {}
+      if (nextDescription !== undefined && nextDescription !== claim.description) fieldChanges.description = { from: claim.description, to: nextDescription }
+      if (nextReasonCode !== undefined && nextReasonCode !== claim.reasonCode) fieldChanges.reasonCode = { from: claim.reasonCode, to: nextReasonCode }
+      const oldById = new Map(currentLines.map(line => [line.id, line]))
+      const lineChanges: {
+        added: JsonLineSnapshot[]
+        updated: Array<{ id: string; before: JsonLineSnapshot; after: JsonLineSnapshot }>
+        cancelled: JsonLineSnapshot[]
+      } = { added: [], updated: [], cancelled: [] }
       if (lines) {
         const kept = new Set(lines.map(line => line.id))
+        for (const row of lines) {
+          const after: JsonLineSnapshot = { id: row.id, lineKind: row.lineKind, amountKopecks: row.amountKopecks.toString(), description: row.description, status: 'DRAFT' }
+          if (row.existing) {
+            const old = oldById.get(row.id)!
+            const before = lineSnapshot(old)
+            if (JSON.stringify(before) !== JSON.stringify(after)) lineChanges.updated.push({ id: row.id, before, after })
+          } else lineChanges.added.push(after)
+        }
+        for (const old of currentLines) if (!kept.has(old.id)) lineChanges.cancelled.push({ ...lineSnapshot(old), status: 'CANCELLED' })
+      }
+      await tx.claimCase.update({ where: { id }, data: { ...data, version: { increment: 1 }, updatedAt: new Date() } })
+      const kept = new Set(lines?.map(line => line.id) ?? [])
+      if (lines) {
         for (const { existing, id: lineId, ...line } of lines) {
           if (existing) await tx.claimLine.update({ where: { id: lineId }, data: line })
           else await tx.claimLine.create({ data: { id: lineId, claimId: id, ...line } })
         }
         await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT', id: { notIn: [...kept] } }, data: { status: 'CANCELLED' } })
-        await event(tx, id, claim.version+1, 'UPDATED', 'DRAFT', 'DRAFT', fresh.id, null, {
-          fields: Object.keys(input), lineIds: [...kept], cancelledLineIds: currentLines.filter(line => !kept.has(line.id)).map(line => line.id),
-        })
-      } else await event(tx, id, claim.version+1, 'UPDATED', 'DRAFT', 'DRAFT', fresh.id, null, { fields: Object.keys(input) })
+      }
+      await event(tx, id, claim.version+1, 'UPDATED', 'DRAFT', 'DRAFT', fresh.id, null, lines
+        ? { fields: fieldChanges, lines: lineChanges }
+        : { fields: fieldChanges })
       return dto(await detailTx(tx, id))
     }, { timeout: 15000, maxWait: 10000 })
   },
@@ -237,10 +276,11 @@ export const claims = {
     if (!actions.includes(action)) throw new NotFoundError('Действие рекламации не найдено.')
     const input = object(raw)
     const actionKeys: Record<ClaimAction, string[]> = {
-      assign: ['responsibleUserId'], submit: ['reason'], approve: ['reason'], reject: ['reason'],
+      assign: ['responsibleUserId', 'reason'], submit: ['reason'], approve: ['reason'], reject: ['reason'],
       start: ['reason'], resolve: ['reason'], close: ['reason'], cancel: ['reason'],
     }
-    rejectUnknown(input, actionKeys[action])
+    rejectUnknown(input, ['expectedVersion', ...actionKeys[action]])
+    const expected = expectedVersion(input)
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Prisma.TransactionClient
       const fresh = await freshClaimActor(tx, actor, authorize)
@@ -254,6 +294,7 @@ export const claims = {
           (action === 'close' && claim.operationStatus !== 'RESOLVED')
         throw statusInvalid ? new ConflictError('Переход статуса рекламации недопустим.') : new PostingForbidden('Недостаточно прав для этого действия с рекламацией.')
       }
+      if (claim.version !== expected) throw new ConflictError('Версия рекламации устарела. Обновите данные и повторите.')
       const reason = optionalText(input.reason, 'reason', 2000)
       if ((action === 'reject' || action === 'cancel') && !reason) throw new ValidationError('Укажите причину.')
       const now = new Date()
@@ -265,7 +306,9 @@ export const claims = {
         if (!canAssignResponsible(fresh, claim)) throw new PostingForbidden('Недостаточно прав для назначения ответственного.')
         const responsibleUserId = await assertResponsible(tx, requiredText(input.responsibleUserId, 'responsibleUserId', 128), claim.projectId, claim.Project)
         await tx.claimCase.update({ where: { id }, data: { responsibleUserId, version: { increment: 1 }, updatedAt: now } })
-        await event(tx, id, claim.version+1, 'ASSIGNED', claim.operationStatus, claim.operationStatus, fresh.id, reason, { responsibleUserId })
+        await event(tx, id, claim.version+1, 'ASSIGNED', claim.operationStatus, claim.operationStatus, fresh.id, reason, {
+          previousResponsibleUserId: claim.responsibleUserId, responsibleUserId,
+        })
         return dto(await detailTx(tx, id))
       }
       if (action === 'close' && !['SETTLED', 'NOT_REQUIRED'].includes(claim.settlementStatus)) throw new ConflictError('Операционное закрытие запрещено при неурегулированных финансовых обязательствах.')
@@ -273,14 +316,23 @@ export const claims = {
         submit: 'SUBMITTED', approve: 'APPROVED', reject: 'REJECTED', start: 'IN_PROGRESS', resolve: 'RESOLVED', close: 'CLOSED',
       } as const)[action]
       const data: Prisma.ClaimCaseUpdateInput = { operationStatus: nextStatus, version: { increment: 1 }, updatedAt: now }
+      const lineStatusActions = action === 'approve' || action === 'reject' || action === 'cancel'
+      const beforeLines = lineStatusActions ? await tx.claimLine.findMany({ where: { claimId: id }, orderBy: { createdAt: 'asc' } }) : []
       if (action === 'approve') { data.Approver = { connect: { id: fresh.id } }; data.approvedAt = now }
       if (action === 'close') { data.Closer = { connect: { id: fresh.id } }; data.closedAt = now }
       if (action === 'cancel') data.cancelReason = reason
       if (action === 'reject' || action === 'cancel') data.settlementStatus = 'NOT_REQUIRED'
       await tx.claimCase.update({ where: { id }, data })
-      if (action === 'approve') await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT' }, data: { status: 'APPROVED', updatedAt: now } })
+      if (action === 'approve') await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT', lineKind: { in: [...OPERATIONAL_CLAIM_LINE_KINDS] as ClaimLineKind[] } }, data: { status: 'APPROVED', updatedAt: now } })
       if (action === 'reject' || action === 'cancel') await tx.claimLine.updateMany({ where: { claimId: id, status: { in: ['DRAFT','APPROVED'] } }, data: { status: 'CANCELLED', updatedAt: now } })
-      await event(tx, id, claim.version+1, eventType[action], claim.operationStatus, nextStatus, fresh.id, reason)
+      const afterLines = lineStatusActions ? await tx.claimLine.findMany({ where: { claimId: id }, orderBy: { createdAt: 'asc' } }) : []
+      const beforeStatus = new Map(beforeLines.map(line => [line.id, line.status]))
+      const lineStatusChanges = afterLines.filter(line => beforeStatus.get(line.id) !== line.status).map(line => ({
+        id: line.id, lineKind: line.lineKind, amountKopecks: line.amountKopecks.toString(),
+        fromStatus: beforeStatus.get(line.id), toStatus: line.status,
+      }))
+      await event(tx, id, claim.version+1, eventType[action], claim.operationStatus, nextStatus, fresh.id, reason,
+        lineStatusChanges.length ? { lineStatusChanges } : undefined)
       return dto(await detailTx(tx, id))
     }, { timeout: 15000, maxWait: 10000 })
   },
