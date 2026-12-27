@@ -4,7 +4,7 @@
 **Решение владельца:** D046–D047 (только изолированный тестовый стенд; production, main, merge, deploy исключены).
 **Базовый SHA:** `f4db8042ee6dee120c16d698f2c1ecf5e387542f` (`wip/fin-sec01-broker`, 126 миграций).
 **Проверенный SHA кандидата:** `7c51726e6f429db4cecf1f9f18365589410279f1` (`wip/fin-sec01-broker`, 128 миграций).
-**Статус:** IMPLEMENTED + локально PostgreSQL VERIFIED; независимое ревью и ACCEPTED ещё не получены. C6-SEC-01 acceptance verdict Веры от 2026-12-27 — FAIL (неполная доказательная база); этот пакет закрывает SEC02-A, но не подменяет SEC01 Final, SEC02-B и остальные gates.
+**Статус:** **PASS WITH CONDITIONS** по независимому ревью Веры от 2026-12-27 (product `7c51726e…`, evidence на момент ревью `2d4b3c43…`; см. `VERA-ACCEPTANCE-C6-SEC-02A.md`). Условия A-R01–A-R05 обязательны до SEC01 Final; A-R06 — P0 SEC02-B. C6-SEC-01 acceptance verdict Веры от 2026-12-27 — FAIL (неполная доказательная база); этот пакет не подменяет SEC01 Final, SEC02-B и остальные gates. Настоящая редакция матрицы уточняет формулировку A-R04 без изменения проверенного продуктового SHA.
 **CI:** [CRM container run 52061125455](https://github.com/ybatkovsky-jpg/unified-crm-finance/actions/runs/52061125455) — completed / **success**, headSha `7c51726e6f429db4cecf1f9f18365589410279f1`.
 
 ## 1. Что изменено
@@ -37,7 +37,7 @@
 
 | Роль | Table-level SELECT в public | SELECT колонок четырёх auth-таблиц | Может читать `User.passwordHash` | Может читать `RefreshToken.userAgent` | Auth-column UPDATE |
 |---|---:|---:|---|---|---:|
-| `crm_payment_receipt_guard` | 27 → **23** | 28 → **11** | да → **нет** | да → **нет** | 2 → 2 (только row-lock `id`) |
+| `crm_payment_receipt_guard` | 27 → **23** | 28 → **11** | да → **нет** | да → **нет** | 2 → 2 (`User.id`, `RefreshToken.id`; используются для row lock, но технически разрешают UPDATE столбца id — A-R04) |
 | `crm_payment_received_guard` | 134 → **2** | 28 → **0** | да → **нет** | да → **нет** | 0 → 0 |
 | `crm_wip_guard` | 129 → **8** | 28 → **0** | да → **нет** | да → **нет** | 0 → 0 |
 | `crm_finance_auth_broker` | 3 → **0** (остались 14 column grants) | 21 → **14** | нет → нет | да → **нет** | 0 → 0 |
@@ -101,18 +101,18 @@
 - Возврат клиенту: SELECT `ApprovalRequest`, `Contact`, `ProjectPaymentRefund`; INSERT `FinanceCreditMovement`, `ProjectPaymentRefund`; UPDATE `ApprovalRequest.(status,consumedAt,consumedBy,consumedCommandKey)`, `FinanceCredit.(remainingKopecks,status,updatedAt)`; row-lock UPDATE `Contact.id`.
 - Триггеры целостности/бюджета/outbox/bonus: SELECT `AcceptanceAct`, `AcceptanceAllocation`, `ContractObligation`, `RevenueRecognition`, `DesignerBonus`, `DesignerBonusQualification`, `FinanceOutbox`, `PeriodClose`, `Project`; INSERT `DesignerBonusQualification`, `FinanceOutbox`; UPDATE/INSERT только в пределах этих же финансовых таблиц.
 
-Большинство одиночных `UPDATE(id)` — не право менять идентификатор объекта, а требование PostgreSQL к `SELECT ... FOR UPDATE/FOR SHARE` (без UPDATE хотя бы на одной колонке row-lock невозможен). Ни одна операция не получила INSERT/DELETE/UPDATE на `User`, `Role`, `UserRole`; на `RefreshToken` UPDATE только `id` для `FOR SHARE`, без SELECT `id` и без UPDATE `token`/`revokedAt`/`expiresAt`.
+Одиночные `UPDATE(id)` нужны, потому что PostgreSQL требует UPDATE хотя бы на одной колонке для `SELECT ... FOR UPDATE/FOR SHARE`. **Важно (A-R04):** это не «только блокировка»: привилегия технически разрешает и фактическое изменение столбца `id` владельцем-функцией. Approved-функции используют её только как row-lock, но модель угроз должна учитывать такую возможность (например, при компрометации тела SECURITY DEFINER функции). Ни одна операция не получила INSERT/DELETE/UPDATE на `User`, `Role`, `UserRole`; на `RefreshToken` UPDATE только `id` для `FOR SHARE`, без SELECT `id` и без UPDATE `token`/`revokedAt`/`expiresAt`. Устранение/перепроектирование row-lock привилегий для уменьшения этой остаточной возможности отнесено к условиям SEC02-A до SEC01 Final.
 
 #### 4.3.1. Auth-колонки receipt guard: каждая оставленная колонка
 
 | Колонка | Право | Где используется | Почему необходимо |
 |---|---|---|---|
-| `User.id` | SELECT, UPDATE | `authorize_grant`, `post_client_refund` | id субъекта/утверждающего; `SELECT ... FOR UPDATE` требует UPDATE хотя бы одной колонки — этот UPDATE не меняет данные |
+| `User.id` | SELECT, UPDATE | `authorize_grant`, `post_client_refund` | id субъекта/утверждающего; `SELECT ... FOR UPDATE` требует UPDATE хотя бы одной колонки. Привилегия технически разрешает UPDATE `id`; approved-функции данные не меняют — остаточная возможность учитывается A-R04 |
 | `User."isActive"`, `User."deletedAt"` | SELECT | там же | допуск только активного неудалённого актора и директора-утверждающего |
 | `UserRole."userId"`, `UserRole."roleId"` | SELECT | `authorize_grant`, проверка SoD возврата | соединить актора/утверждающего с ролью |
 | `Role.id`, `Role.code` | SELECT | там же | допустимые коды ролей (`admin`/`director`/`accountant`, `director` для утверждающего) |
 | `RefreshToken."userId"`, `RefreshToken.token`, `RefreshToken."revokedAt"`, `RefreshToken."expiresAt"` | SELECT | `authorize_grant` (дважды: до и после lock) | найти живую непросроченную неподписанную сессию по subject + SHA-256 digest |
-| `RefreshToken.id` | UPDATE (только) | `SELECT ... FOR SHARE` в `authorize_grant` | PostgreSQL требует UPDATE хотя бы на одной колонке для row lock; это НЕ право менять токен/срок/отзыв |
+| `RefreshToken.id` | UPDATE (только) | `SELECT ... FOR SHARE` в `authorize_grant` | PostgreSQL требует UPDATE хотя бы на одной колонке для row lock. Привилегия разрешает UPDATE только `id` (и технически допускает его изменение), но не `token`/`revokedAt`/`expiresAt`; approved-функции используют её только для блокировки |
 
 **Снято и проверено отказом:** `User.passwordHash`, email/name/phone/telegram/avatar/createdAt и прочие поля; `RefreshToken.userAgent`, `ip`, `createdAt`, а также SELECT `id`; `Role.name`, `description`, `createdAt`, `updatedAt`; любые права на `User`/`Role`/`UserRole`/`RefreshToken`, не перечисленные выше. `UPDATE RefreshToken.token` запрещён (negative test).
 
@@ -175,6 +175,7 @@
 ## 7. Ограничения и что остаётся открытым
 
 - Это не независимая приёмка. Ревью V5 не проверяло все 605 коммитов ветки; текущий вердикт C6-SEC-01 Implementation — FAIL (acceptance incomplete), пока не закрыты T01–T26, protected approval/user administration, сетевая/ОС/secret-store изоляция и полная интегрированная регрессия. SEC02-A не выдаёт SEC01 PASS.
+- **PASS WITH CONDITIONS Веры:** A-R01 (column grants всех финансовых таблиц), A-R02 (EXECUTE с точными сигнатурами/владельцами), A-R03 (default ACL все получатели), A-R04 (трактовка UPDATE(id) как реальной возможности записи), A-R05 (upgrade заполненной БД) обязательны к закрытию до SEC01 Final; A-R06 (доступ runtime к RefreshToken) — P0 SEC02-B. Итоговый маркер harness о RPC нужно разделить на ACL-проверку и отдельное фактическое исполнение (B08).
 - Не проверялись production, production DB, deploy, main или OS-уровень разделения процессов. Тесты выполнены в одном локальном OS-аккаунте.
 - Upgrade-путь проверен на клоне схемы 126 без бизнес-данных; миграция 127–128 меняет только ACL/функцию и не переписывает таблицы, но заполненный production-клон и независимое ревью SQL ещё предстоят.
 - Runtime после cutover **не** читает passwordHash/private guard tables и не может повышать роль. У него остаётся существующее табличное SELECT-право на `RefreshToken` (включая `userAgent`/`ip`) и другие права, нужные legacy auth/worker-коду; их дальнейшее сужение — отдельный дизайн SEC02-B, не скрывается этим отчётом.

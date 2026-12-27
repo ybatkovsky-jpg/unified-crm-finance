@@ -1,6 +1,6 @@
 # FIN-C.6 — единая сверка финансовых регистров
 
-- `C6-SEC-02A-PRIVILEGE-MATRIX.md` + `sec02a-review/` — **кандидат 2026-12-27:** `wip/fin-sec01-broker` @ `7c51726e…` (128 миграций), effective privilege hardening guard/broker/issuer, forward key-recheck 128, свежая/upgrade PostgreSQL, негативные SQL-тесты, broker/trusted/keyring/финансовые регрессии, CI 52061125455 SUCCESS. Ожидает независимого ревью Веры; SEC01 Implementation acceptance этим не выдан.
+- `C6-SEC-02A-PRIVILEGE-MATRIX.md` + `sec02a-review/` + `VERA-ACCEPTANCE-C6-SEC-02A.md` — **PASS WITH CONDITIONS (Вера, 2026-12-27):** `wip/fin-sec01-broker` @ `7c51726e…` (128 миграций), effective privilege hardening guard/broker/issuer, forward key-recheck 128, свежая/upgrade PostgreSQL, негативные SQL-тесты, broker/trusted/keyring/финансовые регрессии, CI 52061125455 SUCCESS. A-R01–A-R05 обязательны до SEC01 Final; A-R06 — P0 SEC02-B. SEC01 Implementation acceptance этим не выдан.
 - `C6-1-ARCHITECTURE.md` — архитектурный аудит C6.1: источники истины, регистры, INV-01…INV-10, инвентаризация читателей, подтверждённые расхождения, read-only механизм диагностики, план C6.2–C6.4, матрица тестирования, риски/безопасность/открытые вопросы.
 - `PLAN.md` — план FIN-C.6 и последующих этапов GLOBAL GOAL.
 - `STATE.md` — текущее состояние и следующее действие.
@@ -12,4 +12,4 @@
 - `VERA-FINAL-ACCEPTANCE-C6-3.md` — **Вера: C6.3 ACCEPTED / CLOSED**; **C6.4 — GO**. Next build warning storage/s3.ts file tracing — неблокирующее замечание.
 - `VERA-FINAL-ACCEPTANCE-C6-4.md` — **Вера: C6.4 ACCEPTED WITH CONDITIONS; FIN-C.6 технически CLOSED**; C6-PERF-02 OPEN production gate; provenance productBaseline8ee594e2 — историческая константа runner; FIN-D.1 GO.
 
-**Статус на 2026-12-27:** FIN-C.6.1–C6.4 приняты ранее; C6-SEC-01 Architecture V5 ACCEPTED, Implementation — FAIL / acceptance incomplete (Вера, 27.12); C6-SEC-02A — кандидат `7c51726e…` на независимой приёмке. C6-PERF-02 OPEN/P0; FIN-D.2 HOLD; SEC02-B, SEC03, SEC-102-02B открыты; main/merge/deploy/production — HOLD. Исторические строки ниже относятся к предыдущим этапам.
+**Статус на 2026-12-27:** FIN-C.6.1–C6.4 приняты ранее; C6-SEC-01 Architecture V5 ACCEPTED, Implementation — FAIL / acceptance incomplete (Вера, 27.12); C6-SEC-02A — PASS WITH CONDITIONS на `7c51726e…` / evidence `2d4b3c43…`; SEC02-B Design — GO. C6-PERF-02 OPEN/P0; FIN-D.2 HOLD; SEC02-B, SEC03, SEC-102-02B открыты; main/merge/deploy/production — HOLD. Исторические строки ниже относятся к предыдущим этапам.
