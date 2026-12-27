@@ -1,0 +1,1 @@
+﻿C6-SEC-02A PASS: exact guard/broker/issuer table+column allowlists; no app memberships; no PUBLIC/guard EXECUTE; fixed search_path; runtime cannot SET ROLE; runtime cannot read passwordHash/private guard tables; receipt guard has only required auth columns plus the PostgreSQL row-lock column; cutover RPCs PASS

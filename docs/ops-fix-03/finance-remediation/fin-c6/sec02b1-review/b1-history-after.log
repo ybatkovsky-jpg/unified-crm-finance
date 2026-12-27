@@ -1,0 +1,13 @@
+﻿?column?|count|md5
+User|2|f485c905439e243d955901973e548d7b
+Role|2|a8f147a319f0e63d9863646aa1518fbe
+UserRole|2|b220c06ef65c7c8b48d8132859ba42f0
+RefreshToken|1|61a07c089871214bdb15ec2b3c8d171d
+ApprovalRequest|4|4731612f54ea4ce989d2804743e73dad
+Project|1|f34b736511edee4c7db9073288da5743
+ProjectPayment|8|3937dd28b0eecd00724cc92951e0b2d0
+Transaction|11|a025152f580ec6cf627d894e6f873fce
+FinanceCashDocument|11|a89b0af52654e216d8e7cbbd52892409
+FinancialCommand|12|6f4c9439d6f7c7b74e844d4abb8028aa
+AuditLog|30|3db509994db788f9c2ee20f1956e3221
+operation_grant|25|efc8d0272df38cc5bd968946e7b09086

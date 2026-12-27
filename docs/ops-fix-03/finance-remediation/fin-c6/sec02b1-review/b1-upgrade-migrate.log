@@ -1,0 +1,15 @@
+﻿Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "fin_dl_test_b1_upgrade", schema "public" at "127.0.0.1:56611"
+
+129 migrations found in prisma/migrations
+
+Applying migration `20261227100000_identity_guard_session_audit`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261227100000_identity_guard_session_audit/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
