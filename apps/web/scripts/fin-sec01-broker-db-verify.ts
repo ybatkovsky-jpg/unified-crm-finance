@@ -9,6 +9,7 @@ import { createTrustedSessionAuthority } from '@/server/finance-auth-broker/sess
 import { issueReceiptGrant } from '@/server/finance-auth-broker/issue-grant'
 import { canonicalReceiptOperation, type ReceiptOperation } from '@/lib/finance/receipt-grant-contract'
 import { vladivostokBusinessPeriod } from '@/lib/finance/business-date'
+import { bankExternalId } from '@/lib/finance/bank-identity'
 
 const database = new URL(process.env.DATABASE_URL ?? '')
 assert(['127.0.0.1', 'localhost'].includes(database.hostname) &&
@@ -44,7 +45,7 @@ async function main() {
   await root.project.create({ data: { id: projectId, name: 'Broker fixture', externalNumber: projectId, managerId: userId, updatedAt: now } })
   const categoryId = randomUUID()
   await root.category.create({ data: { id: categoryId, name: 'Receipt test', type: 'income', updatedAt: now } })
-  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage', 'full-stage'].map(id => ({
+  await root.projectPayment.createMany({ data: ['stage-fixture', 'other-stage', 'full-stage', 'bank-stage'].map(id => ({
     id, projectId, paymentType: 'other', plannedPercent: 0.5, plannedAmount: 123.45, updatedAt: now,
   })) })
 
@@ -195,6 +196,47 @@ async function main() {
   assert.equal(await root.financialCommand.count({ where: { idempotencyKey: fullOperation.commandKey } }), 0)
   await postManual(fullOperation)
   assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'full-stage' } })).receivedAmount), 123.45)
+  const statement = await root.bankStatement.create({ data: {
+    id: randomUUID(), accountNumber: '40702810000000000001', statementDate: now, updatedAt: now,
+  } })
+  const bank = await root.bankTransaction.create({ data: {
+    id: randomUUID(), statementId: statement.id, transactionDate: now, amount: 150, direction: 'incoming',
+    externalId: randomUUID(), counterpartyName: 'Bank fixture', paymentPurpose: 'Client receipt', updatedAt: now,
+  } })
+  const unresolved = await root.unresolvedTransaction.create({ data: {
+    id: randomUUID(), bankTransactionId: bank.id, amount: 150, status: 'open', updatedAt: now,
+  } })
+  const bankOperation: ReceiptOperation = {
+    endpoint: 'bank.confirm-receipt', projectId, commandKey: 'bank-receipt:' + bankExternalId(statement.accountNumber, bank),
+    details: { bankTransactionId: bank.id, stageId: 'bank-stage', amountKopecks: '15000', transactionDate: now.toISOString() },
+  }
+  const postBank = async (op: ReceiptOperation, signed?: { payload: string; mac: string }) => {
+    const executionGrant = signed ?? await issueReceiptGrant(authority, trustedToken, op)
+    return root.$transaction(async tx => {
+      await tx.$executeRawUnsafe('SET LOCAL ROLE crm_payment_receipt_guard')
+      return (await tx.$queryRaw<{ result: { transactionId: string; projectId: string; replayed: boolean; stageOverpayment: number } }[]>
+        `SELECT crm_finance_guard.post_bank_receipt(${executionGrant.payload}, ${executionGrant.mac}, ${canonicalReceiptOperation(op)}) AS result`)[0].result
+    })
+  }
+  await assert.rejects(postBank({ ...bankOperation, details: { ...bankOperation.details, amountKopecks: '14999' } }), /BANK_RECEIPT_CHANGED/)
+  const bankGrant = await issueReceiptGrant(authority, trustedToken, bankOperation)
+  const bankResult = await postBank(bankOperation, bankGrant)
+  assert.equal(bankResult.replayed, false)
+  assert.equal(bankResult.stageOverpayment, 26.55)
+  assert.equal((await root.bankTransaction.findUniqueOrThrow({ where: { id: bank.id } })).matchingStatus, 'matched')
+  assert.equal((await root.unresolvedTransaction.findUniqueOrThrow({ where: { id: unresolved.id } })).status, 'resolved')
+  assert.equal(Number((await root.projectPayment.findUniqueOrThrow({ where: { id: 'bank-stage' } })).receivedAmount), 123.45)
+  await assert.rejects(postBank(bankOperation, bankGrant), /GRANT_ALREADY_CONSUMED/)
+  assert.deepEqual(await postBank(bankOperation), { ...bankResult, replayed: true })
+  await assert.rejects(postBank({ ...bankOperation, details: { ...bankOperation.details, stageId: 'full-stage' } }), /BANK_RECEIPT_CONFLICT/)
+  const copiedBank = await root.bankTransaction.create({ data: {
+    id: randomUUID(), statementId: statement.id, transactionDate: now, amount: 151, direction: 'incoming',
+    externalId: bank.externalId, counterpartyName: bank.counterpartyName, paymentPurpose: bank.paymentPurpose, updatedAt: now,
+  } })
+  const duplicate: ReceiptOperation = { ...bankOperation, commandKey: 'bank-receipt:' + bankExternalId(statement.accountNumber, copiedBank),
+    details: { ...bankOperation.details, bankTransactionId: copiedBank.id, amountKopecks: '15100' } }
+  await assert.rejects(postBank(duplicate), /BANK_RECEIPT_DUPLICATE/)
+  assert.equal((await root.bankTransaction.findUniqueOrThrow({ where: { id: copiedBank.id } })).matchingStatus, 'unmatched')
   await assert.rejects(issueReceiptGrant(authority, await token(randomBytes(32), userId, sessionId), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, await token(trustedSessionKey, userId, randomUUID()), operation, clock), /GRANT_FORBIDDEN/)
   await assert.rejects(issueReceiptGrant(authority, trustedToken, { ...operation, projectId: randomUUID() }, clock), /GRANT_FORBIDDEN/)
@@ -209,7 +251,7 @@ async function main() {
   const revokedWorker = executeWorker(trustedToken)
   assert.equal(revokedWorker.status, 1)
   assert.deepEqual(JSON.parse(revokedWorker.stdout), { error: 'GRANT_DENIED' })
-  console.log('SEC01-B/C/D separate broker registers grant; live authority, receipt provenance and private manual RPC partial/overpayment/replay PASS')
+  console.log('SEC01-B/C/D separate broker registers grant; live authority, receipt provenance, private manual and bank RPCs PASS')
   console.log('SEC01-B broker grant: real read-only session verification, role from DB, forgery, missing session, scope and revocation PASS')
 }
 
