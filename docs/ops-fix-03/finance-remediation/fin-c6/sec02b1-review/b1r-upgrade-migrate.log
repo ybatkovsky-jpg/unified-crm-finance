@@ -1,0 +1,15 @@
+﻿Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "fin_dl_test_b1_upgrade", schema "public" at "127.0.0.1:56611"
+
+130 migrations found in prisma/migrations
+
+Applying migration `20261227110000_identity_governance_default_acl`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261227110000_identity_governance_default_acl/
+    └─ migration.sql
+      
+All migrations have been successfully applied.

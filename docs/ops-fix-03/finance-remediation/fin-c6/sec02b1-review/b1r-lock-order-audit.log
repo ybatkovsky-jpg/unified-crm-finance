@@ -1,0 +1,7 @@
+C6-SEC-02B.1 B1-R04 static lock-order audit at product b8b423797681e39268e09569c4c6f6946a284767
+Production callers of getSessionForUpdate:
+- apps/web/src/lib/db/production-lifecycle.ts:55 inside freshProductionActor (lockUserAdministration then getSessionForUpdate -> lock_session U0->User->RefreshToken). Call layers: updateProduction line102 before lockFinancialWriter line103; deleteProduction line179 before lockFinancialWriter line180; createProductionStage line222 before lockFinancialWriter line223; mutateProductionStage line241 before lockFinancialWriter line245.
+- apps/web/src/app/api/projects/[id]/productions/route.ts:143 inside authorizeSession callback; production-integrity.ts calls authorizeSession at line73 before lockFinancialWriter line74; idempotent retry line114 before line115.
+No other production callers (grep: only tests and definitions).
+lockFinancialWriter = U0 exclusive -> F3 shared. lockFreshActorForUpdate = U0 exclusive -> User by id FOR UPDATE. lock_session = U0 exclusive -> User by id FOR UPDATE -> RefreshToken by id FOR UPDATE. SEC01 receipt order begins K(keyver share)->G(grant row)->U0; governance service absent in B.1 so no K/G cycle.
+B1_LOCK_ORDER_PASS
