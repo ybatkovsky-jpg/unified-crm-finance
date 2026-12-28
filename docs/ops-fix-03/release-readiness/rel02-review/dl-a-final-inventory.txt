@@ -1,0 +1,676 @@
+DL-A FINAL STATIC LOCK-ORDER INVENTORY (114 files, 126 functions with lock sites, 36 functions with early mutation/lock before first U0)
+
+=== F3 USERS WITHOUT A FRESH-U1 U0 CALL IN THE SAME FUNCTION (internal helper vs public freshness gap) ===
+bom-guard.ts:8 PUBLIC function.lockBomRows
+financial-lock-order.ts:8 PUBLIC function.lockFinancialWriter
+financial-lock-order.ts:14 PUBLIC function.lockFinancialClosure
+inventory-valuation.ts:26 PUBLIC function.preclaimInventoryMovement
+inventory-valuation.ts:40 PUBLIC function.preclaimInventoryOpening
+inventory-valuation.ts:55 PUBLIC function.initializeInventoryValuation
+inventory-valuation.ts:85 PUBLIC function.postInventoryReceipt
+inventory-valuation.ts:107 PUBLIC function.postInventoryIssue
+inventory-valuation.ts:126 PUBLIC function.preclaimInventoryWipReturn
+inventory-valuation.ts:136 PUBLIC function.postInventoryWipReturn
+invoices.ts:97 internal function.assertEditable
+invoices.ts:175 PUBLIC method InvoiceRepository.create
+invoices.ts:336 PUBLIC method InvoiceRepository.reopen
+order-conversion.ts:37 PUBLIC function.convertOrder
+project-payments.ts:279 PUBLIC method ProjectPaymentRepository.update
+project-payments.ts:341 PUBLIC method ProjectPaymentRepository.delete
+projects.ts:187 PUBLIC method ProjectRepository.update
+projects.ts:232 PUBLIC method ProjectRepository.softDelete
+purchase-requests.ts:152 PUBLIC method PurchaseRequestRepository.create
+purchase-requests.ts:265 PUBLIC method PurchaseRequestRepository.delete
+purchase-requests.ts:396 PUBLIC method PurchaseRequestRepository.transitionStatus
+purchase-requests.ts:442 PUBLIC method PurchaseRequestRepository.addItem
+purchase-requests.ts:464 PUBLIC method PurchaseRequestRepository.updateItemQuantity
+purchase-requests.ts:493 PUBLIC method PurchaseRequestRepository.removeItem
+warehouse-reservations.ts:7 PUBLIC function.reserveLine
+warehouse-reservations.ts:21 PUBLIC function.releaseRequestReservations
+warehouse.ts:157 PUBLIC method WarehouseRepository.create
+
+=== FUNCTIONS CALLING ROW-LOCK HELPERS WITHOUT ANY U0 CALL IN THE SAME FUNCTION (review for reverse order) ===
+acceptance-act.ts:49 internal function.lockAct
+acceptance-act.ts:86 PUBLIC method AcceptanceActRepository.create
+acceptance-act.ts:105 PUBLIC method AcceptanceActRepository.createAdditional
+acceptance-act.ts:128 PUBLIC method AcceptanceActRepository.update
+acceptance-act.ts:160 PUBLIC method AcceptanceActRepository.delete
+bom-guard.ts:16 PUBLIC function.lockBom
+bom.ts:124 PUBLIC method BOMRepository.update
+bom.ts:141 PUBLIC method BOMRepository.delete
+bom.ts:152 PUBLIC method BOMRepository.lock
+bom.ts:166 PUBLIC method BOMRepository.unlock
+bom.ts:182 PUBLIC method BOMRepository.createItem
+bom.ts:206 PUBLIC method BOMRepository.updateItem
+bom.ts:221 PUBLIC method BOMRepository.deleteItem
+bom.ts:237 PUBLIC method BOMRepository.bulkCreateItems
+invoices.ts:308 PUBLIC method InvoiceRepository.getPaymentReadiness
+production-lifecycle.ts:59 internal function.lockedProduction
+production-mail.ts:69 internal function.target
+project-open.ts:15 PUBLIC function.lockOpenOrder
+project-stage-lifecycle.ts:42 PUBLIC function.updateProjectStage
+
+=== FLAGGED: mutations/row locks/other locks BEFORE the first U0 call in the same function (review list, not proof) ===
+acceptance-act.ts:49 internal function.lockAct firstU0=NONE
+    lock  L53: await lockProject(tx,first.projectId)
+    EARLY L53 [other-lock]: await lockProject(tx,first.projectId)
+    EARLY L54 [mutation]: await tx.$queryRaw`SELECT id FROM "AcceptanceAct" WHERE id=${id} FOR UPDATE`
+acceptance-act.ts:86 PUBLIC method AcceptanceActRepository.create firstU0=NONE
+    lock  L90: await lockProject(tx,projectId)
+    EARLY L90 [other-lock]: await lockProject(tx,projectId)
+    EARLY L97 [mutation]: const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerType
+acceptance-act.ts:105 PUBLIC method AcceptanceActRepository.createAdditional firstU0=NONE
+    lock  L111: await lockProject(tx,projectId)
+    EARLY L111 [other-lock]: await lockProject(tx,projectId)
+    EARLY L123 [mutation]: const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerType
+    EARLY L124 [mutation]: await tx.acceptanceActCreation.create({data:{projectId,requestKey,actorId:actor.id,payloadHash,actId:result.id}})
+acceptance-act.ts:128 PUBLIC method AcceptanceActRepository.update firstU0=NONE
+    lock  L131: await lockAct(tx,id,actor,'edit')
+    EARLY L131 [other-lock]: await lockAct(tx,id,actor,'edit')
+    EARLY L134 [mutation]: return tx.acceptanceAct.update({where:{id},data:{...data,updatedAt:new Date()},include})
+acceptance-act.ts:160 PUBLIC method AcceptanceActRepository.delete firstU0=NONE
+    lock  L163: const {act}=await lockAct(tx,id,actor,'edit')
+    EARLY L163 [other-lock]: const {act}=await lockAct(tx,id,actor,'edit')
+    EARLY L165 [mutation]: return tx.acceptanceAct.delete({where:{id}})
+bank-statements.ts:26 PUBLIC method BankStatementRepository.importStatement firstU0=NONE
+    lock  L58: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('bank-statement-import-e02-04', 0))`;
+    EARLY L58 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('bank-statement-import-e02-04', 0))`;
+    EARLY L84 [mutation]: return tx.bankStatement.create({data});
+bom-guard.ts:16 PUBLIC function.lockBom firstU0=NONE
+    lock  L17: const row=await lockBomRows(tx,id)
+    EARLY L17 [other-lock]: const row=await lockBomRows(tx,id)
+bom.ts:124 PUBLIC method BOMRepository.update firstU0=NONE
+    lock  L127: const row=await lockBom(tx,id);
+    EARLY L127 [other-lock]: const row=await lockBom(tx,id);
+    EARLY L134 [mutation]: return tx.bOM.update({where:{id},data:{sourceFileId:data.sourceFileId,updatedAt:new Date()}});
+bom.ts:141 PUBLIC method BOMRepository.delete firstU0=NONE
+    lock  L144: await assertEditable(tx,await lockBom(tx,id,'delete'));
+    EARLY L144 [other-lock]: await assertEditable(tx,await lockBom(tx,id,'delete'));
+    EARLY L145 [mutation]: return tx.bOM.delete({where:{id}});
+bom.ts:152 PUBLIC method BOMRepository.lock firstU0=NONE
+    lock  L155: const row=await lockBom(tx,id);
+    EARLY L155 [other-lock]: const row=await lockBom(tx,id);
+    EARLY L159 [mutation]: return tx.bOM.update({where:{id},data:{status:'locked',updatedAt:new Date()}});
+bom.ts:166 PUBLIC method BOMRepository.unlock firstU0=NONE
+    lock  L169: const row=await lockBom(tx,id);
+    EARLY L169 [other-lock]: const row=await lockBom(tx,id);
+    EARLY L173 [mutation]: return tx.bOM.update({where:{id},data:{status:'draft',updatedAt:new Date()}});
+bom.ts:182 PUBLIC method BOMRepository.createItem firstU0=NONE
+    lock  L185: await assertEditable(tx,await lockBom(tx,data.bomId));
+    EARLY L185 [other-lock]: await assertEditable(tx,await lockBom(tx,data.bomId));
+    EARLY L186 [mutation]: return tx.bOMItem.create({data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()}});
+bom.ts:206 PUBLIC method BOMRepository.updateItem firstU0=NONE
+    lock  L211: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L211 [other-lock]: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L214 [mutation]: return tx.bOMItem.update({where:{id},data:{...data,updatedAt:new Date()}});
+bom.ts:221 PUBLIC method BOMRepository.deleteItem firstU0=NONE
+    lock  L226: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L226 [other-lock]: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L229 [mutation]: return tx.bOMItem.delete({where:{id}});
+bom.ts:237 PUBLIC method BOMRepository.bulkCreateItems firstU0=NONE
+    lock  L244: await assertEditable(tx,await lockBom(tx,bomId));
+    EARLY L244 [other-lock]: await assertEditable(tx,await lockBom(tx,bomId));
+    EARLY L245 [mutation]: const result = await tx.bOMItem.createMany({
+categories.ts:22 PUBLIC method CategoryRepository.create firstU0=NONE
+    lock  L26: await lockTree(tx);
+    EARLY L26 [other-lock]: await lockTree(tx);
+    EARLY L27 [mutation]: const created=await tx.category.create({data:{...data,id:randomUUID(),updatedAt:new Date()}});
+categories.ts:32 PUBLIC method CategoryRepository.update firstU0=NONE
+    lock  L36: await lockTree(tx);
+    EARLY L36 [other-lock]: await lockTree(tx);
+    EARLY L39 [mutation]: const updated=await tx.category.update({where:{id},data:{...data,updatedAt:new Date()}});
+categories.ts:44 PUBLIC method CategoryRepository.delete firstU0=NONE
+    lock  L47: await lockTree(tx);
+    EARLY L47 [other-lock]: await lockTree(tx);
+    EARLY L51 [mutation]: const updated=await tx.category.update({where:{id},data:{isActive:false,updatedAt:new Date()}});
+claim-settlement-execution.ts:106 internal function.lockCorrectionSources firstU0=NONE
+    lock  L231: await lockCorrectionSources(tx, lines, claim.projectId)
+    EARLY L115 [mutation]: await tx.$queryRaw`SELECT id FROM "FinanceCashDocument" WHERE id=${id} FOR UPDATE`
+    EARLY L231 [other-lock]: await lockCorrectionSources(tx, lines, claim.projectId)
+    EARLY L253 [mutation]: await tx.costRecognition.create({ data: {
+    EARLY L261 [mutation]: await tx.claimFinancialEffect.create({ data: {
+    EARLY L279 [mutation]: await tx.revenueRecognition.create({ data: {
+    EARLY L287 [mutation]: await tx.claimFinancialEffect.create({ data: {
+    EARLY L297 [mutation]: await tx.claimSettlement.update({ where: { id: settlementId }, data: {
+    EARLY L301 [mutation]: const updatedClaim = await tx.claimCase.update({ where: { id: claimId }, data: {
+    EARLY L304 [mutation]: await tx.claimLine.updateMany({ where: { claimId, status: { notIn: ['CANCELLED', 'EXECUTED'] } }, data: {
+    EARLY L309 [mutation]: await tx.claimEvent.create({ data: {
+    EARLY L315 [mutation]: await tx.auditLog.create({ data: {
+    EARLY L324 [mutation]: await tx.financeOutbox.create({ data: {
+    EARLY L335 [mutation]: await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: {
+claims.ts:128 internal function.event firstU0=NONE
+    lock  L229: const claim = await lockClaim(tx,id)
+    lock  L287: const claim = await lockClaim(tx,id)
+    EARLY L130 [mutation]: await tx.claimEvent.create({ data: { id: randomUUID(), claimId, claimVersion, eventType, fromStatus, toStatus, actorId, reason, ...(payload === undefined ? {} : { payload
+    EARLY L180 [mutation]: await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} AND "deletedAt" IS NULL FOR UPDATE`
+    EARLY L200 [mutation]: await tx.claimCase.create({ data: {
+    EARLY L229 [other-lock]: const claim = await lockClaim(tx,id)
+    EARLY L258 [mutation]: await tx.claimCase.update({ where: { id }, data: { ...data, version: { increment: 1 }, updatedAt: new Date() } })
+    EARLY L262 [mutation]: if (existing) await tx.claimLine.update({ where: { id: lineId }, data: line })
+    EARLY L263 [mutation]: else await tx.claimLine.create({ data: { id: lineId, claimId: id, ...line } })
+    EARLY L265 [mutation]: await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT', id: { notIn: [...kept] } }, data: { status: 'CANCELLED' } })
+    EARLY L287 [other-lock]: const claim = await lockClaim(tx,id)
+    EARLY L308 [mutation]: await tx.claimCase.update({ where: { id }, data: { responsibleUserId, version: { increment: 1 }, updatedAt: now } })
+    EARLY L331 [mutation]: await tx.claimCase.update({ where: { id }, data })
+    EARLY L332 [mutation]: if (action === 'approve') await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT', lineKind: { in: [...OPERATIONAL_CLAIM_LINE_KINDS] as ClaimLineKind[] } },
+    EARLY L333 [mutation]: if (action === 'reject' || action === 'cancel') await tx.claimLine.updateMany({ where: { claimId: id, status: { in: ['DRAFT','APPROVED'] } }, data: { status: 'CANCELLED',
+deals.ts:152 PUBLIC method DealRepository.update firstU0=NONE
+    lock  L159: const existing=await lockDealForTransition(tx,id,scope)
+    EARLY L159 [other-lock]: const existing=await lockDealForTransition(tx,id,scope)
+    EARLY L164 [mutation]: return tx.deal.update({where:{id},data:{...safe,updatedAt:new Date()}})
+deals.ts:179 PUBLIC method DealRepository.moveStageWithResult firstU0=NONE
+    lock  L186: const current=await lockDealForTransition(tx,dealId,scope)
+    EARLY L186 [other-lock]: const current=await lockDealForTransition(tx,dealId,scope)
+invoices.ts:308 PUBLIC method InvoiceRepository.getPaymentReadiness firstU0=NONE
+    lock  L311: const invoice=await lockInvoice(tx,id,scope);
+    EARLY L311 [other-lock]: const invoice=await lockInvoice(tx,id,scope);
+offer-mutations.ts:13 PUBLIC function.createOfferAtomic firstU0=NONE
+    lock  L16: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L16 [other-lock]: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L19 [mutation]: await tx.$executeRaw`INSERT INTO "CommercialOfferNumberSequence" ("year","lastValue") VALUES (${year},0) ON CONFLICT ("year") DO NOTHING`
+    EARLY L20 [mutation]: const rows=await tx.$queryRaw<{lastValue:bigint}[]>`SELECT "lastValue" FROM "CommercialOfferNumberSequence" WHERE "year"=${year} FOR UPDATE`
+    EARLY L23 [mutation]: await tx.$executeRaw`UPDATE "CommercialOfferNumberSequence" SET "lastValue"=${n} WHERE "year"=${year}`
+    EARLY L27 [mutation]: const created=await tx.commercialOffer.create({data:{...data,id:randomUUID(),dealId,number:prefix+String(n).padStart(4,'0'),version,updatedAt:new Date()} as Prisma.Commer
+offer-mutations.ts:32 PUBLIC function.changeOfferAtomic firstU0=NONE
+    lock  L35: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L35 [other-lock]: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L41 [mutation]: await tx.commercialOffer.delete({where:{id}})
+    EARLY L44 [mutation]: const updated=await tx.commercialOffer.update({where:{id},data:{...data,updatedAt:new Date()}})
+org-graph-runtime.ts:207 PUBLIC function.launchGraphTx firstU0=NONE
+    lock  L214: await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${eventKey}))::text`
+    lock  L224: const activity = await lockGraphActivity(tx, versionId)
+    EARLY L214 [other-lock]: await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${eventKey}))::text`
+    EARLY L224 [other-lock]: const activity = await lockGraphActivity(tx, versionId)
+    EARLY L231 [mutation]: const run = await tx.orgProcessGraphRun.create({
+org.ts:48 PUBLIC function.checkParent firstU0=NONE
+    lock  L59: await tx.$executeRaw`SELECT pg_advisory_xact_lock(74123, 1)`
+    EARLY L59 [other-lock]: await tx.$executeRaw`SELECT pg_advisory_xact_lock(74123, 1)`
+production-lifecycle.ts:59 internal function.lockedProduction firstU0=NONE
+    lock  L61: await lockProductionRow(tx,id)
+    lock  L63: await lockOpenOrder(tx,p.projectId)
+    EARLY L61 [other-lock]: await lockProductionRow(tx,id)
+    EARLY L63 [other-lock]: await lockOpenOrder(tx,p.projectId)
+production-mail.ts:69 internal function.target firstU0=NONE
+    lock  L70: await lockProductionRow(tx,id)
+    lock  L73: await lockProjectRow(tx,p.projectId)
+    EARLY L70 [other-lock]: await lockProductionRow(tx,id)
+    EARLY L73 [other-lock]: await lockProjectRow(tx,p.projectId)
+project-open.ts:15 PUBLIC function.lockOpenOrder firstU0=NONE
+    lock  L16: await lockProjectRow(tx,projectId);
+    EARLY L16 [other-lock]: await lockProjectRow(tx,projectId);
+project-stage-lifecycle.ts:42 PUBLIC function.updateProjectStage firstU0=NONE
+    lock  L47: await lockStageProject(tx,projectId)
+    EARLY L47 [other-lock]: await lockStageProject(tx,projectId)
+    EARLY L50 [mutation]: await tx.$queryRaw`SELECT id FROM "ProjectStage" WHERE id=${stageId} AND "projectId"=${projectId} FOR UPDATE`
+    EARLY L56 [mutation]: return tx.projectStage.update({where:{id:stageId},data})
+sequence.ts:14 PUBLIC function.nextProjectNumber firstU0=NONE
+    lock  L18: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217,${year}::int)`
+    EARLY L18 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217,${year}::int)`
+    EARLY L21 [mutation]: INSERT INTO "OrderNumberSequence" (year,"lastValue")
+workshop-wip-outflow.ts:28 internal function.lockWipProduction firstU0=NONE
+    lock  L29: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217, hashtext(${productionId}))`
+    EARLY L29 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217, hashtext(${productionId}))`
+workshop-wip-outflow.ts:31 internal function.lockWipProject firstU0=NONE
+    lock  L32: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261218, hashtext(${projectId}))`
+    EARLY L32 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261218, hashtext(${projectId}))`
+workshop-wip-outflow.ts:49 PUBLIC function.returnWorkshopWipToWarehouse firstU0=93
+    lock  L73: await lockProductionRow(tx, input.productionId)
+    lock  L74: await lockProjectRow(tx, replay.projectId!)
+    lock  L93: await lockFinancialWriter(tx)
+    lock  L94: await lockWipProject(tx, projectId)
+    lock  L95: await lockWipProduction(tx, input.productionId)
+    lock  L113: await lockProductionRow(tx, input.productionId)
+    lock  L114: for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    lock  L115: await lockProjectRow(tx, projectId)
+    EARLY L73 [other-lock]: await lockProductionRow(tx, input.productionId)
+    EARLY L74 [other-lock]: await lockProjectRow(tx, replay.projectId!)
+workshop-wip-outflow.ts:187 PUBLIC function.consumeWorkshopWip firstU0=235
+    lock  L211: await lockProductionRow(tx, input.productionId)
+    lock  L212: await lockProjectRow(tx, replay.projectId!)
+    lock  L235: await lockFinancialWriter(tx)
+    lock  L236: await lockWipProject(tx, projectId)
+    lock  L237: await lockWipProduction(tx, input.productionId)
+    lock  L257: await lockProductionRow(tx, input.productionId)
+    lock  L258: for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    lock  L259: await lockProjectRow(tx, projectId)
+    EARLY L211 [other-lock]: await lockProductionRow(tx, input.productionId)
+    EARLY L212 [other-lock]: await lockProjectRow(tx, replay.projectId!)
+
+=== ALL LOCK SITES (public and internal) ===
+acceptance-act.ts:49 internal function.lockAct firstU0=NONE
+    lock  L53: await lockProject(tx,first.projectId)
+    EARLY L53 [other-lock]: await lockProject(tx,first.projectId)
+    EARLY L54 [mutation]: await tx.$queryRaw`SELECT id FROM "AcceptanceAct" WHERE id=${id} FOR UPDATE`
+acceptance-act.ts:86 PUBLIC method AcceptanceActRepository.create firstU0=NONE
+    lock  L90: await lockProject(tx,projectId)
+    EARLY L90 [other-lock]: await lockProject(tx,projectId)
+    EARLY L97 [mutation]: const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerType
+acceptance-act.ts:105 PUBLIC method AcceptanceActRepository.createAdditional firstU0=NONE
+    lock  L111: await lockProject(tx,projectId)
+    EARLY L111 [other-lock]: await lockProject(tx,projectId)
+    EARLY L123 [mutation]: const result=await tx.acceptanceAct.create({data:{id:randomUUID(),projectId,number:await nextActNumber(tx,projectId),status:'draft',signerType:data.signerType??signerType
+    EARLY L124 [mutation]: await tx.acceptanceActCreation.create({data:{projectId,requestKey,actorId:actor.id,payloadHash,actId:result.id}})
+acceptance-act.ts:128 PUBLIC method AcceptanceActRepository.update firstU0=NONE
+    lock  L131: await lockAct(tx,id,actor,'edit')
+    EARLY L131 [other-lock]: await lockAct(tx,id,actor,'edit')
+    EARLY L134 [mutation]: return tx.acceptanceAct.update({where:{id},data:{...data,updatedAt:new Date()},include})
+acceptance-act.ts:137 PUBLIC method AcceptanceActRepository.sign firstU0=143
+    lock  L143: const fresh=await lockFreshActorForUpdate(tx,actor.id)
+    lock  L146: await lockFinancialWriter(tx)
+    lock  L147: const {act,project}=await lockAct(tx,id,fresh,'sign')
+acceptance-act.ts:160 PUBLIC method AcceptanceActRepository.delete firstU0=NONE
+    lock  L163: const {act}=await lockAct(tx,id,actor,'edit')
+    EARLY L163 [other-lock]: const {act}=await lockAct(tx,id,actor,'edit')
+    EARLY L165 [mutation]: return tx.acceptanceAct.delete({where:{id}})
+bank-statements.ts:26 PUBLIC method BankStatementRepository.importStatement firstU0=NONE
+    lock  L58: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('bank-statement-import-e02-04', 0))`;
+    EARLY L58 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('bank-statement-import-e02-04', 0))`;
+    EARLY L84 [mutation]: return tx.bankStatement.create({data});
+bom-guard.ts:8 PUBLIC function.lockBomRows firstU0=9
+    lock  L9: await lockFinancialWriter(tx)
+bom-guard.ts:16 PUBLIC function.lockBom firstU0=NONE
+    lock  L17: const row=await lockBomRows(tx,id)
+    EARLY L17 [other-lock]: const row=await lockBomRows(tx,id)
+bom.ts:124 PUBLIC method BOMRepository.update firstU0=NONE
+    lock  L127: const row=await lockBom(tx,id);
+    EARLY L127 [other-lock]: const row=await lockBom(tx,id);
+    EARLY L134 [mutation]: return tx.bOM.update({where:{id},data:{sourceFileId:data.sourceFileId,updatedAt:new Date()}});
+bom.ts:141 PUBLIC method BOMRepository.delete firstU0=NONE
+    lock  L144: await assertEditable(tx,await lockBom(tx,id,'delete'));
+    EARLY L144 [other-lock]: await assertEditable(tx,await lockBom(tx,id,'delete'));
+    EARLY L145 [mutation]: return tx.bOM.delete({where:{id}});
+bom.ts:152 PUBLIC method BOMRepository.lock firstU0=NONE
+    lock  L155: const row=await lockBom(tx,id);
+    EARLY L155 [other-lock]: const row=await lockBom(tx,id);
+    EARLY L159 [mutation]: return tx.bOM.update({where:{id},data:{status:'locked',updatedAt:new Date()}});
+bom.ts:166 PUBLIC method BOMRepository.unlock firstU0=NONE
+    lock  L169: const row=await lockBom(tx,id);
+    EARLY L169 [other-lock]: const row=await lockBom(tx,id);
+    EARLY L173 [mutation]: return tx.bOM.update({where:{id},data:{status:'draft',updatedAt:new Date()}});
+bom.ts:182 PUBLIC method BOMRepository.createItem firstU0=NONE
+    lock  L185: await assertEditable(tx,await lockBom(tx,data.bomId));
+    EARLY L185 [other-lock]: await assertEditable(tx,await lockBom(tx,data.bomId));
+    EARLY L186 [mutation]: return tx.bOMItem.create({data:{...data,id:data.id??randomUUID(),updatedAt:data.updatedAt??new Date()}});
+bom.ts:206 PUBLIC method BOMRepository.updateItem firstU0=NONE
+    lock  L211: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L211 [other-lock]: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L214 [mutation]: return tx.bOMItem.update({where:{id},data:{...data,updatedAt:new Date()}});
+bom.ts:221 PUBLIC method BOMRepository.deleteItem firstU0=NONE
+    lock  L226: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L226 [other-lock]: await assertEditable(tx,await lockBom(tx,item.bomId));
+    EARLY L229 [mutation]: return tx.bOMItem.delete({where:{id}});
+bom.ts:237 PUBLIC method BOMRepository.bulkCreateItems firstU0=NONE
+    lock  L244: await assertEditable(tx,await lockBom(tx,bomId));
+    EARLY L244 [other-lock]: await assertEditable(tx,await lockBom(tx,bomId));
+    EARLY L245 [mutation]: const result = await tx.bOMItem.createMany({
+cashflow-payments.ts:88 PUBLIC method CashFlowPaymentRepository.create firstU0=92
+    lock  L92: await lockFinancePosting(tx, actorId, 'plan')
+    lock  L94: const invoice = await lockInvoice(tx,data.invoiceId);
+cashflow-payments.ts:107 PUBLIC method CashFlowPaymentRepository.update firstU0=110
+    lock  L110: await lockFinancePosting(tx, actorId, 'plan')
+cashflow-payments.ts:127 PUBLIC method CashFlowPaymentRepository.delete firstU0=130
+    lock  L130: await lockFinancePosting(tx, actorId, 'delete-plan')
+categories.ts:22 PUBLIC method CategoryRepository.create firstU0=NONE
+    lock  L26: await lockTree(tx);
+    EARLY L26 [other-lock]: await lockTree(tx);
+    EARLY L27 [mutation]: const created=await tx.category.create({data:{...data,id:randomUUID(),updatedAt:new Date()}});
+categories.ts:32 PUBLIC method CategoryRepository.update firstU0=NONE
+    lock  L36: await lockTree(tx);
+    EARLY L36 [other-lock]: await lockTree(tx);
+    EARLY L39 [mutation]: const updated=await tx.category.update({where:{id},data:{...data,updatedAt:new Date()}});
+categories.ts:44 PUBLIC method CategoryRepository.delete firstU0=NONE
+    lock  L47: await lockTree(tx);
+    EARLY L47 [other-lock]: await lockTree(tx);
+    EARLY L51 [mutation]: const updated=await tx.category.update({where:{id},data:{isActive:false,updatedAt:new Date()}});
+claim-settlement-execution.ts:106 internal function.lockCorrectionSources firstU0=NONE
+    lock  L231: await lockCorrectionSources(tx, lines, claim.projectId)
+    EARLY L115 [mutation]: await tx.$queryRaw`SELECT id FROM "FinanceCashDocument" WHERE id=${id} FOR UPDATE`
+    EARLY L231 [other-lock]: await lockCorrectionSources(tx, lines, claim.projectId)
+    EARLY L253 [mutation]: await tx.costRecognition.create({ data: {
+    EARLY L261 [mutation]: await tx.claimFinancialEffect.create({ data: {
+    EARLY L279 [mutation]: await tx.revenueRecognition.create({ data: {
+    EARLY L287 [mutation]: await tx.claimFinancialEffect.create({ data: {
+    EARLY L297 [mutation]: await tx.claimSettlement.update({ where: { id: settlementId }, data: {
+    EARLY L301 [mutation]: const updatedClaim = await tx.claimCase.update({ where: { id: claimId }, data: {
+    EARLY L304 [mutation]: await tx.claimLine.updateMany({ where: { claimId, status: { notIn: ['CANCELLED', 'EXECUTED'] } }, data: {
+    EARLY L309 [mutation]: await tx.claimEvent.create({ data: {
+    EARLY L315 [mutation]: await tx.auditLog.create({ data: {
+    EARLY L324 [mutation]: await tx.financeOutbox.create({ data: {
+    EARLY L335 [mutation]: await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: {
+claim-settlements.ts:52 internal function.authorizedClaim firstU0=54
+    lock  L54: await lockFinancialWriter(tx)
+    lock  L55: const claim = await lockClaim(tx, claimId)
+claims.ts:113 PUBLIC function.freshClaimActor firstU0=114
+    lock  L114: const fresh = authorize ? await authorize(tx) : await lockFreshActorForUpdate(tx, actor.id)
+claims.ts:128 internal function.event firstU0=NONE
+    lock  L229: const claim = await lockClaim(tx,id)
+    lock  L287: const claim = await lockClaim(tx,id)
+    EARLY L130 [mutation]: await tx.claimEvent.create({ data: { id: randomUUID(), claimId, claimVersion, eventType, fromStatus, toStatus, actorId, reason, ...(payload === undefined ? {} : { payload
+    EARLY L180 [mutation]: await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${projectId} AND "deletedAt" IS NULL FOR UPDATE`
+    EARLY L200 [mutation]: await tx.claimCase.create({ data: {
+    EARLY L229 [other-lock]: const claim = await lockClaim(tx,id)
+    EARLY L258 [mutation]: await tx.claimCase.update({ where: { id }, data: { ...data, version: { increment: 1 }, updatedAt: new Date() } })
+    EARLY L262 [mutation]: if (existing) await tx.claimLine.update({ where: { id: lineId }, data: line })
+    EARLY L263 [mutation]: else await tx.claimLine.create({ data: { id: lineId, claimId: id, ...line } })
+    EARLY L265 [mutation]: await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT', id: { notIn: [...kept] } }, data: { status: 'CANCELLED' } })
+    EARLY L287 [other-lock]: const claim = await lockClaim(tx,id)
+    EARLY L308 [mutation]: await tx.claimCase.update({ where: { id }, data: { responsibleUserId, version: { increment: 1 }, updatedAt: now } })
+    EARLY L331 [mutation]: await tx.claimCase.update({ where: { id }, data })
+    EARLY L332 [mutation]: if (action === 'approve') await tx.claimLine.updateMany({ where: { claimId: id, status: 'DRAFT', lineKind: { in: [...OPERATIONAL_CLAIM_LINE_KINDS] as ClaimLineKind[] } },
+    EARLY L333 [mutation]: if (action === 'reject' || action === 'cancel') await tx.claimLine.updateMany({ where: { claimId: id, status: { in: ['DRAFT','APPROVED'] } }, data: { status: 'CANCELLED',
+deals.ts:152 PUBLIC method DealRepository.update firstU0=NONE
+    lock  L159: const existing=await lockDealForTransition(tx,id,scope)
+    EARLY L159 [other-lock]: const existing=await lockDealForTransition(tx,id,scope)
+    EARLY L164 [mutation]: return tx.deal.update({where:{id},data:{...safe,updatedAt:new Date()}})
+deals.ts:179 PUBLIC method DealRepository.moveStageWithResult firstU0=NONE
+    lock  L186: const current=await lockDealForTransition(tx,dealId,scope)
+    EARLY L186 [other-lock]: const current=await lockDealForTransition(tx,dealId,scope)
+deliveries.ts:99 PUBLIC method DeliveryRepository.create firstU0=103
+    lock  L103: await lockFinancialWriter(tx);
+    lock  L104: if(actor)await lockLogisticsProject(tx,data.projectId,actor,'create');
+    lock  L105: await lockOpenOrder(tx,data.projectId);
+deliveries.ts:147 PUBLIC method DeliveryRepository.update firstU0=151
+    lock  L151: await lockFinancialWriter(tx);
+    lock  L155: await lockLogisticsProject(tx,current.projectId,actor,'metadata');
+deliveries.ts:174 PUBLIC method DeliveryRepository.transitionStatus firstU0=183
+    lock  L183: await lockFinancialWriter(tx);
+    lock  L188: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
+    lock  L190: await lockProjectBomForUpdate(tx,preliminary.projectId);
+    lock  L195: await lockLogisticsProject(tx,current.projectId,freshActor,'delivery-status');
+designer-bonus.ts:164 PUBLIC method DesignerBonusRepository.upsert firstU0=168
+    lock  L168: await lockFinancePosting(tx,actorId)
+    lock  L169: const project=await lockProject(tx,projectId);
+designer-bonus.ts:194 PUBLIC method DesignerBonusRepository.earn firstU0=197
+    lock  L197: await lockFinancePosting(tx,actorId);
+    lock  L200: const project=await lockProject(tx,initial.projectId);
+designer-bonus.ts:219 PUBLIC method DesignerBonusRepository.markPaid firstU0=225
+    lock  L225: const freshActor=await lockFreshActorForUpdate(tx,actorId);
+    lock  L227: await lockFinancialWriter(tx)
+finance-approvals.ts:411 PUBLIC function.requestClientRefundApproval firstU0=430
+    lock  L430: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L432: await lockFinancialWriter(tx)
+    lock  L491: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L493: await lockFinancialWriter(tx)
+finance-approvals.ts:662 PUBLIC function.requestSupplierAdvanceApproval firstU0=674
+    lock  L674: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L676: await lockFinancialWriter(tx)
+finance-approvals.ts:729 PUBLIC function.decideFinancialApproval firstU0=734
+    lock  L734: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L737: await lockFinancialWriter(tx)
+finance-approvals.ts:777 PUBLIC function.revokeFinancialApproval firstU0=781
+    lock  L781: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L783: await lockFinancialWriter(tx)
+finance-cost.ts:81 PUBLIC method FinanceCostRepository.recordCost firstU0=90
+    lock  L90: await lockFinancePosting(tx, actor.id)
+finance-cost.ts:171 PUBLIC method FinanceCostRepository.reverseCostEvent firstU0=181
+    lock  L181: await lockFinancePosting(tx, actor.id)
+finance-credits.ts:35 PUBLIC method FinanceCreditRepository.offsetClientCreditToStage firstU0=45
+    lock  L45: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L47: await lockFinancialWriter(tx)
+    lock  L58: const stage = await lockProjectPayment(tx, input.stageId)
+finance-credits.ts:83 PUBLIC method FinanceCreditRepository.refundClientCredit firstU0=109
+    lock  L109: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L111: await lockFinancialWriter(tx)
+    lock  L134: await lockAndAssertClientRefundApproval(tx, {
+finance-credits.ts:159 PUBLIC method FinanceCreditRepository.refundClientAdvance firstU0=218
+    lock  L218: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L220: await lockFinancialWriter(tx)
+    lock  L246: await lockAndAssertClientRefundPlanApproval(tx, {
+finance-liability.ts:48 PUBLIC function.settlePerformerLiabilityInTx firstU0=67
+    lock  L67: const freshActor = await lockFreshActorForUpdate(tx, actor.id)
+    lock  L69: await lockFinancialWriter(tx)
+finance-outbox.ts:32 internal function.processOne firstU0=41
+    lock  L41: const fresh = await lockFreshActorForUpdate(tx, expected.actorId)
+    lock  L43: await lockFinancialWriter(tx)
+finance-posting-access.ts:9 PUBLIC function.lockFinancePosting firstU0=9
+    lock  L14: const fresh = await lockFreshActorForUpdate(tx, actorId)
+    lock  L21: else await lockFinancialWriter(tx)
+finance-recognition.ts:114 PUBLIC method FinanceRecognitionRepository.createObligation firstU0=119
+    lock  L119: await lockFinancePosting(tx, actor.id)
+    lock  L120: const project = await lockProjectForFinance(tx, projectId)
+finance-recognition.ts:151 PUBLIC method FinanceRecognitionRepository.createAllocation firstU0=156
+    lock  L156: await lockFinancePosting(tx, actor.id)
+    lock  L157: await lockProjectForFinance(tx, projectId)
+finance-recognition.ts:195 PUBLIC method FinanceRecognitionRepository.reverseRevenue firstU0=205
+    lock  L205: await lockFinancePosting(tx, actor.id)
+finance-supplier-credits.ts:20 internal function.scopeFresh firstU0=21
+    lock  L21: const fresh = await lockFreshActorForUpdate(tx, actorId)
+finance-supplier-credits.ts:28 PUBLIC method FinanceSupplierCreditRepository.createAdvance firstU0=37
+    lock  L37: await lockFinancialWriter(tx)
+    lock  L50: await lockAndAssertSupplierAdvanceApproval(tx, {
+finance-supplier-credits.ts:68 PUBLIC method FinanceSupplierCreditRepository.offsetSupplierCreditToInvoice firstU0=75
+    lock  L75: await lockFinancialWriter(tx)
+finance-supplier-credits.ts:115 PUBLIC method FinanceSupplierCreditRepository.refundSupplierCredit firstU0=155
+    lock  L155: await lockFinancialWriter(tx)
+financial-lock-order.ts:8 PUBLIC function.lockFinancialWriter firstU0=8
+    lock  L9: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('crm-user-administration'))`
+    lock  L10: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock_shared(19261216,45)`
+financial-lock-order.ts:14 PUBLIC function.lockFinancialClosure firstU0=14
+    lock  L15: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('crm-user-administration'))`
+    lock  L16: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`
+installation.ts:56 PUBLIC method InstallationRepository.create firstU0=60
+    lock  L60: await lockFinancialWriter(tx);
+    lock  L61: await lockInstallationProject(tx,data.projectId,actor,'create');
+installation.ts:114 PUBLIC method InstallationRepository.update firstU0=118
+    lock  L118: await lockFinancialWriter(tx);
+    lock  L122: await lockInstallationProject(tx,inst.projectId,actor,'metadata');
+installation.ts:153 PUBLIC method InstallationRepository.delete firstU0=157
+    lock  L157: await lockFinancialWriter(tx);
+    lock  L161: await lockInstallationProject(tx,inst.projectId,actor,'metadata');
+installation.ts:178 PUBLIC method InstallationRepository.transitionStatus firstU0=191
+    lock  L191: await lockFinancialWriter(tx);
+    lock  L199: await lockInstallationProject(tx,inst.projectId,actor,'installation-status');
+inventory-valuation.ts:26 PUBLIC function.preclaimInventoryMovement firstU0=29
+    lock  L29: await lockFinancialWriter(tx)
+inventory-valuation.ts:40 PUBLIC function.preclaimInventoryOpening firstU0=44
+    lock  L44: await lockFinancialWriter(tx)
+inventory-valuation.ts:55 PUBLIC function.initializeInventoryValuation firstU0=58
+    lock  L58: await lockFinancialWriter(tx)
+inventory-valuation.ts:85 PUBLIC function.postInventoryReceipt firstU0=88
+    lock  L88: await lockFinancialWriter(tx);let p:ReturnType<typeof period>,c:{key:string;replay:boolean;result:any}
+inventory-valuation.ts:107 PUBLIC function.postInventoryIssue firstU0=108
+    lock  L108: await lockFinancialWriter(tx);let p:ReturnType<typeof period>,c:{key:string;replay:boolean;result:any}
+inventory-valuation.ts:126 PUBLIC function.preclaimInventoryWipReturn firstU0=127
+    lock  L127: await lockFinancialWriter(tx)
+inventory-valuation.ts:136 PUBLIC function.postInventoryWipReturn firstU0=139
+    lock  L139: await lockFinancialWriter(tx)
+invoices.ts:97 internal function.assertEditable firstU0=112
+    lock  L112: await lockFinancialWriter(tx)
+    lock  L113: const invoice = await lockInvoice(tx, id, scope);
+invoices.ts:175 PUBLIC method InvoiceRepository.create firstU0=179
+    lock  L179: await lockFinancialWriter(tx)
+    lock  L180: if(data.purchaseRequestId)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
+invoices.ts:308 PUBLIC method InvoiceRepository.getPaymentReadiness firstU0=NONE
+    lock  L311: const invoice=await lockInvoice(tx,id,scope);
+    EARLY L311 [other-lock]: const invoice=await lockInvoice(tx,id,scope);
+invoices.ts:336 PUBLIC method InvoiceRepository.reopen firstU0=340
+    lock  L340: await lockFinancialWriter(tx)
+    lock  L341: const invoice = await lockInvoice(tx, id);
+learning.ts:33 PUBLIC function.assignPublishedPrograms firstU0=34
+    lock  L34: await lockUserAdministration(tx)
+learning.ts:99 PUBLIC function.bulkAssign firstU0=101
+    lock  L101: await lockUserAdministration(tx)
+learning.ts:158 PUBLIC function.publishProgram firstU0=159
+    lock  L159: await lockUserAdministration(tx)
+learning.ts:329 PUBLIC function.retireProgram firstU0=332
+    lock  L332: await lockUserAdministration(tx)
+logistics-access.ts:18 PUBLIC function.freshLogisticsActor firstU0=19
+    lock  L19: const actor=await lockFreshActorForUpdate(tx,id)
+offer-mutations.ts:13 PUBLIC function.createOfferAtomic firstU0=NONE
+    lock  L16: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L16 [other-lock]: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L19 [mutation]: await tx.$executeRaw`INSERT INTO "CommercialOfferNumberSequence" ("year","lastValue") VALUES (${year},0) ON CONFLICT ("year") DO NOTHING`
+    EARLY L20 [mutation]: const rows=await tx.$queryRaw<{lastValue:bigint}[]>`SELECT "lastValue" FROM "CommercialOfferNumberSequence" WHERE "year"=${year} FOR UPDATE`
+    EARLY L23 [mutation]: await tx.$executeRaw`UPDATE "CommercialOfferNumberSequence" SET "lastValue"=${n} WHERE "year"=${year}`
+    EARLY L27 [mutation]: const created=await tx.commercialOffer.create({data:{...data,id:randomUUID(),dealId,number:prefix+String(n).padStart(4,'0'),version,updatedAt:new Date()} as Prisma.Commer
+offer-mutations.ts:32 PUBLIC function.changeOfferAtomic firstU0=NONE
+    lock  L35: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L35 [other-lock]: await lockDealForTransition(tx,dealId,dealScope(actor))
+    EARLY L41 [mutation]: await tx.commercialOffer.delete({where:{id}})
+    EARLY L44 [mutation]: const updated=await tx.commercialOffer.update({where:{id},data:{...data,updatedAt:new Date()}})
+order-conversion.ts:37 PUBLIC function.convertOrder firstU0=42
+    lock  L42: await lockFinancialWriter(tx)
+org-graph-runtime.ts:207 PUBLIC function.launchGraphTx firstU0=NONE
+    lock  L214: await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${eventKey}))::text`
+    lock  L224: const activity = await lockGraphActivity(tx, versionId)
+    EARLY L214 [other-lock]: await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${eventKey}))::text`
+    EARLY L224 [other-lock]: const activity = await lockGraphActivity(tx, versionId)
+    EARLY L231 [mutation]: const run = await tx.orgProcessGraphRun.create({
+org.ts:48 PUBLIC function.checkParent firstU0=NONE
+    lock  L59: await tx.$executeRaw`SELECT pg_advisory_xact_lock(74123, 1)`
+    EARLY L59 [other-lock]: await tx.$executeRaw`SELECT pg_advisory_xact_lock(74123, 1)`
+period-closes.ts:21 internal function.periodMonthKeys firstU0=32
+    lock  L32: await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'period')
+    lock  L50: await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actorId, 'period')
+production-allocation.ts:19 PUBLIC function.setProductionAllocation firstU0=25
+    lock  L25: await lockFinancialWriter(tx)
+    lock  L26: await lockProductionRow(tx,id)
+    lock  L30: await lockBomRows(tx,part.bomId)
+    lock  L31: await lockOpenOrder(tx,p.projectId)
+production-cancellation.ts:58 internal function.cancelTx firstU0=62
+    lock  L62: await deps.lockFinancialWriter(tx)
+    lock  L64: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}::text,0::bigint))`
+production-integrity.ts:62 PUBLIC function.createProductionIdempotent firstU0=74
+    lock  L74: await lockFinancialWriter(tx)
+    lock  L75: await lockProjectRow(tx, input.projectId)
+    lock  L115: await lockFinancialWriter(client)
+    lock  L116: await lockProjectRow(client, input.projectId)
+production-lifecycle.ts:53 PUBLIC function.freshProductionActor firstU0=54
+    lock  L54: await lockUserAdministration(tx)
+production-lifecycle.ts:59 internal function.lockedProduction firstU0=NONE
+    lock  L61: await lockProductionRow(tx,id)
+    lock  L63: await lockOpenOrder(tx,p.projectId)
+    EARLY L61 [other-lock]: await lockProductionRow(tx,id)
+    EARLY L63 [other-lock]: await lockOpenOrder(tx,p.projectId)
+production-lifecycle.ts:98 PUBLIC function.updateProduction firstU0=103
+    lock  L103: await lockFinancialWriter(tx)
+production-lifecycle.ts:176 PUBLIC function.deleteProduction firstU0=180
+    lock  L180: await lockFinancialWriter(tx)
+production-lifecycle.ts:219 PUBLIC function.createProductionStage firstU0=223
+    lock  L223: await lockFinancialWriter(tx)
+production-lifecycle.ts:238 PUBLIC function.mutateProductionStage firstU0=245
+    lock  L245: await lockFinancialWriter(tx)
+production-mail.ts:54 PUBLIC function.findOutgoingMail firstU0=59
+    lock  L59: await lockFinancialWriter(tx)
+    lock  L60: await lockProductionRow(tx,productionId)
+    lock  L62: await lockProjectRow(tx,p.projectId)
+production-mail.ts:69 internal function.target firstU0=NONE
+    lock  L70: await lockProductionRow(tx,id)
+    lock  L73: await lockProjectRow(tx,p.projectId)
+    EARLY L70 [other-lock]: await lockProductionRow(tx,id)
+    EARLY L73 [other-lock]: await lockProjectRow(tx,p.projectId)
+production-mail.ts:85 PUBLIC function.createOutgoingMail firstU0=92
+    lock  L92: await lockFinancialWriter(tx)
+production-mail.ts:116 PUBLIC function.storeIncomingMail firstU0=128
+    lock  L128: await lockFinancialWriter(tx)
+    lock  L130: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261223,hashtext(${key}))`
+production-mail.ts:168 PUBLIC function.attachIncomingMail firstU0=173
+    lock  L173: await lockFinancialWriter(tx)
+production-mail.ts:184 PUBLIC function.confirmProductionMailDate firstU0=194
+    lock  L194: await lockFinancialWriter(tx)
+    lock  L195: await lockProductionRow(tx, id)
+production-reservation.ts:23 PUBLIC function.reserveProduction firstU0=31
+    lock  L31: await lockFinancialWriter(tx)
+    lock  L33: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}::text,0::bigint))`
+    lock  L39: await lockBomRows(tx,part.bomId)
+project-open.ts:15 PUBLIC function.lockOpenOrder firstU0=NONE
+    lock  L16: await lockProjectRow(tx,projectId);
+    EARLY L16 [other-lock]: await lockProjectRow(tx,projectId);
+project-payments.ts:180 PUBLIC method ProjectPaymentRepository.recordPayment firstU0=207
+    lock  L207: const fresh=await lockFreshActorForUpdate(tx,actorId);
+    lock  L209: await lockFinancialWriter(tx);
+    lock  L233: const stage=await lockProjectPayment(tx,id);
+project-payments.ts:279 PUBLIC method ProjectPaymentRepository.update firstU0=292
+    lock  L292: await lockFinancialWriter(tx)
+    lock  L293: const stage=await lockProjectPayment(tx,id);
+project-payments.ts:341 PUBLIC method ProjectPaymentRepository.delete firstU0=353
+    lock  L353: await lockFinancialWriter(tx);
+    lock  L354: const stage = await lockProjectPayment(tx, id);
+project-stage-lifecycle.ts:42 PUBLIC function.updateProjectStage firstU0=NONE
+    lock  L47: await lockStageProject(tx,projectId)
+    EARLY L47 [other-lock]: await lockStageProject(tx,projectId)
+    EARLY L50 [mutation]: await tx.$queryRaw`SELECT id FROM "ProjectStage" WHERE id=${stageId} AND "projectId"=${projectId} FOR UPDATE`
+    EARLY L56 [mutation]: return tx.projectStage.update({where:{id:stageId},data})
+projects.ts:187 PUBLIC method ProjectRepository.update firstU0=194
+    lock  L194: await lockFinancialWriter(tx);
+    lock  L195: await lockStageProject(tx as unknown as Prisma.TransactionClient,id);
+projects.ts:232 PUBLIC method ProjectRepository.softDelete firstU0=240
+    lock  L240: await lockFinancialWriter(tx);
+projects.ts:541 PUBLIC method ProjectRepository.completeWithCascade firstU0=551
+    lock  L551: await lockFinancialClosure(tx);
+    lock  L555: await lockStageProject(tx,projectId);
+    lock  L584: const existingDeal=await lockDealForTransition(tx as unknown as Prisma.TransactionClient,project.dealId);
+purchase-receipt.ts:140 PUBLIC function.preparePurchaseReceiptBatch firstU0=145
+    lock  L145: const freshActor=await lockFreshActorForUpdate(tx,actor.id)
+    lock  L156: await lockFinancialWriter(tx)
+purchase-receipt.ts:223 PUBLIC function.postPurchaseItemReceiptInTx firstU0=226
+    lock  L226: const freshActor=await lockFreshActorForUpdate(tx,prepared.actor.id)
+    lock  L238: await lockProjectBomForUpdate(tx,prepared.projectId)
+purchase-requests.ts:152 PUBLIC method PurchaseRequestRepository.create firstU0=183
+    lock  L183: await lockFinancialWriter(tx);
+    lock  L186: const bom = await lockProjectBomForUpdate(tx, data.projectId);
+purchase-requests.ts:265 PUBLIC method PurchaseRequestRepository.delete firstU0=268
+    lock  L268: await lockFinancialWriter(tx);
+    lock  L271: await lockProjectBomForUpdate(tx,ref.projectId);
+purchase-requests.ts:396 PUBLIC method PurchaseRequestRepository.transitionStatus firstU0=404
+    lock  L404: await lockFinancialWriter(tx);
+    lock  L407: await lockProjectBomForUpdate(tx,ref.projectId);
+purchase-requests.ts:442 PUBLIC method PurchaseRequestRepository.addItem firstU0=448
+    lock  L448: await lockFinancialWriter(tx);
+    lock  L451: await lockProjectBomForUpdate(tx,ref.projectId);
+purchase-requests.ts:464 PUBLIC method PurchaseRequestRepository.updateItemQuantity firstU0=470
+    lock  L470: await lockFinancialWriter(tx);
+    lock  L473: await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId);
+purchase-requests.ts:493 PUBLIC method PurchaseRequestRepository.removeItem firstU0=496
+    lock  L496: await lockFinancialWriter(tx);
+    lock  L499: await lockProjectBomForUpdate(tx,ref.PurchaseRequest.projectId);
+sequence.ts:14 PUBLIC function.nextProjectNumber firstU0=NONE
+    lock  L18: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217,${year}::int)`
+    EARLY L18 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217,${year}::int)`
+    EARLY L21 [mutation]: INSERT INTO "OrderNumberSequence" (year,"lastValue")
+transactions.ts:123 PUBLIC method TransactionRepository.create firstU0=149
+    lock  L149: await lockFinancePosting(tx, data.createdBy);
+transactions.ts:168 PUBLIC method TransactionRepository.update firstU0=171
+    lock  L171: const fresh = await lockFinancePosting(tx, correction.actorId)
+    lock  L178: const old=await lockManual(tx,id,{...correction,admin:correction.admin && isAdmin(fresh)});
+transactions.ts:198 PUBLIC method TransactionRepository.softDelete firstU0=201
+    lock  L201: const fresh = await lockFinancePosting(tx, correction.actorId)
+    lock  L206: await lockManual(tx,id,{...correction,admin:correction.admin && isAdmin(fresh)});
+warehouse-reservations.ts:7 PUBLIC function.reserveLine firstU0=9
+    lock  L9: await lockFinancialWriter(tx)
+warehouse-reservations.ts:21 PUBLIC function.releaseRequestReservations firstU0=22
+    lock  L22: await lockFinancialWriter(tx)
+warehouse.ts:157 PUBLIC method WarehouseRepository.create firstU0=167
+    lock  L167: if (quantity > 0) await lockFinancialWriter(client);
+warehouse.ts:276 PUBLIC method WarehouseRepository.applyTransaction firstU0=303
+    lock  L303: await lockFinancialWriter(tx);
+    lock  L350: if(context?.authorizeObject) await lockBomRows(tx,issuePart.bomId);
+    lock  L351: else await lockBom(tx,issuePart.bomId);
+workshop-wip-outflow.ts:28 internal function.lockWipProduction firstU0=NONE
+    lock  L29: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217, hashtext(${productionId}))`
+    EARLY L29 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261217, hashtext(${productionId}))`
+workshop-wip-outflow.ts:31 internal function.lockWipProject firstU0=NONE
+    lock  L32: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261218, hashtext(${projectId}))`
+    EARLY L32 [other-lock]: await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261218, hashtext(${projectId}))`
+workshop-wip-outflow.ts:49 PUBLIC function.returnWorkshopWipToWarehouse firstU0=93
+    lock  L73: await lockProductionRow(tx, input.productionId)
+    lock  L74: await lockProjectRow(tx, replay.projectId!)
+    lock  L93: await lockFinancialWriter(tx)
+    lock  L94: await lockWipProject(tx, projectId)
+    lock  L95: await lockWipProduction(tx, input.productionId)
+    lock  L113: await lockProductionRow(tx, input.productionId)
+    lock  L114: for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    lock  L115: await lockProjectRow(tx, projectId)
+    EARLY L73 [other-lock]: await lockProductionRow(tx, input.productionId)
+    EARLY L74 [other-lock]: await lockProjectRow(tx, replay.projectId!)
+workshop-wip-outflow.ts:187 PUBLIC function.consumeWorkshopWip firstU0=235
+    lock  L211: await lockProductionRow(tx, input.productionId)
+    lock  L212: await lockProjectRow(tx, replay.projectId!)
+    lock  L235: await lockFinancialWriter(tx)
+    lock  L236: await lockWipProject(tx, projectId)
+    lock  L237: await lockWipProduction(tx, input.productionId)
+    lock  L257: await lockProductionRow(tx, input.productionId)
+    lock  L258: for (const bomId of [...new Set(partRows.map(p => p.bomId))].sort()) await lockBomRows(tx, bomId)
+    lock  L259: await lockProjectRow(tx, projectId)
+    EARLY L211 [other-lock]: await lockProductionRow(tx, input.productionId)
+    EARLY L212 [other-lock]: await lockProjectRow(tx, replay.projectId!)

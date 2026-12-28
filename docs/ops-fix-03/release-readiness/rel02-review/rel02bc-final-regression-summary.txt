@@ -1,0 +1,46 @@
+REL-02BC-FINAL REGRESSION SUMMARY (exact SHA 6b0cea417262e9dccc9258fb5b97071ac2d0ee2a)
+Date: 2026-12-28 (Asia/Vladivostok), 20:01-20:20
+Working tree at commit 6b0cea41 (no tracked changes during regression except restored next-env.d.ts)
+
+BASIC (run-final-basic.ps1)
+- tsc --noEmit: exit 0
+- full Vitest: exit 0 — Test Files 152 passed | 7 skipped (159); Tests 1780 passed | 10 skipped (1790)
+  (10 skipped are Org/LMS DB tests; they are executed separately below with ORG_CONTROL_TEST_DB=1)
+- Org/LMS DB tests (fresh fin_dl_test_r2final_org, 146 migrations): exit 0 — 9 files, 14 passed, 0 failed, 0 skipped; JSON report in rel02bc-final-org-lms-db-tests.json
+- D3B restricted runtime (runtime-seed + runtime, NOSUPERUSER member of crm_finance_runtime): exit 0 — D3B_COST_RESTRICTED_RUNTIME_PASS
+- R04 runtime: first attempt exit 1 ("fresh isolated DB required", 2 !== 0) because the helper reused the DB after D3B runtime; RE-RUN on separate fresh DB fin_dl_test_r2final_r04 with cutover activated and a fresh restricted role: exit 0 — FIN_D3A_REMEDIATION02_RUNTIME_ALL_PASS (log rel02bc-final-r04-runtime-fresh.log; original failed log kept as rel02bc-final-r04-runtime.log)
+- Next production build: exit 0
+- restricted-runtime HTTP (fin-d3a-execution-http-verify): exit 0 — FIN_D3A_HTTP_ALL_PASS, incl. D3B_HTTP_COST_MIXED_REPLAY_PASS
+- SEC02 guard privileges (clean 0->146 cluster): exit 0 — C6-SEC-02A PASS
+- ACL manifest exact (same clean cluster): exit 0 — B1_ACL_COMPLETE_PASS: 10 roles, 90 table grants, 149 column grants, 1 sequence grant, 223 function ACLs, 5 default ACL rows, 30 SECURITY DEFINER functions
+
+FINANCIAL DB REGRESSION (run-fin-regression.ps1, each fresh DB 146 except noted)
+- fin-d3a-execution-db-verify: exit 0 — FIN_D3A_EXECUTION_DB_ALL_PASS
+- fin-d3a-concurrency-db-verify: exit 0 — FIN_D3A_CONCURRENCY_DB_ALL_PASS
+- fin-d3b-cost-correction-db-verify (normal): exit 0 — B01 oracle/replay/compensation/stale authority PASS
+- fin-d2b-settlement-authorization-db-verify: exit 0 — D2B_AUTHORIZATION_DB_PASS
+- fin-d2b-settlement-service-db-verify: exit 0 — D2B_SERVICE_AUTHORIZATION_PASS
+- fin-d2b-typed-effects-db-verify: first attempt exit 1 ("run authorization DB verification first") because the helper ran it on a separate fresh DB; RE-RUN on the SAME DB after authorization+service: exit 0 — D2B_TYPED_EFFECTS_DB_PASS (log rel02bc-final-fin-d2b-typed-effects-db-verify.log now contains the passing run; the original summary file retains exit=1 for the first attempt)
+- fin-d2a-claims-db-verify: exit 0 — D2A_INTEGRITY_PASS
+- fin-b5-release-db-verify: exit 0 — FIN_B5_2_DB PASS
+- fin-r01-revenue-recognition-db-verify: exit 0 — R01_DB_VERIFY SUMMARY pass=19 fail=0
+- fin-r01-cost-recognition-db-verify: exit 0 — COST_DB_VERIFY SUMMARY pass=19 fail=0
+- fin-sec01-broker-db-verify: exit 0 — SEC01-B PASS
+- fin-sec01-trusted-session-db-verify: exit 0 — SEC01 trusted ES256 session issuer PASS
+- fin-sec02b-identity-guard-db-verify: exit 0 — B1_SESSION_CONCURRENCY_PASS
+- fin-c55-supplier-refund-db-verify: exit 0 — FIN_C55S_DB PASS
+- fin-c55-supplier-refund-remediation-db-verify: exit 0 — FIN_C55SR_DB PASS
+- fin-c6-perf02-mixed-load: exit 0 — FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS
+- PERF-17 ×3 (fresh DB each): perf17-a/b/c exit 0 — cold 1119/1127/1098 ms, warm 282/285/244 ms; 8/8 ok each round; deadlock/P2028=0; U0 wait observed (cold p95 645-667 ms, warm p95 180-206 ms); FIN_C6_PERF17_FINAL COMPLETE
+
+EXACT-FINAL-SHA ADDITIONAL CHECKS
+- PERF-19 N=12 (fresh fin_dl_test_r2final_p19): cold 12/12 ok elapsed 1634.12 ms; warm 12/12 ok elapsed 716.55 ms; oracle PASS both rounds; cold worst per-category p95 1629.43 ms (<=3000 design); warm worst p95/p99 715.73 ms (<=2000/<=4000); deadlocks=0; replay/replayNot applicable in rounds mode oracle PASS
+- D2B trio (fresh fin_dl_test_r2final_d2ball, same DB): authorization exit 0, service exit 0, typed-effects exit 0
+- R04 runtime (fresh fin_dl_test_r2final_r04): exit 0
+- PERF-20f strict 30-min 5 ops/s (fresh fin_dl_test_rel02bc_perf20f, exact SHA 6b0cea41): REL02_STRICT_PASS; first attempt 9000/9000, fail=0, retriesUsed=0, P2028=0, deadlock/40P01=0, doublePosting/discrepancies=0, all-op p95=305.68 ms, p99=360.10 ms, oracle/replay PASS
+
+CI
+- run 52265790661 on exact SHA 6b0cea41: completed SUCCESS — jobs smoke=success, postgres-org-db=success (146 migrations, 9 files/14 tests, 0 skipped), dependency-evidence/legacy-upgrade skipped by branch conditions
+- prior run 52263919200 on 4c41ec91: SUCCESS
+
+CONCLUSION: final regression PASS on exact final SHA 6b0cea41 (two initial harness DB-scope issues resolved by documented re-runs). No product code changes in REL-02BC; main/deploy/production/branch deletion untouched.

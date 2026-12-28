@@ -1,0 +1,61 @@
+REL02BC AGGREGATE (monotonic per-operation latency; nearest-rank percentiles; each run has N<=50 operations, so per-category/whole-round p95 equals the observed maximum of that category/run - conservative)
+
+N=12 cold: runs=3 ok=36/36 failByClass={} deadlocks=0 replayUnexpected=0 oracle=PASS
+  run1: elapsedMs=1662.47 throughput=7.22 ok=12/12 p95(all)=1657.25 max(all)=1657.25 recvP95=916.78 signP95=1200.24 refundP95=1657.25 u0waitP95=947.14 u0waitMax=1090.44 activeXactMax=1185.8
+  run2: elapsedMs=1707.3 throughput=7.03 ok=12/12 p95(all)=1701.55 max(all)=1701.55 recvP95=950.79 signP95=1235.19 refundP95=1701.55 u0waitP95=972.85 u0waitMax=1134.79 activeXactMax=1230.88
+  run3: elapsedMs=1714.83 throughput=7 ok=12/12 p95(all)=1709.88 max(all)=1709.88 recvP95=1123.42 signP95=1249.1 refundP95=1709.88 u0waitP95=965.66 u0waitMax=1128.27 activeXactMax=1213.96
+  worstRun p95=1709.88 p99=1709.88 max=1709.88; byKindP95={"receipt":"916.78/950.79/1123.42","refund":"1657.25/1701.55/1709.88","sign":"1200.24/1235.19/1249.1"}
+
+N=12 warm1: runs=3 ok=36/36 failByClass={} deadlocks=0 replayUnexpected=0 oracle=PASS
+  run1: elapsedMs=823.13 throughput=14.58 ok=12/12 p95(all)=822.31 max(all)=822.31 recvP95=329.9 signP95=460.37 refundP95=822.31 u0waitP95=540.65 u0waitMax=601.06 activeXactMax=656.55
+  run2: elapsedMs=768.61 throughput=15.61 ok=12/12 p95(all)=767.78 max(all)=767.78 recvP95=377.25 signP95=443.72 refundP95=767.78 u0waitP95=490.45 u0waitMax=594.8 activeXactMax=625.45
+  run3: elapsedMs=827.03 throughput=14.51 ok=12/12 p95(all)=826.18 max(all)=826.18 recvP95=403.36 signP95=618.3 refundP95=826.18 u0waitP95=548.87 u0waitMax=601.14 activeXactMax=654.74
+  worstRun p95=826.18 p99=826.18 max=826.18; byKindP95={"receipt":"329.9/377.25/403.36","refund":"822.31/767.78/826.18","sign":"460.37/443.72/618.3"}
+
+N=25 cold: runs=3 ok=75/75 failByClass={} deadlocks=0 replayUnexpected=0 oracle=PASS
+  run1: elapsedMs=2781.53 throughput=8.99 ok=25/25 p95(all)=2775.68 max(all)=2775.68 recvP95=2125.33 signP95=2125.37 refundP95=2775.68 u0waitP95=905.32 u0waitMax=1132.32 activeXactMax=1245.87
+  run2: elapsedMs=4033.13 throughput=6.2 ok=25/25 p95(all)=4025.12 max(all)=4025.12 recvP95=2498.25 signP95=2496.85 refundP95=4025.12 u0waitP95=1460.54 u0waitMax=1739.07 activeXactMax=1825.22
+  run3: elapsedMs=2827.48 throughput=8.84 ok=25/25 p95(all)=2822.23 max(all)=2822.23 recvP95=2146.85 signP95=2145.58 refundP95=2822.23 u0waitP95=1015.92 u0waitMax=1320.74 activeXactMax=1425.46
+  worstRun p95=4025.12 p99=4025.12 max=4025.12; byKindP95={"receipt":"2125.33/2498.25/2146.85","refund":"2775.68/4025.12/2822.23","sign":"2125.37/2496.85/2145.58"}
+
+N=25 warm1: runs=3 ok=75/75 failByClass={} deadlocks=0 replayUnexpected=0 oracle=PASS
+  run1: elapsedMs=1085.84 throughput=23.02 ok=25/25 p95(all)=1084.93 max(all)=1084.93 recvP95=740.29 signP95=739.77 refundP95=1084.93 u0waitP95=328.71 u0waitMax=386.89 activeXactMax=421.35
+  run2: elapsedMs=1391.52 throughput=17.97 ok=25/25 p95(all)=1390.41 max(all)=1390.41 recvP95=1058.15 signP95=1057.66 refundP95=1390.41 u0waitP95=594.98 u0waitMax=735.56 activeXactMax=794.54
+  run3: elapsedMs=999.13 throughput=25.02 ok=25/25 p95(all)=997.98 max(all)=997.98 recvP95=613.09 signP95=612.55 refundP95=997.98 u0waitP95=304.5 u0waitMax=361.45 activeXactMax=400.36
+  worstRun p95=1390.41 p99=1390.41 max=1390.41; byKindP95={"receipt":"740.29/1058.15/613.09","refund":"1084.93/1390.41/997.98","sign":"739.77/1057.66/612.55"}
+
+N=50 cold: runs=3 ok=113/150 failByClass={"P2028":37} deadlocks=0 replayUnexpected=0 oracle=PASS
+  run1: elapsedMs=3946.35 throughput=9.63 ok=38/50 p95(all)=3939.77 max(all)=3939.77 recvP95=3619.96 signP95=3620.48 refundP95=3939.77 u0waitP95=1193.63 u0waitMax=1534.13 activeXactMax=1660.02
+  run2: elapsedMs=3817.11 throughput=9.43 ok=36/50 p95(all)=3810.61 max(all)=3810.61 recvP95=3457.72 signP95=3457.69 refundP95=3810.61 u0waitP95=1316.91 u0waitMax=1621.06 activeXactMax=1727.78
+  run3: elapsedMs=3461.06 throughput=11.27 ok=39/50 p95(all)=3454.12 max(all)=3454.12 recvP95=3099.62 signP95=3098.86 refundP95=3454.12 u0waitP95=1124.25 u0waitMax=1434.52 activeXactMax=1543.63
+  worstRun p95=3939.77 p99=3939.77 max=3939.77; byKindP95={"receipt":"3619.96/3457.72/3099.62","refund":"3939.77/3810.61/3454.12","sign":"3620.48/3457.69/3098.86"}
+
+N=50 warm1: runs=3 ok=150/150 failByClass={} deadlocks=0 replayUnexpected=0 oracle=PASS
+  run1: elapsedMs=1844.85 throughput=27.1 ok=50/50 p95(all)=1842.91 max(all)=1842.91 recvP95=1568.41 signP95=1569.29 refundP95=1842.91 u0waitP95=282.88 u0waitMax=335.99 activeXactMax=376.79
+  run2: elapsedMs=1871.12 throughput=26.72 ok=50/50 p95(all)=1869.43 max(all)=1869.43 recvP95=1538.4 signP95=1539.13 refundP95=1869.43 u0waitP95=308.64 u0waitMax=358.69 activeXactMax=415.07
+  run3: elapsedMs=1979.55 throughput=25.26 ok=50/50 p95(all)=1977.23 max(all)=1977.23 recvP95=1694.57 signP95=1695.14 refundP95=1977.23 u0waitP95=303.38 u0waitMax=356.33 activeXactMax=399.67
+  worstRun p95=1977.23 p99=1977.23 max=1977.23; byKindP95={"receipt":"1568.41/1538.4/1694.57","refund":"1842.91/1869.43/1977.23","sign":"1569.29/1539.13/1695.14"}
+
+THRESHOLD CHECKS (Vera REL-02C, N=12 target):
+  [PASS] N=12 success 100% (3 cold + 3 warm, no retry): cold=36/36 warm=36/36
+  [PASS] cold p95 <= 3000 ms (worst of 3 cold runs): 1709.88 ms
+  [PASS] warm p95 <= 2000 ms (worst of 3 warm runs): 826.18 ms
+  [PASS] warm p99 <= 4000 ms (worst of 3 warm runs): 826.18 ms
+  [PASS] zero 40P01 deadlocks at N=12 (and N=25/50): all N
+  [PASS] zero P2028 at N=12: {"cold":{},"warm":{}}
+  [PASS] zero invariant violations / double posting (oracle + replay): cold oracle=true warm oracle=true replayUnexpected=0
+
+PERF-20 (sustained 30 min):
+  run=perf20c ops=9000 fired=9000 completed=9000 ok=8897 fail=103 finalOk=9000 finalFail=0 elapsedMs=1799933.7 avgOpsPerSec=4.94 targetRate=5 durationSec=1800
+  fullMinutes=29 perMinuteThroughput min=4.48 max=5.37 avg=4.999 maxLagOps=33 endLagOps=0 maxActive=35 (overall 35)
+  rolling5minThroughput: first=4.993
+  rolling5minThroughput: last=5
+  rolling5minThroughput min=4.613 max=5.073
+  receipt: n=3000 ok=2955 fail=45 latencyMs={"n":3000,"min":20.72,"p50":31.1,"p95":2031.35,"p99":6527.52,"max":12706.26,"avg":335.29}
+  refund: n=3000 ok=2985 fail=15 latencyMs={"n":3000,"min":163.08,"p50":275.46,"p95":3751.01,"p99":6968.34,"max":11332.98,"avg":625.08}
+  sign: n=3000 ok=2957 fail=43 latencyMs={"n":3000,"min":28.96,"p50":115.47,"p95":2232.51,"p99":6711.82,"max":9456.99,"avg":401.64}
+  u0={"intervalMs":100,"snaps":16957,"busySkips":2,"samplerErrors":0,"u0WaitObservations":12949,"u0DistinctWaiters":41,"u0Blockers":41,"u0WaitMs":{"n":12949,"min":0.34,"p50":677.66,"p95":3095.14,"p99":4088.81,"max":5381.09,"avg":955.13},"u0WaitXactMs":{"n":12949,"min":1.31,"p50":679.61,"p95":3097.01,"p99":4089.94,"max":5382.41,"avg":956.75},"u0GrantedObservations":10555,"f3WaitObservations":0,"f3GrantedObservations":10165,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":20893,"min":0.15,"p50":324.04,"p95":2952.93,"p99":4128.68,"max":5805.75,"avg":763.12}}
+  oracle=PASS afterReplay=PASS replay={"receipt":{"n":3000,"ok":3000,"unexpected":0,"latencyMs":{"n":3000,"min":4.93,"p50":7.02,"p95":8.63,"p99":11.67,"max":24.75,"avg":7}},"refund":{"n":3000,"ok":3000,"unexpected":0,"latencyMs":{"n":3000,"min":5.98,"p50":8.62,"p95":10.42,"p99":13.68,"max":19.62,"avg":8.5}},"sign":{"n":3000,"ok":3000,"unexpected":0,"latencyMs":{"n":3000,"min":7.77,"p50":11.11,"p95":13.3,"p99":16.35,"max":31.84,"avg":10.93}}} replayElapsedMs=79396.35 deadlocksDelta=0
+  retries=103 retriesOk=103
+  firstAttemptOk=8897 firstAttemptFail=103 strictMode=n/a strictPass=n/a checks=null allLatencyMs=null
+  SUSTAINED CHECKS: [FAIL] 100% success; [FAIL] sustained >=5 ops/s (rolling 5-min min=4.613); [PASS] deadlocks=0; [PASS] zero invariant violations; [FAIL] P2028/errors=0
