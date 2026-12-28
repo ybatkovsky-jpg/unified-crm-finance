@@ -5,6 +5,8 @@
  * X-Forwarded-Host / X-Forwarded-Proto / Host не используются для определения
  * доверенного origin. SameSite=Lax остаётся дополнительным уровнем защиты.
  */
+import { SESSION_COOKIE } from './cookies'
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /** Нормализует абсолютный http(s) origin; при некорректном значении — null. */
@@ -30,6 +32,12 @@ function isProductionRuntime(): boolean {
   return process.env.NODE_ENV === 'production'
 }
 
+function hasSessionCookie(request: Request): boolean {
+  const raw = request.headers.get('cookie')
+  if (!raw) return false
+  return raw.split(';').some((part) => part.split('=')[0]?.trim() === SESSION_COOKIE)
+}
+
 /**
  * Проверка происхождения изменяющего запроса (POST/PUT/PATCH/DELETE).
  * Возвращает код отказа либо null, если запрос допустим.
@@ -51,7 +59,9 @@ export function stateChangingOriginDenied(request: Request): string | null {
   if (!trusted) {
     // Явно настроенный APP_URL обязателен для любого браузерного изменяющего
     // запроса; иначе браузерные login/logout/мутации отклоняются (fail-closed).
-    return browserSignalled ? 'trusted-origin-not-configured' : null
+    if (browserSignalled) return 'trusted-origin-not-configured'
+    if (hasSessionCookie(request)) return 'untrusted-referer'
+    return null
   }
   if (originHeader !== null) {
     const origin = normalizeOrigin(originHeader)
@@ -59,6 +69,12 @@ export function stateChangingOriginDenied(request: Request): string | null {
   }
   if (fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none') {
     return 'untrusted-site'
+  }
+  // R3-FINAL-01: a cookie-authenticated mutation without Origin and Sec-Fetch-Site
+  // must still prove its origin via a trusted Referer (CSRF token is not used).
+  if (originHeader === null && fetchSite === null && hasSessionCookie(request)) {
+    const refererOrigin = normalizeOrigin(request.headers.get('referer'))
+    if (!trusted || !refererOrigin || refererOrigin !== trusted) return 'untrusted-referer'
   }
   return null
 }
@@ -73,7 +89,8 @@ export function stateChangingOriginDenied(request: Request): string | null {
  */
 export function mayRunLazyReadWrites(request: Request): boolean {
   const method = request.method.toUpperCase()
-  if (method !== 'GET' && method !== 'HEAD') return false
+  // R3-FINAL-02: GET only — HEAD must never trigger business-state writes.
+  if (method !== 'GET') return false
   const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase() ?? null
   if (fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none') return false
   const originHeader = request.headers.get('origin')

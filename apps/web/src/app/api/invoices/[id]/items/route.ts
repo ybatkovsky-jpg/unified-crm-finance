@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       bomItemId: body.bomItemId,
       isMatch: body.isMatch,
       mismatchReason: body.mismatchReason,
-    }, scope)
+    }, scope, session.id)
     return NextResponse.json({ data: item }, { status: 201 })
   } catch (error) {
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})

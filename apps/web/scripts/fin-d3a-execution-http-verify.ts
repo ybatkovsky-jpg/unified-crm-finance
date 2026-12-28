@@ -160,6 +160,7 @@ async function main() {
     NODE_ENV: 'production', DATABASE_URL: runtimeRole.url, AUTH_SECRET: randomBytes(32).toString('hex'),
     SESSION_COOKIE_SECURE: 'false', AUTH_TRUSTED_PUBLIC_KEY: publicPem, AUTH_BROKER_URL: brokerUrl,
     AUTH_ISSUER: issuer, AUTH_AUDIENCE: audience, NEXT_TELEMETRY_DISABLED: '1',
+    APP_URL: `http://127.0.0.1:${port}`,
     // REL-03-FIX-01: this harness exercises claims settlement execution; the
     // server it spawns must explicitly enable the pilot scope module.
     CRM_PILOT_CLAIMS_ENABLED: process.env.CRM_PILOT_CLAIMS_ENABLED ?? '1',
@@ -173,9 +174,10 @@ async function main() {
   async function request(path: string, method: string, cookie: string | null, body?: unknown, key?: string) {
     const response = await fetch(new URL(path, base), {
       method, redirect: 'manual', signal: AbortSignal.timeout(20000),
-      headers: {
-        ...(cookie ? { Cookie: cookie } : {}),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+  headers: {
+  ...(cookie ? { Cookie: cookie } : {}),
+  Origin: base.origin,
+  ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(key ? { 'Idempotency-Key': key } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

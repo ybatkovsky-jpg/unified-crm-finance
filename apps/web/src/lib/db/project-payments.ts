@@ -284,11 +284,17 @@ export class ProjectPaymentRepository {
       plannedAmount?: number;
       dueDate?: Date | string | null;
       notes?: string | null;
-    }
+    },
+    actorId?: string
   ): Promise<ProjectPayment> {
     validateProjectPaymentPlan(data,true);
     return prisma.$transaction(async extended=>{
     const tx=extended as unknown as Prisma.TransactionClient;
+    // REL-03-FINAL-HARDENING (SEC102): fresh U0/U1 re-check when called from an API route.
+    if (actorId !== undefined) {
+      const fresh = await lockFreshActorForUpdate(tx, actorId);
+      if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.');
+    }
     await lockFinancialWriter(tx)
     const stage=await lockProjectPayment(tx,id);
     // D05: history exists by the presence of any credit movement (OFFSET or RELEASE), any direct refund allocation,
@@ -338,10 +344,17 @@ export class ProjectPaymentRepository {
     return prisma.$transaction(calculate, { isolationLevel: 'RepeatableRead', timeout: 15000 });
   }
 
-  async delete(id: string, sessionToken?: string): Promise<void> {
+  async delete(id: string, sessionToken?: string, actorId?: string): Promise<void> {
     if (process.env.AUTH_TRUSTED_PUBLIC_KEY) {
       const stage = await prisma.projectPayment.findUnique({ where: { id }, select: { projectId: true } });
       if (!stage) throw new NotFoundError('Этап оплаты не найден.');
+      if (actorId !== undefined) {
+        const allowed = await prisma.$transaction(async tx => {
+          const fresh = await lockFreshActorForUpdate(tx as unknown as Prisma.TransactionClient, actorId);
+          return !!fresh && canRecordFinance(fresh);
+        });
+        if (!allowed) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.');
+      }
       await executeTrustedReceipt<{ id: string }>({
         endpoint: 'project-payment.delete', projectId: stage.projectId,
         commandKey: `project-payment-delete:${id}:${randomUUID()}`, details: { stageId: id },
@@ -350,6 +363,10 @@ export class ProjectPaymentRepository {
     }
     await prisma.$transaction(async extended => {
       const tx = extended as any;
+      if (actorId !== undefined) {
+        const fresh = await lockFreshActorForUpdate(tx, actorId);
+        if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.');
+      }
       await lockFinancialWriter(tx);
       const stage = await lockProjectPayment(tx, id);
       const hasMovements = (await tx.financeCreditMovement.count({ where: { targetPaymentId: id } })) > 0;

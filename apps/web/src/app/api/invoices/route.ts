@@ -75,7 +75,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       sourceFileId: body.sourceFileId,
       items: body.items,
     }
-    const created = await invoices.create(createData, { managerId: canViewAllProjects(session.roleCodes) ? undefined : session.id })
+    const created = await invoices.create(createData, { managerId: canViewAllProjects(session.roleCodes) ? undefined : session.id }, session.id)
     return NextResponse.json({ data: created }, { status: 201 })
   } catch (error) {
     return mapErrorToResponse(error, 'create invoice')

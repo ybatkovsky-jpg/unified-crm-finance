@@ -28,7 +28,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const updated = await invoices.recomputeStatus(id, scope)
+    const updated = await invoices.recomputeStatus(id, scope, session.id)
     return NextResponse.json({ data: updated })
   } catch (error) {
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})

@@ -25,6 +25,10 @@ import type {
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { invoicePaymentReadiness } from './payment-fingerprint';
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
+import { hasSection } from '@/lib/auth/roles';
+import { isAdminOrDirector } from '@/lib/auth/permissions';
+import { FinanceForbiddenError } from './finance-liability';
 
 export { NotFoundError, ValidationError, ConflictError } from './errors';
 
@@ -106,9 +110,21 @@ async function assertEditable(tx: InvoiceTx, invoice: Invoice) {
   })) throw new ConflictError('Есть действующее согласование.');
 }
 
-async function editInvoice<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, invoice: Invoice) => Promise<T>): Promise<T> {
+// REL-03-FINAL-HARDENING (SEC102): fresh U0/U1 re-check for invoice mutations.
+async function freshInvoiceActor(tx: InvoiceTx, actorId: string, directorOnly = false) {
+  const fresh = await lockFreshActorForUpdate(tx as unknown as Prisma.TransactionClient, actorId);
+  if (!fresh) throw new FinanceForbiddenError('Недостаточно полномочий.');
+  if (directorOnly) {
+    if (!isAdminOrDirector(fresh)) throw new FinanceForbiddenError('Недостаточно полномочий.');
+    return;
+  }
+  if (!hasSection(fresh.roleCodes, 'procurement')) throw new FinanceForbiddenError('Недостаточно полномочий.');
+}
+
+async function editInvoice<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, invoice: Invoice) => Promise<T>, actorId?: string, directorOnly = false): Promise<T> {
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as InvoiceTx;
+    if (actorId !== undefined) await freshInvoiceActor(tx, actorId, directorOnly);
     await lockFinancialWriter(tx)
     const invoice = await lockInvoice(tx, id, scope);
     await assertEditable(tx, invoice);
@@ -116,14 +132,14 @@ async function editInvoice<T>(id: string, scope: InvoiceScope | undefined, fn: (
   });
 }
 
-async function editItem<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, item: InvoiceItem) => Promise<T>): Promise<T> {
+async function editItem<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, item: InvoiceItem) => Promise<T>, actorId?: string, directorOnly = false): Promise<T> {
   const parent = await prisma.invoiceItem.findUnique({ where: { id }, select: { invoiceId: true } });
   if (!parent) throw new NotFoundError('Позиция счёта не найдена.');
   return editInvoice(parent.invoiceId, scope, async tx => {
     const item = await tx.invoiceItem.findFirst({ where: { id, invoiceId: parent.invoiceId } });
     if (!item) throw new NotFoundError('Позиция счёта не найдена.');
     return fn(tx, item);
-  });
+  }, actorId, directorOnly);
 }
 
 // Linked procurement receipts always map by explicit BOMItem ids. FIN-B.2
@@ -172,10 +188,11 @@ function coversPurchase(items:InvoiceItem[], lines:{bomItemId:string;quantity:nu
 export class InvoiceRepository {
   // ─── CRUD ───────────────────────────────────────────────
 
-  async create(data: InvoiceCreateInput, scope?: InvoiceScope): Promise<Invoice & { InvoiceItem?: InvoiceItem[] }> {
+  async create(data: InvoiceCreateInput, scope?: InvoiceScope, actorId?: string): Promise<Invoice & { InvoiceItem?: InvoiceItem[] }> {
     const { items, ...invoiceData } = data;
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
+    if (actorId !== undefined) await freshInvoiceActor(tx, actorId);
     await lockFinancialWriter(tx)
       if(data.purchaseRequestId)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
       const project = await tx.$queryRaw<Array<{managerId:string|null}>>`SELECT "managerId" FROM "Project" WHERE "id"=${data.projectId} AND "deletedAt" IS NULL FOR SHARE`;
@@ -229,7 +246,7 @@ export class InvoiceRepository {
     return prisma.invoice.findMany(args) as Promise<InvoiceWithRelations[]>;
   }
 
-  async update(id: string, data: InvoiceUpdateInput, scope?: InvoiceScope): Promise<Invoice> {
+  async update(id: string, data: InvoiceUpdateInput, scope?: InvoiceScope, actorId?: string): Promise<Invoice> {
     return editInvoice(id, scope, async (tx, invoice) => {
       if (data.supplierId !== undefined) {
         if(invoice.purchaseRequestId && data.supplierId!==invoice.supplierId)throw new ConflictError('Счёт связан с заявкой другого поставщика.');
@@ -242,27 +259,27 @@ export class InvoiceRepository {
         data: { number: data.number, invoiceNumber: data.invoiceNumber, supplierId: data.supplierId,
           dueDate: data.dueDate, notes: data.notes, status: 'received', updatedAt: new Date() },
       });
-    });
+    }, actorId);
   }
 
-  async delete(id: string, scope?: InvoiceScope): Promise<Invoice> {
+  async delete(id: string, scope?: InvoiceScope, actorId?: string): Promise<Invoice> {
     return editInvoice(id, scope, async tx => {
       if (await tx.approvalRequest.findFirst({ where: { type: 'payment', entityId: id }, select: { id: true } })) {
         throw new ConflictError('Нельзя удалить счёт с историей согласований.');
       }
       return tx.invoice.delete({ where: { id } });
-    });
+    }, actorId);
   }
 
-  async recomputeTotal(id: string, scope?: InvoiceScope): Promise<Invoice> {
+  async recomputeTotal(id: string, scope?: InvoiceScope, actorId?: string): Promise<Invoice> {
     return editInvoice(id, scope, async tx => {
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
       const total = items.reduce((sum, it) => sum + (it.quantity || 0) * Number(it.price || 0), 0);
       return tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'received', updatedAt: new Date() } });
-    });
+    }, actorId);
   }
 
-  async matchItem(invoiceItemId: string, bomItemId: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+  async matchItem(invoiceItemId: string, bomItemId: string, scope?: InvoiceScope, actorId?: string): Promise<InvoiceItem> {
     return editItem(invoiceItemId, scope, async (tx, item) => {
       const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: item.invoiceId } });
       const bomItem = await tx.bOMItem.findFirst({ where: { id: bomItemId, BOM: { projectId: invoice.projectId } } });
@@ -278,31 +295,31 @@ export class InvoiceRepository {
           throw new ConflictError('Позиция заявки уже сопоставлена.');
       }
       return tx.invoiceItem.update({ where: { id: item.id }, data: { bomItemId, isMatch: true, mismatchReason: null } });
-    });
+    }, actorId);
   }
 
-  async unmatchItem(invoiceItemId: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+  async unmatchItem(invoiceItemId: string, scope?: InvoiceScope, actorId?: string): Promise<InvoiceItem> {
     return editItem(invoiceItemId, scope, async (tx, item) => {
       await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
       return tx.invoiceItem.update({ where: { id: item.id }, data: { bomItemId: null, isMatch: false, mismatchReason: null } });
-    });
+    }, actorId);
   }
 
-  async setMismatch(invoiceItemId: string, reason: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+  async setMismatch(invoiceItemId: string, reason: string, scope?: InvoiceScope, actorId?: string): Promise<InvoiceItem> {
     return editItem(invoiceItemId, scope, async (tx, item) => {
       await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
       return tx.invoiceItem.update({ where: { id: item.id }, data: { isMatch: false, mismatchReason: reason } });
-    });
+    }, actorId);
   }
 
-  async recomputeStatus(id: string, scope?: InvoiceScope): Promise<Invoice> {
+  async recomputeStatus(id: string, scope?: InvoiceScope, actorId?: string): Promise<Invoice> {
     return editInvoice(id, scope, async (tx,invoice) => {
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
       if (!items.length) throw new ValidationError('Cannot reconcile an invoice with no items');
       const lines=await linkedPurchaseLines(tx,invoice);
       const status = (lines?coversPurchase(items,lines):items.every(it => it.isMatch)) ? 'verified' : 'discrepancy';
       return tx.invoice.update({ where: { id }, data: { status, updatedAt: new Date() } });
-    });
+    }, actorId);
   }
 
   async getPaymentReadiness(id:string,scope?:InvoiceScope) {
@@ -325,18 +342,19 @@ export class InvoiceRepository {
       const approved=await tx.invoice.update({ where: { id }, data: { totalAmount: total, status: 'approved', updatedAt: now } });
       if(actorId)await tx.auditLog.create({data:{id:randomUUID(),userId:actorId,entityType:'invoice',entityId:id,action:'approve_reconciliation',changes:{from:invoice.status,to:'approved',beforeAmount:Number(invoice.totalAmount),amount:total},createdAt:now}});
       return approved;
-    });
+    }, actorId, true);
   }
 
-  async transitionStatus(id: string, status: InvoiceStatus, scope?: InvoiceScope): Promise<Invoice> {
+  async transitionStatus(id: string, status: InvoiceStatus, scope?: InvoiceScope, actorId?: string): Promise<Invoice> {
     if (!VALID_STATUSES.includes(status) || status === 'approved') throw new ValidationError('Используйте отдельное одобрение счёта.');
-    return editInvoice(id, scope, async tx => tx.invoice.update({ where: { id }, data: { status, updatedAt: new Date() } }));
+    return editInvoice(id, scope, async tx => tx.invoice.update({ where: { id }, data: { status, updatedAt: new Date() } }), actorId);
   }
 
   async reopen(id: string, userId: string, reason: string): Promise<Invoice> {
     if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) throw new ValidationError('Укажите причину отзыва (до 1000 символов).');
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
+    await freshInvoiceActor(tx, userId, true)
     await lockFinancialWriter(tx)
       const invoice = await lockInvoice(tx, id);
       if (invoice.status !== 'approved') throw new ConflictError('Счёт не одобрен.');
@@ -357,11 +375,11 @@ export class InvoiceRepository {
     });
   }
 
-  async addItem(invoiceId: string, item: InvoiceItemCreateInput, scope?: InvoiceScope): Promise<InvoiceItem> {
+  async addItem(invoiceId: string, item: InvoiceItemCreateInput, scope?: InvoiceScope, actorId?: string): Promise<InvoiceItem> {
     return editInvoice(invoiceId, scope, async tx => {
       await tx.invoice.update({ where: { id: invoiceId }, data: { status: 'received', updatedAt: new Date() } });
       return tx.invoiceItem.create({ data: { name: item.name, quantity: item.quantity, price: item.price, id: randomUUID(), invoiceId } });
-    });
+    }, actorId);
   }
 
   async findItems(invoiceId: string): Promise<(InvoiceItem & { BOMItem?: BOMItem | null })[]> {
@@ -375,18 +393,19 @@ export class InvoiceRepository {
     id: string,
     data: Partial<Omit<InvoiceItemCreateInput, 'name'>> & { name?: string },
     scope?: InvoiceScope,
+    actorId?: string,
   ): Promise<InvoiceItem> {
     return editItem(id, scope, async (tx, item) => {
       await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
       return tx.invoiceItem.update({ where: { id }, data: { name: data.name, quantity: data.quantity, price: data.price, isMatch: false } });
-    });
+    }, actorId);
   }
 
-  async removeItem(id: string, scope?: InvoiceScope): Promise<InvoiceItem> {
+  async removeItem(id: string, scope?: InvoiceScope, actorId?: string): Promise<InvoiceItem> {
     return editItem(id, scope, async (tx, item) => {
       await tx.invoice.update({ where: { id: item.invoiceId }, data: { status: 'received', updatedAt: new Date() } });
       return tx.invoiceItem.delete({ where: { id } });
-    });
+    }, actorId);
   }
 }
 

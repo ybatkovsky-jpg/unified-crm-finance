@@ -61,7 +61,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
         (body.dueDate && Number.isNaN(new Date(body.dueDate).getTime()))) {
       return NextResponse.json({ error: 'Validation failed', message: 'Разрешено изменять только реквизиты черновика.' }, { status: 400 })
     }
-    const updated = await invoices.update(id, { number: body.number, invoiceNumber: body.invoiceNumber, supplierId: body.supplierId, dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null, notes: body.notes }, scope)
+    const updated = await invoices.update(id, { number: body.number, invoiceNumber: body.invoiceNumber, supplierId: body.supplierId, dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null, notes: body.notes }, scope, session.id)
     return NextResponse.json({ data: updated })
   } catch (error) {
     return mapErrorToResponse(error, 'update invoice')
@@ -79,7 +79,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const deleted = await invoices.delete(id, scope)
+    const deleted = await invoices.delete(id, scope, session.id)
     return NextResponse.json({ data: deleted, message: 'Invoice deleted' })
   } catch (error) {
     if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Документ связан с другими финансовыми записями и не может быть удалён.' }, { status: 409 })

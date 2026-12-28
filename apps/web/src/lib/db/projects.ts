@@ -15,7 +15,8 @@ import type {
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { nextProjectNumber } from './sequence';
-import { ConflictError, NotFoundError } from './errors';
+import { ConflictError, NotFoundError, PostingForbidden } from './errors';
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
 import {lockFinancialClosure,lockFinancialWriter} from './financial-lock-order';
 import { lockStageProject } from './project-stage-lifecycle';
@@ -229,15 +230,20 @@ export class ProjectRepository {
    * Атомарно отвязывает сделку (deal.projectId = null), чтобы по ней
    * можно было создать новый проект.
    */
-  async softDelete(id: string): Promise<Project> {
+  async softDelete(id: string, actorId?: string): Promise<Project> {
     // Verify project exists and not already deleted
     const existing = await this.findUnique(id);
     if (!existing) {
       throw new Error(`Project with id ${id} not found`);
     }
 
-    return prisma.$transaction(async (tx) => {
-      await lockFinancialWriter(tx);
+  return prisma.$transaction(async (tx) => {
+  // REL-03-FINAL-HARDENING (SEC102): fresh U0/U1 admin re-check for project deletion.
+  if (actorId !== undefined) {
+  const fresh = await lockFreshActorForUpdate(tx as unknown as Prisma.TransactionClient, actorId);
+  if (!fresh || !fresh.roleCodes.includes('admin')) throw new PostingForbidden('Недостаточно полномочий.');
+  }
+  await lockFinancialWriter(tx);
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Project" WHERE "id" = ${id} AND "deletedAt" IS NULL FOR UPDATE
       `;

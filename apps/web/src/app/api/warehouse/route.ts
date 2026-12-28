@@ -53,7 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       unit: body.unit,
       location: body.location,
     }
-    const created = await warehouse.create(createData)
+    const created = await warehouse.create(createData, undefined, session.id)
     return NextResponse.json({ data: created }, { status: 201 })
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode

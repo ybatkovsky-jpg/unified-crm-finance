@@ -33,7 +33,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       name: body.name,
       quantity: body.quantity,
       price: body.price,
-    }, scope)
+    }, scope, session.id)
     return NextResponse.json({ data: updated })
   } catch (error) {
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
@@ -61,7 +61,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
     if (!id) {
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
-    const deleted = await invoices.removeItem(id, scope)
+    const deleted = await invoices.removeItem(id, scope, session.id)
     return NextResponse.json({ data: deleted, message: 'Item removed' })
   } catch (error) {
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})

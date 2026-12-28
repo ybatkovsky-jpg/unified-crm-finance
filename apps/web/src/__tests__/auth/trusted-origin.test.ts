@@ -59,6 +59,19 @@ describe('trusted origin (REL-03-FIX-03)', () => {
     expect(stateChangingOriginDenied(req(ORIGIN + '/api/deals', { method: 'POST' }))).toBeNull()
   })
 
+  it('R3-FINAL-01: cookie-authenticated mutation without Origin/Sec-Fetch-Site requires a trusted Referer', () => {
+    vi.stubEnv('APP_URL', ORIGIN)
+    const cookie = { cookie: 'pro_session=valid' }
+    expect(stateChangingOriginDenied(req(ORIGIN + '/api/tasks', { method: 'POST', headers: cookie }))).toBe('untrusted-referer')
+    expect(stateChangingOriginDenied(req(ORIGIN + '/api/tasks', { method: 'POST', headers: { ...cookie, referer: ORIGIN + '/tasks' } }))).toBeNull()
+    expect(stateChangingOriginDenied(req(ORIGIN + '/api/tasks', { method: 'POST', headers: { ...cookie, referer: 'https://evil.example/tasks' } }))).toBe('untrusted-referer')
+    // No session cookie: non-browser server integration without Origin/Site still allowed.
+    expect(stateChangingOriginDenied(req(ORIGIN + '/api/tasks', { method: 'POST', headers: { cookie: 'other=1' } }))).toBeNull()
+    // Without APP_URL even a Referer cannot be verified.
+    vi.stubEnv('APP_URL', undefined as unknown as string)
+    expect(stateChangingOriginDenied(req(ORIGIN + '/api/tasks', { method: 'POST', headers: { ...cookie, referer: ORIGIN + '/tasks' } }))).toBe('untrusted-referer')
+  })
+
   it('rejects cross-site/same-site fetch metadata and allows same-origin/none', () => {
     vi.stubEnv('APP_URL', ORIGIN)
     expect(stateChangingOriginDenied(req(ORIGIN + '/api/deals', { method: 'POST', headers: { 'sec-fetch-site': 'cross-site' } }))).toBe('untrusted-site')
@@ -90,6 +103,15 @@ describe('trusted origin (REL-03-FIX-03)', () => {
       const get = new NextRequest(ORIGIN + '/api/tasks', { headers: { cookie: 'pro_session=valid' } })
       expect((await proxy(get)).status).toBe(200)
     })
+
+    it('R3-FINAL-01: enforces Referer for cookie mutations without Origin/Sec-Fetch-Site, including logout', async () => {
+      const noHeaders = new NextRequest(ORIGIN + '/api/auth/logout', { method: 'POST', headers: { cookie: 'pro_session=valid' } })
+      expect((await proxy(noHeaders)).status).toBe(403)
+      const foreignRef = new NextRequest(ORIGIN + '/api/auth/logout', { method: 'POST', headers: { cookie: 'pro_session=valid', referer: 'https://evil.example/' } })
+      expect((await proxy(foreignRef)).status).toBe(403)
+      const trustedRef = new NextRequest(ORIGIN + '/api/auth/logout', { method: 'POST', headers: { cookie: 'pro_session=valid', referer: ORIGIN + '/deals' } })
+      expect((await proxy(trustedRef)).status).toBe(200)
+    })
   })
 
   it('allows lazy GET writes only for ordinary same-origin / non-browser reads', () => {
@@ -102,6 +124,12 @@ describe('trusted origin (REL-03-FIX-03)', () => {
     expect(mayRunLazyReadWrites(req(ORIGIN + '/api/tasks', { headers: { origin: 'https://evil.example' } }))).toBe(false)
     vi.stubEnv('APP_URL', undefined as unknown as string)
     expect(mayRunLazyReadWrites(req(ORIGIN + '/api/tasks', { headers: { 'sec-fetch-site': 'same-origin' } }))).toBe(false)
+  })
+
+  it('R3-FINAL-02: HEAD never triggers lazy writes (GET only)', () => {
+    vi.stubEnv('APP_URL', ORIGIN)
+    expect(mayRunLazyReadWrites(req(ORIGIN + '/api/tasks', { method: 'HEAD' }))).toBe(false)
+    expect(mayRunLazyReadWrites(req(ORIGIN + '/api/tasks', { method: 'GET' }))).toBe(true)
   })
 })
 

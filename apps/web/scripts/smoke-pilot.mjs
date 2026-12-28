@@ -17,10 +17,12 @@ const crmAddress = 'crm@pilot.test'
 const partnerAddress = 'partner@pilot.test'
 async function login(email, password) {
  const response = await fetch(new URL('/api/auth/login', base), {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
+  method: 'POST', headers: { 'content-type': 'application/json', origin: base.origin }, body: JSON.stringify({ email, password }),
  })
  assert.equal(response.status, 200)
- return { cookie: response.headers.getSetCookie().map(raw => raw.split(';')[0]).join('; ') }
+ // REL-03-FINAL-HARDENING: Origin is part of auth headers so cookie-authenticated
+ // mutations carry a trusted origin (APP_URL of the smoke server).
+ return { cookie: response.headers.getSetCookie().map(raw => raw.split(';')[0]).join('; '), origin: base.origin }
 }
 const auth = await login(adminEmail, adminPassword)
 const stamp=String(Date.now())

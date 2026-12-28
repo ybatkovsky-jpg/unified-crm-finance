@@ -16,7 +16,9 @@ import {canIssueProductionMaterials} from './production-material-policy';
 import { prisma } from './prisma';
 import type { WarehouseItem, WarehouseTransaction, Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
-import { ConflictError, NotFoundError, ValidationError } from './errors';
+import { ConflictError, NotFoundError, ValidationError, PostingForbidden } from './errors';
+import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
+import { hasSection } from '@/lib/auth/roles';
 import { lockBom, lockBomRows } from './bom-guard';
 import { postInventoryIssue, postInventoryReceipt, preclaimInventoryMovement } from './inventory-valuation';
 import { postWorkshopWipIssue } from './workshop-wip';
@@ -154,7 +156,7 @@ export type WarehouseItemWithTransactions = WarehouseItem & {
 export class WarehouseRepository {
   // ─── Items ─────────────────────────────────────────────
 
-  async create(data: WarehouseItemCreateInput, tx: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient): Promise<WarehouseItem> {
+  async create(data: WarehouseItemCreateInput, tx: Prisma.TransactionClient = prisma as unknown as Prisma.TransactionClient, actorId?: string): Promise<WarehouseItem> {
     const quantity = microsToQuantity(quantityMicros(data.quantity ?? 0, 'quantity', true));
     const reservedQty = data.reservedQty ?? 0;
     if (typeof reservedQty !== 'number' || !Number.isFinite(reservedQty) || reservedQty !== 0) {
@@ -163,8 +165,16 @@ export class WarehouseRepository {
     if (typeof (data.minQuantity ?? 0) !== 'number' || !Number.isFinite(data.minQuantity ?? 0) || (data.minQuantity ?? 0) < 0) {
       throw new ValidationError('Некорректный минимальный остаток.');
     }
-    const run = async (client: Prisma.TransactionClient) => {
-      if (quantity > 0) await lockFinancialWriter(client);
+  const run = async (client: Prisma.TransactionClient) => {
+  // REL-03-FINAL-HARDENING (SEC102): fresh U0/U1 re-check when called from an API route.
+  if (actorId !== undefined) {
+  const fresh = await lockFreshActorForUpdate(client, actorId);
+  if (!fresh || !hasSection(fresh.roleCodes, 'procurement') ||
+    !fresh.roleCodes.some(role => ['admin', 'director', 'supply', 'storekeeper', 'technologist'].includes(role))) {
+    throw new PostingForbidden('Недостаточно полномочий.');
+  }
+  }
+  if (quantity > 0) await lockFinancialWriter(client);
       await assertUniqueArticle(client, data.article);
       const created = await client.warehouseItem.create({
         data: {

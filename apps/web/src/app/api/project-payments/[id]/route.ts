@@ -38,7 +38,7 @@ export async function PATCH(
       plannedAmount: typeof body.plannedAmount === 'number' ? body.plannedAmount : undefined,
       dueDate: body.dueDate,
       notes: body.notes,
-    });
+    }, session.id);
 
     return NextResponse.json({ data: updated });
   } catch (error) {
@@ -65,8 +65,8 @@ export async function DELETE(
     if(!canRecordFinance(session))return NextResponse.json({error:'Forbidden'},{status:403});
     const denied = await requireProjectPaymentAccess(session, { paymentId: id });
     if (denied) return denied;
-    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) await projectPayments.delete(id, _request.cookies.get(SESSION_COOKIE)?.value);
-    else await projectPayments.delete(id);
+    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) await projectPayments.delete(id, _request.cookies.get(SESSION_COOKIE)?.value, session.id);
+    else await projectPayments.delete(id, undefined, session.id);
     return NextResponse.json({ data: { id } });
   } catch (error) {
     return mapErrorToResponse(error, 'delete payment stage');

@@ -243,7 +243,7 @@ export async function DELETE(
       )
     }
 
-    const deletedProject = await projects.softDelete(id)
+  const deletedProject = await projects.softDelete(id, session.id)
 
     return NextResponse.json({ data: deletedProject })
   } catch (error) {
