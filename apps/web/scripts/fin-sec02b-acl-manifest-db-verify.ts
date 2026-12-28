@@ -1,6 +1,6 @@
 /** Full effective privilege manifest for C6-SEC-02A/B.1 (A-R01..A-R04). */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { PrismaClient } from '@prisma/client'
 
 const database = new URL(process.env.DATABASE_URL ?? '')
@@ -90,6 +90,13 @@ async function collect() {
 async function main() {
   const manifest = await collect()
   const serialized = JSON.stringify(manifest, null, 2) + '\n'
+  if (process.env.WRITE_ACL_MANIFEST === '1') {
+    // Only for a clean canonical cluster: refresh the reviewed fixture after an intentional
+    // privilege change, then rerun this verifier without the flag for an exact comparison.
+    writeFileSync(fixture, serialized, 'utf8')
+    console.log(`ACL_MANIFEST_WRITTEN: ${manifest.roles.length} roles, ${manifest.tables.length} table grants, ${manifest.columns.length} column grants, ${manifest.functions.length} function ACLs`)
+    return
+  }
   const expected = readFileSync(fixture, 'utf8')
   assert.equal(serialized, expected, 'effective privilege manifest must match the reviewed allowlist exactly')
   console.log(`B1_ACL_COMPLETE_PASS: exact reviewed manifest (${manifest.roles.length} roles, ${manifest.tables.length} table grants, ${manifest.columns.length} column grants, ${manifest.sequences.length} sequence grants, ${manifest.functions.length} effective function ACLs, ${manifest.defaults.length} default ACL rows, ${manifest.securityDefiner.length} SECURITY DEFINER functions)`)

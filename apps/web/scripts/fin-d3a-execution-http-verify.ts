@@ -1,6 +1,10 @@
 /**
  * FIN-D.3A actual HTTP verification: real broker (signed claim-execution grants),
  * real Next production server, cookies/session/RBAC, replay and failure paths.
+ *
+ * FIN-D.3A-REMEDIATION-02 (D3A-R04): the Next server connects as a login role that is a
+ * member of the restricted crm_finance_runtime role; broker and issuer keep their own
+ * restricted login roles. Login remains delegated to the trusted broker.
  * Requires an isolated DB and an existing .next production build.
  */
 import assert from 'node:assert/strict'
@@ -114,6 +118,19 @@ async function main() {
   await root.$executeRawUnsafe(`INSERT INTO crm_finance_guard.auth_keyver (version, material, status, valid_from, valid_until)
     VALUES ('${keyVersion}', decode('${keyMaterial.toString('hex')}','hex'), 'ACTIVE', to_timestamp(${nowSec - 60}), to_timestamp(${nowSec + 3600}))`)
 
+  // Restricted runtime cannot sign in or resolve sessions before the receipt cutover grants
+  // the identity-guard EXECUTE privileges; the production cutover state is reproduced here.
+  const cutover = await root.$queryRaw<Array<{ active: boolean }>>`
+    SELECT EXISTS (SELECT 1 FROM crm_finance_guard.receipt_cutover) AS active`
+  if (!cutover[0].active) await root.$executeRawUnsafe('SELECT crm_finance_guard.activate_receipt_cutover()')
+
+  const runtimeRole = await loginRole('crm_finance_runtime')
+  const runtimeIdentity = await runtimeRole.client.$queryRawUnsafe<Array<{ u: string; s: boolean }>>(
+    'SELECT current_user AS u, (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) AS s')
+  assert.equal(runtimeIdentity[0]?.s, false, 'HTTP app role must be NOSUPERUSER')
+  assert(runtimeIdentity[0]?.u.startsWith('crm_d3a_http_'), 'HTTP app role must be the runtime login')
+  marker('D3A_HTTP_RUNTIME_ROLE', `app=${runtimeIdentity[0]?.u}, group=crm_finance_runtime`)
+
   const issuerRole = await loginRole('crm_trusted_session_issuer')
   const brokerRole = await loginRole('crm_finance_auth_broker')
   const brokerEnv: NodeJS.ProcessEnv = {
@@ -137,7 +154,7 @@ async function main() {
 
   const port = await freePort()
   const nextEnv: NodeJS.ProcessEnv = {
-    NODE_ENV: 'production', DATABASE_URL: database.toString(), AUTH_SECRET: randomBytes(32).toString('hex'),
+    NODE_ENV: 'production', DATABASE_URL: runtimeRole.url, AUTH_SECRET: randomBytes(32).toString('hex'),
     SESSION_COOKIE_SECURE: 'false', AUTH_TRUSTED_PUBLIC_KEY: publicPem, AUTH_BROKER_URL: brokerUrl,
     AUTH_ISSUER: issuer, AUTH_AUDIENCE: audience, NEXT_TELEMETRY_DISABLED: '1',
   }
@@ -276,5 +293,8 @@ main().catch(error => {
   await stop(nextServer).catch(() => undefined)
   await stop(broker).catch(() => undefined)
   for (const client of clients) await client.$disconnect().catch(() => undefined)
+  for (const role of roles) {
+    await root.$executeRawUnsafe(`DROP ROLE IF EXISTS "${role}"`).catch(() => undefined)
+  }
   await root.$disconnect()
 })

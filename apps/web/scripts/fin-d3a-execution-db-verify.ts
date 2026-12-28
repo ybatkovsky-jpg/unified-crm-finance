@@ -460,16 +460,21 @@ async function main() {
   }
 
   // ---------- D3A-T11: runtime role cannot create authority or direct financial rows ----------
+  // FIN-D.3A-REMEDIATION-02: runtime now legitimately has the minimal claim-execute DML
+  // privileges, so direct writes are stopped by the domain guards / PK-FK checks instead of
+  // by a blanket table permission. Authority DML stays completely forbidden.
   {
+    const fxT11 = await makeFixture(db, env)
     const attemptRuntime = async (sql: string, pattern: RegExp) => expectReject(
       db.$transaction(async tx => { await tx.$executeRawUnsafe('SET LOCAL ROLE crm_finance_runtime'); await tx.$executeRawUnsafe(sql) }),
       pattern,
     )
-    await attemptRuntime(`INSERT INTO "ClaimFinancialEffect" (id,"claimId","claimLineId","settlementId","settlementLineId",kind,"amountKopecks","commandKey","businessDate","periodKey","revenueRecognitionId") VALUES ('x','x','x','x','x','REVENUE_CORRECTION',1,'x',current_date,'2026-12','x')`, /permission denied/i)
+    await attemptRuntime(`INSERT INTO "ClaimFinancialEffect" (id,"claimId","claimLineId","settlementId","settlementLineId",kind,"amountKopecks","commandKey","businessDate","periodKey","revenueRecognitionId") VALUES ('x','x','x','x','x','REVENUE_CORRECTION',1,'x',current_date,'2026-12','x')`, /permission denied|CLAIM_EFFECT_SCOPE_INVALID|CLAIM_FINANCIAL_EXECUTION/i)
     await attemptRuntime(`INSERT INTO crm_finance_guard.claim_settlement_authority (id) VALUES (gen_random_uuid())`, /permission denied/i)
-    await attemptRuntime(`UPDATE "ClaimSettlement" SET status='EXECUTED' WHERE id='x'`, /permission denied/i)
+    await attemptRuntime(`UPDATE "ClaimSettlement" SET status='EXECUTED', version=3, "executedBy"='${env.userIds.accountant}', "executedAt"=now(), "executionCommandKey"='x', "updatedAt"=now() WHERE id='${fxT11.settlementId}'`, /CLAIM_SETTLEMENT_|CLAIM_EXECUTION_/)
     await attemptRuntime(`SELECT crm_finance_guard.authorize_claim_settlement_execution('x','y','{}')`, /GRANT_INVALID/)
     await attemptRuntime(`SELECT crm_finance_guard.register_claim_execution_grant('x','y')`, /permission denied/i)
+    assert.equal((await db.claimSettlement.findUniqueOrThrow({ where: { id: fxT11.settlementId } })).status, 'APPROVED')
     marker('D3A_T11')
   }
 

@@ -167,6 +167,14 @@
     {
       "role": "crm_finance_runtime",
       "schema": "public",
+      "object": "AuditLog",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
       "object": "BankStatement",
       "owner": "postgres",
       "kind": "r",
@@ -184,6 +192,62 @@
       "role": "crm_finance_runtime",
       "schema": "public",
       "object": "Category",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimCase",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimEvent",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimFinancialEffect",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "INSERT,SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimLine",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlementFence",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlementLine",
       "owner": "postgres",
       "kind": "r",
       "privileges": "SELECT"
@@ -258,7 +322,7 @@
       "object": "FinanceOutbox",
       "owner": "postgres",
       "kind": "r",
-      "privileges": "SELECT"
+      "privileges": "INSERT,SELECT"
     },
     {
       "role": "crm_finance_runtime",
@@ -280,6 +344,14 @@
       "role": "crm_finance_runtime",
       "schema": "public",
       "object": "Project",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ProjectMember",
       "owner": "postgres",
       "kind": "r",
       "privileges": "SELECT"
@@ -888,6 +960,97 @@
     {
       "role": "crm_finance_runtime",
       "schema": "public",
+      "object": "ClaimCase",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimCase",
+      "column": "settlementStatus",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimCase",
+      "column": "version",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimCase",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimLine",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimLine",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "status",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "version",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "updatedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "executedBy",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "executedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "executionCommandKey",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "ClaimSettlementFence",
+      "column": "epoch",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
       "object": "ContractObligation",
       "column": "updatedAt",
       "privileges": "UPDATE"
@@ -939,6 +1102,13 @@
       "schema": "public",
       "object": "FinancialCommand",
       "column": "completedAt",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "Project",
+      "column": "id",
       "privileges": "UPDATE"
     },
     {
@@ -1017,6 +1187,13 @@
       "object": "ProjectPayment",
       "column": "updatedAt",
       "privileges": "INSERT,UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "RevenueRecognition",
+      "column": "id",
+      "privileges": "UPDATE"
     },
     {
       "role": "crm_finance_runtime",
@@ -1743,6 +1920,28 @@
       "execute_acl": "crm_payment_receipt_guard:EXECUTE",
       "public_execute": false,
       "effective_crm_execute": "crm_payment_receipt_guard"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "claim_settlement_authority_for",
+      "args": "p_settlement_id text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": "crm_finance_runtime"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "claim_settlement_authority_for_command",
+      "args": "p_command_key text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": "crm_finance_runtime"
     },
     {
       "owner": "crm_payment_receipt_guard",
@@ -2565,9 +2764,9 @@
       "args": "p_settlement_id text",
       "secdef": false,
       "config": "search_path=pg_catalog, public, pg_temp",
-      "execute_acl": "postgres:EXECUTE",
+      "execute_acl": "postgres:EXECUTE,crm_finance_runtime:EXECUTE",
       "public_execute": false,
-      "effective_crm_execute": ""
+      "effective_crm_execute": "crm_finance_runtime"
     },
     {
       "owner": "postgres",
@@ -2598,9 +2797,9 @@
       "args": "p_settlement_id text",
       "secdef": false,
       "config": "search_path=pg_catalog, public, pg_temp",
-      "execute_acl": "postgres:EXECUTE",
+      "execute_acl": "postgres:EXECUTE,crm_finance_runtime:EXECUTE",
       "public_execute": false,
-      "effective_crm_execute": ""
+      "effective_crm_execute": "crm_finance_runtime"
     },
     {
       "owner": "postgres",
@@ -2697,9 +2896,9 @@
       "args": "p_claim_id text, p_claim_version integer, p_lines jsonb",
       "secdef": false,
       "config": "search_path=pg_catalog, public, pg_temp",
-      "execute_acl": "postgres:EXECUTE",
+      "execute_acl": "postgres:EXECUTE,crm_finance_runtime:EXECUTE",
       "public_execute": false,
-      "effective_crm_execute": ""
+      "effective_crm_execute": "crm_finance_runtime"
     },
     {
       "owner": "postgres",
@@ -4151,6 +4350,20 @@
       "name": "check_refund_commit",
       "args": "",
       "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "claim_settlement_authority_for",
+      "args": "p_settlement_id text",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "claim_settlement_authority_for_command",
+      "args": "p_command_key text",
+      "config": "search_path=pg_catalog, pg_temp"
     },
     {
       "owner": "crm_payment_receipt_guard",

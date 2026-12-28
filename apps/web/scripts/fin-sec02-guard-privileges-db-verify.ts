@@ -114,8 +114,11 @@ const expectedAuthColumns: Record<string, string[]> = {
     'UserRole.userId:SELECT',
   ],
 }
-// FIN-D.3A adds the signed-grant claim-execution RPC; it is independent of the receipt cutover.
-const claimExecutionRpcNames = ['authorize_claim_settlement_execution']
+// FIN-D.3A adds the signed-grant claim-execution RPC; FIN-D.3A-REMEDIATION-02 adds two
+// narrow SECURITY DEFINER authority readers (limited guard owner, runtime-only EXECUTE).
+// They are independent of the receipt cutover.
+const claimExecutionRpcNames = ['authorize_claim_settlement_execution',
+  'claim_settlement_authority_for', 'claim_settlement_authority_for_command']
 const runtimeRpcNames = [...claimExecutionRpcNames, 'delete_empty_stage', 'post_bank_receipt', 'post_client_refund', 'post_manual_receipt']
 
 function sorted(values: string[]) { return [...values].sort() }
