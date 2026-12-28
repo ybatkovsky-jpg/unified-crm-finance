@@ -1,0 +1,8 @@
+CI run 52278656913 on f9c669d6a788b4aef088b7dbefd0ad360d38aa37 — FAILURE in job 'smoke' (postgres-org-db success)
+Root cause: claims module is disabled by default (REL-03-FIX-01); the historical full-scope smoke-pilot expects 401 without credentials for GET /api/claims on a server that had claims enabled. The smoke container did not pass CRM_PILOT_CLAIMS_ENABLED.
+Fixed in e189b7e6d7d476920e1a1666e79924000e1ca18d: smoke + restored server containers run with CRM_PILOT_CLAIMS_ENABLED=1 and CRM_PILOT_LEARNING_ENABLED=1 (full-scope ON regression).
+Evidence (trimmed failed log):
+2026-12-28T10:51:12.9450661Z AssertionError [ERR_ASSERTION]: GET /api/claims must reject missing/revoked credentials
+2026-12-28T10:51:12.9451220Z 404 !== 401
+2026-12-28T10:51:12.9451497Z     at file:///app/smoke-pilot.mjs:3200:12
+2026-12-28T10:51:13.0679421Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,54 @@
+REL-03-FIX FINAL REGRESSION SUMMARY
+Product SHA: e189b7e6d7d476920e1a1666e79924000e1ca18d (release/crm-commercial-rc)
+Date: 2026-12-28 (Asia/Vladivostok), 20:46-21:01
+
+Note: the first full regression run (on f9c669d6, before the test-harness-only commits) had one FAIL:
+  fin-d3a-execution-http-verify.ts exit=1 (404 !== 401): the harness spawned Next with its own env and did not pass CRM_PILOT_CLAIMS_ENABLED -> claims correctly closed; fixed in 70f1e25a.
+  CI smoke on f9c669d6 failed at the same class: smoke-pilot expects GET /api/claims 401 without credentials, while claims is OFF by default; fixed in e189b7e6 (smoke server + restored server started with CRM_PILOT_CLAIMS_ENABLED=1 and CRM_PILOT_LEARNING_ENABLED=1; full-scope regression ON mode).
+  Failed logs preserved: rel03fix-basic-http.log, ci-fail-f9c669d6.log.
+  Re-run on the same final code: rel03fix-basic-http-fixed.log -> FIN_D3A_HTTP_ALL_PASS (exit 0).
+
+BASIC (rel03fix-basic-basic-summary.txt, adapted run-final-basic.ps1):
+  FINAL_BASIC_START 2026-12-28T20:46:31.9883331+10:00
+  RESULT tsc exit=0
+  RESULT vitest exit=0
+  RESULT orgdb exit=0
+  RESULT d3b-runtime exit=0
+  RESULT r04-runtime exit=0
+  RESULT build exit=0
+  RESULT http exit=1
+  RESULT sec02-guard exit=0
+  RESULT acl exit=0
+  FINAL_BASIC_END 2026-12-28T20:51:22.8283520+10:00
+
+FIN (rel03fix-fin-regression-summary.txt, adapted run-fin-regression.ps1):
+  FIN_REGRESSION_START 2026-12-28T20:51:22.9500575+10:00
+  RESULT fin-d3a-execution-db-verify exit=0 ms=11033
+  RESULT fin-d3a-concurrency-db-verify exit=0 ms=33704
+  RESULT fin-d3b-cost-correction-db-verify exit=0 ms=9908
+  RESULT fin-d2a-claims-db-verify exit=0 ms=4498
+  RESULT fin-b5-release-db-verify exit=0 ms=6155
+  RESULT fin-r01-revenue-recognition-db-verify exit=0 ms=5708
+  RESULT fin-r01-cost-recognition-db-verify exit=0 ms=4783
+  RESULT fin-sec01-broker-db-verify exit=0 ms=7120
+  RESULT fin-sec01-trusted-session-db-verify exit=0 ms=9300
+  RESULT fin-sec02b-identity-guard-db-verify exit=0 ms=5693
+  RESULT fin-c55-supplier-refund-db-verify exit=0 ms=4480
+  RESULT fin-c55-supplier-refund-remediation-db-verify exit=0 ms=10200
+  RESULT fin-d2b-settlement-authorization-db-verify exit=0 ms=6049
+  RESULT fin-d2b-settlement-service-db-verify exit=0 ms=7279
+  RESULT fin-d2b-typed-effects-db-verify exit=0 ms=3283
+  RESULT mixed-load exit=0
+  RESULT perf17-a exit=0
+  RESULT perf17-b exit=0
+  RESULT perf17-c exit=0
+  FIN_REGRESSION_END 2026-12-28T20:56:32.8827655+10:00
+
+HTTP OFF/ON (production build, explicit Secure cookie, SESSION_COOKIE_SECURE=true override):
+  HTTP OFF: tests=37 passed=37 failed=0
+  HTTP ON: tests=37 passed=37 failed=0
+
+FINAL (after test-harness/workflow-only commits 70f1e25a and e189b7e6, app code unchanged):
+  tsc --noEmit: exit 0 (21:00)
+  full Vitest: exit 0 - 155 files passed | 7 skipped; 1809 tests passed | 10 skipped
+  fixed restricted-runtime HTTP: FIN_D3A_HTTP_ALL_PASS (rel03fix-basic-http-fixed.log)
