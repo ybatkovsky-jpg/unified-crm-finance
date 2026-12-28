@@ -280,3 +280,113 @@ jobs:
           name: crm-legacy-upgrade-evidence
           path: ${{ runner.temp }}/upgrade-evidence
           retention-days: 7
+
+  # REL-02C: release gate for the PostgreSQL-gated Org/LMS DB tests. These tests
+  # were previously skipped in the default unit run; this job gives them a fresh
+  # PostgreSQL 16 database, applies every migration from zero and requires that
+  # none of the 14 tests is skipped or failed.
+  postgres-org-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: crm_org_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_org_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Fresh migrations from zero and verify applied count
+        working-directory: apps/web
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_org_test
+        run: |
+          set -euo pipefail
+          expected=$(find prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+          echo "migration directories in repository: $expected"
+          npx prisma generate
+          npx prisma migrate deploy | tee "$RUNNER_TEMP/migrate-deploy.log"
+          node - "$expected" <<'NODE'
+          const { PrismaClient } = require('@prisma/client')
+          const prisma = new PrismaClient()
+          ;(async () => {
+            const rows = await prisma.$queryRaw`
+              SELECT count(*)::int AS applied
+              FROM "_prisma_migrations"
+              WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`
+            const applied = rows[0].applied
+            const expected = Number(process.argv[2])
+            console.log(`applied migrations: ${applied}; expected: ${expected}`)
+            await prisma.$disconnect()
+            if (applied !== expected) {
+              console.error('migration count mismatch after fresh deploy')
+              process.exit(1)
+            }
+          })().catch(async error => {
+            console.error(error)
+            try { await prisma.$disconnect() } catch {}
+            process.exit(1)
+          })
+          NODE
+
+      - name: Run all Org/LMS PostgreSQL DB tests (no skipped allowed)
+        working-directory: apps/web
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_org_test
+          ORG_CONTROL_TEST_DB: '1'
+        run: |
+          set -euo pipefail
+          npx vitest run \
+            --reporter=verbose \
+            --reporter=json \
+            --outputFile="$RUNNER_TEMP/org-lms-db-tests.json" \
+            src/__tests__/org-control-db.test.ts \
+            src/__tests__/org-graph-runtime-db.test.ts \
+            src/__tests__/org-processes-db.test.ts \
+            src/__tests__/org-projects.test.ts \
+            src/__tests__/org-tree-db.test.ts \
+            src/__tests__/org-week-learning-db.test.ts \
+            src/__tests__/org-week-plans-db.test.ts \
+            src/__tests__/org-week-recurring-db.test.ts \
+            src/__tests__/learning/function-db.test.ts
+          node - "$RUNNER_TEMP/org-lms-db-tests.json" <<'NODE'
+          const fs = require('fs')
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+          const files = report.testResults || []
+          const assertions = files.flatMap(file => file.assertionResults || [])
+          const passed = assertions.filter(a => a.status === 'passed').length
+          const failed = assertions.filter(a => a.status === 'failed').length
+          const skipped = assertions.filter(a => a.status === 'skipped' || a.status === 'pending' || a.status === 'todo').length
+          console.log(`org/lms db tests: files=${files.length} total=${assertions.length} passed=${passed} failed=${failed} skipped=${skipped}`)
+          if (files.length !== 9 || assertions.length !== 14 || passed !== 14 || failed !== 0 || skipped !== 0) {
+            console.error('expected 9 files / 14 passed / 0 failed / 0 skipped Org/LMS DB tests')
+            process.exit(1)
+          }
+          NODE
+
+      - name: Upload Org/LMS DB test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-org-lms-db-tests
+          path: ${{ runner.temp }}/org-lms-db-tests.json
+          retention-days: 7
