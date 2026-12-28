@@ -1,0 +1,81 @@
+D3A_T01_T16_PASS
+D3A_T02_T09_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: CLAIM_EXECUTION_COMMAND_CONFLICT`
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: CLAIM_EXECUTION_COMMAND_CONFLICT`
+D3A_T03_PASS
+D3A_T10_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: CLAIM_EXECUTION_EFFECT_UNSUPPORTED`
+D3A_T14_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: GRANT_INVALID`
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: GRANT_OPERATION_MISMATCH`
+D3A_T19_AUTH07_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: GRANT_SESSION_DENIED`
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: GRANT_ACTOR_DENIED`
+D3A_T05_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: CLAIM_EXECUTION_INDEPENDENCE_REQUIRED`
+D3A_FIX01_EXECUTOR_INDEPENDENCE_PASS
+prisma:error 
+Invalid `prisma.revenueRecognition.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2010-01", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+D3A_T06_PASS
+prisma:error 
+Invalid `prisma.claimFinancialEffect.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "D3A_TEST_INJECTED_FAILURE", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+D3A_T07_T17_T18_AUTH10_PASS
+prisma:error transaction failed to commit
+D3A_T08_PASS
+D3A_T15_PASS
+AUTH08_PASS
+prisma:error transaction failed to commit
+D3A_T20_PASS
+D3A_T11_PASS
+prisma:error transaction failed to commit
+RT01A_AUDIT_SUBSTITUTION_DENIED_PASS
+prisma:error transaction failed to commit
+RT01B_OUTBOX_SUBSTITUTION_DENIED_PASS
+prisma:error transaction failed to commit
+RT01C_AUDIT_PAYLOAD_MISMATCH_DENIED_PASS
+prisma:error transaction failed to commit
+RT01D_OUTBOX_PAYLOAD_MISMATCH_DENIED_PASS
+RT02_FULL_CLAIM_SETTLEMENT_ONLY_PASS
+RT04_FOREIGN_PROJECT_SCOPE_DENIED_PASS
+RT05_NAMESPACE_GUARDS_PASS
+FIN_D3A_EXECUTION_DB_ALL_PASS

@@ -1,10 +1,15 @@
 # FIN-D.3A — исполнительное ядро финансового урегулирования: evidence
 
-**Статус:** реализация представлена Вере на независимую приёмку (2026-12-28).
+**Статус:** по ревью Веры выполнена remediation-01; финальный кандидат представлен на повторную приёмку (2026-12-28).
 **Ветка:** `wip/fin-d3a-execution-core` (от `f726bd24522e09912c494b3f8cb21213094847ed`).
-**Product / runtime SHA:** `7a9ed91585b5c86753835a3ee8f638195e3eb738` (HEAD, pushed=origin); runtime/код = `4e90ff77e3dd5c09b483bf5597bbec41f4b42d1a`.
-**Commits:** `597b6f17` (миграции 141/142 + schema) → `35a126fd` (grant/service/API/ACL) → `4e90ff77` (verification scripts) → `7a9ed915` (test-only: проверка независимости исполнителя от согласующего, helper).
+**Product / runtime SHA:** `5a4268c9321523bbdf5732028039d742e64a90bd` (HEAD, pushed=origin); runtime/код remediation = `3d930969c2d9ad30f7c653d90dc3987160b2136a`; test-only = `5a4268c9`.
+**Commits:** `597b6f17` (миграции 141/142 + schema) → `35a126fd` (grant/service/API/ACL) → `4e90ff77` (verification scripts) → `7a9ed915` (test-only: проверка независимости исполнителя) → `3d930969` (remediation R01/R02: миграция 143 + service metadata) → `5a4268c9` (test-only: RT01–RT06 + D2B regression).
+**Remediation-01 (R01–R03, RT01–RT06):** см. [`FIN-D3A-REMEDIATION-01.md`](FIN-D3A-REMEDIATION-01.md); сырые логи — `fin-d3a-review/remediation-01/`.
 **Границы:** только изолированная среда; `main`, production, deploy, merge/rebase/stash не тронуты. FIN-D.3B — HOLD.
+
+> Проверки в таблицах ниже сняты на первоначальном кандидате `7a9ed915` и сохранены как история.
+> Актуальные проверки финального дерева `5a4268c9` (с миграцией 143) — в `FIN-D3A-REMEDIATION-01.md` §6
+> и `fin-d3a-review/remediation-01/`.
 
 ## 1. Что реализовано
 
@@ -87,6 +92,11 @@ CI запущен на точном SHA; независимая приёмка �
 - FIN-D.3A — **не production-ready** до независимой приёмки Веры и финальной консолидации.
 - В D.3A включён только пилот `REVENUE_CORRECTION`. `COST_CORRECTION`, `ADDITIONAL_COST`,
   `CLIENT_REFUND`, `SUPPLIER_REFUND`, `STOCK_RETURN`, `WIP_OUTFLOW` остаются fail-closed (D.3B).
+- **R02 containment:** D.3A исполняет только **полное урегулирование всех обязательств одной рекламации**
+  одним settlement. Partial/несколько settlement на одну рекламацию — fail-closed, HOLD до FIN-D.3B
+  (закреплено миграцией 143 и тестом `RT02_FULL_CLAIM_SETTLEMENT_ONLY_PASS`).
+- **R01/R03 remediation:** reconciliation требует ровно одно событие AuditLog и FinanceOutbox с полным
+  совпадением identity/payload (RT01A–D); D2B typed-effects регрессия актуализирована и прогнана (RT03).
 - FIN-D.2B: PRELIMINARY ACCEPTED; окончательный аудит SQL/исходников/логов входит в приёмку D.3A.
 - SEC102 (миграция claim-контура на restricted runtime), B2-OBS-01–03, C6-PERF-02 и общие
   security/performance/production gates — OPEN.

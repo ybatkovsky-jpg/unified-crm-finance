@@ -202,6 +202,25 @@ Payload связывает `sub` (actor), `sidHash` (session), `operationHash` (
 - Новые триггерные функции — с `SET search_path=pg_catalog,public,pg_temp`; ACL: revoke from PUBLIC/runtime
   как у соседних claim guard-функций.
 
+### 5.1 Ограничение R02: только полное урегулирование одной рекламации (FIN-D.3A)
+
+Пилот D.3A **исполняет все обязательства одной рекламации одним settlement**. Partial-режим
+(`PENDING`-исполнение), несколько settlement на одну рекламацию, исполнение по мере готовности
+отдельных строк — **вне объёма D.3A и HOLD до FIN-D.3B**.
+
+Закрепление (forward-миграция **143**, reconciliation hardening; 141/142 не изменены):
+- reconciliation требует `ClaimCase.settlementStatus='SETTLED'` и отсутствие `operationStatus='CLOSED'`;
+- ни одной `ClaimLine` в статусе, отличном от `EXECUTED`/`CANCELLED`;
+- containment: число неотменённых `ClaimLine` рекламации равно числу `ClaimSettlementLine` этого
+  settlement, и каждая неотменённая `ClaimLine` покрыта строкой именно этого settlement
+  (иначе `CLAIM_EXECUTION_OBLIGATIONS_INCOMPLETE`);
+- ровно один `ClaimFinancialEffect` на строку и один `RevenueRecognition(CORRECTION)` на эффект;
+- ровно один AuditLog (`claim_settlement_executed`) и ровно один FinanceOutbox
+  (`CLAIM_SETTLEMENT_EXECUTED`) с полным совпадением actor/project/commandKey/requestHash/
+  businessDate/expectedVersion/effectIds/revenueCorrectionIds; подмена старыми записями невозможна.
+- Тесты: `RT02_FULL_CLAIM_SETTLEMENT_ONLY_PASS` (второй settlement, поздняя ClaimLine, settlement после
+  исполнения — reject; полное исполнение — pass); `RT01A–D` (fake/corrupt AuditLog/Outbox — deny/rollback).
+
 ## 6. Сервис и API (FIN-D.3A)
 
 ### 6.1 `POST /api/claims/:id/settlements/:settlementId/execute`
@@ -283,8 +302,14 @@ Payload связывает `sub` (actor), `sidHash` (session), `operationHash` (
 | D3A-T20 | Нарушение commit-time reconciliation | COMMIT падает (deferred trigger), ноль изменений |
 | LOCK-01…07 | Execute vs reverseRevenue / void / cancel / delete project / отзыв роли-сессии / отзыв ключа / коллизия namespace | ≥3 повтора, управляемый порядок, timeout, нет 40P01/P2028, нет частичных эффектов |
 | AUTH-07…10 | Grant другой операции / повтор authority / истечение grant при ожидании / rollback после consume | reject/rollback; authority и consume исчезают при rollback |
+| RT01A–D | Подмена AuditLog/FinanceOutbox заранее созданной строкой; искажение payload триггером | execute/commit reject, полный rollback, ноль изменений |
+| RT02 | Второй settlement на рекламацию; поздняя ClaimLine; settlement после полного исполнения | reject; D3A — только полное урегулирование одной рекламации (R02) |
+| RT03 | Обновлённая FIN-D.2B typed-effects регрессия + authorization/service на 143 | все инварианты сохранены, все три PASS |
+| RT04 | Подписанный grant с чужим project scope через RPC | reject, ноль изменений, settlement APPROVED |
+| RT05 | Коллизии зарезервированного namespace на путях FinancialCommand | reject парсером/reverseRevenue/RPC |
+| RT06 | Фактическое ожидание на Project / ClaimSettlementFence `FOR UPDATE` | 3 повтора каждого, затем успешное EXECUTED, без deadlock/timeout |
 
-Дополнительно к матрице: fresh 0→142, filled upgrade 140→142, ACL manifest, `tsc --noEmit`, полный Vitest,
+Дополнительно к матрице: fresh 0→143, filled upgrade 140→143, ACL manifest, `tsc --noEmit`, полный Vitest,
 `next build`, GitHub Actions на точном SHA, регрессии FIN-D.2A, D.2B, Revenue/Cost R01, B5, SEC01, SEC02.
 
 ## 8. Вне объёма D.3A и следующие шаги

@@ -1,0 +1,105 @@
+������������ ��������.
+=== FOREIGN KEYS (tables in FIN-D.3A execution chain) ===
+       table_name       |                       conname                        |                                                         definition                                                         
+------------------------+------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------
+ "AuditLog"             | AuditLog_userId_fkey                                 | FOREIGN KEY ("userId") REFERENCES "User"(id) ON UPDATE CASCADE ON DELETE SET NULL
+ "Project"              | Project_contactId_fkey                               | FOREIGN KEY ("contactId") REFERENCES "Contact"(id) ON UPDATE CASCADE ON DELETE SET NULL
+ "Project"              | Project_dealId_fkey                                  | FOREIGN KEY ("dealId") REFERENCES "Deal"(id) ON UPDATE CASCADE ON DELETE SET NULL
+ "Project"              | Project_managerId_fkey                               | FOREIGN KEY ("managerId") REFERENCES "User"(id) ON UPDATE CASCADE ON DELETE SET NULL
+ "Project"              | Project_specFileId_fkey                              | FOREIGN KEY ("specFileId") REFERENCES "FileEntity"(id) ON UPDATE CASCADE ON DELETE SET NULL
+ "RevenueRecognition"   | RevenueRecognition_acceptanceActId_fkey              | FOREIGN KEY ("acceptanceActId") REFERENCES "AcceptanceAct"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "RevenueRecognition"   | RevenueRecognition_allocationId_fkey                 | FOREIGN KEY ("allocationId") REFERENCES "AcceptanceAllocation"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "RevenueRecognition"   | RevenueRecognition_claimSettlementLineId_fkey        | FOREIGN KEY ("claimSettlementLineId") REFERENCES "ClaimSettlementLine"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "RevenueRecognition"   | RevenueRecognition_commandKey_fkey                   | FOREIGN KEY ("commandKey") REFERENCES "FinancialCommand"("idempotencyKey") ON UPDATE RESTRICT ON DELETE RESTRICT
+ "RevenueRecognition"   | RevenueRecognition_correctionOfId_fkey               | FOREIGN KEY ("correctionOfId") REFERENCES "RevenueRecognition"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "RevenueRecognition"   | RevenueRecognition_projectId_fkey                    | FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "RevenueRecognition"   | RevenueRecognition_reversalOfId_fkey                 | FOREIGN KEY ("reversalOfId") REFERENCES "RevenueRecognition"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "FinancialCommand"     | FinancialCommand_actorId_fkey                        | FOREIGN KEY ("actorId") REFERENCES "User"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "FinancialCommand"     | FinancialCommand_projectId_fkey                      | FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_acceptanceActId_fkey                       | FOREIGN KEY ("acceptanceActId") REFERENCES "AcceptanceAct"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_approvedBy_fkey                            | FOREIGN KEY ("approvedBy") REFERENCES "User"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_closedBy_fkey                              | FOREIGN KEY ("closedBy") REFERENCES "User"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_contactId_fkey                             | FOREIGN KEY ("contactId") REFERENCES "Contact"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_createdBy_fkey                             | FOREIGN KEY ("createdBy") REFERENCES "User"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_projectId_fkey                             | FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimCase"            | ClaimCase_responsibleUserId_fkey                     | FOREIGN KEY ("responsibleUserId") REFERENCES "User"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimLine"            | ClaimLine_claimId_fkey                               | FOREIGN KEY ("claimId") REFERENCES "ClaimCase"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_approvedBy_fkey                      | FOREIGN KEY ("approvedBy") REFERENCES "User"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_claimId_fkey                         | FOREIGN KEY ("claimId") REFERENCES "ClaimCase"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_createdBy_fkey                       | FOREIGN KEY ("createdBy") REFERENCES "User"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_executedBy_fkey                      | FOREIGN KEY ("executedBy") REFERENCES "User"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_executionCommandKey_fkey             | FOREIGN KEY ("executionCommandKey") REFERENCES "FinancialCommand"("idempotencyKey") ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_rejectedBy_fkey                      | FOREIGN KEY ("rejectedBy") REFERENCES "User"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlement"      | ClaimSettlement_voidedBy_fkey                        | FOREIGN KEY ("voidedBy") REFERENCES "User"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlementLine"  | ClaimSettlementLine_claimLineId_fkey                 | FOREIGN KEY ("claimLineId") REFERENCES "ClaimLine"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlementLine"  | ClaimSettlementLine_settlementId_fkey                | FOREIGN KEY ("settlementId") REFERENCES "ClaimSettlement"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimSettlementFence" | ClaimSettlementFence_projectId_fkey                  | FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE RESTRICT ON DELETE CASCADE
+ "ClaimFinancialEffect" | ClaimFinancialEffect_claimId_fkey                    | FOREIGN KEY ("claimId") REFERENCES "ClaimCase"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_claimLineId_fkey                | FOREIGN KEY ("claimLineId") REFERENCES "ClaimLine"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_commandKey_fkey                 | FOREIGN KEY ("commandKey") REFERENCES "FinancialCommand"("idempotencyKey") ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_costEventId_fkey                | FOREIGN KEY ("costEventId") REFERENCES "CostEvent"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_costRecognitionId_fkey          | FOREIGN KEY ("costRecognitionId") REFERENCES "CostRecognition"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_financeCashDocumentId_fkey      | FOREIGN KEY ("financeCashDocumentId") REFERENCES "FinanceCashDocument"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_financeCreditMovementId_fkey    | FOREIGN KEY ("financeCreditMovementId") REFERENCES "FinanceCreditMovement"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_inventoryValuationLedgerId_fkey | FOREIGN KEY ("inventoryValuationLedgerId") REFERENCES "InventoryValuationLedger"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_projectPaymentRefundId_fkey     | FOREIGN KEY ("projectPaymentRefundId") REFERENCES "ProjectPaymentRefund"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_revenueRecognitionId_fkey       | FOREIGN KEY ("revenueRecognitionId") REFERENCES "RevenueRecognition"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_settlementId_fkey               | FOREIGN KEY ("settlementId") REFERENCES "ClaimSettlement"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_settlementLineId_fkey           | FOREIGN KEY ("settlementLineId") REFERENCES "ClaimSettlementLine"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+ "ClaimFinancialEffect" | ClaimFinancialEffect_workshopWipMovementId_fkey      | FOREIGN KEY ("workshopWipMovementId") REFERENCES "WorkshopWipMovement"(id) ON UPDATE RESTRICT ON DELETE RESTRICT
+(45 �����)
+
+=== TRIGGERS (tables in FIN-D.3A execution chain, non-internal) ===
+       table_name       |                 tgname                 |                                                                                                        definition                                                                                                         
+------------------------+----------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ "AuditLog"             | audit_append_only                      | CREATE TRIGGER audit_append_only BEFORE DELETE OR UPDATE ON public."AuditLog" FOR EACH ROW EXECUTE FUNCTION reject_audit_mutation()
+ "AuditLog"             | audit_no_truncate                      | CREATE TRIGGER audit_no_truncate BEFORE TRUNCATE ON public."AuditLog" FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_truncate()
+ "Project"              | aa_period_project_visibility           | CREATE TRIGGER aa_period_project_visibility BEFORE DELETE OR UPDATE OF "deletedAt" ON public."Project" FOR EACH ROW EXECUTE FUNCTION guard_project_period_visibility()
+ "Project"              | claim_settlement_fence_init            | CREATE TRIGGER claim_settlement_fence_init AFTER INSERT ON public."Project" FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_fence_init()
+ "Project"              | claim_settlement_project_delete_guard  | CREATE TRIGGER claim_settlement_project_delete_guard BEFORE UPDATE ON public."Project" FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_project_delete_guard()
+ "Project"              | project_financial_retention            | CREATE TRIGGER project_financial_retention BEFORE UPDATE OF "deletedAt" ON public."Project" FOR EACH ROW EXECUTE FUNCTION protect_project_financial_retention()
+ "RevenueRecognition"   | claim_revenue_correction_guard         | CREATE TRIGGER claim_revenue_correction_guard BEFORE INSERT ON public."RevenueRecognition" FOR EACH ROW EXECUTE FUNCTION crm_claim_revenue_correction_guard()
+ "RevenueRecognition"   | finance_b1_revenue_append_only         | CREATE TRIGGER finance_b1_revenue_append_only BEFORE DELETE OR UPDATE ON public."RevenueRecognition" FOR EACH ROW EXECUTE FUNCTION finance_b1_append_only()
+ "RevenueRecognition"   | finance_b1_revenue_no_truncate         | CREATE TRIGGER finance_b1_revenue_no_truncate BEFORE TRUNCATE ON public."RevenueRecognition" FOR EACH STATEMENT EXECUTE FUNCTION finance_b1_no_truncate()
+ "RevenueRecognition"   | finance_b1_revenue_period              | CREATE TRIGGER finance_b1_revenue_period BEFORE INSERT ON public."RevenueRecognition" FOR EACH ROW EXECUTE FUNCTION finance_b1_period_guard()
+ "RevenueRecognition"   | finance_b1_revenue_validate            | CREATE TRIGGER finance_b1_revenue_validate BEFORE INSERT ON public."RevenueRecognition" FOR EACH ROW EXECUTE FUNCTION finance_b1_validate_revenue()
+ "FinancialCommand"     | claim_execution_command_reconcile      | CREATE CONSTRAINT TRIGGER claim_execution_command_reconcile AFTER INSERT OR UPDATE ON public."FinancialCommand" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_reconcile_command()
+ "FinancialCommand"     | finance_b1_command_commit_guard        | CREATE CONSTRAINT TRIGGER finance_b1_command_commit_guard AFTER INSERT OR UPDATE ON public."FinancialCommand" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION finance_b1_command_commit_guard()
+ "FinancialCommand"     | finance_b1_command_guard               | CREATE TRIGGER finance_b1_command_guard BEFORE INSERT OR DELETE OR UPDATE ON public."FinancialCommand" FOR EACH ROW EXECUTE FUNCTION finance_b1_command_guard()
+ "FinancialCommand"     | finance_b1_command_no_truncate         | CREATE TRIGGER finance_b1_command_no_truncate BEFORE TRUNCATE ON public."FinancialCommand" FOR EACH STATEMENT EXECUTE FUNCTION finance_b1_no_truncate()
+ "FinancialCommand"     | finance_command_approval_commit_guard  | CREATE CONSTRAINT TRIGGER finance_command_approval_commit_guard AFTER INSERT OR UPDATE ON public."FinancialCommand" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION finance_command_approval_commit_guard()
+ "ClaimCase"            | ClaimCase_no_delete                    | CREATE TRIGGER "ClaimCase_no_delete" BEFORE DELETE ON public."ClaimCase" FOR EACH ROW EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimCase"            | ClaimCase_no_truncate                  | CREATE TRIGGER "ClaimCase_no_truncate" BEFORE TRUNCATE ON public."ClaimCase" FOR EACH STATEMENT EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimCase"            | claim_case_guard                       | CREATE TRIGGER claim_case_guard BEFORE INSERT OR UPDATE ON public."ClaimCase" FOR EACH ROW EXECUTE FUNCTION crm_claim_case_guard()
+ "ClaimCase"            | claim_case_review_guard                | CREATE TRIGGER claim_case_review_guard BEFORE UPDATE ON public."ClaimCase" FOR EACH ROW EXECUTE FUNCTION crm_claim_case_review_guard()
+ "ClaimCase"            | claim_commit_guard                     | CREATE CONSTRAINT TRIGGER claim_commit_guard AFTER INSERT OR UPDATE ON public."ClaimCase" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_commit_guard()
+ "ClaimCase"            | claim_settlement_cancel_guard          | CREATE TRIGGER claim_settlement_cancel_guard BEFORE UPDATE ON public."ClaimCase" FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_cancel_guard()
+ "ClaimLine"            | ClaimLine_no_delete                    | CREATE TRIGGER "ClaimLine_no_delete" BEFORE DELETE ON public."ClaimLine" FOR EACH ROW EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimLine"            | ClaimLine_no_truncate                  | CREATE TRIGGER "ClaimLine_no_truncate" BEFORE TRUNCATE ON public."ClaimLine" FOR EACH STATEMENT EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimLine"            | claim_line_financial_guard             | CREATE TRIGGER claim_line_financial_guard BEFORE INSERT OR UPDATE ON public."ClaimLine" FOR EACH ROW EXECUTE FUNCTION crm_claim_line_financial_guard()
+ "ClaimLine"            | claim_line_guard                       | CREATE TRIGGER claim_line_guard BEFORE INSERT OR UPDATE ON public."ClaimLine" FOR EACH ROW EXECUTE FUNCTION crm_claim_line_guard()
+ "ClaimSettlement"      | claim_correction_proposal_guard        | CREATE CONSTRAINT TRIGGER claim_correction_proposal_guard AFTER INSERT OR UPDATE ON public."ClaimSettlement" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_correction_proposal_guard()
+ "ClaimSettlement"      | claim_settlement_execution_reconcile   | CREATE CONSTRAINT TRIGGER claim_settlement_execution_reconcile AFTER INSERT OR UPDATE ON public."ClaimSettlement" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_reconcile_settlement()
+ "ClaimSettlement"      | claim_settlement_header_guard          | CREATE TRIGGER claim_settlement_header_guard BEFORE INSERT OR UPDATE ON public."ClaimSettlement" FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_header_guard()
+ "ClaimSettlement"      | claim_settlement_no_delete             | CREATE TRIGGER claim_settlement_no_delete BEFORE DELETE ON public."ClaimSettlement" FOR EACH ROW EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimSettlement"      | claim_settlement_no_truncate           | CREATE TRIGGER claim_settlement_no_truncate BEFORE TRUNCATE ON public."ClaimSettlement" FOR EACH STATEMENT EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimSettlement"      | claim_settlement_refund_aggregate      | CREATE CONSTRAINT TRIGGER claim_settlement_refund_aggregate AFTER INSERT OR UPDATE ON public."ClaimSettlement" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_refund_aggregate_guard()
+ "ClaimSettlement"      | claim_settlement_snapshot_complete     | CREATE CONSTRAINT TRIGGER claim_settlement_snapshot_complete AFTER INSERT OR UPDATE ON public."ClaimSettlement" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_complete_guard()
+ "ClaimSettlementLine"  | claim_settlement_line_guard            | CREATE TRIGGER claim_settlement_line_guard BEFORE INSERT ON public."ClaimSettlementLine" FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_line_guard()
+ "ClaimSettlementLine"  | claim_settlement_line_no_truncate      | CREATE TRIGGER claim_settlement_line_no_truncate BEFORE TRUNCATE ON public."ClaimSettlementLine" FOR EACH STATEMENT EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimSettlementLine"  | claim_settlement_line_no_update_delete | CREATE TRIGGER claim_settlement_line_no_update_delete BEFORE DELETE OR UPDATE ON public."ClaimSettlementLine" FOR EACH ROW EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimSettlementFence" | claim_settlement_fence_no_truncate     | CREATE TRIGGER claim_settlement_fence_no_truncate BEFORE TRUNCATE ON public."ClaimSettlementFence" FOR EACH STATEMENT EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimFinancialEffect" | claim_execution_effect_reconcile       | CREATE CONSTRAINT TRIGGER claim_execution_effect_reconcile AFTER INSERT ON public."ClaimFinancialEffect" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm_claim_settlement_reconcile_effect()
+ "ClaimFinancialEffect" | claim_financial_effect_guard           | CREATE TRIGGER claim_financial_effect_guard BEFORE INSERT ON public."ClaimFinancialEffect" FOR EACH ROW EXECUTE FUNCTION crm_claim_financial_effect_guard()
+ "ClaimFinancialEffect" | claim_financial_effect_no_mutation     | CREATE TRIGGER claim_financial_effect_no_mutation BEFORE DELETE OR UPDATE ON public."ClaimFinancialEffect" FOR EACH ROW EXECUTE FUNCTION crm_claim_mutation_blocked()
+ "ClaimFinancialEffect" | claim_financial_effect_no_truncate     | CREATE TRIGGER claim_financial_effect_no_truncate BEFORE TRUNCATE ON public."ClaimFinancialEffect" FOR EACH STATEMENT EXECUTE FUNCTION crm_claim_mutation_blocked()
+(41 ������)
+
+=== RPC / RECONCILE FUNCTION METADATA ===
+      nspname      |                 proname                  |           owner           | security_definer |                   config                    |                        acl                        
+-------------------+------------------------------------------+---------------------------+------------------+---------------------------------------------+---------------------------------------------------
+ crm_finance_guard | authorize_claim_settlement_execution     | crm_payment_receipt_guard | t                | {"search_path=pg_catalog, pg_temp"}         | {crm_finance_runtime=X/crm_payment_receipt_guard}
+ public            | crm_claim_settlement_execution_reconcile | postgres                  | f                | {"search_path=pg_catalog, public, pg_temp"} | {postgres=X/postgres}
+ public            | crm_claim_settlement_header_guard        | postgres                  | f                | {"search_path=pg_catalog, public, pg_temp"} | {postgres=X/postgres}
+(3 ������)
+
