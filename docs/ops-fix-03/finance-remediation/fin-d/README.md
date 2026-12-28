@@ -10,5 +10,8 @@
 - `VERA-REVIEW-FIN-D-2A-REMEDIATION-2.md` — FAIL/b031 with D2A-R01–R08. `LEV-FIN-D2A-REMEDIATION2-REPORT.md` + `fin-d2a-review/remediation2-eb3c1571/` — remediation product `eb3c1571…` (migration135): director-only independent review, expectedVersion optimistic locking, detailed old/new history, strict JSON400, reject financial, R08 deleted-project replay. Awaiting Vera re-review; financial settlement/UI не включены.
 
 - `VERA-FIN-D2A-LEGACY-UPGRADE-REVIEW.md` — повторное ревью R01–R08; миграция136 (`64d1614c…`) сохраняет исторические одобрения и операционное переназначение при PENDING. Локальные проверки PASS, CI 52110430131 SUCCESS.
+- `FIN-D2B-FINANCIAL-AUTHORIZATION-EVIDENCE.md`, `FIN-D2B-TYPED-EFFECTS-EVIDENCE.md` — финансовая авторизация и типизированные эффекты/ограничения корректировок (миграции 137–140); FIN-D.2B PRELIMINARY ACCEPTED, окончательный аудит входит в D.3A.
+- `FIN-D3A-EXECUTION-DESIGN.md` — утверждённый Верой дизайн исполнительного ядра D.3A (lock order, signed-grant authority, deferred reconciliation, матрица D3A-T01…T20, LOCK-01…07, AUTH-07…10).
+- `FIN-D3A-IMPLEMENTATION-EVIDENCE.md` + `fin-d3a-review/` — реализация пилота `REVENUE_CORRECTION`, миграции 141/142, execute API, broker grant, реальные PostgreSQL/HTTP/upgrade/ACL/регрессии; ожидает независимой приёмки Веры.
 
-**Статус:** FIN-D.2 OWNER APPROVED; FIN-D.2A implementation candidate `64d1614c…` awaiting independent acceptance. FIN-C.6 технически CLOSED with conditions; C6-PERF-02/security gates OPEN; main/merge/deploy/production HOLD.
+**Статус:** FIN-D.2 OWNER APPROVED; FIN-D.2A accepted; FIN-D.2B typed effects preliminary accepted; **FIN-D.3A implementation submitted (`7a9ed915…`, runtime code `4e90ff77…`) awaiting Vera acceptance**; FIN-D.3B HOLD. FIN-C.6 технически CLOSED with conditions; C6-PERF-02/security gates OPEN; main/merge/deploy/production HOLD.

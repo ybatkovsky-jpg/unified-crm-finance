@@ -1,0 +1,77 @@
+{
+  "ids": {
+    "claimId": "e757660d-484b-40d7-a9b0-5c99e576bf9f",
+    "settlementId": "d02f6037-f555-4158-838a-85af2f4e71fe",
+    "projectId": "5419c1ce-32b4-468b-aec4-b1c5741792a1",
+    "originalRevenueId": "1c1e4658-9321-4cb5-bf1a-8f745d431698",
+    "originalCostEventId": "839d63d1-0c65-463e-acff-a8f56d3aa9e4",
+    "originalCostRecognitionId": "dfdd1716-141e-40ab-823d-fc4d8ad4510a"
+  },
+  "snapshot": {
+    "settlement": {
+      "id": "d02f6037-f555-4158-838a-85af2f4e71fe",
+      "reason": null,
+      "status": "APPROVED",
+      "claimId": "e757660d-484b-40d7-a9b0-5c99e576bf9f",
+      "version": 2,
+      "createdBy": "022e46cb-a5eb-46f0-821f-31b42381a160",
+      "approvedAt": "2026-12-28T00:02:19.916",
+      "approvedBy": "ebfda859-f66d-4766-9813-a996ceb242b9",
+      "requestHash": "f836cf67ca06d71dd5759e267df3ca3b284bde145bb8cc49efb23cf84d3d42b6",
+      "claimVersion": 3
+    },
+    "claim": {
+      "id": "e757660d-484b-40d7-a9b0-5c99e576bf9f",
+      "version": 3,
+      "contactId": "de2f074c-bd13-461d-b2e7-22bcd9cd2945",
+      "createdBy": "fddf194e-c526-4526-9fcf-903d04208af7",
+      "projectId": "5419c1ce-32b4-468b-aec4-b1c5741792a1",
+      "approvedAt": "2026-12-28T00:02:19.856",
+      "approvedBy": "ebfda859-f66d-4766-9813-a996ceb242b9",
+      "operationStatus": "APPROVED",
+      "settlementStatus": "PENDING"
+    },
+    "lines": [
+      {
+        "id": "cf27f8bf-5714-4999-8a67-45a60ae534bd",
+        "binding": {
+          "originalRevenueRecognitionId": "1c1e4658-9321-4cb5-bf1a-8f745d431698"
+        },
+        "lineKind": "REVENUE_CORRECTION",
+        "claimLineId": "ef9d8db2-12e0-44b4-ac49-02cfc4e76128",
+        "amountKopecks": 10000000
+      }
+    ],
+    "original_revenue": {
+      "id": "1c1e4658-9321-4cb5-bf1a-8f745d431698",
+      "entryType": "ORIGINAL",
+      "projectId": "5419c1ce-32b4-468b-aec4-b1c5741792a1",
+      "commandKey": "d3a-orig-revenue-cc3ebef0-439263",
+      "allocationId": "1ffd6083-44d2-4da2-944f-470c29352149",
+      "amountKopecks": 50000000,
+      "acceptanceActId": "feca85ce-72b9-4e16-adac-db60324a9e70"
+    },
+    "original_cost_event": {
+      "id": "839d63d1-0c65-463e-acff-a8f56d3aa9e4",
+      "entryType": "ORIGINAL",
+      "projectId": "5419c1ce-32b4-468b-aec4-b1c5741792a1",
+      "commandKey": "d3a-orig-cost-cc3ebef0-917abf",
+      "amountKopecks": 24000000
+    },
+    "original_cost_recognition": {
+      "id": "dfdd1716-141e-40ab-823d-fc4d8ad4510a",
+      "location": "COGS",
+      "entryType": "ORIGINAL",
+      "projectId": "5419c1ce-32b4-468b-aec4-b1c5741792a1",
+      "commandKey": "d3a-orig-cost-cc3ebef0-917abf",
+      "amountKopecks": 24000000
+    }
+  },
+  "counts": {
+    "commands": "2",
+    "revenue": "1",
+    "cost_recognitions": "1",
+    "cost_events": "1",
+    "effects": "0"
+  }
+}
