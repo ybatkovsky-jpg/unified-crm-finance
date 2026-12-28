@@ -6,6 +6,7 @@
 **Финальный product HEAD:** `6b0cea417262e9dccc9258fb5b97071ac2d0ee2a` (`9ed187c3` — strict PERF-20 first-attempt criteria; `6b0cea41` — AUDIT-FIX-01…04/документы; ранее `51ed1c5a` — harness/DL/CI-job, `4c41ec91` — пять документов аудита; база REL-02A `f56a4ce4`).
 **Evidence:** ветка `acceptance/opsfix-03g-evidence`, `docs/ops-fix-03/release-readiness/` (этот пакет; SHA пакета — в отчёте Вере/логах git).
 **CI на точном финальном SHA:** `crm-container.yml` run `52265790661` — **completed SUCCESS** (smoke + `postgres-org-db`) на `6b0cea41…`; предыдущий run `52263919200` — SUCCESS на `4c41ec91…`.
+**Приёмка Веры (2026-12-28):** **REL-02 — ACCEPTED WITH CONDITIONS; C6-PERF-02 закрыт в объёме изолированного инженерного стенда**; проверка производительности на целевом PostgreSQL обязательна в REL-04. Вердикт — VERA-CRM-REL-02BC-FINAL-ACCEPTANCE.md, полный текст — el02-review/vera-verdict-rel-02bc-final.txt. Замечание REL02-OBS-01 (.log не опубликованы из-за .gitignore *.log) исправлено evidence-only коммитом 1c9dc88cdf1cfd3c97915e3c43ac7ca1cb5dff17 (адресно добавлены 70 el02-review/*.log после проверки на секреты; без повтора тестов). REL02-OBS-02 (целевой PostgreSQL/checkpoint/диск/очередь Prisma — в REL-04) и REL02-OBS-03 (решение зафиксировано в evidence без изменения product SHA) — приняты к исполнению.
 **Границы:** только изолированная ветка и локальные тестовые БД. `main`, production, deploy, merge в main, удаление веток — **HOLD** (не выполнялись). Новая функциональность — **FROZEN**. REL-03…06 — **HOLD**. FIN-D.3B-02…05 — HOLD. Архитектура U0/F3, timeout и авторизация **не изменялись**; в REL-02BC изменены только тестовые скрипты/харнесс и workflow (см. §2).
 
 ---
@@ -281,4 +282,4 @@
 
 ---
 
-*PERF-20f (строгий чистый прогон) — `REL02_STRICT_PASS`; CI `52265790661` на точном финальном SHA `6b0cea41…` — SUCCESS. Финальная регрессия — см. §10. Предыдущие неудачные/диагностические прогоны сохранены. Окончательная приёмка REL-02 — за Верой; REL-03…06, main/merge/deploy/production/branch deletion — HOLD.*
+*PERF-20f (строгий чистый прогон) — `REL02_STRICT_PASS`; CI `52265790661` на точном финальном SHA `6b0cea41…` — SUCCESS. Финальная регрессия — см. §10. Предыдущие неудачные/диагностические прогоны сохранены. **Итог: REL-02 — ACCEPTED WITH CONDITIONS (2026-12-28); C6-PERF-02 закрыт в объёме изолированного инженерного стенда.** REL-02-OBS-01 исправлен (`1c9dc88c`); REL-02-OBS-02 — обязательная проверка на целевом PostgreSQL в REL-04 (параметры стенда в production автоматически не переносить); REL-02-OBS-03 — решение зафиксировано в evidence без изменения product SHA. REL-04…06, main/merge/deploy/production/branch deletion — HOLD; новая функциональность FROZEN; REL-03 — GO (`CRM-REL-03-SECURITY-READINESS`).*
