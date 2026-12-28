@@ -58,6 +58,12 @@ export async function getSession(tx?: Prisma.TransactionClient): Promise<Session
   return token?resolveSession(token,tx):null;
 }
 
+/** Raw signed session cookie value for a trusted broker grant request (never log it). */
+export async function getSessionToken(): Promise<string | null> {
+  const store = await cookies();
+  return store.get(SESSION_COOKIE)?.value ?? null;
+}
+
 /**
  * Re-read a live session under row locks. Call AFTER the user-administration
  * advisory lock: advisory -> User -> RefreshToken is the project-wide order.

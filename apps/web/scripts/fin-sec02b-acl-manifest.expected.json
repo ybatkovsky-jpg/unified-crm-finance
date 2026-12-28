@@ -375,6 +375,14 @@
     {
       "role": "crm_payment_receipt_guard",
       "schema": "crm_finance_guard",
+      "object": "claim_settlement_authority",
+      "owner": "crm_payment_receipt_guard",
+      "kind": "r",
+      "privileges": "DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
       "object": "cutover_status",
       "owner": "crm_payment_receipt_guard",
       "kind": "v",
@@ -512,6 +520,30 @@
       "role": "crm_payment_receipt_guard",
       "schema": "public",
       "object": "Category",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "schema": "public",
+      "object": "ClaimCase",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "owner": "postgres",
+      "kind": "r",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "schema": "public",
+      "object": "ClaimSettlementLine",
       "owner": "postgres",
       "kind": "r",
       "privileges": "SELECT"
@@ -1213,6 +1245,20 @@
     {
       "role": "crm_payment_receipt_guard",
       "schema": "public",
+      "object": "ClaimCase",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "schema": "public",
+      "object": "ClaimSettlement",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_payment_receipt_guard",
+      "schema": "public",
       "object": "Contact",
       "column": "id",
       "privileges": "UPDATE"
@@ -1635,6 +1681,17 @@
     {
       "owner": "crm_payment_receipt_guard",
       "schema": "crm_finance_guard",
+      "name": "authorize_claim_settlement_execution",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_finance_runtime:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": "crm_finance_runtime"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
       "name": "authorize_grant",
       "args": "p_payload text, p_mac text, p_operation text",
       "secdef": false,
@@ -1888,6 +1945,17 @@
     {
       "owner": "crm_payment_receipt_guard",
       "schema": "crm_finance_guard",
+      "name": "register_claim_execution_grant",
+      "args": "p_payload text, p_mac text",
+      "secdef": true,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE,crm_finance_auth_broker:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": "crm_finance_auth_broker,crm_payment_receipt_guard"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
       "name": "register_grant",
       "args": "p_payload text, p_mac text",
       "secdef": true,
@@ -2000,6 +2068,17 @@
       "schema": "crm_finance_guard",
       "name": "verify_payload",
       "args": "p_payload text, p_mac text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, pg_temp",
+      "execute_acl": "crm_payment_receipt_guard:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": "crm_payment_receipt_guard"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "verify_payload_for",
+      "args": "p_payload text, p_mac text, p_aud text",
       "secdef": false,
       "config": "search_path=pg_catalog, pg_temp",
       "execute_acl": "crm_payment_receipt_guard:EXECUTE",
@@ -2515,6 +2594,17 @@
     {
       "owner": "postgres",
       "schema": "public",
+      "name": "crm_claim_settlement_execution_reconcile",
+      "args": "p_settlement_id text",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
       "name": "crm_claim_settlement_fence_init",
       "args": "",
       "secdef": false,
@@ -2549,6 +2639,39 @@
       "owner": "postgres",
       "schema": "public",
       "name": "crm_claim_settlement_project_delete_guard",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_settlement_reconcile_command",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_settlement_reconcile_effect",
+      "args": "",
+      "secdef": false,
+      "config": "search_path=pg_catalog, public, pg_temp",
+      "execute_acl": "postgres:EXECUTE",
+      "public_execute": false,
+      "effective_crm_execute": ""
+    },
+    {
+      "owner": "postgres",
+      "schema": "public",
+      "name": "crm_claim_settlement_reconcile_settlement",
       "args": "",
       "secdef": false,
       "config": "search_path=pg_catalog, public, pg_temp",
@@ -4011,6 +4134,13 @@
     {
       "owner": "crm_payment_receipt_guard",
       "schema": "crm_finance_guard",
+      "name": "authorize_claim_settlement_execution",
+      "args": "p_payload text, p_mac text, p_operation text",
+      "config": "search_path=pg_catalog, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
       "name": "check_receipt_commit",
       "args": "",
       "config": "search_path=pg_catalog, pg_temp"
@@ -4070,6 +4200,13 @@
       "name": "record_refund_delta",
       "args": "",
       "config": "search_path=pg_catalog, public, pg_temp"
+    },
+    {
+      "owner": "crm_payment_receipt_guard",
+      "schema": "crm_finance_guard",
+      "name": "register_claim_execution_grant",
+      "args": "p_payload text, p_mac text",
+      "config": "search_path=pg_catalog, pg_temp"
     },
     {
       "owner": "crm_payment_receipt_guard",

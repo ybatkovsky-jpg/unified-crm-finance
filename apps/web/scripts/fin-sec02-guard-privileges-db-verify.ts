@@ -41,6 +41,9 @@ const expectedTablePrivileges: Record<string, string[]> = {
     'BankStatement:SELECT',
     'BankTransaction:SELECT',
     'Category:SELECT',
+    'ClaimCase:SELECT',
+    'ClaimSettlement:SELECT',
+    'ClaimSettlementLine:SELECT',
     'Contact:SELECT',
     'ContractObligation:SELECT',
     'DesignerBonus:SELECT',
@@ -111,7 +114,9 @@ const expectedAuthColumns: Record<string, string[]> = {
     'UserRole.userId:SELECT',
   ],
 }
-const runtimeRpcNames = ['delete_empty_stage', 'post_bank_receipt', 'post_client_refund', 'post_manual_receipt']
+// FIN-D.3A adds the signed-grant claim-execution RPC; it is independent of the receipt cutover.
+const claimExecutionRpcNames = ['authorize_claim_settlement_execution']
+const runtimeRpcNames = [...claimExecutionRpcNames, 'delete_empty_stage', 'post_bank_receipt', 'post_client_refund', 'post_manual_receipt']
 
 function sorted(values: string[]) { return [...values].sort() }
 
@@ -241,7 +246,8 @@ async function main() {
   const active = await db.$queryRaw<{ active: boolean }[]>`
     SELECT EXISTS (SELECT 1 FROM crm_finance_guard.receipt_cutover) AS active`
   if (!active[0].active) {
-    assert.equal(sdBefore.some(fn => fn.runtime_execute), false, 'pre-cutover runtime has no guard SECURITY DEFINER EXECUTE')
+    assert.deepEqual(sdBefore.filter(fn => fn.runtime_execute).map(fn => fn.name).sort(), sorted(claimExecutionRpcNames),
+      'pre-cutover runtime only has the independent FIN-D.3A claim-execution RPC')
     await db.$executeRawUnsafe('SELECT crm_finance_guard.activate_receipt_cutover()')
   }
 

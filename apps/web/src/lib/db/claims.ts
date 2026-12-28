@@ -315,6 +315,9 @@ export const claims = {
       if (action === 'cancel' && await tx.claimSettlement.findFirst({ where: { claimId: id, status: { in: ['SUBMITTED', 'APPROVED'] } }, select: { id: true } })) {
         throw new ConflictError('Сначала завершите рассмотрение или отзовите финансовое урегулирование.')
       }
+      if (action === 'cancel' && await tx.claimSettlement.findFirst({ where: { claimId: id, status: 'EXECUTED' }, select: { id: true } })) {
+        throw new ConflictError('Рекламация с исполненным финансовым урегулированием не может быть отменена.')
+      }
       const nextStatus = action === 'cancel' ? 'CANCELLED' as const : ({
         submit: 'SUBMITTED', approve: 'APPROVED', reject: 'REJECTED', start: 'IN_PROGRESS', resolve: 'RESOLVED', close: 'CLOSED',
       } as const)[action]

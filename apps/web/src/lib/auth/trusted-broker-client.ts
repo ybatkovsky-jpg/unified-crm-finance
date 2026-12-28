@@ -1,4 +1,5 @@
 import type { ReceiptOperation, ReceiptOperationGrant } from '@/lib/finance/receipt-grant-contract'
+import type { ClaimExecutionGrant, ClaimExecutionOperation } from '@/lib/finance/claim-execution-grant-contract'
 import type { SessionUser } from './session'
 
 export class TrustedBrokerUnavailable extends Error {
@@ -30,4 +31,8 @@ export function trustedBrokerLogin(email: string, password: string) {
 
 export function trustedBrokerReceiptGrant(sessionToken: string, operation: ReceiptOperation) {
   return brokerRequest<ReceiptOperationGrant>('/receipt/grant', { sessionToken, operation })
+}
+
+export function trustedBrokerClaimExecutionGrant(sessionToken: string, operation: ClaimExecutionOperation) {
+  return brokerRequest<ClaimExecutionGrant>('/claim/grant', { sessionToken, operation })
 }

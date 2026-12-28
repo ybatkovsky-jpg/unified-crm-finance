@@ -194,6 +194,10 @@ export class FinanceRecognitionRepository {
 
   async reverseRevenue(originalId: string, rawIdempotencyKey: unknown, value: unknown, actor: Actor) {
     const idempotencyKey = parseFinanceIdempotencyKey(rawIdempotencyKey)
+    // FIN-D.3A: raw keys must never enter the claim-execution command namespace.
+    if (idempotencyKey.startsWith('claim-settlement-execute:')) {
+      throw new ConflictError('Ключ идемпотентности зарезервирован для исполнения урегулирования рекламации.')
+    }
     const input = parseReversalInput(value)
     try {
       return await prisma.$transaction(async extended => {

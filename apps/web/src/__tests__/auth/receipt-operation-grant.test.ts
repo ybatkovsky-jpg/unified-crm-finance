@@ -19,6 +19,7 @@ function fixture() {
     isProjectAuthorized: vi.fn(async () => true),
     activeSigningKey: vi.fn(async () => key),
     registerGrant: vi.fn(async () => {}),
+    registerClaimExecutionGrant: vi.fn(async () => {}),
   }
   return { key, authority }
 }

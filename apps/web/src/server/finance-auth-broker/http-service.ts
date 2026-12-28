@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { checkRateLimit } from '@/lib/auth/rate-limiter'
 import type { ReceiptOperation } from '@/lib/finance/receipt-grant-contract'
-import { issueReceiptGrant, type TrustedGrantAuthority } from './issue-grant'
+import type { ClaimExecutionOperation } from '@/lib/finance/claim-execution-grant-contract'
+import { issueClaimExecutionGrant, issueReceiptGrant, type TrustedGrantAuthority } from './issue-grant'
 import type { createTrustedSessionIssuer } from './trusted-session-issuer'
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -29,7 +30,7 @@ export function createTrustedAuthService(
   authority: TrustedGrantAuthority,
 ) {
   return createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (request, response) => {
-    if (request.method !== 'POST' || !['/session/login', '/receipt/grant'].includes(request.url ?? '')) {
+    if (request.method !== 'POST' || !['/session/login', '/receipt/grant', '/claim/grant'].includes(request.url ?? '')) {
       respond(response, 404, { error: 'NOT_FOUND' })
       return
     }
@@ -60,7 +61,9 @@ export function createTrustedAuthService(
         respond(response, 401, { error: 'UNAUTHORIZED' })
         return
       }
-      const grant = await issueReceiptGrant(authority, body.sessionToken, body.operation as ReceiptOperation)
+      const grant = request.url === '/claim/grant'
+        ? await issueClaimExecutionGrant(authority, body.sessionToken, body.operation as ClaimExecutionOperation)
+        : await issueReceiptGrant(authority, body.sessionToken, body.operation as ReceiptOperation)
       respond(response, 200, grant)
     } catch (error) {
       // Only a fixed classification leaves the service boundary.

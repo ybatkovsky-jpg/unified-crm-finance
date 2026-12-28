@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { canViewAllProjects, isRoleCode } from '@/lib/auth/roles'
 import type { GrantSigningKey, TrustedGrantAuthority } from './issue-grant'
 import type { ReceiptOperationGrant } from '@/lib/finance/receipt-grant-contract'
+import type { ClaimExecutionGrant } from '@/lib/finance/claim-execution-grant-contract'
 
 type BrokerDatabase = Pick<Prisma.TransactionClient, 'refreshToken' | 'project' | '$queryRaw'>
 
@@ -72,6 +73,13 @@ export function createTrustedSessionAuthority(options: AuthorityOptions): Truste
     async registerGrant(grant: ReceiptOperationGrant) {
       try {
         await options.db.$queryRaw`SELECT crm_finance_guard.register_grant(${grant.payload}, ${grant.mac})`
+      } catch {
+        throw new Error('GRANT_REGISTRATION_DENIED')
+      }
+    },
+    async registerClaimExecutionGrant(grant: ClaimExecutionGrant) {
+      try {
+        await options.db.$queryRaw`SELECT crm_finance_guard.register_claim_execution_grant(${grant.payload}, ${grant.mac})`
       } catch {
         throw new Error('GRANT_REGISTRATION_DENIED')
       }
