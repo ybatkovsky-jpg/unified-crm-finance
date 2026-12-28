@@ -9,7 +9,12 @@ import { claimSettlementExecution } from '@/lib/db/claim-settlement-execution'
 import { getProjectFinancialResult } from '@/lib/db/finance-result'
 import { getReconciliation } from '@/lib/db/finance-reconciliation'
 import { disconnectPrisma } from '@/lib/db/prisma'
-import { canonicalClaimExecutionOperation, claimExecutionOperationHash } from '@/lib/finance/claim-execution-grant-contract'
+import { financeRecognition } from '@/lib/db/finance-recognition'
+import { parseFinanceIdempotencyKey } from '@/lib/finance/recognition-input'
+import {
+  canonicalClaimExecutionOperation, claimExecutionOperationHash, CLAIM_EXECUTION_COMMAND_PREFIX,
+  type ClaimExecutionOperation,
+} from '@/lib/finance/claim-execution-grant-contract'
 import {
   claimExecutionState, consumedAt, createD3AEnv, executeClaim, expectReject, financeCounts,
   makeClaimSettlement, makeFixture, makeProjectFixture, makeReceiptGrant, sessionUser, vladivostokDate,
@@ -24,9 +29,37 @@ async function dropTestObjects() {
   await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS d3a_test_fail ON public."ClaimFinancialEffect"')
   await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS d3a_test_commit_fail ON public."ClaimSettlement"')
   await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS aaa_d3a_test_corrupt ON public."FinancialCommand"')
+  await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS aaa_d3a_corrupt_audit ON public."AuditLog"')
+  await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS aaa_d3a_corrupt_outbox ON public."FinanceOutbox"')
   await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.d3a_test_fail()')
   await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.d3a_test_commit_fail()')
   await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.d3a_test_corrupt()')
+  await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.d3a_test_corrupt_audit()')
+  await db.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.d3a_test_corrupt_outbox()')
+}
+
+async function addAuditCorruptTrigger() {
+  await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION public.d3a_test_corrupt_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW."entityType"='claim_settlement' AND NEW.action='claim_settlement_executed' THEN
+        NEW.metadata := jsonb_set(coalesce(NEW.metadata, '{}'::jsonb), '{commandKey}', '"forged"'::jsonb);
+      END IF;
+      RETURN NEW;
+    END $$;`)
+  await db.$executeRawUnsafe(`CREATE TRIGGER aaa_d3a_corrupt_audit BEFORE INSERT ON public."AuditLog"
+    FOR EACH ROW EXECUTE FUNCTION public.d3a_test_corrupt_audit()`)
+}
+
+async function addOutboxCorruptTrigger() {
+  await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION public.d3a_test_corrupt_outbox() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.topic='CLAIM_SETTLEMENT_EXECUTED' THEN
+        NEW.payload := jsonb_set(coalesce(NEW.payload, '{}'::jsonb), '{commandKey}', '"forged"'::jsonb);
+      END IF;
+      RETURN NEW;
+    END $$;`)
+  await db.$executeRawUnsafe(`CREATE TRIGGER aaa_d3a_corrupt_outbox BEFORE INSERT ON public."FinanceOutbox"
+    FOR EACH ROW EXECUTE FUNCTION public.d3a_test_corrupt_outbox()`)
 }
 
 async function addFailTrigger(claimLineId: string) {
@@ -438,6 +471,128 @@ async function main() {
     await attemptRuntime(`SELECT crm_finance_guard.authorize_claim_settlement_execution('x','y','{}')`, /GRANT_INVALID/)
     await attemptRuntime(`SELECT crm_finance_guard.register_claim_execution_grant('x','y')`, /permission denied/i)
     marker('D3A_T11')
+  }
+
+  // ---------- RT01: pre-existing AuditLog/Outbox rows cannot substitute for the real operation ----------
+  {
+    const before = await financeCounts(db)
+    const fx = await makeFixture(db, env)
+    const beforeWithFixture = await financeCounts(db)
+    await db.$executeRaw`INSERT INTO "AuditLog" (id,"userId","entityType","entityId",action,changes,metadata,"createdAt")
+      VALUES (${randomUUID()},${director},'claim_settlement',${fx.settlementId},'claim_settlement_executed','{}'::jsonb,
+        '{"claimId":"fake","commandKey":"fake","projectId":"fake"}'::jsonb,(now() AT TIME ZONE 'UTC'))`
+    const baseline = await financeCounts(db)
+    await expectReject(executeClaim(env, fx, { key: `d3a-rt01-fake-audit-${randomUUID().slice(0, 10)}` }),
+      /ConflictError|целостност|CLAIM_EXECUTION_AUDIT/i, 'pre-existing fake audit row')
+    const after = await financeCounts(db)
+    for (const key of ['commands', 'revenue', 'effects', 'claim_events', 'outbox', 'audit', 'authorities']) {
+      assert.equal(after[key], baseline[key], `fake audit substitution must not change ${key}`)
+    }
+    assert.equal((await claimExecutionState(db, fx.claimId, fx.settlementId)).settlement.status, 'APPROVED')
+    void before; void beforeWithFixture
+    marker('RT01A_AUDIT_SUBSTITUTION_DENIED')
+
+    const fxOutbox = await makeFixture(db, env)
+    const fakeDedupe = `fake-claim-executed-${randomUUID()}`
+    await db.$executeRaw`INSERT INTO "FinanceOutbox" (id,topic,"dedupeKey",payload,status,attempts,"availableAt","createdAt","updatedAt")
+      VALUES (${randomUUID()},'CLAIM_SETTLEMENT_EXECUTED',${fakeDedupe},
+        ${JSON.stringify({ settlementId: fxOutbox.settlementId, claimId: fxOutbox.claimId, commandKey: 'fake' })}::jsonb,
+        'PENDING',0,(now() AT TIME ZONE 'UTC'),(now() AT TIME ZONE 'UTC'),(now() AT TIME ZONE 'UTC'))`
+    const baselineOutbox = await financeCounts(db)
+    await expectReject(executeClaim(env, fxOutbox, { key: `d3a-rt01-fake-outbox-${randomUUID().slice(0, 10)}` }),
+      /ConflictError|целостност|CLAIM_EXECUTION_OUTBOX/i, 'pre-existing fake outbox row')
+    const afterOutbox = await financeCounts(db)
+    for (const key of ['commands', 'revenue', 'effects', 'claim_events', 'outbox', 'audit', 'authorities']) {
+      assert.equal(afterOutbox[key], baselineOutbox[key], `fake outbox substitution must not change ${key}`)
+    }
+    assert.equal((await claimExecutionState(db, fxOutbox.claimId, fxOutbox.settlementId)).settlement.status, 'APPROVED')
+    marker('RT01B_OUTBOX_SUBSTITUTION_DENIED')
+
+    const fxAuditPayload = await makeFixture(db, env)
+    const auditKey = `d3a-rt01-audit-payload-${randomUUID().slice(0, 10)}`
+    await addAuditCorruptTrigger()
+    try {
+      await expectReject(executeClaim(env, fxAuditPayload, { key: auditKey }), /ConflictError|целостност|CLAIM_EXECUTION_AUDIT/i, 'audit payload corruption')
+    } finally {
+      await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS aaa_d3a_corrupt_audit ON public."AuditLog"')
+    }
+    const retriedAudit = await executeClaim(env, fxAuditPayload, { key: auditKey })
+    assert.equal(retriedAudit.replayed, false)
+    marker('RT01C_AUDIT_PAYLOAD_MISMATCH_DENIED')
+
+    const fxOutboxPayload = await makeFixture(db, env)
+    const outboxKey = `d3a-rt01-outbox-payload-${randomUUID().slice(0, 10)}`
+    await addOutboxCorruptTrigger()
+    try {
+      await expectReject(executeClaim(env, fxOutboxPayload, { key: outboxKey }), /ConflictError|целостност|CLAIM_EXECUTION_OUTBOX/i, 'outbox payload corruption')
+    } finally {
+      await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS aaa_d3a_corrupt_outbox ON public."FinanceOutbox"')
+    }
+    const retriedOutbox = await executeClaim(env, fxOutboxPayload, { key: outboxKey })
+    assert.equal(retriedOutbox.replayed, false)
+    marker('RT01D_OUTBOX_PAYLOAD_MISMATCH_DENIED')
+  }
+
+  // ---------- RT02: D3A pilot executes only the complete claim settlement ----------
+  {
+    const fx = await makeFixture(db, env)
+    const current = await db.claimSettlement.findUniqueOrThrow({ where: { id: fx.settlementId } })
+    const secondId = randomUUID()
+    await expectReject(db.$transaction(async tx => {
+      await tx.$executeRaw`INSERT INTO "ClaimSettlement" (id,"claimId","claimVersion","idempotencyKey","requestHash","createdBy","createdAt","updatedAt")
+        VALUES (${secondId},${fx.claimId},3,${secondId},${current.requestHash},${env.userIds.accountant},(now() AT TIME ZONE 'UTC'),(now() AT TIME ZONE 'UTC'))`
+    }), /23505|unique|duplicate|CLAIM_SETTLEMENT/i, 'second live settlement for one claim')
+    await expectReject(db.$transaction(async tx => {
+      await tx.$executeRaw`INSERT INTO "ClaimLine" (id,"claimId","lineKind","amountKopecks",description,"updatedAt")
+        VALUES (${randomUUID()},${fx.claimId},'REVENUE_CORRECTION',100,'late obligation',(now() AT TIME ZONE 'UTC'))`
+    }), /CLAIM_LINE|CLAIM_LINE_PARENT_EVENT_REQUIRED/i, 'late claim obligation after approval')
+    const res = await executeClaim(env, fx, { key: `d3a-rt02-${randomUUID().slice(0, 12)}` })
+    assert.equal(res.replayed, false)
+    const thirdId = randomUUID()
+    await expectReject(db.$transaction(async tx => {
+      await tx.$executeRaw`INSERT INTO "ClaimSettlement" (id,"claimId","claimVersion","idempotencyKey","requestHash","createdBy","createdAt","updatedAt")
+        VALUES (${thirdId},${fx.claimId},4,${thirdId},${current.requestHash},${env.userIds.accountant},(now() AT TIME ZONE 'UTC'),(now() AT TIME ZONE 'UTC'))`
+    }), /CLAIM_SETTLEMENT|CLAIM_SETTLEMENT_CASE_INELIGIBLE/i, 'settlement after full execution')
+    marker('RT02_FULL_CLAIM_SETTLEMENT_ONLY')
+  }
+
+  // ---------- RT04: signed RPC with a foreign project scope is rejected ----------
+  {
+    const fx = await makeFixture(db, env)
+    const foreign = await makeProjectFixture(db, env)
+    const stateBefore = await db.claimSettlement.findUniqueOrThrow({ where: { id: fx.settlementId } })
+    const key = `d3a-rt04-${randomUUID().slice(0, 12)}`
+    const operation: ClaimExecutionOperation = {
+      endpoint: 'claim-settlement.execute',
+      projectId: foreign.project.id,
+      commandKey: `${CLAIM_EXECUTION_COMMAND_PREFIX}${fx.settlementId}:${key}`,
+      details: {
+        claimId: fx.claimId, settlementId: fx.settlementId, expectedVersion: 2,
+        businessDate: fx.businessDate, snapshotHash: stateBefore.requestHash,
+      },
+    }
+    const canonical = canonicalClaimExecutionOperation(operation)
+    const signed = await env.signGrant({ actorName: 'accountant', aud: 'claim_settlement_execute_rpc', operationHash: claimExecutionOperationHash(operation) })
+    const before = await financeCounts(db)
+    await expectReject(db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT crm_finance_guard.authorize_claim_settlement_execution(${signed.grant.payload}, ${signed.grant.mac}, ${canonical})`
+    }), /CLAIM_EXECUTION_SCOPE_INVALID|CLAIM_EXECUTION_PROJECT_INVALID|CLAIM_EXECUTION_STATE_INVALID/i, 'foreign project scope')
+    const after = await financeCounts(db)
+    for (const k of ['commands', 'revenue', 'effects', 'claim_events', 'audit', 'outbox', 'authorities']) {
+      assert.equal(after[k], before[k], `foreign scope RPC must not change ${k}`)
+    }
+    assert.equal((await claimExecutionState(db, fx.claimId, fx.settlementId)).settlement.status, 'APPROVED')
+    marker('RT04_FOREIGN_PROJECT_SCOPE_DENIED')
+  }
+
+  // ---------- RT05: reserved namespace cannot be entered through raw-key paths ----------
+  {
+    const fx = await makeFixture(db, env)
+    assert.throws(() => parseFinanceIdempotencyKey('claim-settlement-execute:reserved-key'), /ключ идемпотентности/i)
+    await expectReject(financeRecognition.reverseRevenue(fx.originalRevenueId, 'claim-settlement-execute:reserved-key',
+      { reasonCode: 'D3A_NAMESPACE' }, { id: env.userIds.accountant }), /ключ идемпотентности|зарезервирован/i, 'reverseRevenue reserved prefix')
+    assert.equal((await db.claimSettlement.findUniqueOrThrow({ where: { id: fx.settlementId } })).status, 'APPROVED')
+    marker('RT05_NAMESPACE_GUARDS')
   }
 
   console.log('FIN_D3A_EXECUTION_DB_ALL_PASS')

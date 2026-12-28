@@ -233,6 +233,37 @@ async function main() {
     marker('LOCK05_EXECUTE_VS_SESSION_REVOKE')
   }
 
+  // ---------- RT06: execute waits on Project / ClaimSettlementFence and completes without deadlock ----------
+  {
+    for (let iteration = 1; iteration <= 3; iteration++) {
+      const fx = await makeFixture(db, env)
+      const blocker = db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Project" WHERE id=${fx.project.id} FOR UPDATE`
+        await tx.$executeRaw`SELECT pg_sleep(0.6)`
+      }, { timeout: 15000 })
+      await delay(100)
+      const execution = executeClaim(env, fx, { key: `d3a-rt06-project-${iteration}-${randomUUID().slice(0, 12)}` })
+      const [blocked, result] = await Promise.allSettled([blocker, execution])
+      assert.equal(blocked.status, 'fulfilled')
+      if (result.status !== 'fulfilled') throw new Error(`RT06 project wait iteration ${iteration}: ${errorText(result.reason)}`)
+      assert.equal((await claimExecutionState(db, fx.claimId, fx.settlementId)).settlement.status, 'EXECUTED')
+    }
+    for (let iteration = 1; iteration <= 3; iteration++) {
+      const fx = await makeFixture(db, env)
+      const blocker = db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT "projectId" FROM "ClaimSettlementFence" WHERE "projectId"=${fx.project.id} FOR UPDATE`
+        await tx.$executeRaw`SELECT pg_sleep(0.6)`
+      }, { timeout: 15000 })
+      await delay(100)
+      const execution = executeClaim(env, fx, { key: `d3a-rt06-fence-${iteration}-${randomUUID().slice(0, 12)}` })
+      const [blocked, result] = await Promise.allSettled([blocker, execution])
+      assert.equal(blocked.status, 'fulfilled')
+      if (result.status !== 'fulfilled') throw new Error(`RT06 fence wait iteration ${iteration}: ${errorText(result.reason)}`)
+      assert.equal((await claimExecutionState(db, fx.claimId, fx.settlementId)).settlement.status, 'EXECUTED')
+    }
+    marker('RT06_PROJECT_FENCE_LOCK_ORDER')
+  }
+
   // ---------- LOCK-06: broker key revocation (before execution and racing execution) ----------
   {
     // Pre-revoked key: grant registration must fail before any posting.

@@ -27,7 +27,7 @@ async function main() {
     const key = await command(tx, 'CLAIM_SETTLEMENT')
     await tx.$executeRaw`INSERT INTO "RevenueRecognition" (id,"projectId","acceptanceActId","allocationId","recognitionGeneration","amountKopecks","entryType","correctionOfId","claimSettlementLineId","businessDate","periodKey","occurredAt","commandKey","entryKey")
       VALUES(${randomUUID()},${original.projectId},${original.acceptanceActId},${original.allocationId},${original.recognitionGeneration},${-fixture.amount},'CORRECTION',${original.id},${fixture.settlementLineId},${original.businessDate},${original.periodKey},now(),${key},${key})`
-  }), /CLAIM_FINANCIAL_EXECUTION_NOT_ENABLED/)
+  }), /CLAIM_FINANCIAL_EXECUTION_AUTHORITY_REQUIRED|CLAIM_FINANCIAL_EXECUTION_NOT_ENABLED/)
   const costBefore = await db.costEvent.count()
   for (const [sourceType, costClass] of [['CLAIM_COST', 'MATERIALS'], ['OTHER_APPROVED', 'WARRANTY']] as const) {
     await assert.rejects(db.$transaction(async tx => {
@@ -45,7 +45,7 @@ async function main() {
     const key = await command(tx, 'CLAIM_SETTLEMENT')
     await tx.$executeRaw`INSERT INTO "ClaimFinancialEffect" (id,"claimId","claimLineId","settlementId","settlementLineId",kind,"amountKopecks","commandKey","businessDate","periodKey","revenueRecognitionId")
       VALUES(${randomUUID()},${fixture.claimId},${fixture.claimLineId},${fixture.settlementId},${fixture.settlementLineId},'REVENUE_CORRECTION',${fixture.amount},${key},${original.businessDate},${original.periodKey},${original.id})`
-  }), /CLAIM_FINANCIAL_EXECUTION_NOT_ENABLED/)
+  }), /CLAIM_EFFECT_AUTHORITY_REQUIRED|CLAIM_FINANCIAL_EXECUTION_NOT_ENABLED/)
   await assert.rejects(db.$executeRaw`TRUNCATE "ClaimFinancialEffect"`, /append-only/)
   assert.deepEqual(await Promise.all([db.revenueRecognition.count(), db.costRecognition.count(), db.financialCommand.count(), db.claimFinancialEffect.count()]), before)
   const reversalId = randomUUID()
