@@ -253,12 +253,12 @@ export const claimSettlementExecution = {
             before: { status: 'APPROVED', version: 2 },
             after: { status: 'EXECUTED', version: 3, claimSettlementStatus: 'SETTLED', effectIds },
           },
-          metadata: { claimId, commandKey, requestHash, businessDate: input.businessDate },
+          metadata: { claimId, projectId, commandKey, requestHash, businessDate: input.businessDate, expectedVersion: input.expectedVersion },
         } })
         await tx.financeOutbox.create({ data: {
           id: randomUUID(), topic: 'CLAIM_SETTLEMENT_EXECUTED',
           dedupeKey: `claim-settlement-executed:${settlementId}`,
-          payload: { settlementId, claimId, commandKey, effectIds, revenueCorrectionIds,
+          payload: { settlementId, claimId, projectId, commandKey, requestHash, effectIds, revenueCorrectionIds,
             businessDate: input.businessDate, executedAt: executedAt.toISOString(), executedBy: actorId },
           availableAt: executedAt,
         } })
