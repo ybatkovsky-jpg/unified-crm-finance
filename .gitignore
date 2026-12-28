@@ -96,3 +96,6 @@ vendor/
 .cache/
 tmp/
 .local-uploads/
+
+# Service/agent activity logs may contain credentials — never track them.
+.gsd.migrating/activity/
