@@ -95,6 +95,7 @@ jobs:
           # Keep a finite limit; production defaults and the restored server remain unchanged.
           docker run --detach --name crm-smoke --network host \
             -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT \
+            -e CRM_PILOT_CLAIMS_ENABLED=1 -e CRM_PILOT_LEARNING_ENABLED=1 \
             -e RATE_LIMIT_AUTH_PER_MIN=12 \
             -e PRODUCTION_MAIL_LOCAL_TEST -e PRODUCTION_MAIL_ADDRESS -e PRODUCTION_MAIL_USER \
             -e PRODUCTION_MAIL_PASSWORD -e PRODUCTION_MAIL_SMTP_HOST -e PRODUCTION_MAIL_SMTP_PORT \
@@ -124,6 +125,7 @@ jobs:
             --dbname=crm_restored < "$RUNNER_TEMP/crm-smoke.dump"
           docker run --detach --name crm-restored --network host \
             -e DATABASE_URL="${DATABASE_URL%/*}/crm_restored" -e PORT=3027 \
+            -e CRM_PILOT_CLAIMS_ENABLED=1 -e CRM_PILOT_LEARNING_ENABLED=1 \
             -e AUTH_SECRET -e SESSION_COOKIE_SECURE crm-smoke
           trap 'docker logs crm-restored; docker logs crm-smoke; docker rm -f crm-restored crm-smoke' EXIT
 
