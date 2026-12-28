@@ -97,7 +97,7 @@ async function main() {
     console.log(`ACL_MANIFEST_WRITTEN: ${manifest.roles.length} roles, ${manifest.tables.length} table grants, ${manifest.columns.length} column grants, ${manifest.functions.length} function ACLs`)
     return
   }
-  const expected = readFileSync(fixture, 'utf8')
+  const expected = readFileSync(fixture, 'utf8').replace(/\r\n/g, '\n')
   assert.equal(serialized, expected, 'effective privilege manifest must match the reviewed allowlist exactly')
   console.log(`B1_ACL_COMPLETE_PASS: exact reviewed manifest (${manifest.roles.length} roles, ${manifest.tables.length} table grants, ${manifest.columns.length} column grants, ${manifest.sequences.length} sequence grants, ${manifest.functions.length} effective function ACLs, ${manifest.defaults.length} default ACL rows, ${manifest.securityDefiner.length} SECURITY DEFINER functions)`)
 }
