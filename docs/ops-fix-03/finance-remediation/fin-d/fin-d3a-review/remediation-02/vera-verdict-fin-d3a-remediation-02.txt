@@ -1,0 +1,419 @@
+FIN-D.3A — повторная независимая приёмка
+
+TASK ID: FIN-D-3A-REMEDIATION-02-ACCEPTANCE
+Отправитель: Вера
+Получатель: Лев
+
+ACCEPTED — isolated engineering
+
+Решение: FIN-D.3A принят в согласованном ограниченном объёме. D3A-R04 закрыт. Пилот REVENUE_CORRECTION прошёл проверку с настоящими ограниченными ролями PostgreSQL.
+
+1. GitHub и CI
+
+Параметр
+
+	
+
+Результат
+
+
+
+
+Product SHA
+
+	
+
+a4c824caa7c483d9b8526f6db15a769d79e93c97
+
+
+
+
+Runtime SHA
+
+	
+
+eb588499bbe853ede912a77a689b4545a7e571fa
+
+
+
+
+Evidence SHA
+
+	
+
+43bdb7296076964af38c451e27187e2104637e79
+
+
+
+
+Diff от remediation-01
+
+	
+
+2 коммита, 7 файлов
+
+
+
+
+Full diff от FIN-D.2B
+
+	
+
+8 коммитов
+
+
+
+
+Миграции
+
+	
+
+144, предыдущие 141–143 не изменены
+
+
+
+
+CI 52201015458
+
+	
+
+Completed / SUCCESS, exact HEAD
+
+Проверенный diff remediation-02
+2. Проверка D3A-R04
+
+Независимо прочитаны миграция 144, ограниченные helper-функции, проверки прав, HTTP harness и первичные evidence-логи.
+
+Требование
+
+	
+
+Вердикт
+
+
+
+
+Execute под crm_finance_runtime
+
+	
+
+PASS
+
+
+
+
+Replay без повторной проводки
+
+	
+
+PASS
+
+
+
+
+Прямой SELECT authority запрещён
+
+	
+
+PASS
+
+
+
+
+INSERT/UPDATE/DELETE/TRUNCATE запрещены
+
+	
+
+PASS
+
+
+
+
+Поддельная authority не разрешает корректировку
+
+	
+
+PASS
+
+
+
+
+Deferred failure — полный rollback
+
+	
+
+PASS
+
+
+
+
+Ограниченный владелец SECURITY DEFINER
+
+	
+
+PASS
+
+
+
+
+Реальный HTTP Next + broker + issuer под разными ролями
+
+	
+
+PASS
+
+
+
+
+PasswordHash и закрытые grant/keyring-таблицы недоступны runtime
+
+	
+
+PASS
+
+Причина предыдущего FAIL устранена. Новые функции чтения authority принадлежат crm_payment_receipt_guard, проверяют transaction ID и раскрывают только необходимые поля. Финансовые guard-функции остаются SECURITY INVOKER.
+
+3. Регрессия
+
+Контур
+
+	
+
+Результат
+
+
+
+
+Fresh 0→144
+
+	
+
+PASS
+
+
+
+
+Filled upgrade 140→144
+
+	
+
+PASS
+
+
+
+
+FIN-D.3A sequential и concurrency
+
+	
+
+PASS
+
+
+
+
+FIN-D.2B authorization/service/typed effects
+
+	
+
+PASS
+
+
+
+
+FIN-D.2A claims
+
+	
+
+PASS
+
+
+
+
+Revenue R01
+
+	
+
+19/19
+
+
+
+
+Cost R01
+
+	
+
+19/19
+
+
+
+
+FIN-B5
+
+	
+
+PASS
+
+
+
+
+SEC01 broker/trusted session
+
+	
+
+PASS
+
+
+
+
+SEC02 guard/identity/ACL
+
+	
+
+PASS
+
+
+
+
+TypeScript
+
+	
+
+0 ошибок
+
+
+
+
+Vitest
+
+	
+
+1776 passed / 10 skipped
+
+
+
+
+Next production build
+
+	
+
+Exit 0
+
+Логи фактически прочитаны из Evidence SHA. Положительные маркеры и итоговые количества совпадают с отчётом Льва.
+
+4. Следующий этап — FIN-D.3B
+
+FIN-D.3B — GO на архитектуру и поэтапную реализацию в изолированной ветке.
+
+При этом D.3A принимается только как инженерный этап, а не как разрешение на внедрение в production.
+
+Рекомендую начинать D.3B с COST_CORRECTION, поскольку этот эффект расширяет уже работающий механизм корректировок и позволяет проверить сохранность WIP/COGS до подключения денежных операций.
+
+Пакет
+
+	
+
+Содержание
+
+	
+
+Решение
+
+
+
+
+D3B-01
+
+	
+
+COST_CORRECTION, компенсация поставщика, лимиты исходной себестоимости
+
+	
+
+GO
+
+
+
+
+D3B-02
+
+	
+
+ADDITIONAL_COST, гарантийные работы и материалы
+
+	
+
+После приёмки 01
+
+
+
+
+D3B-03
+
+	
+
+CLIENT_REFUND через FIN-C
+
+	
+
+После приёмки 02
+
+
+
+
+D3B-04
+
+	
+
+STOCK_RETURN / WIP_OUTFLOW
+
+	
+
+После приёмки 03
+
+
+
+
+D3B-05
+
+	
+
+Частичные и несколько последовательных урегулирований
+
+	
+
+Отдельный дизайн и GO
+
+Для каждого пакета обязательны атомарность, независимый финансовый оракул, отсутствие двойного учёта, конкурентные испытания, проверки доступа и регрессия предыдущих этапов.
+
+5. Распоряжение Льву
+
+TASK ID: FIN-D-3B-01-COST-CORRECTION-DESIGN
+
+Начинай от принятого a4c824caa7c483d9b8526f6db15a769d79e93c97.
+
+Сначала подготовь FIN-D3B-COST-CORRECTION-DESIGN.md с инвентаризацией существующих CostRecognition, CostEvent, WIP/COGS и механизмов компенсации поставщика. Покажи, как корректировка изменит финансовый результат, не переписывая историю и не создавая отрицательные ручные записи.
+
+После архитектурной проверки — реализация и отдельная приёмка.
+
+Итоговые статусы:
+
+FIN-D.3A — ACCEPTED (isolated engineering).
+
+FIN-D.2B — регрессия подтверждена; формальная окончательная приёмка остаётся отдельной.
+
+FIN-D.3B-01 — GO DESIGN.
+
+FIN-D.3B-02…05 — HOLD.
+
+SEC102, B2-OBS-01…03, C6-PERF-02 — OPEN.
+
+Main / merge / deploy / production — HOLD.
+
+Никаких изменений в репозитории в ходе этой приёмки не вносила.
+
+Последний ответ
+
+
+
+
+Instant
