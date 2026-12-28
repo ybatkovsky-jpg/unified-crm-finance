@@ -1,0 +1,42 @@
+PASS GET /api/health -> 200 :: status=200
+PASS security header nosniff
+PASS security header X-Frame-Options DENY
+PASS no X-Powered-By
+PASS CSP without unsafe-eval
+PASS GET /api/deals without cookie -> 401 :: status=401
+PASS GET /deals without cookie -> 307 to login :: status=307 location=/login?next=%2Fdeals
+PASS ON: unauth /api/claims -> 401 :: status=401
+PASS ON: unauth /api/learning -> 401 :: status=401
+PASS ON: unauth /learning -> redirect login :: status=307
+PASS login with foreign Origin -> 403 :: status=403
+PASS login with foreign Origin sets no cookie
+PASS login with trusted Origin -> 200 :: status=200
+PASS login sets pro_session cookie
+PASS cookie HttpOnly
+PASS cookie SameSite=Lax
+PASS cookie Secure in production
+PASS cookie Path=/
+PASS cookie no Domain
+PASS GET /api/auth/me with cookie -> 200 :: status=200
+PASS ON: authenticated /api/claims -> 200 :: status=200
+PASS ON: authenticated /api/learning -> 200 :: status=200
+PASS ON: authenticated /learning -> 200 :: status=200
+PASS authenticated /api/deals -> 200 (on) :: status=200
+PASS POST /api/users short password -> 400 :: status=400
+PASS POST /api/users >72-byte password -> 400 :: status=400
+PASS POST /api/users foreign Origin -> 403 :: status=403
+PASS POST /api/users 15+ char password -> 201 :: status=201 body={"user":{"id":"b25ae4a9-6929-42b7-b39c-75758d5f6c8a","email":"rel03-fix-1798456828876@example.invalid","name":"REL03 Tes
+PASS created user has id
+PASS PATCH /api/users/[id] short password -> 400 :: status=400
+PASS PATCH /api/users/[id] >72-byte password -> 400 :: status=400
+PASS PATCH /api/users/[id] valid password -> 200 :: status=200
+PASS cookie mutation without Origin/Sec-Fetch-Site/Referer -> 403 :: status=403
+PASS cookie mutation with trusted Referer (no Origin) reaches route -> 400 :: status=400
+PASS cookie mutation with foreign Referer (no Origin) -> 403 :: status=403
+PASS logout with cookie and no provenance -> 403 :: status=403
+PASS logout with foreign Origin -> 403 :: status=403
+PASS session still valid after foreign-origin logout :: status=200
+PASS logout with trusted Origin -> 200 :: status=200
+PASS session revoked after logout (me -> 401) :: status=401
+PASS ON: revoked session /api/claims -> 401 :: status=401
+REL03_FIX_HTTP_ON_ALL_PASS tests=41 failed=0

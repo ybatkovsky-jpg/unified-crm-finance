@@ -1,0 +1,214 @@
+{
+  "mode": "off",
+  "productBase": "http://127.0.0.1:3100",
+  "tests": 41,
+  "passed": 41,
+  "failed": 0,
+  "results": [
+    {
+      "name": "GET /api/health -> 200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "security header nosniff",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "security header X-Frame-Options DENY",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no X-Powered-By",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "CSP without unsafe-eval",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "GET /api/deals without cookie -> 401",
+      "pass": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "GET /deals without cookie -> 307 to login",
+      "pass": true,
+      "detail": "status=307 location=/login?next=%2Fdeals"
+    },
+    {
+      "name": "OFF: unauth /api/claims -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "OFF: unauth /api/learning -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "OFF: unauth /learning -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "login with foreign Origin -> 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "login with foreign Origin sets no cookie",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "login with trusted Origin -> 200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "login sets pro_session cookie",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "cookie HttpOnly",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "cookie SameSite=Lax",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "cookie Secure in production",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "cookie Path=/",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "cookie no Domain",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "GET /api/auth/me with cookie -> 200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "OFF: authenticated /api/claims -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "OFF: authenticated /api/learning -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "OFF: authenticated /learning -> 404",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "authenticated /api/deals -> 200 (off)",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "POST /api/users short password -> 400",
+      "pass": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "POST /api/users >72-byte password -> 400",
+      "pass": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "POST /api/users foreign Origin -> 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "POST /api/users 15+ char password -> 201",
+      "pass": true,
+      "detail": "status=201 body={\"user\":{\"id\":\"d3fa0a20-8ba5-44dc-aab7-c19913c664b0\",\"email\":\"rel03-fix-1798456811463@example.invalid\",\"name\":\"REL03 Tes"
+    },
+    {
+      "name": "created user has id",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "PATCH /api/users/[id] short password -> 400",
+      "pass": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "PATCH /api/users/[id] >72-byte password -> 400",
+      "pass": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "PATCH /api/users/[id] valid password -> 200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "cookie mutation without Origin/Sec-Fetch-Site/Referer -> 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "cookie mutation with trusted Referer (no Origin) reaches route -> 400",
+      "pass": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "cookie mutation with foreign Referer (no Origin) -> 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "logout with cookie and no provenance -> 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "logout with foreign Origin -> 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "session still valid after foreign-origin logout",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "logout with trusted Origin -> 200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "session revoked after logout (me -> 401)",
+      "pass": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "OFF: revoked session /api/claims -> 404 (module off)",
+      "pass": true,
+      "detail": "status=404"
+    }
+  ]
+}

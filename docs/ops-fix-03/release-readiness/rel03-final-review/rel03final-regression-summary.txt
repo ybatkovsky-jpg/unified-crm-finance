@@ -1,0 +1,52 @@
+REL-03-FINAL-HARDENING FINAL REGRESSION SUMMARY
+Product SHA: 7e154d84148f827e7ede19ca3e9557f2e6868a7f (release/crm-commercial-rc)
+Date: 2026-12-28 (Asia/Vladivostok), 21:21-21:32
+Working tree at commit 7e154d84 (tracked clean; next-env restored after build).
+
+CI on exact SHA: crm-container.yml run 52284295225 — completed SUCCESS (smoke + postgres-org-db).
+
+BASIC (run-rel03final-basic.ps1):
+  FINAL_BASIC_START 2026-12-28T21:21:09.3883878+10:00
+  RESULT tsc exit=0
+  RESULT vitest exit=0
+  RESULT orgdb exit=0
+  RESULT d3b-runtime exit=0
+  RESULT r04-runtime exit=0
+  RESULT build exit=0
+  RESULT http exit=0
+  RESULT sec02-guard exit=0
+  RESULT acl exit=0
+  FINAL_BASIC_END 2026-12-28T21:26:16.3128370+10:00
+
+FIN (run-rel03final-fin.ps1):
+  FIN_REGRESSION_START 2026-12-28T21:26:16.3529400+10:00
+  RESULT fin-d3a-execution-db-verify exit=0 ms=8099
+  RESULT fin-d3a-concurrency-db-verify exit=0 ms=31058
+  RESULT fin-d3b-cost-correction-db-verify exit=0 ms=11234
+  RESULT fin-d2a-claims-db-verify exit=0 ms=6273
+  RESULT fin-b5-release-db-verify exit=0 ms=7636
+  RESULT fin-r01-revenue-recognition-db-verify exit=0 ms=6145
+  RESULT fin-r01-cost-recognition-db-verify exit=0 ms=5797
+  RESULT fin-sec01-broker-db-verify exit=0 ms=8923
+  RESULT fin-sec01-trusted-session-db-verify exit=0 ms=10187
+  RESULT fin-sec02b-identity-guard-db-verify exit=0 ms=5146
+  RESULT fin-c55-supplier-refund-db-verify exit=0 ms=5697
+  RESULT fin-c55-supplier-refund-remediation-db-verify exit=0 ms=10439
+  RESULT fin-d2b-settlement-authorization-db-verify exit=0 ms=4384
+  RESULT fin-d2b-settlement-service-db-verify exit=0 ms=7398
+  RESULT fin-d2b-typed-effects-db-verify exit=0 ms=4538
+  RESULT mixed-load exit=0
+  RESULT perf17-a exit=0
+  RESULT perf17-b exit=0
+  RESULT perf17-c exit=0
+  FIN_REGRESSION_END 2026-12-28T21:31:47.8596967+10:00
+
+HTTP OFF/ON after R3-FINAL hardening (production build, fresh DB, explicit SESSION_COOKIE_SECURE=true override, APP_URL=http://127.0.0.1:3100):
+  HTTP OFF: tests=41 passed=41 failed=0
+  HTTP ON: tests=41 passed=41 failed=0
+
+VITEST (from basic regression log): 157 files passed | 7 skipped; 1825 tests passed | 10 skipped
+ORG/LMS DB: 9 files / 14 passed / 0 failed / 0 skipped
+RESTRICTED HTTP (updated harness with APP_URL + Origin): FIN_D3A_HTTP_ALL_PASS (exit 0)
+
+Hardening test files: trusted-origin.test.ts (Referer/Origin/HEAD), read-routes-hardening.test.ts (six GET routes: cross-site/HEAD no writes, same-origin lazy maintenance), sec102-fresh-hardening.test.ts (deactivation, revoked role, no partial write, authorized completion for project-payments update/delete, invoices.create, warehouse.create).
