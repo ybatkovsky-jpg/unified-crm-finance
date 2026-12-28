@@ -17,6 +17,7 @@ import { bom } from '../../../../lib/db/bom'
 import type { BOMUpdateInput } from '../../../../lib/db/bom'
 import type { BOM, BOMItem } from '@prisma/client'
 import { requireBomAccess } from '@/lib/auth/bom-access'
+import { getSession } from '@/lib/auth/session'
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -106,14 +107,17 @@ export async function PATCH(
     if (body.status !== undefined) updateData.status = body.status
     if (body.sourceFileId !== undefined) updateData.sourceFileId = body.sourceFileId
 
-    const updated = await bom.update(id, updateData)
+    const actor = await getSession()
+    if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const updated = await bom.update(id, updateData, actor)
 
     return NextResponse.json({ data: updated }, { status: 200 })
   } catch (error) {
     if(error instanceof BomAccessError)return error.response as NextResponse
     if((error as {statusCode?:number})?.statusCode===404)return NextResponse.json({error:'Not found',message:(error as Error).message},{status:404})
     if((error as {statusCode?:number})?.statusCode===409)return NextResponse.json({error:'Conflict',message:(error as Error).message},{status:409})
-    if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
+    if((error as {statusCode?:number})?.statusCode===400)return NextResponse.json({error:'Validation failed',message:(error as Error).message},{status:400})
+    if((error as {code?:string})?.code==='P2002')return NextResponse.json({error:'Conflict',message:'Файл уже привязан к другой спецификации.'},{status:409})
     const message = error instanceof Error ? error.message : 'Unknown error'
 
     if (message.includes('Record to update not found')) {

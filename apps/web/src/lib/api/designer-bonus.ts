@@ -63,6 +63,17 @@ export class DesignerBonusApiClient {
     return parseJson<ApiResponse<DesignerBonusData>>(response);
   }
 
+  /** POST /api/designer-bonuses/[id]/earn — earned expense + OPEN liability, no payout */
+  async earn(id: string): Promise<ApiResponse<DesignerBonusData>> {
+    if (!id) throw new ApiClientError(400, 'Validation failed', 'id is required');
+    const response = await this.fetchFn(this.url(`/designer-bonuses/${id}/earn`), {
+      method: 'POST',
+      headers: this.defaultHeaders,
+    });
+    if (!response.ok) return parseApiError(response);
+    return parseJson<ApiResponse<DesignerBonusData>>(response);
+  }
+
   /** PATCH /api/designer-bonuses/[id]/mark-paid */
   async markPaid(id: string): Promise<ApiResponse<DesignerBonusData>> {
     if (!id) throw new ApiClientError(400, 'Validation failed', 'id is required');
@@ -80,6 +91,7 @@ export const designerBonusesApi = bindMethods(new DesignerBonusApiClient());
 export const {
   getDesignerBonus,
   upsertDesignerBonus,
+  earn: earnDesignerBonus,
   markPaid: markDesignerBonusPaid,
 } = designerBonusesApi;
 

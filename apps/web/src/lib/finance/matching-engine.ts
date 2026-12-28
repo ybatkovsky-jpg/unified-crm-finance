@@ -1,4 +1,7 @@
-import {lockFinancialWriter} from '@/lib/db/financial-lock-order'
+import { lockFinancePosting } from '@/lib/db/finance-posting-access'
+import { qualifyDesignerBonusInTx } from '@/lib/db/designer-bonus'
+import { enqueueDesignerBonusReconcile, processPendingFinanceOutboxAfterCommit } from '@/lib/db/finance-outbox'
+import { vladivostokBusinessPeriod } from './business-date'
 /**
  * Matching engine — авто-сверка банк-транзакций со счетами/контрагентами (FIN-02).
  *
@@ -9,15 +12,16 @@ import {lockFinancialWriter} from '@/lib/db/financial-lock-order'
 import { prisma } from '@/lib/db/prisma';
 import type { Prisma } from '@prisma/client';
 import { syncInvoiceCashflow } from '@/lib/db/cashflow-realization';
-import { lockProjectPayment } from '@/lib/db/project-payments';
+import { lockProjectPayment, stageNetAppliedKopecks } from '@/lib/db/project-payments';
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors';
 import { canViewAllProjects } from '@/lib/auth/roles';
 import type { SessionUser } from '@/lib/auth/session';
 import { bankKopecks,bankStoredAmount } from './bank-money';
 import { fromKopecks } from './money';
-import { supplierBalance, positiveBalance } from './debt-balance';
+import { supplierBalance } from './debt-balance';
 import { bankExternalId,bankRowsOverlap } from './bank-identity';
+import { executeTrustedReceipt } from '@/lib/db/trusted-receipt-execution';
 
 export interface MatchResult {
   bankTransactionId: string;
@@ -40,7 +44,7 @@ export interface MatchSummary {
 /** Pure candidate selection: exact remaining balance, no amount tolerance.
  * A partial payment can only be a weak/manual candidate; no automatic allocation.
  */
-export function chooseInvoiceCandidate(amount:bigint, invoices:readonly {id:string;totalAmount:unknown;status?:string;paidAt?:Date|null;Transaction:readonly {amount:unknown}[]}[], supplierKnown:boolean) {
+export function chooseInvoiceCandidate(amount:bigint, invoices:readonly {id:string;totalAmount:unknown;status?:string;paidAt?:Date|null;Transaction:readonly {amount:unknown}[];offsetKopecks?:bigint}[], supplierKnown:boolean) {
   const available=invoices.flatMap(invoice=>{
     const b=supplierBalance(invoice);
     return b.outstanding>0n&&!b.paymentMarkerMismatch?[{id:invoice.id,remaining:b.outstanding}]:[];
@@ -79,7 +83,10 @@ export async function matchBankTransactions(statementId:string):Promise<MatchSum
         where:{status:{not:'cancelled'},Project:{deletedAt:null},...(supplier?{supplierId:supplier.id}:{}),totalAmount:{gte:bankStoredAmount(amount)}},
         select:{id:true,totalAmount:true,status:true,paidAt:true,Transaction:{where:{type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}}},
       }):[];
-      const selection=suppliers.length>1?{invoiceId:null,candidateInvoiceIds:[],confidence:0,method:'ambiguous_supplier'}:chooseInvoiceCandidate(amount,invoices,!!supplier);
+      const offsetRows=invoices.length?await tx.financeCreditMovement.groupBy({by:['targetInvoiceId'],where:{targetInvoiceId:{in:invoices.map(i=>i.id)},targetType:'INVOICE',kind:'OFFSET'},_sum:{amountKopecks:true}}):[];
+      const offsets=new Map(offsetRows.map(r=>[r.targetInvoiceId,r._sum.amountKopecks??0n]));
+      const invoiceViews=invoices.map(invoice=>({...invoice,offsetKopecks:offsets.get(invoice.id)??0n}));
+      const selection=suppliers.length>1?{invoiceId:null,candidateInvoiceIds:[],confidence:0,method:'ambiguous_supplier'}:chooseInvoiceCandidate(amount,invoiceViews,!!supplier);
       const matched=selection.confidence===1&&!!selection.invoiceId;
       const matchedBy=supplier?(matched?'ИНН '+bt.counterpartyInn+' + точный остаток':'ИНН '+bt.counterpartyInn):null;
       const reason=selection.method==='ambiguous'||selection.method==='ambiguous_supplier'?'Несколько равноценных кандидатов':selection.method==='partial_manual'?'Возможная частичная оплата — требуется выбор счёта':'Нет однозначного точного остатка';
@@ -99,9 +106,26 @@ export async function confirmMatch(
   bankTransactionId: string,
   options: { invoiceId?: string; projectPaymentId?: string },
   actor: SessionUser,
+  sessionToken?: string,
 ): Promise<{ transactionId: string; replayed: boolean; projectId: string; stageOverpayment: number | null }> {
-  return prisma.$transaction(async (tx) => {
-    await lockFinancialWriter(tx)
+  if (process.env.AUTH_TRUSTED_PUBLIC_KEY && options.projectPaymentId && !options.invoiceId) {
+    const bank = await prisma.bankTransaction.findUnique({ where: { id: bankTransactionId },
+      include: { BankStatement: { select: { accountNumber: true } } } });
+    if (!bank) throw new NotFoundError('Банковская операция не найдена.');
+    if (bank.direction !== 'incoming') throw new ValidationError('Выберите счёт поставщика.');
+    const stage = await prisma.projectPayment.findUnique({ where: { id: options.projectPaymentId }, select: { projectId: true } });
+    if (!stage) throw new NotFoundError('Этап оплаты не найден.');
+    const externalId = bankExternalId(bank.BankStatement.accountNumber, bank) ?? bank.id;
+    const result = await executeTrustedReceipt<{ transactionId: string; replayed: boolean; projectId: string; stageOverpayment: number | null }>({
+      endpoint: 'bank.confirm-receipt', projectId: stage.projectId, commandKey: `bank-receipt:${externalId}`,
+      details: { bankTransactionId, stageId: options.projectPaymentId, amountKopecks: bankKopecks(bank.amount).toString(),
+        transactionDate: bank.transactionDate.toISOString() },
+    }, sessionToken);
+    if (!result.replayed) await processPendingFinanceOutboxAfterCommit();
+    return result;
+  }
+  const result = await prisma.$transaction(async (tx) => {
+    actor = await lockFinancePosting(tx as unknown as Prisma.TransactionClient, actor.id)
     let bt = await tx.bankTransaction.findUnique({
       where: { id: bankTransactionId },
       include: { BankStatement: { select: { accountNumber: true } } },
@@ -118,6 +142,7 @@ export async function confirmMatch(
     const account = bt.BankStatement.accountNumber;
     // Keep the legacy key (including when counterparty evidence is absent).
     const externalId = bankExternalId(account,bt) ?? bt.id;
+    const receiptKey = `bank-receipt:${externalId}`;
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${externalId}, 0))`;
     await tx.$queryRaw`SELECT id FROM "BankTransaction" WHERE id=${bankTransactionId} FOR UPDATE`;
     bt=await tx.bankTransaction.findUnique({where:{id:bankTransactionId},include:{BankStatement:{select:{accountNumber:true}}}});
@@ -135,7 +160,10 @@ export async function confirmMatch(
     }
 
     const existingRows = await tx.transaction.findMany({
-      where: { source: 'import', externalId: { in: [bt.id, externalId] } },
+      where: { OR: [
+        { source: 'import', externalId: { in: [bt.id, externalId] } },
+        { source: 'client_receipt', externalId: receiptKey },
+      ] },
       select: { id: true, projectId: true, invoiceId: true, paymentType: true, deletedAt: true, amount:true, type:true, date:true, status:true },take:2,
     });
     if(existingRows.length>1)throw new ConflictError('Найдены несколько финансовых фактов для банковской операции. Требуется сверка.');
@@ -184,7 +212,8 @@ export async function confirmMatch(
         if (!locked || locked.status === 'cancelled') throw new ConflictError('Этот счёт недоступен для оплаты.');
         if (locked.projectId !== invoice.projectId || locked.supplierId !== invoice.supplierId) throw new ConflictError('Реквизиты счёта изменились. Повторите сверку.');
         const payments=await tx.transaction.findMany({where:{invoiceId:invoice.id,type:'expense',status:'confirmed',deletedAt:null},select:{amount:true}});
-        const balance=supplierBalance({...locked,Transaction:payments});
+        const offsetAgg=await tx.financeCreditMovement.aggregate({where:{targetInvoiceId:invoice.id,targetType:'INVOICE',kind:'OFFSET'},_sum:{amountKopecks:true}});
+        const balance=supplierBalance({...locked,Transaction:payments,offsetKopecks:offsetAgg._sum.amountKopecks??0n});
         if(balance.paymentMarkerMismatch)throw new ConflictError('Отметка оплаты счёта не согласована с проводками. Требуется сверка.');
         const remainder=balance.outstanding;
         if(kopecks>remainder)throw new ConflictError(`Сумма банковской операции превышает остаток по счёту (${bankStoredAmount(remainder)} ₽). Операция сохранена в выписке без проведения; требуется решение по переплате.`);
@@ -194,13 +223,18 @@ export async function confirmMatch(
         });
       }
 
+      if (stage) await tx.financialCommand.create({ data: {
+        idempotencyKey: receiptKey, commandType: 'CLIENT_RECEIPT', actorId: actor.id,
+        scopeKind: 'PROJECT', scopeId: target.projectId, projectId: target.projectId,
+        requestHash: JSON.stringify({ bankTransactionId, stageId: stage.id, amount: kopecks.toString() }),
+      } })
       const transaction = await tx.transaction.create({
         data: {
           id: randomUUID(), projectId: target.projectId, categoryId: category.id,
           counterpartyId: invoice?.supplierId ?? null, invoiceId: invoice?.id ?? null,
           createdBy: actor.id, date: bt.transactionDate, amount, type, status: 'confirmed',
           description: bt.paymentPurpose ?? bt.counterpartyName ?? 'Импорт банк-выписки',
-          source: 'import', externalId, paymentMethod: 'bank', paymentType: stage?.paymentType,
+          source: stage ? 'client_receipt' : 'import', externalId: stage ? receiptKey : externalId, paymentMethod: 'bank', paymentType: stage?.paymentType,
           updatedAt: now,
         },
       });
@@ -208,14 +242,38 @@ export async function confirmMatch(
       if (invoice) await syncInvoiceCashflow(tx as unknown as Prisma.TransactionClient, invoice.id, transaction.id, actor.id, bt.transactionDate);
 
       if (stage) {
-        const received=bankKopecks(stage.receivedAmount)+kopecks;
+        const priorReceived=bankKopecks(stage.receivedAmount);
         const planned=bankKopecks(stage.plannedAmount);
-        const paid=received>=planned;
-        stageOverpayment=bankStoredAmount(positiveBalance(received-planned));
+        const offsets=(await stageNetAppliedKopecks(tx,[stage.id])).get(stage.id) ?? 0n;
+        const remainder=planned-priorReceived-offsets;
+        if(remainder<0n)throw new ConflictError('Некорректное покрытие этапа. Требуется сверка.');
+        const applied=kopecks<remainder?kopecks:remainder;
+        const excess=kopecks-applied;
+        const received=priorReceived+applied;
+        const paid=received+offsets>=planned;
+        stageOverpayment=bankStoredAmount(excess);
+        const period=vladivostokBusinessPeriod(bt.transactionDate);
+        const cashDocumentId=randomUUID(), creditId=excess>0n?randomUUID():null;
+        await tx.financeCashDocument.create({ data: {
+          id:cashDocumentId, transactionId, projectId:stage.projectId, kind:'CLIENT_RECEIPT',
+          counterpartyId:null, amountKopecks:kopecks, currency:'RUB', businessDate:period.businessDate,
+          periodKey:period.periodKey, commandKey:receiptKey, createdBy:actor.id,
+        } });
+        if(creditId)await tx.financeCredit.create({ data: {
+          id:creditId, kind:'CLIENT_OVERPAYMENT', projectId:stage.projectId, counterpartyId:null,
+          originalKopecks:excess, remainingKopecks:excess, status:'OPEN', sourceCashDocumentId:cashDocumentId,
+          commandKey:receiptKey, createdBy:actor.id,updatedAt:now,
+        } });
         await tx.projectPayment.update({where:{id:stage.id},data:{
           receivedAmount:bankStoredAmount(received),transactionId,paymentMethod:'bank',updatedAt:now,
           status:paid?'paid':'partial',receivedAt:paid?stage.receivedAt??bt.transactionDate:null,
         }});
+        await tx.financialCommand.update({where:{idempotencyKey:receiptKey},data:{
+          status:'POSTED',completedAt:now,resultKind:'CLIENT_RECEIPT',resultId:transactionId,
+          resultJson:{transactionId,cashDocumentId,creditId,stageId:stage.id,appliedKopecks:applied.toString(),creditKopecks:excess.toString()},
+        }});
+        await qualifyDesignerBonusInTx(tx as unknown as Prisma.TransactionClient,stage.projectId,actor.id,now);
+        await enqueueDesignerBonusReconcile(tx as unknown as Prisma.TransactionClient,{projectId:stage.projectId,actorId:actor.id,eventKey:receiptKey,qualifiedAt:now});
       }
 
       await tx.transactionMatchingAudit.create({
@@ -234,4 +292,6 @@ export async function confirmMatch(
     });
     return { transactionId: transactionId!, replayed: false, projectId: target.projectId,stageOverpayment };
   });
+  if (!result.replayed) await processPendingFinanceOutboxAfterCommit();
+  return result;
 }

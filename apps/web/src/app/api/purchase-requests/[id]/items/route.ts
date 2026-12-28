@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * PurchaseRequest Items API
  *
@@ -21,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     }
     const actor=await purchaseAccess(id,'request',false)
     const items = await purchaseRequests.findItems(id,purchaseProjectScope(actor,false))
-    return NextResponse.json({ data: items, count: items.length })
+    return NextResponse.json(exactJson({ data: items, count: items.length }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     console.error('Failed to list purchase request items:', error)
@@ -55,14 +56,14 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
       deliveryDays: body.deliveryDays,
       notes: body.notes,
     })
-    return NextResponse.json({ data: item }, { status: 201 })
+    return NextResponse.json(exactJson({ data: item }), { status: 201 })
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404) {
+    if (status === 400 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : 'Validation failed', message },
+        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

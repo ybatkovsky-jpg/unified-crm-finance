@@ -16,4 +16,5 @@ describe('CRM scope',()=>{
   it('own contract accepted',async()=>{db.contract.findFirst.mockResolvedValue({id:'k'});expect((await requireContract('k')).actor?.id).toBe('m1');});
   it('foreign contact denied',async()=>{db.contact.findFirst.mockResolvedValue(null);expect(await canUseContact(user('manager_designer'),'c')).toBe(false);expect(db.contact.findFirst).toHaveBeenCalledWith({where:{id:'c',deletedAt:null,ownerId:'m1'},select:{id:true}});});
   it('file attachment preserves uploader restriction',async()=>{db.fileEntity.findFirst.mockResolvedValue(null);expect(await canAttachFile(user('manager_designer'),'f')).toBe(false);expect(db.fileEntity.findFirst).toHaveBeenCalledWith({where:{id:'f',uploadedBy:'m1'},select:{id:true}});});
+  it('file attachment check can run through the BOM transaction client',async()=>{const txFile={findFirst:vi.fn().mockResolvedValue({id:'f'})};expect(await canAttachFile(user('manager_designer'),'f',{fileEntity:txFile} as never)).toBe(true);expect(txFile.findFirst).toHaveBeenCalledWith({where:{id:'f',uploadedBy:'m1'},select:{id:true}});expect(db.fileEntity.findFirst).not.toHaveBeenCalled();});
 });

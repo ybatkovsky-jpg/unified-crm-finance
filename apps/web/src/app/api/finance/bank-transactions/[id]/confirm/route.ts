@@ -11,6 +11,7 @@ import { confirmMatch } from '@/lib/finance/matching-engine';
 import { getSession } from '@/lib/auth/session';
 import { requireSectionWrite, canRecordFinance } from '@/lib/auth/permissions';
 import { syncDealWorkflowAfterChange } from '@/lib/db/deal-workflow';
+import { SESSION_COOKIE } from '@/lib/auth/cookies';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -30,10 +31,13 @@ export async function POST(
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
 
-    const result = await confirmMatch(id, {
+    const matchInput = {
       invoiceId: typeof body?.invoiceId === 'string' ? body.invoiceId : undefined,
       projectPaymentId: typeof body?.projectPaymentId === 'string' ? body.projectPaymentId : undefined,
-    }, session);
+    };
+    const result = process.env.AUTH_TRUSTED_PUBLIC_KEY
+      ? await confirmMatch(id, matchInput, session, request.cookies.get(SESSION_COOKIE)?.value)
+      : await confirmMatch(id, matchInput, session);
 
     const { projectId, ...data } = result;
     if (body?.projectPaymentId && !data.replayed) await syncDealWorkflowAfterChange({ projectId }, session.id);

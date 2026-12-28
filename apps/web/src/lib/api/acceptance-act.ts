@@ -66,6 +66,59 @@ export class AcceptanceActApiClient {
     return parseJson<ApiResponse<AcceptanceActData>>(response);
   }
 
+  async listAcceptanceActs(
+    projectId: string
+  ): Promise<ApiResponse<AcceptanceActData[]>> {
+    if (!projectId) {
+      throw new ApiClientError(
+        400, 'Validation failed', 'projectId is required'
+      );
+    }
+
+    const response = await this.fetchFn(
+      this.url(`/projects/${projectId}/acceptance-acts`),
+      { headers: this.defaultHeaders }
+    );
+
+    if (!response.ok) return parseApiError(response);
+
+    return parseJson<ApiResponse<AcceptanceActData[]>>(
+      response
+    );
+  }
+
+  async createAdditionalAcceptanceAct(
+    projectId: string,
+    requestKey: string,
+    data: AcceptanceActCreateInput = {}
+  ): Promise<ApiResponse<AcceptanceActData>> {
+    if (!projectId || !requestKey) {
+      throw new ApiClientError(
+        400,
+        'Validation failed',
+        'projectId and requestKey are required'
+      );
+    }
+
+    const response = await this.fetchFn(
+      this.url(`/projects/${projectId}/acceptance-acts`),
+      {
+        method: 'POST',
+        headers: {
+          ...this.defaultHeaders,
+          'Idempotency-Key': requestKey,
+        },
+        body: JSON.stringify(data),
+      }
+    );
+
+    if (!response.ok) return parseApiError(response);
+
+    return parseJson<ApiResponse<AcceptanceActData>>(
+      response
+    );
+  }
+
   /** PATCH /api/acceptance-acts/[id] */
   async updateAcceptanceAct(
     id: string,
@@ -111,6 +164,8 @@ export const acceptanceActsApi = bindMethods(new AcceptanceActApiClient());
 export const {
   getAcceptanceAct,
   createAcceptanceAct,
+  listAcceptanceActs,
+  createAdditionalAcceptanceAct,
   updateAcceptanceAct,
   signAcceptanceAct,
   deleteAcceptanceAct,

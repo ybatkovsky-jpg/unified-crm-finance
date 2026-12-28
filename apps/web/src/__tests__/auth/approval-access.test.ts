@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import type { RoleCode } from '@/lib/auth/roles'
 import type { SessionUser } from '@/lib/auth/session'
-const { session, repo } = vi.hoisted(() => ({
+const { session, repo, approvalType } = vi.hoisted(() => ({
+  approvalType: vi.fn(),
   session: { getSession: vi.fn() },
   repo: { findMany: vi.fn(), findById: vi.fn(), create: vi.fn(), decide: vi.fn() },
 }))
 vi.mock('@/lib/auth/session', () => session)
+vi.mock('@/lib/db/prisma', () => ({ prisma: { approvalRequest: { findUnique: approvalType } } }))
 vi.mock('@/lib/db/approvals', () => ({ approvals: repo }))
 import { GET as list, POST as create } from '@/app/api/approvals/route'
 import { GET as detail } from '@/app/api/approvals/[id]/route'
@@ -16,12 +18,19 @@ const req = (body?: unknown) => new NextRequest('http://localhost/api/approvals'
 const params = () => ({ params: Promise.resolve({ id: 'approval-1' }) })
 beforeEach(() => {
   vi.resetAllMocks()
+  approvalType.mockResolvedValue({ type: 'payment' })
   repo.findMany.mockResolvedValue([])
   repo.findById.mockResolvedValue({ id: 'approval-1', requestedBy: 'other-user', decidedBy: null })
   repo.create.mockResolvedValue({ id: 'approval-1' })
   repo.decide.mockResolvedValue({ id: 'approval-1', status: 'approved' })
 })
 describe('approval access', () => {
+  it('does not let an admin without director authority approve a client refund', async () => {
+    session.getSession.mockResolvedValue(user('admin'))
+    approvalType.mockResolvedValue({ type: 'client_refund' })
+    expect((await decide(req({ decision: 'approved' }), params())).status).toBe(403)
+    expect(repo.decide).not.toHaveBeenCalled()
+  })
   it('requires a current session on all four operations', async () => {
     session.getSession.mockResolvedValue(null)
     expect((await list(req())).status).toBe(401)

@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * PurchaseRequest Resend API (PROC-16)
  *
@@ -20,7 +21,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams): Prom
       return NextResponse.json({ error: 'Validation failed', message: 'id is required' }, { status: 400 })
     }
     const { request } = await purchaseRequests.resend(id,await purchaseAccess(id,'request',true))
-    return NextResponse.json({ data: request })
+    return NextResponse.json(exactJson({ data: request }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     if((error as {statusCode?:number}).statusCode===409)return NextResponse.json({error:'Conflict',message:(error as Error).message},{status:409})

@@ -1,9 +1,11 @@
-import { SignJWT, jwtVerify } from 'jose';
+import { SignJWT, importSPKI, jwtVerify } from 'jose';
 
-if (!process.env.AUTH_SECRET) {
+const TRUSTED_PUBLIC_KEY = process.env.AUTH_TRUSTED_PUBLIC_KEY;
+if (!TRUSTED_PUBLIC_KEY && !process.env.AUTH_SECRET) {
   throw new Error('FATAL: AUTH_SECRET environment variable is required');
 }
-const SECRET = new TextEncoder().encode(process.env.AUTH_SECRET);
+const SECRET = TRUSTED_PUBLIC_KEY ? null : new TextEncoder().encode(process.env.AUTH_SECRET);
+let trustedVerificationKey: Promise<CryptoKey> | undefined;
 const ISSUER = process.env.AUTH_ISSUER || 'pro-mebel-erp';
 const AUDIENCE = process.env.AUTH_AUDIENCE || 'pro-mebel-erp-users';
 
@@ -16,6 +18,7 @@ export interface SessionPayload {
 }
 
 export async function signSession(p: SessionPayload): Promise<string> {
+  if (!SECRET) throw new Error('SESSION_SIGNING_REQUIRES_TRUSTED_ISSUER');
   return new SignJWT({ email: p.email, name: p.name, roleCodes: p.roleCodes })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(p.sub)
@@ -29,10 +32,13 @@ export async function signSession(p: SessionPayload): Promise<string> {
 
 export async function verifySession(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, SECRET, {
+    const key = TRUSTED_PUBLIC_KEY
+      ? await (trustedVerificationKey ??= importSPKI(TRUSTED_PUBLIC_KEY, 'ES256'))
+      : SECRET!;
+    const { payload } = await jwtVerify(token, key, {
       issuer: ISSUER,
       audience: AUDIENCE,
-      algorithms:['HS256'],
+      algorithms: [TRUSTED_PUBLIC_KEY ? 'ES256' : 'HS256'],
       requiredClaims:['sub','jti','iat','exp'],
     });
     const roleCodes = Array.isArray(payload.roleCodes)

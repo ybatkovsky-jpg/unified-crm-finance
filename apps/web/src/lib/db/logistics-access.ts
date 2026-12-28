@@ -6,12 +6,19 @@ import {getSession,type SessionUser} from '@/lib/auth/session'
 import {isAdminOrDirector,requireSectionWrite} from '@/lib/auth/permissions'
 import {canViewAllProjects,type Section} from '@/lib/auth/roles'
 import {mapErrorToResponse} from '@/lib/api/error-mapping'
+import {lockFreshActorForUpdate} from '@/lib/auth/fresh-actor'
 import {objectBody,parseDate} from './production-lifecycle'
 export class LogisticsForbidden extends Error {constructor(public status:number){super(status===401?'Войдите в систему.':'Нет доступа к операции.')}}
 export async function logisticsActor(section:Section){
  const actor=await getSession()
  const denied=requireSectionWrite(actor,section)
  if(denied||!actor)throw new LogisticsForbidden(denied?.status??401)
+ return actor
+}
+export async function freshLogisticsActor(tx:Prisma.TransactionClient,id:string,section:'projects'|'procurement'){
+ const actor=await lockFreshActorForUpdate(tx,id)
+ if(!actor)throw new LogisticsForbidden(401)
+ if(requireSectionWrite(actor,section))throw new LogisticsForbidden(403)
  return actor
 }
 export function logisticsError(e:unknown,action:string){
@@ -58,18 +65,19 @@ export function money(value:unknown):number|null{
  return value
 }
 export function installationFields(value:unknown,create=false){
- const b=objectBody(value,['plannedStartDate','advancePercent','advanceAmount','cost','notes',...(create?['workerId']:[])])
- const out:{plannedStartDate?:Date|null;advancePercent?:number;advanceAmount?:number|null;cost?:number|null;notes?:string|null;workerId?:string}={}
+  const b=objectBody(value,['plannedStartDate','advancePercent','advanceAmount','cost','costAllocationId','notes',...(create?['workerId']:[])])
+  const out:{plannedStartDate?:Date|null;advancePercent?:number;advanceAmount?:number|null;cost?:number|null;costAllocationId?:string|null;notes?:string|null;workerId?:string}={}
  if(b.workerId!==undefined){if(typeof b.workerId!=='string'||!b.workerId.trim())throw new ValidationError('Выберите монтажника.');out.workerId=b.workerId}
  if(b.plannedStartDate!==undefined)out.plannedStartDate=parseDate(b.plannedStartDate)
  if(b.advancePercent!==undefined){if(typeof b.advancePercent!=='number'||!Number.isFinite(b.advancePercent)||b.advancePercent<0||b.advancePercent>100)throw new ValidationError('Аванс должен быть от 0 до 100%.');out.advancePercent=b.advancePercent}
  if(b.advanceAmount!==undefined)out.advanceAmount=money(b.advanceAmount)
- if(b.cost!==undefined)out.cost=money(b.cost)
+  if(b.cost!==undefined)out.cost=money(b.cost)
+  if(b.costAllocationId!==undefined){if(b.costAllocationId!==null&&(typeof b.costAllocationId!=='string'||!b.costAllocationId.trim()))throw new ValidationError('Некорректное распределение затрат.');out.costAllocationId=b.costAllocationId===null?null:b.costAllocationId.trim()}
  if(b.notes!==undefined){if(b.notes!==null&&typeof b.notes!=='string')throw new ValidationError('Заметки должны быть текстом.');out.notes=b.notes as string|null}
  return out
 }
 export function deliveryFields(value:unknown,create=false){
- const fields=['deliveryType','trackingNumber','carrier','fromLocation','toLocation','notes'] as const
+  const fields=['deliveryType','trackingNumber','carrier','fromLocation','toLocation','costAllocationId','notes'] as const
  const b=objectBody(value,[...fields,'cost','estimatedDate',...(create?['projectId','supplierId','invoiceId']:[])])
  const out:Record<string,string|number|Date|null>={}
  for(const k of fields)if(b[k]!==undefined){if(b[k]!==null&&typeof b[k]!=='string')throw new ValidationError('Некорректное поле '+k);out[k]=b[k] as string|null}

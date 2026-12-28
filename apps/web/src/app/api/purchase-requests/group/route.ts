@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * PurchaseRequest Grouping API
  *
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     const actor=await purchaseAccess(bomId,'bom',false)
     const groups = await purchaseRequests.groupBOMBySupplier(bomId,purchaseProjectScope(actor,false))
-    return NextResponse.json({ data: groups, count: groups.length })
+    return NextResponse.json(exactJson({ data: groups, count: groups.length }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     const status = (error as { statusCode?: number }).statusCode

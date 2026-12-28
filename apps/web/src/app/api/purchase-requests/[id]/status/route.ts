@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 import { purchaseAccess,purchaseAccessResponse } from '@/lib/auth/purchase-access'
 /**
  * PurchaseRequest Status Transition API (PROC-17)
@@ -49,8 +50,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
         { status: 400 }
       )
     }
-    const updated = await purchaseRequests.transitionStatus(id, status)
-    return NextResponse.json({ data: updated })
+    const updated = await purchaseRequests.transitionStatus(id, status, {}, { actorId: session.id, reason: body.reason })
+    return NextResponse.json(exactJson({ data: updated }))
   } catch (error) {
     const access=purchaseAccessResponse(error);if(access)return access
     const statusCode = (error as { statusCode?: number }).statusCode

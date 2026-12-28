@@ -11,6 +11,7 @@ import { canRecordFinance } from '@/lib/auth/permissions';
 import { getSession } from '@/lib/auth/session';
 import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
 import { mapErrorToResponse } from '@/lib/api/error-mapping';
+import { SESSION_COOKIE } from '@/lib/auth/cookies';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -64,7 +65,8 @@ export async function DELETE(
     if(!canRecordFinance(session))return NextResponse.json({error:'Forbidden'},{status:403});
     const denied = await requireProjectPaymentAccess(session, { paymentId: id });
     if (denied) return denied;
-    await projectPayments.delete(id);
+    if (process.env.AUTH_TRUSTED_PUBLIC_KEY) await projectPayments.delete(id, _request.cookies.get(SESSION_COOKIE)?.value);
+    else await projectPayments.delete(id);
     return NextResponse.json({ data: { id } });
   } catch (error) {
     return mapErrorToResponse(error, 'delete payment stage');

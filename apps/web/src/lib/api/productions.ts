@@ -118,7 +118,8 @@ export class ProductionApiClient {
    */
   async createProduction(
     projectId: string,
-    data: Omit<ProductionCreateInput, 'projectId'>
+    data: Omit<ProductionCreateInput, 'projectId'>,
+    expectedActorId?: string
   ): Promise<ApiResponse<ProductionData>> {
     if (!projectId) {
       throw new ApiClientError(400, 'Validation failed', 'projectId is required');
@@ -128,7 +129,7 @@ export class ProductionApiClient {
       this.url(`/projects/${projectId}/productions`),
       {
         method: 'POST',
-        headers: this.defaultHeaders,
+        headers: expectedActorId ? { ...this.defaultHeaders, 'X-Production-Actor': expectedActorId } : this.defaultHeaders,
         body: JSON.stringify(data),
       }
     );

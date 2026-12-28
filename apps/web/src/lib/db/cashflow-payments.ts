@@ -1,4 +1,4 @@
-import {lockFinancialWriter} from './financial-lock-order'
+import {lockFinancePosting} from './finance-posting-access'
 import { prisma } from './prisma';
 import type { CashFlowPayment, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -85,11 +85,11 @@ export class CashFlowPaymentRepository {
   async findDuePayments(): Promise<CashFlowPayment[]> {
     return prisma.cashFlowPayment.findMany({ where: { ...scopeWhere(), status: {in:['planned','scheduled']}, dueDate:{not:null} }, include:relations, orderBy:{dueDate:'asc'} });
   }
-  async create(data: CashFlowPaymentCreateInput, actorId?: string): Promise<CashFlowPayment> {
+  async create(data: CashFlowPaymentCreateInput, actorId: string): Promise<CashFlowPayment> {
     if (data.status !== undefined && !['planned','scheduled'].includes(data.status)) throw new ConflictError('Создавать можно только плановые платежи.');
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Tx;
-    await lockFinancialWriter(tx)
+      await lockFinancePosting(tx, actorId, 'plan')
       if (data.invoiceId) {
         const invoice = await lockInvoice(tx,data.invoiceId);
         if (data.type !== 'expense' || (data.projectId != null && data.projectId !== invoice.projectId) ||
@@ -104,10 +104,10 @@ export class CashFlowPaymentRepository {
       return created;
     });
   }
-  async update(id: string, data: CashFlowPaymentUpdateInput, actorId?: string): Promise<CashFlowPayment> {
+  async update(id: string, data: CashFlowPaymentUpdateInput, actorId: string): Promise<CashFlowPayment> {
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Tx;
-    await lockFinancialWriter(tx)
+      await lockFinancePosting(tx, actorId, 'plan')
       const old = await lockedPayment(tx,id);
       assertPlanTransition(old.status,data.status);
       for (const key of ['projectId','invoiceId','counterpartyId','type'] as const) {
@@ -121,13 +121,13 @@ export class CashFlowPaymentRepository {
       return updated;
     });
   }
-  async updateStatus(id: string, status: string): Promise<CashFlowPayment> {
-    return this.update(id,{status:status as PaymentPlanInput['status']});
+  async updateStatus(id: string, status: string, actorId: string): Promise<CashFlowPayment> {
+    return this.update(id,{status:status as PaymentPlanInput['status']},actorId);
   }
-  async delete(id: string, actorId?: string): Promise<CashFlowPayment> {
+  async delete(id: string, actorId: string): Promise<CashFlowPayment> {
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as Tx;
-    await lockFinancialWriter(tx)
+      await lockFinancePosting(tx, actorId, 'delete-plan')
       const old = await lockedPayment(tx,id);
       if (old.invoiceId || old.status !== 'planned') throw new ConflictError('Удалять можно только несвязанный черновик. Используйте отмену платежа.');
       const deleted = await tx.cashFlowPayment.delete({where:{id}});

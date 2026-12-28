@@ -1,3 +1,4 @@
+import { exactJson } from '@/lib/api/exact-json'
 /**
  * Single PurchaseRequest API
  *
@@ -27,7 +28,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams): Promi
     const actor=await purchaseAccess(id,'request',false)
     const result = await purchaseRequests.findById(id, true,purchaseProjectScope(actor,false))
     if (!result) throw missingPurchase()
-    return NextResponse.json({ data: { ...result, items: (result.PurchaseRequestItem ?? []).map(item => ({ ...item, bomItem: item.BOMItem ?? null })), supplier: result.Counterparty ?? null, project: result.Project ?? null } })
+    return NextResponse.json(exactJson({ data: { ...result, items: (result.PurchaseRequestItem ?? []).map(item => ({ ...item, bomItem: item.BOMItem ?? null })), supplier: result.Counterparty ?? null, project: result.Project ?? null } }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     console.error('Failed to fetch purchase request:', error)
@@ -59,7 +60,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
       if (body[key] !== undefined) updateData[key] = body[key]
     }
     const updated = await purchaseRequests.update(id, updateData)
-    return NextResponse.json({ data: updated })
+    return NextResponse.json(exactJson({ data: updated }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
     const status = (error as { statusCode?: number }).statusCode
@@ -91,9 +92,13 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams): Pr
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     const deleted = await purchaseRequests.delete(id)
-    return NextResponse.json({ data: deleted, message: 'Purchase request deleted' })
+    return NextResponse.json(exactJson({ data: deleted, message: 'Purchase request deleted' }))
   } catch (error) {
     const denied=purchaseAccessResponse(error);if(denied)return denied
+    const code=(error as { statusCode?: number }).statusCode
+    if(code===400||code===404||code===409){
+      return NextResponse.json({error:code===404?'Not found':code===409?'Conflict':'Validation failed',message:error instanceof Error?error.message:'Unknown error'},{status:code})
+    }
     if ((error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Документ связан с другими финансовыми записями и не может быть удалён.' }, { status: 409 })
     const message = error instanceof Error ? error.message : 'Unknown error'
     if (message.includes('Record to delete does not exist')) {

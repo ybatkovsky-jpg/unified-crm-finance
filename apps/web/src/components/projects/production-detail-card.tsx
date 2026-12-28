@@ -1,6 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { useMe } from "@/components/layout/use-me"
+import { productionActionScope } from "@/lib/auth/production-actions"
+import { editable, incompleteFactoryStages } from "@/lib/db/production-policy"
 import { ChevronDown, ChevronUp, Play, Check, Edit2, Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -67,6 +70,12 @@ function formatDate(date: string | Date | null | undefined): string {
 }
 
 export function ProductionDetailCard({ production, onUpdate }: ProductionDetailCardProps) {
+  const {me,loading:meLoading}=useMe()
+  const roles=meLoading?[]:me?.roleCodes??[]
+  const leadership=productionActionScope(roles,"start")==="all"
+  const mutable=editable(production.status)
+  const canEdit=leadership&&mutable
+  const [error,setError]=useState<string|null>(null)
   const [expanded, setExpanded] = useState(false)
   const [editing, setEditing] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -87,38 +96,40 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
   }
 
   const handleStart = async () => {
+    if(!leadership||!mutable)return
+    setError(null)
     setActionLoading("start")
     try {
       const response = await productionsApi.updateProduction(production.id, {
         status: "active",
-        actualStartDate: new Date().toISOString(),
       })
       onUpdate?.(response.data)
     } catch (err) {
-      console.error("Failed to start production:", err)
+      setError(err instanceof Error?err.message:"Операция не выполнена.")
     } finally {
       setActionLoading(null)
     }
   }
 
   const handleComplete = async () => {
+    if(!leadership||production.status!=="active")return
+    setError(null)
     setActionLoading("complete")
     try {
       const response = await productionsApi.updateProduction(production.id, {
         status: "completed",
-        progress: 100,
-        actualEndDate: new Date().toISOString(),
       })
       onUpdate?.(response.data)
     } catch (err) {
-      console.error("Failed to complete production:", err)
+      setError(err instanceof Error?err.message:"Операция не выполнена.")
     } finally {
       setActionLoading(null)
     }
   }
 
   const handleStatusChange = async (value: string | null) => {
-    if (!value) return
+    if (!value || !leadership || !mutable) return
+    setError(null)
     const newStatus = value
     setLoading(true)
     try {
@@ -127,13 +138,15 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
       })
       onUpdate?.(response.data)
     } catch (err) {
-      console.error("Failed to update status:", err)
+      setError(err instanceof Error?err.message:"Операция не выполнена.")
     } finally {
       setLoading(false)
     }
   }
 
   const handleSaveEdit = async () => {
+    if(!canEdit)return
+    setError(null)
     setLoading(true)
     try {
       const response = await productionsApi.updateProduction(production.id, {
@@ -144,7 +157,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
       onUpdate?.(response.data)
       setEditing(false)
     } catch (err) {
-      console.error("Failed to update production:", err)
+      setError(err instanceof Error?err.message:"Операция не выполнена.")
     } finally {
       setLoading(false)
     }
@@ -161,8 +174,8 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
     setEditing(false)
   }
 
-  const canStart = production.status === "planning"
-  const canComplete = production.status === "active"
+  const canStart = leadership && (production.status === "planning" || production.status === "paused")
+  const canComplete = leadership && production.status === "active"
 
   return (
     <div className="min-w-0 rounded-lg border bg-card overflow-hidden">
@@ -190,7 +203,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
                 disabled={actionLoading === "start"}
               >
                 <Play className="size-3 mr-1" />
-                Начать
+                {production.status==="paused"?"Возобновить":"Начать"}
               </Button>
             )}
             {canComplete && (
@@ -198,7 +211,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
                 variant="outline"
                 size="sm"
                 onClick={handleComplete}
-                disabled={actionLoading === "complete"}
+                disabled={actionLoading !== null || incompleteFactoryStages(production.ProductionStage??[]).length>0}
               >
                 <Check className="size-3 mr-1" />
                 Завершить
@@ -208,6 +221,8 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
               variant="ghost"
               size="icon"
               className="size-8"
+              aria-label="Подробности наряда"
+              aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >
               {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
@@ -267,12 +282,13 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
         )}
       </div>
 
+      {error&&<p role="alert" className="p-3 text-sm text-destructive">{error}</p>}
       {/* Expanded Content */}
       {expanded && (
         <div className="border-t bg-muted/30 p-4 space-y-4">
           {/* Edit/Save Actions */}
           <div className="flex justify-end">
-            {editing ? (
+            {editing && canEdit ? (
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={handleCancelEdit}>
                   <X className="size-3 mr-1" />
@@ -283,16 +299,16 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
                   {loading ? "Сохранение..." : "Сохранить"}
                 </Button>
               </div>
-            ) : (
+            ) : canEdit ? (
               <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
                 <Edit2 className="size-3 mr-1" />
                 Изменить
               </Button>
-            )}
+            ) : null}
           </div>
 
           {/* Edit Form or Display */}
-          {editing ? (
+          {editing && canEdit ? (
             <div className="grid gap-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -353,7 +369,7 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
               )}
 
               {/* Status Change Dropdown */}
-              <div className="flex items-center gap-2">
+              {canEdit&&<div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Изменить статус:</span>
                 <Select
                   value={production.status}
@@ -365,14 +381,14 @@ export function ProductionDetailCard({ production, onUpdate }: ProductionDetailC
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                    {Object.entries(STATUS_LABELS).filter(([value])=>value===production.status||(production.status==="planning"&&value==="active")||(production.status==="paused"&&value==="active")||(production.status==="active"&&value==="paused")).map(([value, label]) => (
                       <SelectItem key={value} value={value}>
                         {label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </div>}
             </div>
           )}
 

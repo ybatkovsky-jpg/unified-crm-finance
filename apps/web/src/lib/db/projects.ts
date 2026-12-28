@@ -17,13 +17,14 @@ import { randomUUID } from 'node:crypto';
 import { nextProjectNumber } from './sequence';
 import { ConflictError, NotFoundError } from './errors';
 import { DEFAULT_PROJECT_STAGES } from './project-stages';
-import {lockFinancialWriter} from './financial-lock-order';
+import {lockFinancialClosure,lockFinancialWriter} from './financial-lock-order';
 import { lockStageProject } from './project-stage-lifecycle';
 import { summarizeOrderWork } from './closure-work';
+import { hasFullAcceptanceCoverage } from './acceptance-coverage';
 import type {SessionUser} from '@/lib/auth/session';
 import {isAdminOrDirector} from '@/lib/auth/permissions';
 import {hasSection} from '@/lib/auth/roles';
-import {LogisticsForbidden} from './logistics-access';
+import {freshLogisticsActor,LogisticsForbidden} from './logistics-access';
 import { getOrderFinances } from './order-finances';
 import { getOrderKickoff } from './order-kickoff';
 import { lockDealForTransition,transitionLockedDeal } from './deal-transition';
@@ -254,6 +255,11 @@ export class ProjectRepository {
           OR EXISTS (SELECT 1 FROM "WarehouseTransaction" WHERE "projectId" = ${id})) AS present
       `;
       if (retained?.present) throw new ConflictError('Нельзя удалить проект с финансовыми документами или планом оплаты. Используйте закрытие проекта.');
+      const [liveSettlement] = await tx.$queryRaw<Array<{ present: boolean }>>`
+        SELECT EXISTS (SELECT 1 FROM "ClaimSettlement" s JOIN "ClaimCase" c ON c.id=s."claimId"
+          WHERE c."projectId"=${id} AND s.status IN ('SUBMITTED','APPROVED')) AS present
+      `;
+      if (liveSettlement?.present) throw new ConflictError('Нельзя удалить проект с действующим финансовым урегулированием рекламации.');
       const deleted = await tx.project.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -440,8 +446,9 @@ export class ProjectRepository {
       throw new NotFoundError('Заказ не найден.');
     }
 
-    // 1. Акт подписан.
-    const actSigned = project.AcceptanceAct?.status === 'signed' || !!project.AcceptanceAct?.signedAt;
+    // 1. Исполнение договора подтверждено покрытием.
+    const actSigned =
+      await hasFullAcceptanceCoverage(db, projectId);
 
     // 2. Все деньги клиента получены: сумма income-транзакций проекта >= contractAmount.
     const [finances, kickoff] = await Promise.all([getOrderFinances(projectId,db), getOrderKickoff(projectId,db)]);
@@ -482,9 +489,11 @@ export class ProjectRepository {
       },
       {
         key: 'act_signed',
-        label: 'Акт приёмки подписан',
+        label: 'Исполнение договора подтверждено',
         met: actSigned,
-        detail: actSigned ? 'Акт подписан' : 'Акт ещё не подписан',
+        detail: actSigned
+          ? 'Приёмка договора подтверждена'
+          : 'Не подтверждено полное исполнение договора',
       },
       {
         key: 'client_paid',
@@ -538,7 +547,8 @@ export class ProjectRepository {
       const tx=extended as unknown as Prisma.TransactionClient;
       // Exclusive against existing statement-level financial writer locks.
       // Acquire before Project to avoid waiting on a financial writer holding child rows.
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,45)`;
+      actor=await freshLogisticsActor(tx,userId,'projects');
+      await lockFinancialClosure(tx);
       // Uncovered contract/production writers are serialized by table locks, not a row-lock trigger
       // (a row trigger would invert lock order against existing lifecycle operations).
       await tx.$executeRaw`LOCK TABLE "Contract", "Production" IN SHARE MODE`;

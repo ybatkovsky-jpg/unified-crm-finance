@@ -1,6 +1,6 @@
 import type {Prisma} from '@prisma/client'
 import { prisma } from './prisma'
-import { projectResult } from '@/lib/finance/project-result'
+import { payoutSourceSelect, projectResult } from '@/lib/finance/project-result'
 import { warehouseIssueSelect } from './warehouse'
 import { fromKopecks, sumKopecks } from '@/lib/finance/money'
 import { receivableBalance, supplierBalance, nonNegativeKopecks } from '@/lib/finance/debt-balance'
@@ -37,13 +37,15 @@ export async function getOrderFinances(projectId: string, db: Pick<Prisma.Transa
       type: { in: ['income', 'expense'] },
     },
     orderBy: { date: 'desc' },
-    select: { id: true, type: true, amount: true, description: true, date: true, invoiceId: true, source: true, externalId: true },
+    select: { id: true, type: true, amount: true, description: true, date: true, invoiceId: true, source: true, externalId: true, performerPayoutLedger: payoutSourceSelect },
   })
 
   const receipts = operations.filter(operation => operation.type === 'income')
   const { contract: contractAmount, received, outstanding: receivable, overpayment } = receivableBalance(project.contractAmount, receipts)
   const spent = sumKopecks(operations.filter(operation => operation.type === 'expense'), operation => nonNegativeKopecks(operation.amount))
-  const invoiceBalances = project.Invoice.map(invoice => ({ invoice, balance: supplierBalance(invoice) }))
+  const offsetRows = (prisma as any).financeCreditMovement?.groupBy ? await (prisma as any).financeCreditMovement.groupBy({ by: ['targetInvoiceId'], where: { targetInvoiceId: { in: project.Invoice.map(i => i.id) }, targetType: 'INVOICE', kind: 'OFFSET' }, _sum: { amountKopecks: true } }) : []
+  const offsetByInvoice = new Map<string, bigint>(offsetRows.map((r: any) => [r.targetInvoiceId, r._sum.amountKopecks ?? 0n]))
+  const invoiceBalances = project.Invoice.map(invoice => ({ invoice, balance: supplierBalance({ ...invoice, offsetKopecks: offsetByInvoice.get(invoice.id) ?? 0n }) }))
   const bills = invoiceBalances.filter(({ balance }) => balance.outstanding > 0n).map(({ invoice, balance }) => ({
     id: invoice.id, number: invoice.number, partner: invoice.Counterparty.name,
     dueDate: invoice.dueDate, outstanding: balance.outstanding,
@@ -64,7 +66,7 @@ export async function getOrderFinances(projectId: string, db: Pick<Prisma.Transa
         invoiceAmount: fromKopecks(balance.total), confirmedPaid: fromKopecks(balance.paid), outstanding: fromKopecks(balance.outstanding),
       })),
       result: projectResult({ ...project, Transaction: operations }),
-      operations: operations.map((operation) => ({ ...operation, amount: fromKopecks(nonNegativeKopecks(operation.amount)) })),
+      operations: operations.map(({ performerPayoutLedger: _link, ...operation }) => ({ ...operation, amount: fromKopecks(nonNegativeKopecks(operation.amount)) })),
       bills: bills.map(bill => ({ ...bill, outstanding: fromKopecks(bill.outstanding) })),
     },
   }

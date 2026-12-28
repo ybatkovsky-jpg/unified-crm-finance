@@ -37,9 +37,15 @@ export class ApiClientError extends Error {
   constructor(
     public statusCode: number,
     public error: string,
-    public message: string
+    message?: string
   ) {
-    super(`${error}: ${message}`);
+    super(statusCode === 401
+      ? "Сессия истекла или права доступа изменились. Войдите в систему повторно."
+      : (typeof message === "string" && message.trim())
+        ? message
+        : statusCode === 403
+          ? "Недостаточно полномочий для выполнения операции."
+          : (typeof error === "string" && error.trim()) ? error : `Ошибка запроса (HTTP ${statusCode}).`);
     this.name = 'ApiClientError';
   }
 }
@@ -60,7 +66,7 @@ export async function parseApiError(response: Response): Promise<never> {
   }
 
   console.error('API request failed:', response.status, error);
-  throw new ApiClientError(response.status, error.error, error.message);
+  throw new ApiClientError(response.status, error?.error, error?.message);
 }
 
 /**

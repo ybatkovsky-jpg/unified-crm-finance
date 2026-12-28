@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { FileCheck, Loader2, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -37,9 +37,36 @@ const SIGNER_TYPE_LABEL: Record<string, string> = {
   legal: "Юрлицо — подписывает менеджер (ЭДО/бумага)",
 }
 
+function pendingActKey(projectId: string, actorId: string) {
+  return `crm:acceptance-act:create:${actorId}:${projectId}`
+}
+
+function getPendingActRequest(
+  projectId: string,
+  actorId: string
+): string {
+  const key = pendingActKey(projectId, actorId)
+  const existing = localStorage.getItem(key)
+  if (existing) return existing
+  const requestId = crypto.randomUUID()
+  localStorage.setItem(key, requestId)
+  return requestId
+}
+
+function clearPendingActRequest(
+  projectId: string,
+  actorId: string
+) {
+  localStorage.removeItem(pendingActKey(projectId, actorId))
+}
+
 export function AcceptanceActCard({ projectId, contactType, canManage = true, onUpdate }: AcceptanceActCardProps) {
   const { me } = useMe()
-  const [act, setAct] = useState<AcceptanceActData | null>(null)
+  const [acts, setActs] = useState<AcceptanceActData[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const act = acts.find(a => a.id === selectedId) ?? acts[0] ?? null
+  const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [signOpen, setSignOpen] = useState(false)
@@ -52,13 +79,14 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
     setLoading(true)
     setError(null)
     try {
-      const response = await acceptanceActsApi.getAcceptanceAct(projectId)
-      setAct(response.data)
-      if (response.data?.signMethod) {
-        setSignMethod(response.data.signMethod)
-      }
-    } catch (err) {
-      console.error("Failed to fetch acceptance act:", err)
+      const response = await acceptanceActsApi.listAcceptanceActs(projectId)
+      setActs(response.data)
+      setSelectedId(previous =>
+        response.data.some(a => a.id === previous)
+          ? previous
+          : response.data[0]?.id ?? null
+      )
+    } catch {
       setError("Не удалось загрузить акт приёмки")
     } finally {
       setLoading(false)
@@ -70,10 +98,30 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
   }, [fetchAct])
 
   const handleCreate = async () => {
+    if (creatingRef.current) return
+    creatingRef.current = true
+    setCreating(true)
     setError(null)
     try {
-      const response = await acceptanceActsApi.createAcceptanceAct(projectId)
-      setAct(response.data)
+      if (!me?.id) {
+        throw new Error('Пользователь не определён')
+      }
+      const pending = localStorage.getItem(
+        pendingActKey(projectId, me.id)
+      )
+      const response = acts.length === 0 && !pending
+        ? await acceptanceActsApi.createAcceptanceAct(projectId)
+        : await acceptanceActsApi
+            .createAdditionalAcceptanceAct(
+              projectId,
+              getPendingActRequest(projectId, me.id)
+            )
+      setActs(previous => [
+        ...previous.filter(a => a.id !== response.data.id),
+        response.data
+      ].sort((a, b) => a.number - b.number))
+      setSelectedId(response.data.id)
+      clearPendingActRequest(projectId, me.id)
       onUpdate?.()
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -81,6 +129,9 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
       } else {
         setError("Не удалось создать акт приёмки")
       }
+    } finally {
+      creatingRef.current = false
+      setCreating(false)
     }
   }
 
@@ -93,7 +144,9 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
         signedById: me?.id || "system",
         signMethod,
       })
-      setAct(response.data)
+      setActs(previous => previous.map(a =>
+        a.id === response.data.id ? response.data : a
+      ))
       setSignOpen(false)
       onUpdate?.()
     } catch (err) {
@@ -135,7 +188,7 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
         <p className="text-xs text-muted-foreground mt-1 mb-3">
           {SIGNER_TYPE_LABEL[expectedSignerType]}
         </p>
-        {canManage&&<Button size="sm" onClick={handleCreate}>
+        {canManage&&<Button size="sm" disabled={creating} onClick={handleCreate}>
           Создать акт приёмки
         </Button>}
       </div>
@@ -146,6 +199,34 @@ export function AcceptanceActCard({ projectId, contactType, canManage = true, on
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {acts.map(item => (
+          <Button
+            key={item.id}
+            size="sm"
+            variant={act.id === item.id ? "default" : "outline"}
+            disabled={signing || creating || signOpen}
+            onClick={() => {
+              setSelectedId(item.id)
+              setSignMethod(item.signMethod ?? "paper")
+            }}
+          >
+            Акт №{item.number}
+            {" — "}
+            {item.status === "signed" ? "Подписан" : "Черновик"}
+          </Button>
+        ))}
+        {canManage && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={creating || signing || signOpen}
+            onClick={handleCreate}
+          >
+            {creating ? "Создаём..." : "Добавить акт"}
+          </Button>
+        )}
+      </div>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-medium">Акт #{act.number}</span>

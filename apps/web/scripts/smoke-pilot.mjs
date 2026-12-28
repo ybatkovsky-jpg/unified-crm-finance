@@ -168,14 +168,20 @@ const advanceUrl='/api/project-payments/'+advance.id
 await call(advanceUrl,{plannedAmount:1},403,'PATCH',managerAuth)
 await supplyCall(advanceUrl,{plannedAmount:1},403,'PATCH')
 await financeCall(advanceUrl,{plannedPercent:-1},400,'PATCH')
-await financeCall(advanceUrl+'/record',{amount:70000.01},409)
+assert.match((await financeCall(advanceUrl+'/record',{amount:70000.01},400)).message,/переплатой нужен уникальный ключ/)
 await financeCall(advanceUrl+'/record',{amount:10000},400)
 const receiptKey=crypto.randomUUID()
 const receiptResults=await Promise.all(Array.from({length:2},async()=>{const res=await fetch(new URL(advanceUrl+'/record',base),{method:'POST',headers:{...accountantAuth,'content-type':'application/json'},body:JSON.stringify({amount:10000,paymentMethod:'cash',idempotencyKey:receiptKey,description:'Предоплата клиента'})});return {status:res.status,body:await res.json()}}))
-assert.deepEqual(receiptResults.map(x=>x.status).sort(),[201,409],JSON.stringify(receiptResults))
+assert.deepEqual(receiptResults.map(x=>x.status),[201,201],JSON.stringify(receiptResults))
+for(const {body} of receiptResults) {
+ assert.equal(body.data.id,advance.id)
+ assert.equal(Number(body.data.receivedAmount),10000)
+}
+assert.equal(Number((await financeCall(prefix+'/payments/coverage')).received),10000)
+await financeCall(advanceUrl+'/record',{amount:10001,paymentMethod:'cash',idempotencyKey:receiptKey,description:'Предоплата клиента'},409)
 await financeCall(advanceUrl,{plannedAmount:1},409,'PATCH')
 await financeCall(advanceUrl+'/record',{amount:60000,paymentMethod:'cash'},201)
-await financeCall(advanceUrl+'/record',{amount:1,paymentMethod:'cash'},409)
+assert.match((await financeCall(advanceUrl+'/record',{amount:1,paymentMethod:'cash'},400)).message,/переплатой нужен уникальный ключ/)
 assert.equal(Number((await financeCall(prefix+'/payments/coverage')).received),70000)
 const [handoffTask] = await nextSteps()
 assert.equal(handoffTask.id.split(':')[2], 'technologist')
@@ -197,8 +203,8 @@ assert.deepEqual(await stepCodes(), ['materials','production'])
 assert.equal((await financeCall('/api/bom/'+specification.id)).status, 'locked')
 const specificationCoverage = await call('/api/bom/coverage-map?projectIds='+project.id, undefined, 200, 'GET', managerAuth)
 assert.equal(specificationCoverage[project.id].covered, 1)
-const plate=await supplyCall(prefix+'/productions',{title:'Корпус',type:'PLATE',partnerId:bodySupplier.id},201)
-const top=await supplyCall(prefix+'/productions',{title:'Столешница',type:'COUNTERTOP',partnerId:supplier.id,materialMode:'partner_materials'},201)
+ const plate=await supplyCall(prefix+'/productions',{title:'Корпус',type:'PLATE',partnerId:bodySupplier.id,idempotencyKey:'smoke-prod-plate-'+stamp},201)
+ const top=await supplyCall(prefix+'/productions',{title:'Столешница',type:'COUNTERTOP',partnerId:supplier.id,materialMode:'partner_materials',idempotencyKey:'smoke-prod-top-'+stamp},201)
 assert.deepEqual((await stepCodes()).sort(), ['deliver','materials','send'])
 const plateUrl='/api/productions/'+plate.id
 const topUrl='/api/productions/'+top.id
@@ -243,11 +249,21 @@ await supplyCall(topUrl+'/mail',{action:'confirm-date',date:agreedDate})
 const confirmed = (await supplyCall(prefix+'/productions')).find(item => item.id === top.id)
 assert.equal(confirmed.plannedEndDate.slice(0, 10), agreedDate)
 assert.ok(confirmed.partnerConfirmedAt)
-await supplyCall(plateUrl,{status:'active'},409,'PATCH')
+await supplyCall(plateUrl,{status:'active'},403,'PATCH')
+await call(plateUrl,{status:'active'},409,'PATCH')
 await supplyCall(plateUrl,{materialsReceived:true},200,'PATCH')
+await call(plateUrl,{status:'active'},409,'PATCH')
+const dStock=await supplyCall('/api/warehouse',{name:specificationItem.name,article:specificationItem.article,unit:specificationItem.unit,quantity:2},201)
+await supplyCall(plateUrl+'/allocation',{bomItemId:specificationItem.id,quantity:2},200,'PUT')
+await call(plateUrl,{status:'active'},409,'PATCH')
+await supplyCall(plateUrl+'/reserve',{warehouseItemId:dStock.id,bomItemId:specificationItem.id,quantity:2,reason:'D smoke own coverage',idempotencyKey:'smoke-d-reserve-'+stamp},201)
+assert.equal((await supplyCall(plateUrl+'/readiness')).productionFullyCovered,true)
+await call(topUrl,{status:'active'},409,'PATCH')
+await supplyCall(topUrl,{partnerMaterialsConfirmed:true},200,'PATCH')
 for(const url of [plateUrl,topUrl]){
- await supplyCall(url,{status:'active'},200,'PATCH')
- await supplyCall(url,{status:'completed'},200,'PATCH')
+ for(const status of ['active','paused','completed']) await supplyCall(url,{status},403,'PATCH')
+ await call(url,{status:'active'},200,'PATCH')
+ await call(url,{status:'completed'},409,'PATCH')
 }
 const invoice=await call('/api/invoices',{projectId:project.id,supplierId:supplier.id,totalAmount:55000},201)
 const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manager_designer','Другой менеджер приёмки')
@@ -256,19 +272,28 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  const {PrismaClient}=await import('@prisma/client')
  const mailDb=new PrismaClient()
  try{
+ const actionsFor = async entityId => (await mailDb.productionHistory.findMany({
+   where:{entityId},orderBy:{id:'asc'},select:{action:true}
+ })).map(r=>r.action)
+ assert.deepEqual(await actionsFor(sent.id),['mail-send','mail-result'])
+ assert.deepEqual(await actionsFor(reply.id),['mail-receive'])
+ assert.deepEqual(await actionsFor(manualReply.id),['mail-receive','mail-attach'])
+ assert.ok((await actionsFor(top.id)).includes('confirm-date'))
+ console.log('OPS03C2_MAIL_HISTORY',top.id)
  const mailUrl=topUrl+'/mail'
  const confirm=(date,status=200,headers=supplyAuth)=>call(mailUrl,{action:'confirm-date',date},status,'POST',headers)
  const snapshot=id=>mailDb.production.findUnique({where:{id}})
  const noReply=await snapshot(plate.id)
  await supplyCall(plateUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
  assert.deepEqual(await snapshot(plate.id),noReply)
- await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ await call(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
  const before=await snapshot(top.id)
  await confirm('2099-06-20',401,{})
- await confirm('2099-06-20',404,otherManagerAuth)
+ await confirm('2099-06-20',403,otherManagerAuth)
  for(const date of ['2099-02-29','2099-05-31','2099-06-20T00:00:00Z',null])await confirm(date,400)
  assert.deepEqual(await snapshot(top.id),before)
- await confirm('2099-06-20',200,managerAuth)
+ await confirm('2099-06-20',403,managerAuth)
+ await confirm('2099-06-20',200)
  const confirmed=await snapshot(top.id)
  assert.equal(confirmed.plannedEndDate.toISOString().slice(0,10),'2099-06-20')
  assert.ok(confirmed.partnerConfirmedAt)
@@ -276,8 +301,8 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  // Both operations are valid against the initial row, but mutually incompatible.
  // Exercise both serial orders explicitly, then race two actual HTTP writers.
  for(const first of ['patch','mail','race']){
-   await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
-   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
+   await call(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+   const patch=()=>fetch(new URL(topUrl,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({plannedStartDate:'2099-06-25'})})
    const mail=()=>fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
    let responses
    if(first==='patch')responses=[await patch(),await mail()]
@@ -291,12 +316,13 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  }
  // Deterministically hold the same row lock while changing the start date.
  // The request may read the old row before waiting; it must re-read after lock.
- await supplyCall(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
+ await call(topUrl,{plannedStartDate:'2099-06-01',plannedEndDate:'2099-06-30'},200,'PATCH')
  let pending
  await mailDb.$transaction(async tx=>{
    await tx.$queryRaw`SELECT id FROM "Production" WHERE id=${top.id} FOR UPDATE`
    pending=fetch(new URL(mailUrl,base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:'2099-06-20'})})
    await new Promise(resolve=>setTimeout(resolve,150))
+   await tx.$queryRaw`SELECT set_config('crm.production_actor',${supplyUser.id},true) AS actor, set_config('crm.production_action','update',true) AS action`
    await tx.production.update({where:{id:top.id},data:{plannedStartDate:new Date('2099-06-25'),updatedAt:new Date()}})
  })
  const rejected=await pending
@@ -305,12 +331,56 @@ const {user:otherManager,headers:otherManagerAuth}=await createPilotUser('manage
  assert.equal(after.plannedStartDate.toISOString().slice(0,10),'2099-06-25')
  assert.equal(after.plannedEndDate.toISOString().slice(0,10),'2099-06-30')
  // Restore the original fixture dates through the same validated API.
- await supplyCall(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
+ await call(topUrl,{plannedStartDate:null,plannedEndDate:agreedDate},200,'PATCH')
  await confirm(agreedDate)
  console.log('E04-06: real incoming mail, no-reply and RBAC denial, calendar/range validation, both serial orders and concurrent date changes verified.')
  }finally{await mailDb.$disconnect()}
 }
 
+// OPS-FIX-03C.1: only factory work gates readiness. No fake delivery or installation.
+async function finishFactoryStages(url) {
+ const codes=['ZAKAZ_MATERIALOV','POSTUPLENIE','RASKROY','POLIROVKA','KONTROL_KACHESTVA','UPAKOVKA']
+ const rows=await supplyCall(url+'/stages')
+ assert.equal(rows.length,8)
+ const before=await supplyCall(url)
+ const first='/api/stages/'+rows.find(r=>r.code===codes[0]).id
+ await call(first,undefined,409,'DELETE')
+ await call(first,{code:'REPLACED'},409,'PATCH')
+ await call(url,{progress:100},409,'PATCH')
+ await call(url,{status:'completed'},409,'PATCH')
+ await call(url,undefined,409,'DELETE')
+ assert.deepEqual(await supplyCall(url),before)
+ for(const code of codes){
+   const path='/api/stages/'+rows.find(r=>r.code===code).id
+   await call(path,{status:'active'},200,'PATCH')
+   if(code==='UPAKOVKA') await call(url,{status:'completed'},409,'PATCH')
+   const stage=await call(path,{status:'completed'},200,'PATCH')
+   assert.ok(stage.completedAt)
+ }
+ await call(url,{status:'completed',materialMode:'our_materials'},409,'PATCH')
+}
+for(const url of [plateUrl,topUrl]){
+ await finishFactoryStages(url)
+ const finished=await call(url,{status:'completed'},200,'PATCH')
+ assert.equal(finished.progress,100)
+ assert.ok(finished.actualEndDate)
+ const snapshot=await supplyCall(url)
+ const external=snapshot.ProductionStage.filter(s=>['DOSTAVKA','MONTAZH'].includes(s.code))
+ assert.equal(external.length,2)
+ assert.ok(external.every(s=>s.status==='pending'))
+ for(const body of [{status:'completed'},{status:'active'},{progress:100},{notes:'late'},
+   {type:'COUNTERTOP',plannedEndDate:'2099-01-02'},{materialMode:'partner_materials'},
+   {partnerId:null},{attributes:{test:true}},{materialsReceived:true}]){
+   await call(url,body,409,'PATCH')
+ }
+ await call(url,undefined,409,'DELETE')
+ await supplyCall(url+'/mail',{action:'confirm-date',date:agreedDate},409)
+ await call(url+'/stages',{code:'late',name:'Late',order:10},409,'POST')
+ await call('/api/stages/'+external[0].id,{status:'completed'},409,'PATCH')
+ await call('/api/stages/'+external[0].id,undefined,409,'DELETE')
+ assert.deepEqual(await supplyCall(url),snapshot)
+ console.log('OPS03C1_TERMINAL',url,finished.actualEndDate)
+}
 for(const link of [{projectId:project.id},{dealId:deal.id},{contactId:client.id}]){
   await call('/api/tasks',{title:'Чужая задача',...link},404,'POST',otherManagerAuth)
 }
@@ -525,10 +595,15 @@ await supplyCall('/api/cashflow-payments/'+orgCalendar.id,undefined,404)
 await call('/api/cashflow-payments/'+orgCalendar.id,undefined,200,'DELETE')
 console.log('Approval integrity: real concurrent requests, invoice amount, role and repeat creation verified.')
 
-const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000},201)
+const act=await call(prefix+'/acceptance-act',{},201)
+const pilotObligation=await financeCall(prefix+'/finance/obligations',{code:'PILOT-ORDER',amountKopecks:'10000000'},201)
+const pilotAllocation=await financeCall(prefix+'/finance/allocations',{
+ acceptanceActId:act.id,obligationId:pilotObligation.id,amountKopecks:'10000000',
+},201)
+const trip=await call('/api/deliveries',{projectId:project.id,supplierId:supplier.id,cost:5000,costAllocationId:pilotAllocation.id},201)
 await financeCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},404,'PATCH')
 await supplyCall('/api/deliveries/'+trip.id+'/status',{status:'delivered'},200,'PATCH')
-const job=await call(prefix+'/installations',{cost:5000},201)
+const job=await call(prefix+'/installations',{cost:5000,costAllocationId:pilotAllocation.id},201)
 const jobUrl='/api/installations/'+job.id+'/status'
 await call(jobUrl,{status:'started'},409,'PATCH')
 const earlyJob = await call(prefix+'/installations',{cost:0},201)
@@ -586,9 +661,12 @@ await supplyCall('/api/finance/statements/'+imported.id+'/match', {}, 403)
 await financeCall(payUrl, { amount: 25000.01 }, 400)
 await financeCall(payUrl, { amount: 10000 }, 400)
 const partialKey = crypto.randomUUID()
-await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
+const partialPayment=await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
 assert.equal(Number((await financeCall(calendarUrl)).amount),15000)
-await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey }, 409)
+const partialReplay=await financeCall(payUrl, { amount: 10000, idempotencyKey: partialKey })
+assert.equal(partialReplay.replay,true)
+assert.equal(partialReplay.transaction.id,partialPayment.transaction.id)
+await financeCall(payUrl, { amount: 10001, idempotencyKey: partialKey }, 409)
 const payResponses = await Promise.all(Array.from({ length: 2 }, async () => {
  const response = await fetch(new URL(payUrl, base), { method: 'POST', headers: { ...accountantAuth, 'content-type': 'application/json' }, body: '{}' })
  return { status: response.status, body: await response.json() }
@@ -605,12 +683,21 @@ console.log('Payment integrity: roles, approval, partial replay, overpayment and
 await call(jobUrl,{status:'started'},200,'PATCH')
 await call(jobUrl,{status:'completed'},200,'PATCH')
 await call(earlyJobUrl,{status:'completed'},200,'PATCH')
-const act=await call(prefix+'/acceptance-act',{},201)
 const signed=await call('/api/acceptance-acts/'+act.id+'/sign',{signedById:'forged'},200,'PATCH')
 assert.notEqual(signed.signedById,'forged')
 const bonus=await call(prefix+'/designer-bonus')
 const bonusPaidUrl='/api/designer-bonuses/'+bonus.id+'/mark-paid'
 await call(bonusPaidUrl,{},403,'PATCH',managerAuth)
+{
+ const url=new URL(process.env.DATABASE_URL)
+ assert.ok(['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname==='/crm_smoke'&&base.port==='3026')
+ const {PrismaClient}=await import('@prisma/client')
+ const setup=new PrismaClient()
+ try{
+  const category=await setup.category.create({data:{id:crypto.randomUUID(),type:'expense',name:'Выплаты исполнителям '+stamp,updatedAt:new Date()}})
+  await setup.setting.create({data:{id:crypto.randomUUID(),key:'finance.performerPayoutCategoryId',value:category.id}})
+ }finally{await setup.$disconnect()}
+}
 const bonusPaidResults=await Promise.all([financeCall(bonusPaidUrl,{},200,'PATCH'),financeCall(bonusPaidUrl,{},200,'PATCH')])
 assert.equal(bonusPaidResults[0].status,'paid')
 assert.equal(bonusPaidResults[0].paidAt,bonusPaidResults[1].paidAt)
@@ -624,7 +711,7 @@ for(const stage of details.stages) await call(prefix+'/stages/'+stage.id,{status
 const stageProbe=(details.stages ?? details.ProjectStage)[0]
 const stagePath=prefix+'/stages/'+stageProbe.id
 const stageWrite=(body,headers=auth)=>fetch(new URL(stagePath,base),{method:'PATCH',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)})
-await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH',managerAuth)
+await call(stagePath,{status:'completed',startDate:'2099-06-01',endDate:'2099-06-30'},200,'PATCH');
 await call(stagePath,{startDate:'2099-07-01'},400,'PATCH',managerAuth)
 await call(stagePath,{endDate:'2099-05-31'},400,'PATCH',managerAuth)
 await call(stagePath,{startDate:'2099-02-29'},400,'PATCH',managerAuth)
@@ -634,7 +721,7 @@ await call(stagePath,{status:'blocked'},404,'PATCH',otherManagerAuth)
 await call(stagePath,{status:'blocked'},401,'PATCH',{})
 const resetStage=await call(stagePath,{status:'blocked'},200,'PATCH',managerAuth)
 assert.equal(resetStage.completedAt,null)
-const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
+const restoredStage=await call(stagePath,{status:'completed'},200,'PATCH');
 assert.ok(restoredStage.completedAt)
 const dates=await Promise.all([stageWrite({startDate:'2099-06-25'}),stageWrite({endDate:'2099-06-20'})])
 assert.deepEqual(dates.map(x=>x.status).sort(),[200,400])
@@ -745,7 +832,7 @@ const [closeRace,mailRace]=await Promise.all([
  ]),
  fetch(new URL(topUrl+'/mail',base),{method:'POST',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify({action:'confirm-date',date:agreedDate})})
 ])
-assert.ok([200,409].includes(mailRace.status),'mail/closure overlap: '+mailRace.status+' '+await mailRace.text())
+assert.equal(mailRace.status,409,'mail/closure overlap: '+mailRace.status+' '+await mailRace.text())
 assert.deepEqual(closeRace.map(x=>x.status).sort(),[200,409])
 const closeRaceBodies=await Promise.all(closeRace.map(x=>x.json()))
 let closed
@@ -753,13 +840,13 @@ if(closeRace[0].status===200){
  closed=closeRaceBodies[0].data
 }else{
  assert.equal((await call(prefix)).ProjectStage.find(s=>s.id===stageProbe.id).status,'blocked')
- await call(stagePath,{status:'completed'},200,'PATCH',managerAuth)
+ await call(stagePath,{status:'completed'},200,'PATCH');
  closed=await call(prefix+'/complete',{})
 }
 const closedMailRecord=(await supplyCall(prefix+'/productions')).find(row=>row.id===top.id)
 assert.equal(closedMailRecord.plannedEndDate.slice(0,10),agreedDate)
 assert.ok(Date.parse(closedMailRecord.partnerConfirmedAt)<=Date.parse(closed.project.completedAt),'date confirmation must precede closure')
-if(closeRace[0].status===409)assert.equal(mailRace.status,200,'failed closure leaves project open')
+assert.equal(closedMailRecord.status,'completed','production remains terminal regardless of project race')
 const repeatedMail=await Promise.all(Array.from({length:4},()=>supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)))
 assert.equal(repeatedMail.length,4)
 assert.deepEqual((await supplyCall(prefix+'/productions')).find(row=>row.id===top.id),closedMailRecord)
@@ -798,7 +885,8 @@ assert.equal(closed.deal.stageId,stages.find(s=>s.isWonStage).id)
 
 const summary=await financeCall(prefix+'/finances')
 assert.equal(summary.received,100000)
-assert.equal(summary.spent,55000)
+assert.equal(summary.spent,65000)
+assert.equal(summary.operations.filter(row=>row.source==='performer_payout').length,1)
 assert.equal(summary.result.expense,75000)
 assert.equal(summary.result.profit,25000)
 assert.equal(summary.result.margin,25)
@@ -815,9 +903,9 @@ assert.equal(completedMargin.expenseBreakdown.ledger,summary.spent)
 
 const stock = await supplyCall('/api/warehouse', { name: 'Учебный материал · ' + stamp, quantity: 8 }, 201)
 const stockRoute = '/api/warehouse/' + stock.id
-const reservations = await Promise.all(Array.from({ length: 2 }, () => fetch(new URL(stockRoute + '/transactions', base), {
+const reservations = await Promise.all(Array.from({ length: 2 }, (_, index) => fetch(new URL(stockRoute + '/transactions', base), {
  method: 'POST', headers: { ...supplyAuth, 'content-type': 'application/json' },
- body: JSON.stringify({ type: 'reserve', quantity: 5 }),
+ body: JSON.stringify({ type: 'reserve', quantity: 5, notes: 'Учебный производственный резерв', idempotencyKey: 'smoke-reserve-' + stamp + '-' + index }),
 })))
 assert.deepEqual(reservations.map(response => response.status).sort(), [201, 400])
 await Promise.all(reservations.map(response => response.json()))
@@ -975,7 +1063,7 @@ try {
  assert.ok(!balance.receivables.some(x=>x.projectId===archivedId))
  await financeCall('/api/projects/'+archivedId+'/finances',undefined,404,'GET')
  assert.equal(balance.payables.find(x=>x.refId===partialId).amount,1.71)
- assert.equal(balance.payables.find(x=>x.refId===pendingBonus.id).amount,0.7)
+ assert.ok(!balance.payables.some(x=>x.refId===pendingBonus.id),'Незаработанный бонус не является обязательством')
  assert.ok(!balance.payables.some(x=>[settledId,cancelledId].includes(x.refId)))
  assert.ok(!balance.invoicePaymentMismatches.some(x=>[partialId,settledId,cancelledId].includes(x.refId)))
  const ownDebt=await call('/api/finance/debts',undefined,200,'GET',debtOwnerAuth)
@@ -986,8 +1074,8 @@ try {
  const supplyDebt=await supplyCall('/api/finance/debts')
  assert.ok(!supplyDebt.payables.some(x=>x.type==='designer'))
  const ownDesigner=await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,200,'GET',debtOwnerAuth)
- assert.deepEqual(ownDesigner,{designerId:debtOwner.id,totalDebt:0.7,pendingCount:1})
- assert.equal((await financeCall('/api/finance/designer-debt')).find(x=>x.designerId===debtOwner.id).totalDebt,0.7)
+ assert.deepEqual(ownDesigner,{designerId:debtOwner.id,totalDebt:0,pendingCount:0})
+ assert.ok(!(await financeCall('/api/finance/designer-debt')).some(x=>x.designerId===debtOwner.id&&x.totalDebt>0))
  await call('/api/finance/designer-debt',undefined,403,'GET',debtOwnerAuth)
  await call('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET',managerAuth)
  await supplyCall('/api/finance/designer-debt?designerId='+debtOwner.id,undefined,403,'GET')
@@ -1133,10 +1221,15 @@ try {
  assert.equal(inResults[0].data.transactionId,inResults[1].data.transactionId)
  assert.equal(inResults[0].data.stageOverpayment,0.04);assert.equal(inResults[1].data.stageOverpayment,0.04)
  const afterStages=await financeCall(ep+'/payments')
- assert.equal(afterStages.find(x=>x.id===finalStage.id).receivedAmount,3.04)
+ assert.equal(afterStages.find(x=>x.id===finalStage.id).receivedAmount,3)
  assert.equal(afterStages.find(x=>x.id===preStage.id).receivedAmount,preStage.receivedAmount)
  assert.equal(await countMatch(inRow,'operator_confirmation'),1)
  assert.equal(Number((await debtDb.transaction.findUnique({where:{id:inResults[0].data.transactionId}})).amount),3.04)
+ const bankReceipt=await debtDb.financeCashDocument.findUniqueOrThrow({where:{transactionId:inResults[0].data.transactionId}})
+ assert.equal(bankReceipt.kind,'CLIENT_RECEIPT')
+ assert.equal(bankReceipt.amountKopecks,304n)
+ const bankCredit=await debtDb.financeCredit.findFirstOrThrow({where:{sourceCashDocumentId:bankReceipt.id}})
+ assert.equal(bankCredit.remainingKopecks,4n)
  await bankConfirm(inRow,{projectPaymentId:preStage.id},409)
  await call('/api/finance/bank-transactions/'+ambRow.id+'/confirm',{invoiceId:ambiguousA},403,'POST',debtOwnerAuth)
  await supplyCall('/api/finance/statements/'+exactSt.id+'/match',{},403)
@@ -1248,8 +1341,8 @@ try {
  periodError(await call('/api/projects/'+operationalOnly.id,undefined,409,'DELETE'),'2096-02')
  assert.equal((await debtDb.project.findUnique({where:{id:operationalOnly.id}})).deletedAt,null)
  const operationalBefore=(await financeCall('/api/analytics/margin?period=2096-02&limit=100')).projects.find(x=>x.projectId===dp)
- periodError(await call('/api/deliveries/'+extraDeliveryId,{cost:0.21},409,'PATCH'),'2096-02')
- periodError(await call('/api/installations/'+installId,{cost:0.61},409,'PATCH'),'2096-02')
+ assert.match((await call('/api/deliveries/'+extraDeliveryId,{cost:0.21},409,'PATCH')).message,/Стоимость завершённой доставки уже проведена/)
+ assert.match((await call('/api/installations/'+installId,{cost:0.61},409,'PATCH')).message,/Стоимость завершённого монтажа уже проведена/)
  periodError(await call('/api/installations/'+installId,undefined,409,'DELETE'),'2096-02')
  await assert.rejects(debtDb.warehouseTransaction.updateMany({where:{projectId:dp,warehouseItemId:extraStock,type:'out'},data:{unitCost:0.9}}),/CRM_PERIOD_CLOSED/)
  await assert.rejects(debtDb.designerBonus.update({where:{id:pendingBonus.id},data:{amount:0.8}}),/CRM_PERIOD_CLOSED/)
@@ -1261,15 +1354,20 @@ try {
  const liveMonth=new Date().toISOString().slice(0,7)
  const deliveryPart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId,rowNumber:2,name:'E02-05 новая поставка '+stamp,quantity:1,price:0.5,updatedAt:new Date()}})
  const deliveryInvoice=await debtDb.invoice.create({data:{id:crypto.randomUUID(),number:'E02-05-delivery-'+stamp,projectId:dp,supplierId:bankSupplierId,totalAmount:0.5,status:'received',receivedAt:new Date(openDate),updatedAt:new Date(),InvoiceItem:{create:{id:crypto.randomUUID(),bomItemId:deliveryPart.id,name:deliveryPart.name,quantity:1,price:0.5,totalPrice:0.5,isMatch:true}}}})
- const liveDelivery=await call('/api/deliveries',{projectId:dp,supplierId:bankSupplierId,invoiceId:deliveryInvoice.id,cost:0.5},201)
- const liveInstall=await call(ep+'/installations',{cost:0.5},201)
+ const liveAct=await call(ep+'/acceptance-act',{},201)
+ const liveObligation=await financeCall(ep+'/finance/obligations',{code:'E02-05-LIVE',amountKopecks:'1001'},201)
+ const liveAllocation=await financeCall(ep+'/finance/allocations',{
+   acceptanceActId:liveAct.id,obligationId:liveObligation.id,amountKopecks:'1001',
+ },201)
+ const liveDelivery=await call('/api/deliveries',{projectId:dp,supplierId:bankSupplierId,invoiceId:deliveryInvoice.id,cost:0.5,costAllocationId:liveAllocation.id},201)
+ const liveInstall=await call(ep+'/installations',{cost:0.5,costAllocationId:liveAllocation.id},201)
  // Seed an already-started operation in the isolated fixture; original E01 pilot tests actual kickoff/contract/prepayment gates.
  await debtDb.installation.update({where:{id:liveInstall.id},data:{status:'started',actualStartDate:new Date(),updatedAt:new Date()}})
  const liveBonus=await financeCall('/api/projects/'+overlapProject.id+'/designer-bonus',{amount:0.1,designerId:manager.id},200,'PUT')
  const livePeriod=await closePeriod(liveMonth)
  const stockBefore=await debtDb.warehouseItem.findUnique({where:{id:stock.id}})
  const stockRowsBefore=await debtDb.warehouseTransaction.count({where:{bomItemId:deliveryPart.id}})
- periodError(await supplyCall(stockRoute+'/transactions',{type:'out',quantity:1},409),liveMonth)
+ periodError(await supplyCall(stockRoute+'/transactions',{type:'out',quantity:1,idempotencyKey:'smoke-period-out-'+stamp},409),liveMonth)
  assert.equal((await debtDb.warehouseItem.findUnique({where:{id:stock.id}})).quantity,stockBefore.quantity)
  periodError(await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.delivery.findUnique({where:{id:liveDelivery.id}})).status,'pending')
@@ -1277,7 +1375,7 @@ try {
  assert.equal(await debtDb.warehouseItem.count({where:{name:deliveryPart.name}}),0)
  periodError(await call('/api/installations/'+liveInstall.id+'/status',{status:'completed'},409,'PATCH'),liveMonth)
  assert.equal((await debtDb.installation.findUnique({where:{id:liveInstall.id}})).status,'started')
- periodError(await call('/api/designer-bonuses/'+liveBonus.id+'/mark-paid',{overrideUnmet:true,reason:'Тест закрытия'},409,'PATCH'),liveMonth)
+ assert.match((await call('/api/designer-bonuses/'+liveBonus.id+'/mark-paid',{overrideUnmet:true,reason:'Тест закрытия'},409,'PATCH')).message,/полное исполнение договора не подтверждено/)
  assert.equal((await debtDb.designerBonus.findUnique({where:{id:liveBonus.id}})).status,'pending')
  await reopenPeriod(livePeriod)
  const completedDelivery=await supplyCall('/api/deliveries/'+liveDelivery.id+'/status',{status:'delivered'},200,'PATCH')
@@ -1306,9 +1404,12 @@ try {
  assert.deepEqual((await financeCall('/api/accounting/pnl?period=2093-08')).summary,stageOld)
  // Real race: an already inserted fact owns shared lock, close waits; reverse order waits and rejects.
  const raceDate='2093-05-15T12:00:00Z',racePeriod='2093-05'
- const waitForLock=async()=>{
+ const waitForLock=async(holder)=>{
+   const [backend]=await holder.$queryRaw`SELECT pg_backend_pid() AS pid`
    for(let i=0;i<80;i++){
-     const [row]=await debtDb.$queryRaw`SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND classid=19261216 AND objid=45 AND NOT granted`
+     // Closure now locks the current actor before F3. A raw write can
+     // hold a User FK lock, so the waiter may be waiting on that row first.
+     const [row]=await debtDb.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND ${backend.pid}=ANY(pg_blocking_pids(pid))`
      if(row.n>0)return
      await new Promise(resolve=>setTimeout(resolve,25))
    }
@@ -1318,7 +1419,7 @@ try {
  await debtDb.$transaction(async tx=>{
    await tx.transaction.create({data:{id:crypto.randomUUID(),projectId:dp,categoryId:debtIncome.id,createdBy:accountantUser.id,date:new Date(raceDate),amount:0.1,type:'income',status:'confirmed',source:'manual',updatedAt:new Date()}})
    closeRace=closePeriod(racePeriod)
-   await waitForLock()
+   await waitForLock(tx)
  },{timeout:10000})
  const raceClosed=await closeRace
  assert.equal(raceClosed.isClosed,true)
@@ -1329,7 +1430,7 @@ try {
    const now=new Date()
    await tx.periodClose.create({data:{id:crypto.randomUUID(),period:race2Period,closedBy:accountantUser.id,closedAt:now,updatedAt:now}})
    blockedRace=createTx(race2Date,0.2,409)
-   await waitForLock()
+   await waitForLock(tx)
  },{timeout:10000})
  periodError(await blockedRace,race2Period)
  assert.equal(await debtDb.transaction.count({where:{projectId:dp,date:new Date(race2Date)}}),0)
@@ -1782,17 +1883,26 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const part=async(name,article)=>debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:receiptBom.id,rowNumber:++rowNumber,name,article,quantity:10,unit:'шт',price:25,updatedAt:new Date()}})
  const line=async(p,quantity)=>debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:pr.id,bomItemId:p.id,quantity,price:20,availableQty:1}})
  const url=i=>'/api/purchase-requests/items/'+i.id+'/receive'
- const receive=(i,status=200,headers=managerAuth)=>call(url(i),{},status,'PATCH',headers)
+ const receiptPayload=i=>({quantityMicros:String(Math.round((i.quantity??1)*1e6)),valueKopecks:String(Math.round((i.quantity??1)*2000))})
+ const receive=(i,status=200,headers=managerAuth)=>call(url(i),receiptPayload(i),status,'PATCH',{...headers,'Idempotency-Key':crypto.randomUUID()})
  const race=async items=>Promise.all(items.map(async i=>{
-   const res=await fetch(new URL(url(i),base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:'{}'})
+   const res=await fetch(new URL(url(i),base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(receiptPayload(i))})
    return {status:res.status,body:await res.json()}
  }))
- const movement=i=>debtDb.warehouseTransaction.findUnique({where:{purchaseRequestItemId:i.id}})
+ const movement=async i=>{
+   const rows=await debtDb.warehouseTransaction.findMany({where:{purchaseRequestItemId:i.id}})
+   assert.ok(rows.length<=1,'Full receipt must not duplicate stock movements')
+   return rows[0]??null
+ }
  const state=i=>debtDb.purchaseRequestItem.findUnique({where:{id:i.id}})
  const stockFor=p=>debtDb.warehouseItem.findMany({where:{OR:[{name:p.name},{article:p.article}]}})
  const p1=await part('E04 same receipt '+stamp,'E04-a-'+stamp)
  const i1=await line(p1,2.5)
- const existing=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name:p1.name,article:p1.article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
+ const initialPart=await part(p1.name,p1.article)
+ const initialLine=await line(initialPart,10)
+ await receive(initialLine)
+ const initialStock=(await stockFor(p1))[0]
+ const existing=await debtDb.warehouseItem.update({where:{id:initialStock.id},data:{reservedQty:3,availableQty:7}})
  // SEC-02: both users have procurement access, but neither owns this project.
   // Compare actual and absent IDs, preserving the denied mutation assertions.
   assert.equal(receiptProject.managerId,manager.id)
@@ -1818,7 +1928,11 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const m1=await movement(i1)
  assert.equal(m1.warehouseItemId,existing.id);assert.equal(m1.projectId,receiptProject.id);assert.equal(m1.bomItemId,p1.id)
  assert.equal(m1.type,'in');assert.equal(m1.quantity,2.5);assert.equal(m1.unitCost,null)
- assert.ok(m1.notes.includes(pr.number)&&m1.notes.includes(i1.id))
+ assert.ok(m1.notes.includes(pr.number))
+ const firstReceipt=await debtDb.purchaseItemReceipt.findUniqueOrThrow({where:{warehouseTransactionId:m1.id}})
+ assert.equal(firstReceipt.purchaseRequestItemId,i1.id)
+ assert.equal(firstReceipt.quantityMicros,2500000n)
+ assert.equal(firstReceipt.valueKopecks,5000n)
  assert.equal(m1.createdAt.toISOString().slice(0,7),new Date().toISOString().slice(0,7))
  const after=await debtDb.warehouseItem.findUnique({where:{id:existing.id}})
  assert.equal(after.quantity,12.5);assert.equal(after.availableQty,9.5);assert.equal(after.reservedQty,3)
@@ -1826,8 +1940,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.deepEqual(await debtDb.warehouseItem.findUnique({where:{id:existing.id}}),after)
  assert.equal(await debtDb.warehouseTransaction.count({where:{purchaseRequestItemId:i1.id}}),1)
  // Different lines of the same material may be independently received.
- const p2=await part('E04 new concurrent '+stamp,'E04-b-'+stamp)
- const i2=await line(p2,2),i3=await line(p2,3)
+  const p2=await part('E04 new concurrent '+stamp,'E04-b-'+stamp)
+  // Same material identity may be supplied by two different BOM lines.
+  const p2b=await part(p2.name,p2.article)
+  const i2=await line(p2,2),i3=await line(p2b,3)
  assert.deepEqual((await race([i2,i3])).map(x=>x.status),[200,200])
  const cards=await stockFor(p2);assert.equal(cards.length,1);assert.equal(cards[0].quantity,5);assert.equal(cards[0].availableQty,5)
  assert.equal((await movement(i2)).warehouseItemId,cards[0].id);assert.equal((await movement(i3)).warehouseItemId,cards[0].id)
@@ -1841,7 +1957,11 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await receive(i4,409)
  assert.equal((await state(i4)).itemStatus,'ordered');assert.equal(await movement(i4),null)
  assert.deepEqual((await stockFor(p3)).sort((a,b)=>a.id.localeCompare(b.id)),ambiguous.sort((a,b)=>a.id.localeCompare(b.id)))
- const invalid=await line(p1,0);await receive(invalid,400);assert.equal((await state(invalid)).itemStatus,'ordered')
+  // OPS-FIX-01B: quantity<=0 is rejected by the database check constraint, so
+  // an invalid row can no longer be manufactured even by a direct fixture.
+  const pInvalid=await part('E04 invalid '+stamp,'E04-invalid-'+stamp)
+  await assert.rejects(line(pInvalid,0))
+  assert.equal(await debtDb.purchaseRequestItem.count({where:{requestId:pr.id,bomItemId:pInvalid.id}}),0)
  // Actual database-trigger failure after the stock row is created/updated.
  const p4=await part('E04 closed '+stamp,'E04-d-'+stamp),i5=await line(p4,4)
  const month=new Date().toISOString().slice(0,7)
@@ -1850,7 +1970,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
    const error=await receive(i5,409)
    assert.match(error.message,/закрыт/i)
    assert.equal((await state(i5)).itemStatus,'ordered');assert.equal(await movement(i5),null);assert.equal((await stockFor(p4)).length,0)
-   const blockedExisting=await line(p1,1)
+   const pBlocked=await part(p1.name,p1.article)
+   const blockedExisting=await line(pBlocked,1)
    await receive(blockedExisting,409)
    assert.equal((await state(blockedExisting)).itemStatus,'ordered');assert.equal(await movement(blockedExisting),null)
    assert.deepEqual(await debtDb.warehouseItem.findUnique({where:{id:existing.id}}),after)
@@ -1872,7 +1993,12 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const fixture=async(linked=true,qty=4)=>{
    const n=++seq,name='Cross receipt '+stamp+'-'+n,article='Cross-'+stamp+'-'+n
    const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:n,name,article,quantity:4,price:25,updatedAt:new Date()}})
-   const stock=await debtDb.warehouseItem.create({data:{id:crypto.randomUUID(),name,article,quantity:10,reservedQty:3,availableQty:7,updatedAt:new Date()}})
+   const initialPart=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1000+n,name,article,quantity:10,price:25,updatedAt:new Date()}})
+   const initialRequest=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'Cross-opening-'+stamp+'-'+n,projectId:p.id,supplierId:supplier.id,status:'responded',updatedAt:new Date()}})
+   const initialLine=await debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:initialRequest.id,bomItemId:initialPart.id,quantity:10,price:25}})
+   await call('/api/purchase-requests/items/'+initialLine.id+'/receive',{quantityMicros:'10000000',valueKopecks:'25000'},200,'PATCH',{...managerAuth,'Idempotency-Key':crypto.randomUUID()})
+   const openedStock=await debtDb.warehouseItem.findFirstOrThrow({where:{article}})
+   const stock=await debtDb.warehouseItem.update({where:{id:openedStock.id},data:{reservedQty:3,availableQty:7}})
    const pr=await debtDb.purchaseRequest.create({data:{id:crypto.randomUUID(),number:'Cross-PR-'+stamp+'-'+n,projectId:p.id,supplierId:supplier.id,status:'responded',updatedAt:new Date()}})
    const line=await debtDb.purchaseRequestItem.create({data:{id:crypto.randomUUID(),requestId:pr.id,bomItemId:part.id,quantity:4,price:25}})
    // Preserve a real addressed reservation on the stock card.
@@ -1885,9 +2011,11 @@ console.log('Last admin/director protection and concurrent deactivation verified
    return {part,stock,pr,line,reservation,createBill}
  }
  const direct=x=>'/api/purchase-requests/items/'+x.line.id+'/receive'
+ const directPayload={quantityMicros:'4000000',valueKopecks:'10000'}
+ const directCall=(x,status)=>call(direct(x),directPayload,status,'PATCH',{...managerAuth,'Idempotency-Key':crypto.randomUUID()})
  const delivered=x=>'/api/deliveries/'+x.delivery.id+'/status'
- const snapshot=async x=>({stock:await debtDb.warehouseItem.findUnique({where:{id:x.stock.id}}),reserve:await debtDb.warehouseReservation.findUnique({where:{id:x.reservation.id}}),line:await debtDb.purchaseRequestItem.findUnique({where:{id:x.line.id}}),pr:await debtDb.purchaseRequest.findUnique({where:{id:x.pr.id}}),moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:x.stock.id},orderBy:{id:'asc'}})})
- const patch=async(url,body)=>{const r=await fetch(new URL(url,base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}}
+ const snapshot=async x=>({stock:await debtDb.warehouseItem.findUnique({where:{id:x.stock.id}}),reserve:await debtDb.warehouseReservation.findUnique({where:{id:x.reservation.id}}),line:await debtDb.purchaseRequestItem.findUnique({where:{id:x.line.id}}),pr:await debtDb.purchaseRequest.findUnique({where:{id:x.pr.id}}),moves:await debtDb.warehouseTransaction.findMany({where:{purchaseRequestItemId:x.line.id},orderBy:{id:'asc'}})})
+ const patch=async(url,body)=>{const r=await fetch(new URL(url,base),{method:'PATCH',headers:{...managerAuth,'content-type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(url.endsWith('/receive')?directPayload:body)});return {status:r.status,body:await r.json()}}
  const x=await fixture(),ship=await x.createBill(),before=await snapshot(x)
  // Negative-only API security probes. The successful manual invoice is
  // created through the browser in crm-uat, not via a fixture.
@@ -1900,7 +2028,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
    return body
  }
  for(const headers of [auth,managerAuth]){
-   await rejectLink(payload,headers,409)
+   const additional=await call('/api/invoices',{...payload,items:[{...payload.items[0],quantity:1}]},201,'POST',headers)
+   assert.equal(additional.purchaseRequestId,x.pr.id)
+   assert.equal(additional.totalAmount,25)
+   await call('/api/invoices/'+additional.id,undefined,200,'DELETE',headers)
    const missing=await rejectLink({...payload,purchaseRequestId:crypto.randomUUID()},headers,404)
    assert.deepEqual(await rejectLink({...payload,supplierId:bodySupplier.id},headers,404),missing)
    assert.deepEqual(await rejectLink({...payload,projectId:project.id},headers,404),missing)
@@ -1908,8 +2039,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  await rejectLink(payload,otherManagerAuth,404)
  assert.equal(await debtDb.invoice.count({where:{projectId:p.id}}),invoiceCount)
  assert.deepEqual(await snapshot(x),before)
- console.log('INVOICE-LINK: duplicate, wrong supplier/project, missing PR and foreign actor rejected; no changes.')
- await call(direct(x),{},409,'PATCH',managerAuth)
+ console.log('INVOICE-LINK: additional partial draft allowed; wrong supplier/project, missing PR and foreign actor rejected; no stock changes.')
+ await directCall(x,409)
  assert.deepEqual(await snapshot(x),before)
  const race=await Promise.all([patch(direct(x),{}),patch(delivered(ship),{status:'delivered'}),patch(delivered(ship),{status:'delivered'}),patch(direct(x),{})])
  assert.equal(race[0].status,409,JSON.stringify(race));assert.equal(race[3].status,409,JSON.stringify(race))
@@ -1918,21 +2049,28 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(after.stock.quantity,14);assert.equal(after.stock.availableQty,11);assert.equal(after.stock.reservedQty,3)
  assert.deepEqual(after.reserve,before.reserve);assert.equal(after.line.itemStatus,'received');assert.equal(after.pr.status,'closed')
  assert.equal(after.moves.length,1);assert.equal(after.moves[0].purchaseRequestItemId,x.line.id);assert.equal(after.moves[0].deliveryId,ship.delivery.id);assert.equal(after.moves[0].deliveryInvoiceItemId,ship.bill.InvoiceItem[0].id);assert.equal(after.moves[0].quantity,4)
- await call(direct(x),{},409,'PATCH',managerAuth);await call(delivered(ship),{status:'delivered'},409,'PATCH',managerAuth)
+ await directCall(x,409);await call(delivered(ship),{status:'delivered'},409,'PATCH',managerAuth)
  assert.deepEqual(await snapshot(x),after)
  // Reverse ordering: legacy direct receipt first, linked invoice later.
  const y=await fixture()
- await call(direct(y),{},200,'PATCH',managerAuth)
+ await directCall(y,200)
  const later=await y.createBill(),yBefore=await snapshot(y)
  await call(delivered(later),{status:'delivered'},409,'PATCH',managerAuth)
  assert.deepEqual(await snapshot(y),yBefore);assert.equal((await debtDb.delivery.findUnique({where:{id:later.delivery.id}})).status,'pending')
- // Ambiguous unlinked invoice and mismatched linked quantities fail closed.
- for(const [linked,qty] of [[false,4],[true,3]]){
-   const z=await fixture(linked,qty),doc=await z.createBill(),saved=await snapshot(z)
-   await call(direct(z),{},409,'PATCH',managerAuth);await call(delivered(doc),{status:'delivered'},409,'PATCH',managerAuth)
-   assert.deepEqual(await snapshot(z),saved);assert.equal((await debtDb.delivery.findUnique({where:{id:doc.delivery.id}})).status,'pending')
- }
- console.log('SEC-RECEIPT: linked delivery sole writer, 4-way cross-path race, both replays, reverse order, unlinked ambiguity and quantity mismatch; exact stock/reservations/dual traces verified.')
+ // An unlinked ambiguous invoice cannot post. A linked partial invoice can.
+ const z=await fixture(false,4),doc=await z.createBill(),saved=await snapshot(z)
+ await directCall(z,409);await call(delivered(doc),{status:'delivered'},409,'PATCH',managerAuth)
+ assert.deepEqual(await snapshot(z),saved);assert.equal((await debtDb.delivery.findUnique({where:{id:doc.delivery.id}})).status,'pending')
+ const partial=await fixture(true,3),partialDoc=await partial.createBill()
+ await directCall(partial,409)
+ await call(delivered(partialDoc),{status:'delivered'},200,'PATCH',managerAuth)
+ const partialAfter=await snapshot(partial)
+ assert.equal(partialAfter.stock.quantity,13)
+ assert.equal(partialAfter.stock.reservedQty,3)
+ assert.equal(partialAfter.line.receivedQuantityMicros,3000000n)
+ assert.equal(partialAfter.moves.length,1)
+ assert.equal(partialAfter.moves[0].quantity,3)
+ console.log('SEC-RECEIPT: linked receipt, cross-path race, repeat refusal, reverse order, unlinked ambiguity and linked partial quantity verified.')
  }
 
  // SEC-WAREHOUSE-01: shared physical stock, scoped project history.
@@ -2022,29 +2160,38 @@ console.log('Last admin/director protection and concurrent deactivation verified
  {
  const d=await call('/api/deals',{title:'E04 reserve '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
- const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
+ // OPS-FIX-01B: creating requests is allowed only against a locked BOM.
+ const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,status:'locked',updatedAt:new Date()}})
  const name='E04 reservation '+stamp,article='E04-R-'+stamp
- const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1,name,article,quantity:10,price:25,updatedAt:new Date()}})
- const other=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:2,name,article,quantity:10,price:25,updatedAt:new Date()}})
+  // OPS-FIX-01B: several live requests allocate the same BOM item; keep demand
+  // above the sum exercised below (stock capacity still drives the old asserts).
+  const part=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:1,name,article,quantity:100,price:25,updatedAt:new Date()}})
+  const other=await debtDb.bOMItem.create({data:{id:crypto.randomUUID(),bomId:b.id,rowNumber:2,name,article,quantity:100,price:25,updatedAt:new Date()}})
  const stock=await supplyCall('/api/warehouse',{name,article,quantity:10},201)
  const root='/api/warehouse/'+stock.id+'/transactions'
- const create=(part,qty,number,status=201)=>call('/api/purchase-requests',{projectId:p.id,supplierId:supplier.id,number,items:[{bomItemId:part.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:qty}}]},status,'POST',auth)
+  const create=(part,qty,number,status=201)=>call('/api/purchase-requests',{projectId:p.id,supplierId:supplier.id,number,idempotencyKey:'smoke-E04-res-'+number+'-'+stamp,items:[{bomItemId:part.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:qty}}]},status,'POST',auth)
  const balances=async()=>{const x=await debtDb.warehouseItem.findUnique({where:{id:stock.id}});return [x.quantity,x.reservedQty,x.availableQty]}
  const count=()=>debtDb.purchaseRequest.count({where:{projectId:p.id}})
  await create(part,-1,'E04-negative-'+stamp,400);assert.equal(await count(),0)
  const first=await create(part,6,'E04-first-'+stamp)
  const line=first.PurchaseRequestItem[0]
+  assert.equal(line.receivedQuantityMicros,'0')
+  assert.equal(line.receivedValueKopecks,'0')
+  assert.deepEqual(await create(part,6,'E04-first-'+stamp),first)
+  const firstDetails=await call('/api/purchase-requests/'+first.id)
+  assert.equal(firstDetails.items[0].receivedQuantityMicros,'0')
+  assert.equal(firstDetails.items[0].receivedValueKopecks,'0')
  assert.deepEqual(await balances(),[10,6,4])
  const reservation=await debtDb.warehouseReservation.findUnique({where:{purchaseRequestItemId:line.id}})
  assert.equal(reservation.projectId,p.id);assert.equal(reservation.bomItemId,part.id);assert.equal(reservation.remaining,6)
  const trace=await debtDb.warehouseTransaction.findMany({where:{reservationId:reservation.id}})
  assert.equal(trace.length,1);assert.equal(trace[0].type,'reserve');assert.equal(trace[0].quantity,6);assert.equal(trace[0].projectId,p.id)
  await create(other,5,'E04-over-'+stamp,409);assert.equal(await count(),1)
- await supplyCall(root,{type:'release',quantity:1},400)
- await call(root,{type:'out',quantity:5,bomItemId:other.id},400,'POST',auth)
+ await supplyCall(root,{type:'release',quantity:1,idempotencyKey:'smoke-e04-release-address-only-'+stamp},400)
+ await call(root,{type:'out',quantity:5,bomItemId:other.id,idempotencyKey:'smoke-e04-over-plan-'+stamp},400,'POST',auth)
  assert.deepEqual(await balances(),[10,6,4])
  const candidates=await Promise.all([0,1].map(async n=>{
-   const res=await fetch(new URL('/api/purchase-requests',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({projectId:p.id,supplierId:supplier.id,number:'E04-race-'+stamp+'-'+n,items:[{bomItemId:other.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:3}}]})})
+    const res=await fetch(new URL('/api/purchase-requests',base),{method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({projectId:p.id,supplierId:supplier.id,number:'E04-race-'+stamp+'-'+n,idempotencyKey:'smoke-E04-race-'+stamp+'-'+n,items:[{bomItemId:other.id,quantity:10,warehouseReservation:{warehouseItemId:stock.id,quantity:3}}]})})
    return {status:res.status,json:await res.json()}
  }))
  assert.deepEqual(candidates.map(x=>x.status).sort(),[201,409],JSON.stringify(candidates))
@@ -2059,11 +2206,11 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const month=new Date().toISOString().slice(0,7)
  const closed=await financeCall('/api/accounting/periods/close',{period:month,note:'E04 reservation issue rollback'},201)
  try{
-   await call(root,{type:'out',quantity:4,bomItemId:part.id},409,'POST',auth)
+    await call(root,{type:'out',quantity:4,bomItemId:part.id,idempotencyKey:'smoke-e04-closed-'+stamp},409,'POST',auth)
    assert.deepEqual(await balances(),[10,9,1])
    assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:reservation.id}})).remaining,6)
  }finally{await financeCall('/api/accounting/periods/'+closed.id+'/reopen',{reason:'E04 reservation cleanup'},200)}
- await call(root,{type:'out',quantity:7,bomItemId:part.id},201,'POST',auth)
+ await call(root,{type:'out',quantity:7,bomItemId:part.id,idempotencyKey:'smoke-e04-issue-'+stamp},201,'POST',auth)
  assert.deepEqual(await balances(),[3,3,0])
  assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:reservation.id}})).remaining,0)
  assert.equal((await debtDb.warehouseReservation.findUnique({where:{id:secondReservation.id}})).remaining,3)
@@ -2136,7 +2283,10 @@ console.log('Last admin/director protection and concurrent deactivation verified
  // UAT-02d.2a: isolated integration fixtures for cross-card issue race and
  // shortage. Successful business issues in the kitchen UAT remain UI-only.
  {
- const name='Issue race '+stamp,article='ISSUE-RACE-'+stamp
+ // OPS-FIX-02: non-empty article is unique across stock cards. This legacy
+ // cross-card race fixture represents an unbarcoded nomenclature (nullable
+ // article); cards match the BOM row by name, as the repository specifies.
+ const name='Issue race '+stamp,article=null
  const deal=await call('/api/deals',{title:name,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p}=await call('/api/deals/'+deal.id+'/convert-to-project',{},201,'POST',managerAuth)
  const b=await debtDb.bOM.create({data:{id:crypto.randomUUID(),projectId:p.id,updatedAt:new Date()}})
@@ -2149,8 +2299,9 @@ console.log('Last admin/director protection and concurrent deactivation verified
   moves:await debtDb.warehouseTransaction.findMany({where:{warehouseItemId:{in:ids}},orderBy:{id:'asc'}}),
   reservations:await debtDb.warehouseReservation.findMany({where:{warehouseItemId:{in:ids}},orderBy:{id:'asc'}})
  })
+ let issueSeq=0
  const issue=async(card,bomItemId,quantity)=>{
-  const response=await fetch(new URL('/api/warehouse/'+card.id+'/transactions',base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify({type:'out',quantity,bomItemId})})
+  const response=await fetch(new URL('/api/warehouse/'+card.id+'/transactions',base),{method:'POST',headers:{...managerAuth,'content-type':'application/json'},body:JSON.stringify({type:'out',quantity,bomItemId,idempotencyKey:'smoke-issue-race-'+stamp+'-'+(issueSeq++)})})
   return {status:response.status,body:await response.json()}
  }
  const before=await snapshot()
@@ -2299,9 +2450,9 @@ console.log('Last admin/director protection and concurrent deactivation verified
  {
  const d=await call('/api/deals',{title:'E04 mail '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
- const b=await call('/api/bom',{projectId:p.id,items:[{name:'Mail material',quantity:2,price:25,supplierId:supplier.id}]},201,'POST',managerAuth)
+ const b=await call('/api/bom',{projectId:p.id,items:[{name:'Mail material',quantity:6,price:25,supplierId:supplier.id}]},201,'POST',managerAuth)
  await call('/api/bom/'+b.id+'/lock',{},200,'POST',managerAuth)
- const create=async(label,supplierId=supplier.id)=>call('/api/purchase-requests',{projectId:p.id,supplierId,number:'E04-mail-'+label+'-'+stamp,items:[{bomItemId:b.items[0].id,quantity:2}]},201,'POST',managerAuth)
+ const create=async(label,supplierId=supplier.id)=>call('/api/purchase-requests',{projectId:p.id,supplierId,number:'E04-mail-'+label+'-'+stamp,idempotencyKey:'smoke-E04-mail-'+label+'-'+stamp,items:[{bomItemId:b.items[0].id,quantity:2}]},201,'POST',managerAuth)
  const pr=await create('first')
  const root='/api/purchase-requests/'+pr.id
  const logs=()=>debtDb.emailLog.findMany({where:{purchaseRequestId:pr.id},orderBy:{sentAt:'asc'}})
@@ -2320,7 +2471,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
      const json=await res.json();assert.equal(res.status,404,JSON.stringify(json));assert.equal(Object.hasOwn(json,'data'),false);return json
    }
    for(const route of ['/api/purchase-requests',root+'/items']){
-     const payload=id=>route===root+'/items'?{bomItemId:id,quantity:1}:{projectId:p.id,supplierId:supplier.id,items:[{bomItemId:b.items[0].id,quantity:1},{bomItemId:id,quantity:1}]}
+      const payload=id=>route===root+'/items'?{bomItemId:id,quantity:1}:{projectId:p.id,supplierId:supplier.id,idempotencyKey:'smoke-E04-cross-'+stamp,items:[{bomItemId:b.items[0].id,quantity:1},{bomItemId:id,quantity:1}]}
      assert.deepEqual(await reject(route,payload(otherBom.items[0].id)),await reject(route,payload(missing)))
      assert.equal(await debtDb.purchaseRequest.count({where:{projectId:p.id}}),beforeCount)
      assert.deepEqual(await debtDb.purchaseRequestItem.findMany({where:{requestId:pr.id},orderBy:{id:'asc'}}),beforeCross)
@@ -2365,7 +2516,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
    await call(root+'/resend',{},409,'POST',managerAuth)
  })
  assert.equal((await logs()).length,4)
- await call(root+'/status',{status:'closed'},200,'PATCH',managerAuth)
+ await call(root+'/status',{status:'closed',reason:'E04 mail test closure'},200,'PATCH',managerAuth)
  await call(root+'/send',{},409,'POST',managerAuth);await call(root+'/resend',{},409,'POST',managerAuth)
  assert.equal((await logs()).length,4)
  const bad=await create('no-email',bodySupplier.id)
@@ -2393,18 +2544,18 @@ console.log('Last admin/director protection and concurrent deactivation verified
  {
  const d=await call('/api/deals',{title:'E04 production '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
  const {project:p,contract:c}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
- const order=await call('/api/projects/'+p.id+'/productions',{title:'E04 lifecycle',materialMode:'our_materials'},201,'POST',managerAuth)
+ const order=await call('/api/projects/'+p.id+'/productions',{title:'E04 lifecycle',materialMode:'our_materials',idempotencyKey:'smoke-prod-e04-lifecycle-'+stamp},201,'POST',managerAuth)
  const root='/api/productions/'+order.id,stagesUrl=root+'/stages'
  const stage=order.ProductionStage[0],stageUrl='/api/stages/'+stage.id
  for(const [url,method,body] of [[root,'GET',undefined],[stagesUrl,'GET',undefined],[stageUrl,'GET',undefined],[stagesUrl,'POST',{code:'extra',name:'Extra',order:9}]]){
    await call(url,body,401,method,{})
-   // Foreign resources are scoped out in the query, as are absent IDs.
-   await call(url,body,404,method,otherManagerAuth)
+   // E matrix: foreign reads are concealed; stage structure is leadership-only.
+   await call(url,body,method==='POST'?403:404,method,otherManagerAuth)
  }
  assert.equal((await call(stagesUrl,undefined,200,'GET',managerAuth)).length,8)
  await call(stageUrl,{status:'completed'},403,'PATCH',managerAuth)
- for(const body of [{name:'x'},{code:'x',name:'',order:9},{code:'x',name:'x',order:1.5},{code:'x',name:'x',order:9,productionId:order.id},{code:'x',name:'x',order:9,status:'fake'},{code:'x',name:'x',order:9,completedAt:'2026-12-01'}])await call(stagesUrl,body,400,'POST',managerAuth)
- const extra=await call(stagesUrl,{code:'extra',name:'Extra',order:9},201,'POST',managerAuth)
+ for(const body of [{name:'x'},{code:'x',name:'',order:9},{code:'x',name:'x',order:1.5},{code:'x',name:'x',order:9,productionId:order.id},{code:'x',name:'x',order:9,status:'fake'},{code:'x',name:'x',order:9,completedAt:'2026-12-01'}])await call(stagesUrl,body,400,'POST')
+ const extra=await call(stagesUrl,{code:'extra',name:'Extra',order:9},201,'POST')
  const extraUrl='/api/stages/'+extra.id
  await call(extraUrl,{startDate:'2026-02-30'},400,'PATCH')
  await call(extraUrl,{startDate:'2026-12-20',endDate:'2026-12-19'},400,'PATCH')
@@ -2412,37 +2563,65 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.ok(done.completedAt)
  await call(extraUrl,{status:'pending'},409,'PATCH')
  await call(extraUrl,undefined,409,'DELETE')
- for(const body of [{progress:-1},{progress:101},{progress:'NaN'},{progress:null},{plannedStartDate:'2026-02-30'},{plannedStartDate:'2026-12-20',plannedEndDate:'2026-12-19'},{status:'fake'}])await call(root,body,400,'PATCH',managerAuth)
- await call(root,{status:'active'},409,'PATCH',managerAuth)
- await call(root,{status:'active',materialsReceived:true},409,'PATCH',managerAuth)
+ for(const body of [{progress:-1},{progress:101},{progress:'NaN'},{progress:null},{plannedStartDate:'2026-02-30'},{plannedStartDate:'2026-12-20',plannedEndDate:'2026-12-19'},{status:'fake'}])await call(root,body,400,'PATCH')
+ await call(root,{status:'active'},409,'PATCH')
+ await call(root,{status:'active',materialsReceived:true},409,'PATCH')
  assert.equal((await debtDb.production.findUnique({where:{id:order.id}})).materialsReceivedAt,null)
- await call(root,{progress:25},200,'PATCH',managerAuth)
+ await call(root,{progress:25},200,'PATCH')
+ await call(root,undefined,409,'DELETE')
  // Keep the terminal guard on the original order; use this isolated zero-value order for valid transitions.
- const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials'}
+ const closedProductionPayload={title:'E04 forbidden after closure',materialMode:'partner_materials',idempotencyKey:'smoke-prod-e04-closed-'+stamp}
  await supplyCall(prefix+'/productions',closedProductionPayload,409)
- await supplyCall(topUrl,{plannedEndDate:'2099-06-20'},409,'PATCH')
+ await call(topUrl,{plannedEndDate:'2099-06-20'},409,'PATCH')
  await supplyCall(topUrl+'/mail',{action:'confirm-date',date:'2099-06-20'},409)
  await call('/api/contracts/'+c.id,{status:'signed'},200,'PATCH')
  const livePrefix='/api/projects/'+p.id
  assert.equal((await call(livePrefix)).kickoff.ready,true)
  await call(livePrefix,{status:'active'},200,'PATCH',managerAuth)
- const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials'},201)
+ // C3 uses its own project so the E04 restore fixture remains exactly two orders.
+ const cancelDeal=await call('/api/deals',{title:'C3 cancellation '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const {project:cancelProject}=await call('/api/deals/'+cancelDeal.id+'/convert-to-project',{},201,'POST',managerAuth)
+ const cancelOrder=await supplyCall('/api/projects/'+cancelProject.id+'/productions',{title:'C3 cancellation',materialMode:'our_materials',idempotencyKey:'smoke-prod-c3-'+stamp},201)
+ const cancelRoot='/api/productions/'+cancelOrder.id
+ const cancelCommand={reason:'Synthetic smoke cancellation',idempotencyKey:'smoke-cancel-c3-'+stamp}
+ await call(cancelRoot+'/cancel',cancelCommand,401,'POST',{})
+ await call(cancelRoot+'/cancel',cancelCommand,403,'POST',managerAuth)
+ await call(cancelRoot+'/cancel',{...cancelCommand,reason:''},400,'POST')
+ const firstCancel=await call(cancelRoot+'/cancel',cancelCommand,200,'POST')
+ assert.equal(firstCancel.status,'cancelled')
+ assert.equal(firstCancel.replayed,false)
+ const repeatCancel=await call(cancelRoot+'/cancel',cancelCommand,200,'POST')
+ assert.equal(repeatCancel.replayed,true)
+ await call(cancelRoot+'/cancel',{...cancelCommand,reason:'changed'},409,'POST')
+ await call(cancelRoot,{status:'active'},409,'PATCH')
+ await call(cancelRoot,undefined,409,'DELETE')
+ assert.equal(await debtDb.productionCancellation.count({where:{productionId:cancelOrder.id}}),1)
+ assert.equal(await debtDb.productionHistory.count({where:{productionId:cancelOrder.id,action:'cancel'}}),1)
+ assert.equal(await debtDb.productionWorkflowOutbox.count({where:{productionId:cancelOrder.id,operation:'production:cancelled'}}),1)
+ console.log('OPS03C3_CANCEL',cancelOrder.id)
+ const live=await supplyCall(livePrefix+'/productions',{title:'E04 race',materialMode:'partner_materials',partnerId:supplier.id,idempotencyKey:'smoke-prod-e04-race-'+stamp},201)
  const liveUrl='/api/productions/'+live.id
- await supplyCall(liveUrl,{status:'active'},200,'PATCH')
+ await call(liveUrl,{status:'active'},409,'PATCH')
+ await supplyCall(liveUrl,{partnerMaterialsConfirmed:true},200,'PATCH')
+ await call(liveUrl,{status:'active'},200,'PATCH')
+ await finishFactoryStages(liveUrl)
+ await call(liveUrl,{status:'paused'},200,'PATCH')
+ await call(liveUrl,{status:'completed'},409,'PATCH')
+ await call(liveUrl,{status:'active'},200,'PATCH')
  const racers=await Promise.all([{status:'paused'},{status:'completed'}].map(async body=>{
-   const res=await fetch(new URL(liveUrl,base),{method:'PATCH',headers:{...supplyAuth,'content-type':'application/json'},body:JSON.stringify(body)})
+   const res=await fetch(new URL(liveUrl,base),{method:'PATCH',headers:{...auth,'content-type':'application/json'},body:JSON.stringify(body)})
    return {status:res.status,json:await res.json()}
  }))
  assert.deepEqual(racers.map(r=>r.status).sort(),[200,409],JSON.stringify(racers))
  let current=await debtDb.production.findUnique({where:{id:live.id}})
- if(current.status==='paused'){await supplyCall(liveUrl,{status:'active'},200,'PATCH');await supplyCall(liveUrl,{status:'completed'},200,'PATCH')}
+ if(current.status==='paused'){await call(liveUrl,{status:'active'},200,'PATCH');await call(liveUrl,{status:'completed'},200,'PATCH')}
  current=await debtDb.production.findUnique({where:{id:live.id}})
  assert.equal(current.status,'completed');assert.equal(current.progress,100);assert.ok(current.actualEndDate)
  console.log('E04_RESTORE '+p.id+' '+live.id)
- await supplyCall(liveUrl,{status:'active'},409,'PATCH')
- await supplyCall(liveUrl,{progress:99},409,'PATCH')
+ await call(liveUrl,{status:'active'},409,'PATCH')
+ await call(liveUrl,{progress:99},409,'PATCH')
  // Parent lock serializes stage completion against deletion.
- const race=await call(stagesUrl,{code:'race',name:'Race',order:10},201,'POST',managerAuth)
+ const race=await call(stagesUrl,{code:'race',name:'Race',order:10},201,'POST')
  const raceUrl='/api/stages/'+race.id
  const outcomes=await Promise.all([['PATCH',{status:'completed'}],['DELETE',undefined]].map(async([method,body])=>{
   const res=await fetch(new URL(raceUrl,base),{method,headers:{...auth,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})
@@ -2474,7 +2653,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal((await call(list,undefined,200,'GET',managerAuth)).length,1)
  assert.ok(!(await call('/api/deliveries',undefined,200,'GET',otherManagerAuth)).some(x=>x.id===delivery.id))
  for(const body of [{status:'completed'},{cost:-1},{advancePercent:101},{advanceAmount:'5'},{plannedStartDate:'2099-02-29'},{cost:0.001}])await call(list,body,400,'POST',managerAuth)
- for(const body of [{cost:-1},{advancePercent:-1},{plannedStartDate:'invalid'},{actualEndDate:'2099-01-01'}])await call(root,body,400,'PATCH',managerAuth)
+ for(const body of [{cost:-1},{advancePercent:-1},{plannedStartDate:'invalid'},{actualEndDate:'2099-01-01'}])await call(root,body,400,'PATCH')
  const before=await debtDb.installation.findUnique({where:{id:inst.id}})
  await call(root+'/status',{status:'started'},409,'PATCH',managerAuth)
  await call(root+'/status',{status:'started',paymentExceptionReason:'not allowed'},403,'PATCH',managerAuth)
@@ -2524,8 +2703,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(created[1].json.data.id,id)
  assert.equal(await debtDb.acceptanceAct.count({where:{projectId:p.id}}),1)
  assert.equal((await call(url,undefined,200,'GET',techAuth)).id,id)
- await call(root,{notes:'draft'},200,'PATCH',managerAuth)
- for(const body of [{status:'signed'},{signedAt:'2099-01-01'},{signedById:'forged'},{signMethod:'invalid'}])await call(root,body,400,'PATCH',managerAuth)
+ await call(root,{notes:'draft'},200,'PATCH')
+ for(const body of [{status:'signed'},{signedAt:'2099-01-01'},{signedById:'forged'},{signMethod:'invalid'}])await call(root,body,400,'PATCH')
  await call(root+'/sign',{},404,'PATCH',installerAuth)
  await call(root+'/sign',{},404,'PATCH',otherManagerAuth)
  const results=await Promise.all([invoke(root+'/sign','PATCH',{signMethod:'paper',signedById:'forged'},managerAuth),invoke(root+'/sign','PATCH',{signMethod:'edo',signedById:'forged'},auth)])
@@ -2536,7 +2715,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.notEqual(stored.signedById,'forged')
  assert.equal(stored.signedAt.toISOString(),winner.signedAt)
  assert.equal(stored.signMethod,winner.signMethod)
- for(const body of [{notes:'changed'},{status:'draft'},{signMethod:'paper'},{actFileId:null},{signedAt:'2099-01-01'},{signedById:'forged'}])await call(root,body,409,'PATCH',managerAuth)
+ for(const body of [{notes:'changed'},{status:'draft'},{signMethod:'paper'},{actFileId:null},{signedAt:'2099-01-01'},{signedById:'forged'}])await call(root,body,409,'PATCH')
  await call(root,undefined,409,'DELETE',managerAuth)
  await call(root+'/sign',{},409,'PATCH',managerAuth)
  assert.deepEqual(await debtDb.acceptanceAct.findUnique({where:{id}}),stored)
@@ -2570,12 +2749,18 @@ console.log('Last admin/director protection and concurrent deactivation verified
  }
  // E05-04: independent ready order, concurrent first closure.
  {
- const d=await call('/api/deals',{title:'E05 close duplicate '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:0},201,'POST',managerAuth)
+ const d=await call('/api/deals',{title:'E05 close duplicate '+stamp,contactId:client.id,pipelineId:pipeline.id,stageId:initialStage.id,amount:1000},201,'POST',managerAuth)
  const {project:p,contract:c}=await call('/api/deals/'+d.id+'/convert-to-project',{},201,'POST',managerAuth)
  await debtDb.contract.update({where:{id:c.id},data:{status:'signed',signedAt:new Date()}})
  await debtDb.projectStage.updateMany({where:{projectId:p.id},data:{status:'completed',completedAt:new Date()}})
  const url='/api/projects/'+p.id
  const draft=await call(url+'/acceptance-act',{},201,'POST',managerAuth)
+ const closureOb=await financeCall(url+'/finance/obligations',{code:'E05-CLOSURE',amountKopecks:'100000'},201)
+ await financeCall(url+'/finance/allocations',{acceptanceActId:draft.id,obligationId:closureOb.id,amountKopecks:'100000'},201)
+ await financeCall(url+'/designer-bonus',{amount:100,designerId:manager.id},200,'PUT')
+ for(const payment of await financeCall(url+'/payments')){
+   await financeCall('/api/project-payments/'+payment.id+'/record',{amount:Number(payment.plannedAmount),idempotencyKey:crypto.randomUUID()},201)
+ }
  await call('/api/acceptance-acts/'+draft.id+'/sign',{},200,'PATCH',managerAuth)
  // Conversion creates a pending designer bonus; this order is otherwise ready.
  // Never revert an already paid bonus: protect_designer_bonus must remain effective.
@@ -2595,9 +2780,9 @@ console.log('Last admin/director protection and concurrent deactivation verified
  assert.equal(beforePendingBonus.bonus.paidAt,null)
  await call(url+'/complete',{},409,'POST',managerAuth)
  assert.deepEqual(await snapshotBeforeBonus(),beforePendingBonus)
- // Zero-value pilot order requires the existing administrator override, with an audited reason.
+ // A fully accepted and paid order has an earned but unpaid bonus.
  const bonusId=beforePendingBonus.bonus.id
- await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{},409,'PATCH',accountantAuth)
+ await call('/api/designer-bonuses/'+bonusId+'/mark-paid',{},403,'PATCH',managerAuth)
  // E05-05: observe actual HTTP writers waiting on the canonical lock.
  // Hold Project using the canonical shared lock, queue bonus writer, then closure.
  // In the reverse order, hold exclusive advisory and Project, queue closure then writer.
@@ -2629,7 +2814,7 @@ console.log('Last admin/director protection and concurrent deactivation verified
   const writing=request(bonusRoute,'PUT',{notes:'E05-05 writer-first'})
   const writer=await waitFor(row=>row.blockers.includes(pid)&&row.query.includes('FOR UPDATE'),'bonus update waits on Project')
   const closing=request(closeRoute,'POST',{})
-  await waitFor(row=>row.query.includes('pg_advisory_xact_lock(19261216,45)')&&row.blockers.includes(writer.pid),'closure waits on bonus shared lock')
+   await waitFor(row=>row.blockers.includes(writer.pid),'closure waits on bonus writer')
   await release()
   const [w,c]=await Promise.all([writing,closing])
   assert.equal(w.status,200,await w.text());assert.equal(c.status,409,await c.text())
@@ -2639,8 +2824,8 @@ console.log('Last admin/director protection and concurrent deactivation verified
  const paid=await hold(true,async(pid,release)=>{
   const closing=request(closeRoute,'POST',{})
   const closer=await waitFor(row=>row.blockers.includes(pid)&&row.query.includes('pg_advisory_xact_lock(19261216,45)'),'closure queued first')
-  const writing=request('/api/designer-bonuses/'+bonusId+'/mark-paid','PATCH',{overrideUnmet:true,reason:'E05-04: zero-value disposable pilot order'})
-  await waitFor(row=>row.query.includes('pg_advisory_xact_lock_shared(19261216,45)')&&(row.blockers.includes(pid)||row.blockers.includes(closer.pid)),'bonus writer waits before Project')
+   const writing=request('/api/designer-bonuses/'+bonusId+'/mark-paid','PATCH',{})
+   await waitFor(row=>row.blockers.includes(pid)||row.blockers.includes(closer.pid),'bonus writer waits before Project')
   await release()
   const [c,w]=await Promise.all([closing,writing])
   assert.equal(c.status,409,await c.text())

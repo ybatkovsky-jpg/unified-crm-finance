@@ -10,6 +10,8 @@ import type { BOM, BOMItem, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { lockBom,assertEditable,assertUnused } from './bom-guard';
 import { ConflictError,NotFoundError } from './errors';
+import type { SessionUser } from '@/lib/auth/session';
+import { canAttachFile } from '@/lib/auth/crm-scope';
 
 /**
  * BOM creation input — projectId is required, items are optional
@@ -40,6 +42,17 @@ export type BOMItemUpdateInput = Prisma.BOMItemUncheckedUpdateInput & {
 };
 
 /**
+ * RBAC-06: ownership of BOM.sourceFileId uses the existing canAttachFile policy
+ * (admin OR file.uploadedBy === actor.id), evaluated inside the BOM write tx.
+ * FOR SHARE on FileEntity serializes with a concurrent file delete.
+ */
+async function assertBomSourceFileAllowed(tx: Prisma.TransactionClient, actor: SessionUser | undefined, fileId: string) {
+  if (!actor || !(await canAttachFile(actor, fileId, tx))) throw new NotFoundError('Файл не найден.');
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "FileEntity" WHERE id = ${fileId} FOR SHARE`;
+  if (!rows.length) throw new NotFoundError('Файл не найден.');
+}
+
+/**
  * Repository for BOM and BOMItem CRUD operations
  */
 export class BOMRepository {
@@ -49,30 +62,34 @@ export class BOMRepository {
    * Create a BOM with auto-generated id, status='draft', version=1, updatedAt
    * Optionally creates nested BOMItems via the `items` field
    */
-  async create(data: BOMCreateInput): Promise<BOM & { BOMItem?: BOMItem[] }> {
+  async create(data: BOMCreateInput, actor?: SessionUser): Promise<BOM & { BOMItem?: BOMItem[] }> {
     const { items, ...bomData } = data;
 
-    return prisma.bOM.create({
-      data: {
-        ...bomData,
-        id: randomUUID(),
-        updatedAt: new Date(),
-        status: 'draft',
-        version: 1,
-        BOMItem: items
-          ? {
-              create: items.map((item, index) => ({
-                ...item,
-                unit: item.unit?.trim() || undefined,
-                id: item.id ?? randomUUID(),
-                rowNumber: item.rowNumber ?? index + 1,
-                updatedAt: item.updatedAt ?? new Date(),
-              })),
-            }
-          : undefined,
-      },
-      include: { BOMItem: true },
-    });
+    return prisma.$transaction(async extended => {
+      const tx=extended as unknown as Prisma.TransactionClient;
+      if (bomData.sourceFileId) await assertBomSourceFileAllowed(tx, actor, bomData.sourceFileId);
+      return tx.bOM.create({
+        data: {
+          ...bomData,
+          id: randomUUID(),
+          updatedAt: new Date(),
+          status: 'draft',
+          version: 1,
+          BOMItem: items
+            ? {
+                create: items.map((item, index) => ({
+                  ...item,
+                  unit: item.unit?.trim() || undefined,
+                  id: item.id ?? randomUUID(),
+                  rowNumber: item.rowNumber ?? index + 1,
+                  updatedAt: item.updatedAt ?? new Date(),
+                })),
+              }
+            : undefined,
+        },
+        include: { BOMItem: true },
+      });
+    }, { isolationLevel: 'ReadCommitted' });
   }
 
   /**
@@ -104,12 +121,16 @@ export class BOMRepository {
   /**
    * Update BOM fields. Always sets updatedAt to now.
    */
-  async update(id:string,data:BOMUpdateInput):Promise<BOM>{
+  async update(id:string,data:BOMUpdateInput,actor?:SessionUser):Promise<BOM>{
     return prisma.$transaction(async extended=>{
       const tx=extended as unknown as Prisma.TransactionClient;
       const row=await lockBom(tx,id);
       if(data.status!==undefined)throw new ConflictError('Используйте блокировку или разблокировку спецификации.');
       await assertEditable(tx,row);
+      if(data.sourceFileId!==undefined && data.sourceFileId!==null){
+        if(typeof data.sourceFileId!=='string')throw new NotFoundError('Файл не найден.');
+        await assertBomSourceFileAllowed(tx,actor,data.sourceFileId);
+      }
       return tx.bOM.update({where:{id},data:{sourceFileId:data.sourceFileId,updatedAt:new Date()}});
     },{isolationLevel:'ReadCommitted'});
   }

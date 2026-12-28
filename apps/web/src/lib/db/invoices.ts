@@ -126,23 +126,47 @@ async function editItem<T>(id: string, scope: InvoiceScope | undefined, fn: (tx:
   });
 }
 
-// Linked procurement receipts use the full, unambiguous allocation model
-// established by SEC-RECEIPT-01. No inferred cross-project/supplier links.
+// Linked procurement receipts always map by explicit BOMItem ids. FIN-B.2
+// permits several approved invoices (and their deliveries) to cover the
+// non-received remainder of one request; no inferred links are allowed.
 async function linkedPurchaseLines(tx:InvoiceTx, link:{purchaseRequestId?:string|null;projectId:string;supplierId:string}){
   if(!link.purchaseRequestId)return null;
   await tx.$queryRaw`SELECT id FROM "PurchaseRequest" WHERE id=${link.purchaseRequestId} FOR UPDATE`;
   const request=await tx.purchaseRequest.findFirst({where:{id:link.purchaseRequestId,projectId:link.projectId,supplierId:link.supplierId},include:{PurchaseRequestItem:true}});
   if(!request)throw new NotFoundError('Заявка на закупку этого проекта и поставщика не найдена.');
   if(!['sent','responded','partial'].includes(request.status)||!request.PurchaseRequestItem.length||
-     request.PurchaseRequestItem.some(item=>item.itemStatus!=='ordered')||
      new Set(request.PurchaseRequestItem.map(item=>item.bomItemId)).size!==request.PurchaseRequestItem.length)
     throw new ConflictError('Заявка не готова к однозначному сопоставлению счёта.');
+  if(!request.PurchaseRequestItem.some(item=>item.itemStatus!=='received'&&item.receivedQuantityMicros<orderedQuantityMicros(item.quantity)))
+    throw new ConflictError('Заявка уже полностью получена.');
   return request.PurchaseRequestItem;
 }
 
-function coversPurchase(items:InvoiceItem[], lines:{bomItemId:string;quantity:number}[]){
-  return items.length===lines.length&&new Set(items.map(item=>item.bomItemId)).size===lines.length&&
-    items.every(item=>item.isMatch&&item.bomItemId&&lines.some(line=>line.bomItemId===item.bomItemId&&line.quantity===item.quantity));
+function orderedQuantityMicros(quantity:number){
+  const micros=Math.round(quantity*1_000_000);
+  if(!Number.isSafeInteger(micros)||micros/1_000_000!==quantity)throw new ValidationError('Некорректное количество в заявке для приёмки.');
+  return BigInt(micros);
+}
+
+function invoiceLineMicros(quantity:number){
+  const micros=Math.round(quantity*1_000_000);
+  if(!Number.isFinite(quantity)||quantity<=0||!Number.isSafeInteger(micros)||micros/1_000_000!==quantity)throw new ValidationError('Количество позиции счёта должно быть положительным с точностью до 6 знаков.');
+  return BigInt(micros);
+}
+
+function coversPurchase(items:InvoiceItem[], lines:{bomItemId:string;quantity:number;itemStatus:string;receivedQuantityMicros:bigint}[]){
+  if(!items.length)return false;
+  const seen=new Set<string>();
+  return items.every(item=>{
+    if(!item.isMatch||!item.bomItemId||seen.has(item.bomItemId))return false;
+    seen.add(item.bomItemId);
+    const line=lines.find(line=>line.bomItemId===item.bomItemId);
+    if(!line||line.itemStatus==='received')return false;
+    try{
+      const qty=invoiceLineMicros(item.quantity);
+      return qty>0n&&qty<=orderedQuantityMicros(line.quantity)-line.receivedQuantityMicros;
+    }catch{return false;}
+  });
 }
 
 export class InvoiceRepository {
@@ -160,8 +184,6 @@ export class InvoiceRepository {
       if (!supplier.length) throw new ValidationError('Поставщик не найден.');
       if(data.purchaseRequestId){
         await linkedPurchaseLines(tx,data);
-        if(await tx.invoice.findFirst({where:{purchaseRequestId:data.purchaseRequestId},select:{id:true}}))
-          throw new ConflictError('Для заявки уже создан счёт. Частичное распределение не поддерживается.');
       }
       const total = items?.length ? items.reduce((sum,item)=>sum+Math.round(item.quantity*Number(item.price??0)*100),0)/100 : invoiceData.totalAmount ?? 0;
       if (!Number.isFinite(total)||total<0||total>9999999999999.99) throw new ValidationError('Некорректная сумма счёта.');
@@ -249,7 +271,9 @@ export class InvoiceRepository {
       if(lines){
         const line=lines.find(line=>line.bomItemId===bomItemId);
         if(!line)throw new NotFoundError('Позиция спецификации этой заявки не найдена.');
-        if(line.quantity!==item.quantity)throw new ConflictError('Количество счёта не совпадает с заявкой.');
+        if(line.itemStatus==='received')throw new ConflictError('Позиция заявки уже получена.');
+        if(invoiceLineMicros(item.quantity)>orderedQuantityMicros(line.quantity)-line.receivedQuantityMicros)
+          throw new ConflictError('Количество счёта превышает неполученный остаток заявки.');
         if(await tx.invoiceItem.findFirst({where:{invoiceId:invoice.id,bomItemId,id:{not:item.id}},select:{id:true}}))
           throw new ConflictError('Позиция заявки уже сопоставлена.');
       }
@@ -294,7 +318,7 @@ export class InvoiceRepository {
       if (!['verified', 'discrepancy'].includes(invoice.status)) throw new ValidationError('Can only approve verified/discrepancy invoices');
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
       const lines=await linkedPurchaseLines(tx,invoice);
-      if(lines&&!coversPurchase(items,lines))throw new ConflictError('Счёт не покрывает все позиции заявки по количеству.');
+      if(lines&&!coversPurchase(items,lines))throw new ConflictError('Счёт не соответствует неполученному количеству заявки.');
       const total = items.length ? Math.round(items.reduce((sum, it) => sum + it.quantity * Number(it.price), 0) * 100) / 100 : Number(invoice.totalAmount);
       if (!Number.isFinite(total) || total <= 0) throw new ValidationError('Сумма счёта должна быть положительной.');
       const now=new Date();
