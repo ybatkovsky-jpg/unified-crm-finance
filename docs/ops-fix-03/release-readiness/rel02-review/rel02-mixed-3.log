@@ -1,0 +1,20 @@
+FIN_C6_PERF02_MIXED START rel02-mix-3
+DL mismatched refund rejected, snapshot unchanged
+PERF02_MIXED_JOBS receipts=4 refunds=4 sign_with_WIP=4 total=12 only=all selected=12
+PERF02_MIXED_RESULT elapsedMs=1959 outcome={"receipt":{"ok":4,"fail":0},"sign":{"ok":4,"fail":0},"refund":{"ok":4,"fail":0}} incomeTx=8 refundDocs=4 revenue=4000000 costByLocation=[{"l":"WIP","s":"0"},{"l":"COGS","s":"1600000"}]
+node.exe : [finance] designer bonus outbox item failed {
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([finance] desig...x item failed {:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  id: 'rel02-mix-3-reconcile-20',
+  message: 'Нет прав на проведение финансовой операции.'
+}
+DL revoked actor rejected for five postings, close/reopen and outbox. Restored actor drained once.
+DL manual and planned payments reject revoked roles and stale administrator override
+DL bank receipt 3.04 posted once: 3.00 applied, 0.04 credit
+DL purchase creation and replay preserve exact integer fields
+DL current manager signs own act and accrues earned bonus; revoked manager denied
+FIN_C6_PERF02_MIXED COMPLETE per-row checks and replay PASS
