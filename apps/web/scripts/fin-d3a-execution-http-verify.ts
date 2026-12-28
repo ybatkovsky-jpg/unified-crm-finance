@@ -160,6 +160,9 @@ async function main() {
     NODE_ENV: 'production', DATABASE_URL: runtimeRole.url, AUTH_SECRET: randomBytes(32).toString('hex'),
     SESSION_COOKIE_SECURE: 'false', AUTH_TRUSTED_PUBLIC_KEY: publicPem, AUTH_BROKER_URL: brokerUrl,
     AUTH_ISSUER: issuer, AUTH_AUDIENCE: audience, NEXT_TELEMETRY_DISABLED: '1',
+    // REL-03-FIX-01: this harness exercises claims settlement execution; the
+    // server it spawns must explicitly enable the pilot scope module.
+    CRM_PILOT_CLAIMS_ENABLED: process.env.CRM_PILOT_CLAIMS_ENABLED ?? '1',
   }
   for (const name of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'USERPROFILE']) if (process.env[name]) nextEnv[name] = process.env[name]
   if (process.env.NEXT_DIST_DIR) nextEnv.NEXT_DIST_DIR = process.env.NEXT_DIST_DIR
