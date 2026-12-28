@@ -1,0 +1,115 @@
+REL-03A READ-ONLY STATIC SCAN (product 6b0cea417262e9dccc9258fb5b97071ac2d0ee2a, 2026-12-28)
+Scope: apps/web/src/app/api/**/route.ts; tracked repo secret scan; auth/session code; workflows.
+
+1) API route inventory
+- total route.ts files: 208
+- routes with a recognizable auth helper after broad pattern check: 0 (all protected; see below)
+- initial narrow-pattern check flagged 44 files; all inspected: 12 use domain access helpers
+  (requireBomAccess, requireContract, purchaseAccess, orderResponse, crmActor, logisticsActor,
+  requireProjectPaymentAccess, require...), health is public by design, and 3 dictionary reads
+  (lead-sources, pipelines, pipelines/[id]) rely on proxy session-only (no section check).
+- proxy.ts PUBLIC set: /, /login, /privacy, /privacy/, /api/health, /api/auth/login, /api/auth/logout,
+  /signature/interior.webp, /signature/brand.webp, /favicon.ico; /_next/* bypass.
+  All other /api/* require a valid DB-backed session (401 without), pages redirect to /login.
+- internal secret route: POST /api/finance/outbox/drain requires Authorization: Bearer
+  FINANCE_OUTBOX_DRAIN_SECRET, 503 if unset, 401 if wrong; no browser user access.
+
+2) GET handlers with side-effect patterns (heuristic + manual)
+- apps/web/src/app/api/notifications/route.ts -> materializeTaskReminders(userId) (idempotent reminders)
+- apps/web/src/app/api/org/tasks/route.ts -> taskTemplates.materializeInstances()
+- apps/web/src/app/api/tasks/route.ts -> taskTemplates.materializeInstances()
+- apps/web/src/app/api/projects/[id]/route.ts -> projects.ensureDefaultStages(id) for non-completed
+- apps/web/src/app/api/projects/[id]/payments/route.ts -> projectPayments.ensureDefaultStages(id)
+- apps/web/src/app/api/projects/[id]/payments/coverage/route.ts -> projectPayments.ensureDefaultStages(id)
+- analytics/transactions-summary .create( is Object.create(null) (not a DB mutation)
+All require session + section/scope; writes are idempotent materialization/default stages (no money movement).
+
+3) Session / auth mechanics (verified in code)
+- session.ts: JWT verified (HS256 with AUTH_SECRET, or ES256 via AUTH_TRUSTED_PUBLIC_KEY),
+  then DB lookup crm_identity_guard.resolve_session(sha256(token)); roles reloaded from DB;
+  deleted/disabled/revoked/expired/unknown roles -> null.
+- jwt.ts: issuer/audience, required sub/jti/iat/exp, sid = jti, 7d expiry.
+- cookies.ts: pro_session httpOnly, sameSite lax, path /, maxAge 604800, no domain;
+  secure=true in production unless SESSION_COOKIE_SECURE=false (local HTTP test exception).
+- login route: 5/min per getClientIP() (in-memory Map, env RATE_LIMIT_AUTH_PER_MIN default 5);
+  bcrypt compare; user must be active and not deleted; roles required; creates RefreshToken row
+  (id=sid, sha256 digest, expiresAt); generic 401 for bad email/password.
+- logout route: revokes only matching id+userId+digest, clears cookie; with GOVERNANCE_ENABLED=1
+  delegates to trusted governance service and fails closed 503; tests cover.
+- users/[id] PATCH/DELETE (admin or director + live leadership check): revokes all active
+  RefreshTokens when passwordHash/isActive=false/roles/email change or user deleted.
+- RefreshToken revocation on self password change: no self-service password endpoint (admin PATCH only).
+- password.ts: bcrypt cost 12. users POST/PATCH minimum length 4 chars (max 72 bytes) - weak policy.
+- seed.ts: production/--pilot requires CRM_BOOTSTRAP_ADMIN_EMAIL + CRM_BOOTSTRAP_ADMIN_PASSWORD and
+  rejects admin@local/admin123; local dev default admin@local/admin123 remains.
+- proxy.ts (Next 16 proxy/middleware): resolves session; API unauthenticated -> 401; page -> redirect
+  /login?next=...; page section-RBAC via pathToSection/hasSection; API section checks are per-route only.
+
+4) Security headers / CSP (next.config.ts + production build probes)
+- poweredByHeader=false; X-Content-Type-Options nosniff; X-Frame-Options DENY;
+  Referrer-Policy strict-origin-when-cross-origin; Permissions-Policy camera/mic/geolocation=();
+  CSP: default-src 'self'; script-src 'self' 'unsafe-inline' (unsafe-eval only in development);
+  style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'.
+  No HSTS in app (documented edge responsibility). No nonce yet -> CSP does not mitigate XSS fully.
+
+5) CSRF / origin / forwarded headers
+- No explicit Origin/Sec-Fetch-Site/CSRF-token validation found in state-changing API routes; relies on
+  SameSite=Lax cookie (browsers do not send cookie on cross-site POST) - defense-in-depth missing.
+- rate-limiter getClientIP(): trusts left-most x-forwarded-for, then x-real-ip, else 127.0.0.1.
+  In-memory per-process store: bypassable if proxy does not overwrite XFF; not shared between instances.
+- google-calendar/config.ts getPublicOrigin(): trusts first x-forwarded-proto/x-forwarded-host (or Host)
+  for OAuth redirect URI/redirect responses; APP_URL fallback only for localhost Host.
+  Requires trusted proxy to overwrite these headers (P0-05).
+
+6) Local production-build HTTP probes (next start -p 3100 on built .next, no product change; server stopped)
+- GET /api/health -> 200 (public)
+- GET /api/deals (no cookie) -> 401
+- GET /deals (no cookie) -> 307 Location: /login?next=%2Fdeals
+- GET /login -> 200; GET / -> 200
+- All responses: CSP as above, nosniff, X-Frame-Options DENY, Referrer-Policy, Permissions-Policy;
+  X-Powered-By absent; HSTS absent over HTTP (expected; edge must add HSTS).
+Raw: rel03-http-probes.json (probe server log rel03-next-start.log).
+
+7) Claims API / policy (REL-03B)
+- routes: /api/claims (GET,POST), /api/claims/[id] (GET,PATCH),
+  /api/claims/[id]/[action] (POST), /api/claims/[id]/settlements (GET,POST),
+  /api/claims/[id]/settlements/[settlementId]/[decision] (POST),
+  /api/claims/[id]/settlements/[settlementId]/execute (POST) - all require only valid session
+  at route level; authorization inside lib/claims/policy.ts and DB RPCs.
+- policy.ts: CLAIM_CREATORS = admin,director,manager_designer,technologist,supply,installer,storekeeper;
+  canViewAllClaims adds accountant; directors decide; claims can be created by any of these authenticated
+  roles via direct API. No claims UI pages/components exist. No server-side feature flag/kill switch.
+- claim execution RPC (migration 20261228030000) supports only REVENUE_CORRECTION and COST_CORRECTION
+  (mixed); other financial claim line kinds (CLIENT_COMPENSATION, SUPPLIER_RECOVERY, STOCK_RETURN)
+  raise CLAIM_EXECUTION_EFFECT_UNSUPPORTED / CLAIM_FINANCIAL_EXECUTION_NOT_ENABLED (fail-closed at DB).
+  Claim settlement creation/review remains reachable via API regardless.
+
+8) LMS (REL-03B)
+- /learning page and GET/POST /api/learning exist; all 8 roles include section 'learning'.
+- No LEARNING_ENABLED / LMS_* feature flag found in src.
+- Auto-assignment: assignPublishedPrograms called from POST /api/users (new user),
+  PATCH /api/users/[id] (reactivation/roles), and learning API actions (assign/publish/bulk);
+  publishProgram/bulkAssign also create assignments. Mandatory learning is controlled only by the
+  absence of published programs/policy, not by a technical kill switch.
+- notifications task-reminders handle 'learning:' tasks/links; org week plans reference learning.
+- docs/learning/RELEASE_READINESS.md: 0 owner-approved programs, 8 drafts, LMS NO-GO.
+
+9) Other open gates (from docs, not re-executed production checks)
+- P0-01: admin password/rotation, unused admins, old sessions, infra MFA - OPEN (owner/admin).
+- P0-02 / SEC-03: credential rotation/history remediation - OPEN (owner/admin), plus confirmed exposure below.
+- P0-04/05/06: HTTPS staging cookie/session/logout evidence, topology/proxy/ACL, TLS/HSTS - OPEN.
+- P0-07 / OPS-01: staging rehearsal - OPEN (REL-04).
+- SEC-102-02B: whole-CRM restricted least-privilege DB connection before production - OPEN/unverified;
+  local apps/web/.env DATABASE_URL uses superuser 'postgres' (local dev only; production config not inspected).
+- SEC102: non-execute claim operations + fresh-U1 rechecks for listed public writers - OPEN residual risk
+  (DL-A §5.1 list: invoices, convertOrder, project-payments.update/delete, projects.update/softDelete,
+  purchase-requests, warehouse.create, BOM). Not a lock-order defect.
+
+10) Secret scan (masked; values never output)
+- tracked .env: none (apps/web/.env is ignored via .gitignore line 15).
+- GitHub-token-like pattern gh[pousr]_[A-Za-z0-9]{20,}: 1 tracked file
+  .gsd.migrating/activity/001-plan-milestone-M003.jsonl (added d453ece3 2026-06-22; present on origin/main):
+  6 matches of ghp_ 40-char shape (prefix; contexts include export GITHUB_TOKEN=... and
+  Authorization: Bearer ...). Values NOT printed; not validated/used. Treat as compromised until owner confirms
+  revocation/rotation. No other tracked files matched GitHub/GitLab/Slack/AWS/Google key or PRIVATE KEY patterns.
+- repo workflows referencing secrets: COOLIFY_WEBHOOK_URL, GITHUB_TOKEN (names only).

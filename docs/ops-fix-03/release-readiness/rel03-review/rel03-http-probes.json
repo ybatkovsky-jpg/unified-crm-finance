@@ -1,0 +1,72 @@
+[
+    {
+        "probe":  "api-health",
+        "status":  "200",
+        "location":  null,
+        "csp":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data: blob:; font-src \u0027self\u0027 data:; connect-src \u0027self\u0027; object-src \u0027none\u0027; frame-ancestors \u0027none\u0027; base-uri \u0027self\u0027; form-action \u0027self\u0027",
+        "xcto":  "nosniff",
+        "xfo":  "DENY",
+        "ref":  "strict-origin-when-cross-origin",
+        "perm":  "camera=(), microphone=(), geolocation=()",
+        "poweredBy":  null,
+        "hsts":  null,
+        "setCookie":  null,
+        "body":  ""
+    },
+    {
+        "probe":  "api-deals-noauth",
+        "status":  "401",
+        "location":  null,
+        "csp":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data: blob:; font-src \u0027self\u0027 data:; connect-src \u0027self\u0027; object-src \u0027none\u0027; frame-ancestors \u0027none\u0027; base-uri \u0027self\u0027; form-action \u0027self\u0027",
+        "xcto":  "nosniff",
+        "xfo":  "DENY",
+        "ref":  "strict-origin-when-cross-origin",
+        "perm":  "camera=(), microphone=(), geolocation=()",
+        "poweredBy":  null,
+        "hsts":  null,
+        "setCookie":  null,
+        "body":  ""
+    },
+    {
+        "probe":  "page-deals-noauth",
+        "status":  "307",
+        "location":  "/login?next=%2Fdeals",
+        "csp":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data: blob:; font-src \u0027self\u0027 data:; connect-src \u0027self\u0027; object-src \u0027none\u0027; frame-ancestors \u0027none\u0027; base-uri \u0027self\u0027; form-action \u0027self\u0027",
+        "xcto":  "nosniff",
+        "xfo":  "DENY",
+        "ref":  "strict-origin-when-cross-origin",
+        "perm":  "camera=(), microphone=(), geolocation=()",
+        "poweredBy":  null,
+        "hsts":  null,
+        "setCookie":  "pro_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        "body":  ""
+    },
+    {
+        "probe":  "login-page",
+        "status":  "200",
+        "location":  null,
+        "csp":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data: blob:; font-src \u0027self\u0027 data:; connect-src \u0027self\u0027; object-src \u0027none\u0027; frame-ancestors \u0027none\u0027; base-uri \u0027self\u0027; form-action \u0027self\u0027",
+        "xcto":  "nosniff",
+        "xfo":  "DENY",
+        "ref":  "strict-origin-when-cross-origin",
+        "perm":  "camera=(), microphone=(), geolocation=()",
+        "poweredBy":  null,
+        "hsts":  null,
+        "setCookie":  null,
+        "body":  ""
+    },
+    {
+        "probe":  "landing",
+        "status":  "200",
+        "location":  null,
+        "csp":  "default-src \u0027self\u0027; script-src \u0027self\u0027 \u0027unsafe-inline\u0027; style-src \u0027self\u0027 \u0027unsafe-inline\u0027; img-src \u0027self\u0027 data: blob:; font-src \u0027self\u0027 data:; connect-src \u0027self\u0027; object-src \u0027none\u0027; frame-ancestors \u0027none\u0027; base-uri \u0027self\u0027; form-action \u0027self\u0027",
+        "xcto":  "nosniff",
+        "xfo":  "DENY",
+        "ref":  "strict-origin-when-cross-origin",
+        "perm":  "camera=(), microphone=(), geolocation=()",
+        "poweredBy":  null,
+        "hsts":  null,
+        "setCookie":  null,
+        "body":  ""
+    }
+]
