@@ -3,12 +3,31 @@ import {resolveSession,type SessionUser} from '@/lib/auth/session';
 import {SESSION_COOKIE} from '@/lib/auth/cookies';
 import {pathToSection,effectiveSections,hasSection} from '@/lib/auth/roles';
 import {SECTION_HOME} from '@/components/layout/section-home';
+import {claimsModuleEnabled,learningModuleEnabled} from '@/lib/auth/pilot-scope';
+import {stateChangingOriginDenied} from '@/lib/auth/trusted-origin';
 
 const PUBLIC=new Set(['/','/login','/privacy','/privacy/','/api/health','/api/auth/login','/api/auth/logout','/signature/interior.webp','/signature/brand.webp','/favicon.ico']);
+/** State-changing routes with their own authentication (bearer secret, signed integrations). */
+const CSRF_EXEMPT=new Set(['/api/finance/outbox/drain']);
+
+/** Server-side pilot scope switches (REL-03-FIX-01): disabled module is unreachable. */
+function pilotScopeBlock(pathname:string,api:boolean):NextResponse|null{
+  const claims=pathname==='/api/claims'||pathname.startsWith('/api/claims/')||pathname==='/claims'||pathname.startsWith('/claims/');
+  if(claims&&!claimsModuleEnabled())return api?NextResponse.json({error:'Not found'},{status:404}):new NextResponse('Not found',{status:404});
+  const learning=pathname==='/api/learning'||pathname.startsWith('/api/learning/')||pathname==='/learning'||pathname.startsWith('/learning/');
+  if(learning&&!learningModuleEnabled())return api?NextResponse.json({error:'Not found'},{status:404}):new NextResponse('Not found',{status:404});
+  return null;
+}
 export async function proxy(request:NextRequest){
   const pathname=request.nextUrl.pathname;
-  if(PUBLIC.has(pathname)||pathname.startsWith('/_next/'))return NextResponse.next();
   const api=pathname.startsWith('/api/');
+  // CSRF/origin gate for every state-changing request, including public login/logout.
+  if(!CSRF_EXEMPT.has(pathname)&&stateChangingOriginDenied(request)){
+    return api?NextResponse.json({error:'Forbidden',message:'Untrusted request origin'},{status:403}):new NextResponse('Forbidden',{status:403});
+  }
+  if(PUBLIC.has(pathname)||pathname.startsWith('/_next/'))return NextResponse.next();
+  const blocked=pilotScopeBlock(pathname,api);
+  if(blocked)return blocked;
   const token=request.cookies.get(SESSION_COOKIE)?.value;
   let actor:SessionUser|null=null;
   try{if(token)actor=await resolveSession(token);}

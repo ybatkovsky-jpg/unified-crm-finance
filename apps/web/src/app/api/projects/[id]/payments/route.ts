@@ -11,13 +11,14 @@ import { canRecordFinance } from '@/lib/auth/permissions';
 import type { ProjectPaymentType } from '@/lib/db/project-payments';
 import { getSession } from '@/lib/auth/session';
 import { requireProjectPaymentAccess } from '@/lib/auth/project-payment-access';
+import { mayRunLazyReadWrites } from '@/lib/auth/trusted-origin';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: RouteParams
 ): Promise<NextResponse> {
   try {
@@ -25,7 +26,10 @@ export async function GET(
     const denied = await requireProjectPaymentAccess(await getSession(), { projectId });
     if (denied) return denied;
     // Авто-создать этапы 70/30, если их ещё нет (удобно для UI).
-    const data = await projectPayments.ensureDefaultStages(projectId);
+    // REL-03-FIX-03: только для обычного same-origin/не-браузерного чтения.
+    const data = await mayRunLazyReadWrites(request)
+      ? await projectPayments.ensureDefaultStages(projectId)
+      : await projectPayments.findByProject(projectId);
     return NextResponse.json({ data, count: data.length });
   } catch (error) {
     console.error('Failed to list project payments:', error);

@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { projects } from '@/lib/db/projects'
 import { requireSession } from '@/lib/auth/session'
+import { mayRunLazyReadWrites } from '@/lib/auth/trusted-origin'
 import { canModify, isAdmin, isAdminOrDirector } from '@/lib/auth/permissions'
 import {canUseContact,canAttachFile,dealScope,contractScope} from '@/lib/auth/crm-scope'
 import { canViewAllProjects, hasSection, canReadDesignerBonus } from '@/lib/auth/roles'
@@ -48,7 +49,8 @@ export async function GET(
     const accessible=await prisma.project.findFirst({where:{id,deletedAt:null,...(canViewAllProjects(session.roleCodes)?{}:{managerId:session.id})},select:{status:true}})
     if(!accessible)return NextResponse.json({error:'Not found',message:'Заказ не найден.'},{status:404})
     // Do not repair completed historical orders on a read.
-    if(accessible.status!=='completed')await projects.ensureDefaultStages(id)
+    // REL-03-FIX-03: repair only for ordinary same-origin/non-browser reads.
+    if(accessible.status!=='completed'&&mayRunLazyReadWrites(request))await projects.ensureDefaultStages(id)
 
     const project = await projects.findUnique(
       id,

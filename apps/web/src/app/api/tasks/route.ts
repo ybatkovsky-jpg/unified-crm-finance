@@ -12,6 +12,7 @@ import { tasks, TASK_TYPES, TASK_STATUSES } from '@/lib/db/tasks'
 import { notifyTaskOverdue, notifyProjectDeadline } from '@/lib/notifications/events'
 import { taskTemplates } from '@/lib/db/task-templates'
 import { getSession } from '@/lib/auth/session'
+import { mayRunLazyReadWrites } from '@/lib/auth/trusted-origin'
 import { isAdminOrDirector,requireSectionAccess } from '@/lib/auth/permissions'
 import {validateNewTaskLinks} from '@/lib/auth/task-scope'
 import {budgetId} from '@/lib/db/budget-validation'
@@ -68,7 +69,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     // Materialize only after authorization; the response includes committed occurrences.
-    await taskTemplates.materializeInstances()
+    // REL-03-FIX-03: ленивые записи только при обычном same-origin/не-браузерном чтении.
+    if (mayRunLazyReadWrites(request)) await taskTemplates.materializeInstances()
     const data = await tasks.findWithFilters({
       projectId,
       dealId: sp.get('dealId') ?? undefined,

@@ -14,6 +14,7 @@ import { org } from '@/lib/db/org'
 import { getSession } from '@/lib/auth/session'
 import {hasSection} from '@/lib/auth/roles'
 import { isAdminOrDirector } from '@/lib/auth/permissions'
+import { mayRunLazyReadWrites } from '@/lib/auth/trusted-origin'
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -22,7 +23,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     // 1. Ленивая материализация инстансов (повторяющиеся шаблоны, срок которых наступил).
     //    Блокирующе — чтобы созданные инстансы попали в ответ.
-    await taskTemplates.materializeInstances()
+    //    REL-03-FIX-03: межсайтовое чтение не изменяет бизнес-состояние.
+    if (mayRunLazyReadWrites(request)) await taskTemplates.materializeInstances()
 
     // 2. Фильтры из query.
     const sp = request.nextUrl.searchParams

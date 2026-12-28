@@ -11,8 +11,8 @@ import { getSession } from "@/lib/auth/session"
 import { sessionCookieOptions } from "@/lib/auth/cookies"
 import {
   GOOGLE_OAUTH_STATE_COOKIE,
+  getConfiguredPublicOrigin,
   getGoogleRedirectUri,
-  getPublicOrigin,
 } from "@/lib/google-calendar/config"
 import { GoogleOAuthError } from "@/lib/google-calendar/oauth"
 import {
@@ -29,7 +29,10 @@ function errorReason(error: string | null): string {
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const origin = getPublicOrigin(request)
+  const origin = getConfiguredPublicOrigin()
+  if (!origin) {
+    return NextResponse.json({ error: "Google Календарь не настроен (APP_URL)." }, { status: 503 })
+  }
   const session = await getSession()
   if (!session) {
     return NextResponse.redirect(new URL("/login", origin))

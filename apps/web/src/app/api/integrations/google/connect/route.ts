@@ -10,9 +10,9 @@ import { sessionCookieOptions } from "@/lib/auth/cookies"
 import {
   GOOGLE_OAUTH_STATE_COOKIE,
   GoogleCalendarNotConfiguredError,
+  getConfiguredPublicOrigin,
   getGoogleOAuthCredentials,
   getGoogleRedirectUri,
-  getPublicOrigin,
 } from "@/lib/google-calendar/config"
 import { buildGoogleAuthorizationUrl } from "@/lib/google-calendar/oauth"
 
@@ -41,7 +41,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       "[google-calendar] connect failed",
       error instanceof Error ? error.message : error
     )
-    const origin = getPublicOrigin(request)
+    const origin = getConfiguredPublicOrigin()
+    if (!origin) {
+      return NextResponse.json({ error: "Google Календарь не настроен (APP_URL)." }, { status: 503 })
+    }
     const reason =
       error instanceof GoogleCalendarNotConfiguredError ? "not_configured" : "connect_failed"
     return NextResponse.redirect(new URL(`/calendar/sync?google=error&reason=${reason}`, origin))

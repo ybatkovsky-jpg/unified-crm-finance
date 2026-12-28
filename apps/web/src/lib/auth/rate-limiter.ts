@@ -68,13 +68,22 @@ export function checkRateLimit(
 }
 
 /**
- * Возвращает IP-адрес из заголовков запроса.
- * Учитывает X-Forwarded-For (прокси/Vercel).
+ * Возвращает идентификатор клиента для rate-limit.
+ *
+ * Доверять можно только заголовку, который перезаписывает или дополняет
+ * доверенный прокси. Имя такого заголовка задаётся явно через
+ * TRUSTED_PROXY_CLIENT_IP_HEADER (например, x-real-ip). Без этой настройки
+ * произвольные X-Forwarded-For / X-Real-IP игнорируются, и все клиенты
+ * учитываются в общем ведре — это безопаснее обхода лимита поддельным
+ * заголовком. Из списка берётся крайнее правое значение (его добавляет
+ * ближайший доверенный прокси), а не подконтрольное клиенту левое.
  */
 export function getClientIP(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0].trim();
-  }
-  return request.headers.get('x-real-ip') || '127.0.0.1';
+  const header = process.env.TRUSTED_PROXY_CLIENT_IP_HEADER?.trim().toLowerCase();
+  if (!header) return 'untrusted';
+  const raw = request.headers.get(header);
+  if (!raw) return 'untrusted';
+  const candidate = raw.split(',').map(part => part.trim()).filter(Boolean).at(-1) ?? '';
+  if (!/^[0-9a-fA-F:.]{2,64}$/.test(candidate)) return 'untrusted';
+  return candidate;
 }

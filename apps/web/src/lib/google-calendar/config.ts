@@ -3,8 +3,9 @@
  *
  * Переменные окружения (см. .env.example):
  *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET — OAuth 2.0 Web client из Google Cloud Console.
- *   GOOGLE_REDIRECT_URI — необязательно; иначе APP_URL + /api/integrations/google/callback
- *                         либо origin из x-forwarded-* / request.url.
+ *   APP_URL — явно настроенный публичный origin приложения (обязателен для OAuth-редиректов).
+ *   GOOGLE_REDIRECT_URI — необязательно; иначе APP_URL + /api/integrations/google/callback.
+ *   Заголовки X-Forwarded-Host / X-Forwarded-Proto / Host для origin НЕ используются.
  */
 
 export const GOOGLE_OAUTH_STATE_COOKIE = "google_oauth_state"
@@ -26,7 +27,7 @@ export function hasGoogleCalendarEventsScope(scope: string | null | undefined): 
 
 export class GoogleCalendarNotConfiguredError extends Error {
   constructor() {
-    super("Google Календарь не настроен администратором: задайте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET.")
+    super("Google Календарь не настроен администратором: задайте GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET и APP_URL.")
     this.name = "GoogleCalendarNotConfiguredError"
   }
 }
@@ -47,19 +48,27 @@ interface RequestLike {
   url?: string
 }
 
-/** Публичный origin приложения (для редиректов OAuth и ссылок в событиях). */
-export function getPublicOrigin(request: RequestLike): string {
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
-  const fallbackUrl = request.url ? new URL(request.url) : null
-  const proto = forwardedProto || fallbackUrl?.protocol.replace(":", "") || "http"
-  const host = forwardedHost || request.headers.get("host") || fallbackUrl?.host || "localhost:3000"
-  const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)
-  if (!localHost) return `${proto}://${host}`
-  // За прокси Host может оказаться localhost: используем настроенный публичный APP_URL.
-  const configured = process.env.APP_URL?.trim()
-  if (configured) return configured.replace(/\/+$/, "")
-  return `${proto}://${host}`
+/**
+ * Явно настроенный публичный origin приложения: APP_URL, либо origin из
+ * GOOGLE_REDIRECT_URI. Произвольные заголовки запроса не используются.
+ */
+export function getConfiguredPublicOrigin(): string | null {
+  for (const raw of [process.env.APP_URL, process.env.GOOGLE_REDIRECT_URI]) {
+    const value = raw?.trim()
+    if (!value) continue
+    try {
+      const url = new URL(value)
+      if (url.protocol === "http:" || url.protocol === "https:") return url.origin
+    } catch { /* invalid configuration value */ }
+  }
+  return null
+}
+
+/** Публичный origin приложения для OAuth-редиректов (только явная конфигурация). */
+export function getPublicOrigin(request?: RequestLike): string {
+  const configured = getConfiguredPublicOrigin()
+  if (!configured) throw new GoogleCalendarNotConfiguredError()
+  return configured
 }
 
 export function getGoogleRedirectUri(request: RequestLike): string {
