@@ -1,0 +1,38 @@
+PASS GET /api/health -> 200 :: status=200
+PASS security header nosniff
+PASS security header X-Frame-Options DENY
+PASS no X-Powered-By
+PASS CSP without unsafe-eval
+PASS GET /api/deals without cookie -> 401 :: status=401
+PASS GET /deals without cookie -> 307 to login :: status=307 location=/login?next=%2Fdeals
+PASS OFF: unauth /api/claims -> 404 :: status=404
+PASS OFF: unauth /api/learning -> 404 :: status=404
+PASS OFF: unauth /learning -> 404 :: status=404
+PASS login with foreign Origin -> 403 :: status=403
+PASS login with foreign Origin sets no cookie
+PASS login with trusted Origin -> 200 :: status=200
+PASS login sets pro_session cookie
+PASS cookie HttpOnly
+PASS cookie SameSite=Lax
+PASS cookie Secure in production
+PASS cookie Path=/
+PASS cookie no Domain
+PASS GET /api/auth/me with cookie -> 200 :: status=200
+PASS OFF: authenticated /api/claims -> 404 :: status=404
+PASS OFF: authenticated /api/learning -> 404 :: status=404
+PASS OFF: authenticated /learning -> 404 :: status=404
+PASS authenticated /api/deals -> 200 (off) :: status=200
+PASS POST /api/users short password -> 400 :: status=400
+PASS POST /api/users >72-byte password -> 400 :: status=400
+PASS POST /api/users foreign Origin -> 403 :: status=403
+PASS POST /api/users 15+ char password -> 201 :: status=201 body={"user":{"id":"dd25d19d-6939-45be-afb1-986ff5c49558","email":"rel03-fix-1798454679123@example.invalid","name":"REL03 Tes
+PASS created user has id
+PASS PATCH /api/users/[id] short password -> 400 :: status=400
+PASS PATCH /api/users/[id] >72-byte password -> 400 :: status=400
+PASS PATCH /api/users/[id] valid password -> 200 :: status=200
+PASS logout with foreign Origin -> 403 :: status=403
+PASS session still valid after foreign-origin logout :: status=200
+PASS logout with trusted Origin -> 200 :: status=200
+PASS session revoked after logout (me -> 401) :: status=401
+PASS OFF: revoked session /api/claims -> 404 (module off) :: status=404
+REL03_FIX_HTTP_OFF_ALL_PASS tests=37 failed=0

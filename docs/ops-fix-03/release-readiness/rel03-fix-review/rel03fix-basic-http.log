@@ -1,0 +1,19 @@
+D3A_HTTP_RUNTIME_ROLE_PASS: app=crm_d3a_http_d996feeb2f, group=crm_finance_runtime
+node.exe : FIN_D3A_HTTP_FAIL: Expected values to be strictly equal:
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (FIN_D3A_HTTP_FA...strictly equal::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+404 !== 401
+
+broker log tail: Trusted auth service ready 58521
+
+next log tail: ▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:58522
+- Network:       http://127.0.0.1:58522
+✓ Ready in 454ms
+✓ Running next.config.ts took 73ms
+

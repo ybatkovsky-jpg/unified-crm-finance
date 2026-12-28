@@ -1,0 +1,24 @@
+
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+ ✓ src/__tests__/org-tree-db.test.ts > retains the ancestor chain and rejects a back edge 6ms
+ ✓ src/__tests__/org-tree-db.test.ts > serializes competing moves and preserves profiles when moving a subtree 377ms
+ ✓ src/__tests__/org-projects.test.ts > copies project structure without carrying people and dates 4ms
+ ✓ src/__tests__/org-projects.test.ts > counts only mandatory work, including reopened tasks 1ms
+ ✓ src/__tests__/org-projects.test.ts > validates dates, participants and mandatory tasks per stage 4ms
+ ✓ src/__tests__/org-control-db.test.ts > serializes competing decisions and protects observers 609ms
+ ✓ src/__tests__/org-control-db.test.ts > enables review once on an assigned template occurrence without changing its siblings 77ms
+ ✓ src/__tests__/org-projects.test.ts > keeps orders separate and enforces project access and calendar identity 855ms
+ ✓ src/__tests__/org-processes-db.test.ts > versions, concurrent launch, approval and task mutation guards 558ms
+ ✓ src/__tests__/org-week-learning-db.test.ts > mixed week preserves LMS identity and client deadline 332ms
+ ✓ src/__tests__/org-graph-runtime-db.test.ts > parallel approval, immutable versions, blocked retry and duplicate trigger/tick 1975ms
+ ✓ src/__tests__/org-week-plans-db.test.ts > weekly plans, function approvals, carryover and unique task allocation 431ms
+ ✓ src/__tests__/org-week-recurring-db.test.ts > прогноз недели не пишет в БД, учитывает замещение и повторный импорт после согласования 899ms
+ ✓ src/__tests__/learning/function-db.test.ts > назначение по функции, аттестация и подтверждение отмены через API 470ms
+
+ Test Files  9 passed (9)
+      Tests  14 passed (14)
+   Start at  20:48:47
+   Duration  5.14s (transform 1.39s, setup 179ms, import 3.55s, tests 6.62s, environment 2ms)
+
+JSON report written to D:/CLAUDE/Project/unified-crm-finance/.session/rel03fix-basic-org-lms-db-tests.json
