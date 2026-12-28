@@ -759,7 +759,9 @@ async function sustainedMode() {
   console.log(`REL02_ENV ${JSON.stringify(env)}`)
   console.log(`REL02_SUSTAINED_START run=${RUN} ops=${ops.length} rateOpsPerSec=${rate} durationSec=${durationSec}`)
   const before = await dbStats()
-  const smp = startSampler(100)
+  const sampleMs = Number(process.env.REL02_SAMPLE_MS ?? '100')
+  const strict = process.env.REL02_STRICT !== '0'
+  const smp = startSampler(sampleMs)
   const startMono = mono()
   const intervalMs = 1000 / rate
   let active = 0, maxActive = 0, fired = 0, completed = 0
@@ -772,7 +774,7 @@ async function sustainedMode() {
     const dueMinute = Math.floor(due / 60000)
     // Close the scheduled minute before the first operation of the next minute is fired.
     while (dueMinute > minute) {
-      const row = { minute, firedAtEnd: fired, completed: minuteCompleted, ok: minuteOk, fail: minuteFail, throughputOpsPerSec: Number((minuteCompleted / 60).toFixed(2)), maxActive: minuteMaxActive, lagOps: fired - completed, partial: false }
+      const row = { minute, firedAtEnd: fired, completed: minuteCompleted, ok: minuteOk, fail: minuteFail, throughputOpsPerSec: Number((minuteOk / 60).toFixed(2)), maxActive: minuteMaxActive, lagOps: fired - completed, partial: false }
       minuteStats.push(row)
       console.log(`REL02_SUSTAINED_MINUTE minute=${row.minute} fired=${row.firedAtEnd} completed=${row.completed} ok=${row.ok} fail=${row.fail} throughputOpsPerSec=${row.throughputOpsPerSec} maxActive=${row.maxActive} lagOps=${row.lagOps}`)
       minute++; minuteCompleted = 0; minuteOk = 0; minuteFail = 0; minuteMaxActive = 0
@@ -799,7 +801,7 @@ async function sustainedMode() {
   const elapsedMs = mono() - startMono
   // remaining partial minute
   const lastMinuteSeconds = Math.max(1, (elapsedMs - minute * 60000) / 1000)
-  const lastRow = { minute, firedAtEnd: fired, completed: minuteCompleted, ok: minuteOk, fail: minuteFail, throughputOpsPerSec: Number((minuteCompleted / lastMinuteSeconds).toFixed(2)), maxActive: minuteMaxActive, lagOps: fired - completed, partial: true, seconds: Number(lastMinuteSeconds.toFixed(2)) }
+  const lastRow = { minute, firedAtEnd: fired, completed: minuteCompleted, ok: minuteOk, fail: minuteFail, throughputOpsPerSec: Number((minuteOk / lastMinuteSeconds).toFixed(2)), maxActive: minuteMaxActive, lagOps: fired - completed, partial: true, seconds: Number(lastMinuteSeconds.toFixed(2)) }
   minuteStats.push(lastRow)
   console.log(`REL02_SUSTAINED_MINUTE minute=${lastRow.minute} fired=${lastRow.firedAtEnd} completed=${lastRow.completed} ok=${lastRow.ok} fail=${lastRow.fail} throughputOpsPerSec=${lastRow.throughputOpsPerSec} maxActive=${lastRow.maxActive} lagOps=${lastRow.lagOps} partial=true seconds=${lastRow.seconds}`)
   await new Promise(r => setTimeout(r, 150))
@@ -809,9 +811,10 @@ async function sustainedMode() {
   const okResults = results.filter(r => r?.ok); const failResults = results.filter(r => r && !r.ok)
   console.log(`REL02_SUSTAINED_END run=${RUN} fired=${fired} completed=${completed} ok=${okResults.length} fail=${failResults.length} elapsedMs=${Number(elapsedMs.toFixed(2))} avgOpsPerSec=${Number((okResults.length / (elapsedMs / 1000)).toFixed(2))} maxActive=${maxActive}`)
   for (const f of failResults.slice(0, 50)) console.log(`REL02_SUSTAINED_FAIL kind=${ops[f.i].kind} errorClass=${f.errorClass} error=${f.errorText}`)
-  // retries for failures (sequential, same key)
+  // Strict mode (default): no post-window retries; a failure means the run failed the first-attempt criterion.
+  // REL02_STRICT=0 keeps the old diagnostic retry pass for stress investigations only.
   const retries: any[] = []
-  for (const f of failResults) {
+  for (const f of (strict ? [] : failResults)) {
     const op = ops[f.i]; const s = mono()
     if (!controllable(f.error)) { retries.push({ i: f.i, kind: op.kind, ok: false, errorClass: f.errorClass, error: f.errorText.slice(0, 300), skipped: 'not controllable' }); continue }
     try { await invoke(op); retries.push({ i: f.i, kind: op.kind, ok: true, latencyMs: Number((mono() - s).toFixed(2)) }) }
@@ -839,7 +842,8 @@ async function sustainedMode() {
   }
   const oracleAfterReplay = await verifyState(manifest, 0, new Set(doneOps.map(opId)))
   console.log(`REL02_ORACLE_AFTER_REPLAY run=${RUN} PASS doneOps=${doneOps.length}`)
-  console.log(`REL02_DB_STATS deadlocksDelta=${after.deadlocks - before.deadlocks} xactRollbackDelta=${after.rollback - before.rollback} xactCommitDelta=${after.commit - before.commit}`)
+  const deadlocksDelta = after.deadlocks - before.deadlocks
+  console.log(`REL02_DB_STATS deadlocksDelta=${deadlocksDelta} xactRollbackDelta=${after.rollback - before.rollback} xactCommitDelta=${after.commit - before.commit}`)
   console.log(`REL02_U0 ${JSON.stringify(smpStats)}`)
   const byKind: any = {}
   for (const kind of ['receipt', 'refund', 'sign'] as const) {
@@ -847,15 +851,40 @@ async function sustainedMode() {
     byKind[kind] = { n: rows.length, ok: rows.filter(r => r.ok).length, fail: rows.filter(r => !r.ok).length, latencyMs: summarize(rows.map(r => r.latencyMs)), errors: rows.filter(r => !r.ok).map(r => ({ errorClass: r.errorClass, error: r.errorText.slice(0, 300) })) }
     console.log(`REL02_CATEGORY kind=${kind} n=${rows.length} ok=${rows.filter(r => r.ok).length} fail=${rows.filter(r => !r.ok).length} latencyMs=${JSON.stringify(byKind[kind].latencyMs)}`)
   }
+  const allLatency = summarize(results.filter(r => r).map(r => r.latencyMs))
+  const replayUnexpected = Object.values(replaySummary).reduce((a: number, x: any) => a + Number(x.unexpected ?? 0), 0)
+  const p2028 = failResults.filter(r => r.errorClass === 'P2028').length
+  const deadlock40p01 = failResults.filter(r => r.errorClass === '40P01_DEADLOCK').length
+  const strictChecks = {
+    firstAttemptSuccess: okResults.length === ops.length && failResults.length === 0,
+    firstAttemptOk: okResults.length, firstAttemptFail: failResults.length, total: ops.length,
+    p2028Zero: p2028 === 0, deadlockZero: deadlock40p01 === 0 && deadlocksDelta === 0,
+    doublePostingZero: oracle.ok === true && oracleAfterReplay.ok === true,
+    financialDiscrepanciesZero: oracle.ok === true && oracleAfterReplay.ok === true,
+    p95Ms: allLatency?.p95 ?? null, p95Le2000: (allLatency?.p95 ?? Number.POSITIVE_INFINITY) <= 2000,
+    p99Ms: allLatency?.p99 ?? null, p99Le4000: (allLatency?.p99 ?? Number.POSITIVE_INFINITY) <= 4000,
+    oraclePass: oracle.ok === true, oracleAfterReplayPass: oracleAfterReplay.ok === true,
+    replayPass: replayUnexpected === 0,
+    finalFailZero: (ops.length - (okResults.length + retries.filter(r => r.ok).length)) === 0,
+    retriesUsed: retries.length,
+  }
+  const strictPass = strictChecks.firstAttemptSuccess && strictChecks.p2028Zero && strictChecks.deadlockZero &&
+    strictChecks.doublePostingZero && strictChecks.financialDiscrepanciesZero && strictChecks.p95Le2000 &&
+    strictChecks.p99Le4000 && strictChecks.oraclePass && strictChecks.oracleAfterReplayPass &&
+    strictChecks.replayPass && strictChecks.finalFailZero
+  console.log(`REL02_STRICT_${strictPass ? 'PASS' : 'FAIL'} run=${RUN} strictMode=${strict} checks=${JSON.stringify(strictChecks)}`)
   const out = {
     run: RUN, mode: 'sustained', env, startedAt: new Date().toISOString(),
     targetRate: rate, durationSec, ops: ops.length, fired, completed, elapsedMs: Number(elapsedMs.toFixed(2)),
     ok: okResults.length, fail: failResults.length, avgOpsPerSec: Number((okResults.length / (elapsedMs / 1000)).toFixed(2)),
     maxActive, retries, finalOk: okResults.length + retries.filter(r => r.ok).length, finalFail: failResults.length - retries.filter(r => r.ok).length,
     byCategory: byKind, minutes: minuteStats, u0: smpStats, deadlocksDelta: after.deadlocks - before.deadlocks, xactRollbackDelta: after.rollback - before.rollback,
+    firstAttemptOk: okResults.length, firstAttemptFail: failResults.length, firstAttemptSuccess: strictChecks.firstAttemptSuccess,
+    allLatencyMs: allLatency, strictMode: strict, strictChecks, strictPass,
     oracle, oracleAfterReplay, replay: replaySummary, replayElapsedMs: Number(repMs.toFixed(2)),
   }
   if (OUT) writeFileSync(OUT, JSON.stringify(out), 'utf8')
+  if (strict && !strictPass) process.exitCode = 1
   console.log(`REL02_SUSTAINED_COMPLETE run=${RUN} out=${OUT}`)
 }
 
