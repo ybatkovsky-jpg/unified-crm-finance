@@ -1,0 +1,20 @@
+{
+  "claimId": "2f3efb07-8600-4f51-be9d-db187dd5b923",
+  "settlementId": "1e761189-e57b-4454-9dd4-4801e749a2e6",
+  "projectId": "34fb9691-887f-49cd-8c07-c62e44381d53",
+  "key": "d3b-upgrade-45c625452e18e027",
+  "businessDate": "2026-12-28",
+  "requestHash": "05a2d9a35f8ea930c52f085aabadc7d31d9f0c77a5693518c2b0dd6a0d8240f8",
+  "actorId": "407dc5b2-84fb-4c6c-9808-89191335a0ae",
+  "email": "d3a-6c3dc7be-accountant@invalid",
+  "name": "accountant",
+  "sessionDigest": "782bc37ba1442f040b630b18e3c5f1074c6a49ca1ef95a37cc4812fc0021f97c",
+  "keyVersion": "d3a-6c3dc7be",
+  "keyMaterialHex": "c13446eddea9498ef061255c0c9faf9bdfb3c473b8a23744a8d87de14b121d4b",
+  "effectIds": [
+    "a34c65d1-e48a-43f0-8d4b-54a26899f2d5"
+  ],
+  "revenueCorrectionIds": [
+    "263e6a3e-8f9e-4938-a018-e3bb4d6d16a2"
+  ]
+}
