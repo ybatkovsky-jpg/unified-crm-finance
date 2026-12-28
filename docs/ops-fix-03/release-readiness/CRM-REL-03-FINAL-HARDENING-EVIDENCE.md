@@ -6,7 +6,7 @@
 **CI на точном финальном SHA:** `crm-container.yml` run **`52284295225`** — **completed SUCCESS** (smoke + `postgres-org-db`).
 **Предыдущий принятый пакет:** product `e189b7e6`, evidence `431e2539`, CI `52280626610` SUCCESS; вердикт — ACCEPTED WITH CONDITIONS (FIX-01/02/04 ACCEPTED; FIX-03 с замечаниями), REL-03 остаётся OPEN до этого пакета.
 **Границы:** изолированная релизная ветка; main/deploy/production/удаление веток не затрагивались; история Git не переписывалась; новая функциональность FROZEN; миграции (146), U0/F3-архитектура, таймауты и авторизация включённых модулей не менялись; production не опрашивался.
-**Сырые результаты:** `rel03-final-review/` (43 файла: логи, JSON, summary, verify-скрипт, CI JSON); `rel03final-regression-summary.txt`.
+**Сырые результаты:** `rel03-final-review/` (44 файла: 35 логов, JSON, summary, verify-скрипт, CI JSON); `rel03final-regression-summary.txt`.
 
 ---
 
