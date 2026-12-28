@@ -31,7 +31,7 @@
 - **Владелец:** инженер-исполнитель (чистый прогон/диагностика) + Вера (приёмка) + владелец (решение, если чистый стенд снова покажет P2028).
 - **Трудоёмкость:** 1–3 рабочих дня (чистый прогон на стабильном изолированном стенде + финальная приёмка; либо отдельное решение по исправлению при повторном P2028).
 - **Критерий выхода:** чистый 30-мин PERF-20 при 5 оп/с с **first-attempt 9000/9000, 0 P2028/40P01/двойных проведений/расхождений, p95 ≤ 2 с, p99 ≤ 4 с, финансовая сверка и replay PASS**, на точном финальном SHA; + финальная приёмка REL-02 Верой. Если чистый стенд снова покажет P2028 — передать результаты для отдельного решения по исправлению (не маскировать timeout/авторизацией).
-- **Evidence:** `CRM-REL-02-STABILIZATION-EVIDENCE.md`, `rel02-review/rel02-perf20a/b/c/d-*.log|json`, `rel02bc-s5m-*`, `rel02bc-aggregate.txt`, `rel02-review/rel02-dld.log`, `rel02-review/rel02-dla-*.log`; коммиты `f56a4ce4`, `51ed1c5a`, `4c41ec91`, ветка `release/crm-commercial-rc`; ревью Веры — `rel02-review/vera-verdict-rel-02bc-review.txt` (сохранить).
+- **Evidence:** `CRM-REL-02-STABILIZATION-EVIDENCE.md`, `rel02-review/rel02-perf20a/b/c/d-*.log|json`, `rel02bc-s5m-*`, `rel02bc-aggregate.txt`, `rel02-review/rel02bc-dld.log`, `rel02-review/rel02-dla-*.log`; коммиты `f56a4ce4`, `51ed1c5a`, `4c41ec91`, ветка `release/crm-commercial-rc`; ревью Веры — `rel02-review/vera-verdict-rel-02bc-review.txt` (сохранить).
 
 ### B-02. Нет одобренного финального релизного SHA/артефакта; CI и финальная регрессия на нём не завершены
 

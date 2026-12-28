@@ -11,7 +11,7 @@
 
 1. **Статический скан:** `apps/web/scripts/fin-c6-lock-order-inventory.mjs` (только чтение `src/lib/db/*.ts`). Скрипт находит объявления функций/методов, все взятия `lockFreshActorForUpdate`, `lockFinancePosting`, `lockFinancialWriter`, `lockFinancialClosure`, `lockUserAdministration`, иных `lock*` helper-ов и advisory-lock, помечает public/exported и internal, а также кандидатов, где мутация/row-lock/иной lock встречается **до** первого U0 в той же функции. Полный вывод: `rel02-review/dl-a-final-inventory.txt` (114 файлов, 126 функций с lock-sites, 36 функций-кандидатов с ранними блокировками/мутациями).
 2. **Ручная классификация** всех 126 функций и 36 кандидатов, включая helper-и, callback-авторизацию, фон/outbox, вложенные tx, DB-функции (claim settlement RPC), generic-функции (`invoices.editInvoice`) и object-literal методы, которые эвристика не выделяет автоматически.
-3. **Динамическая проверка порядка блокировок:** `apps/web/scripts/fin-c6-perf02-lock-order-dynamic.ts` — для 12 публичных финансовых entry points оркестратор держит U0 (advisory exclusive `hashtext('crm-user-administration')`), запускает writer и, пока backend заблокирован на U0, проверяет, что у него **нет** выданных `tuple`/`transactionid`/`advisory`/`userlock` и нет relation-lock сильнее `AccessShareLock` на пользовательской схеме. Наличие такого lock до U0 означало бы обратный порядок; обычные чтения (`AccessShareLock`) допустимы. Результат — раздел 4 и `rel02-review/rel02-dla-dynamic.log`.
+3. **Динамическая проверка порядка блокировок:** `apps/web/scripts/fin-c6-perf02-lock-order-dynamic.ts` — для 12 публичных финансовых entry points оркестратор держит U0 (advisory exclusive `hashtext('crm-user-administration')`), запускает writer и, пока backend заблокирован на U0, проверяет, что у него **нет** выданных `tuple`/`transactionid`/`advisory`/`userlock` и нет relation-lock сильнее `AccessShareLock` на пользовательской схеме. Наличие такого lock до U0 означало бы обратный порядок; обычные чтения (`AccessShareLock`) допустимы. Результат — раздел 4 и `rel02-review/rel02bc-dla-dynamic.log`.
 
 Ограничение статического эвристического скана: он не строит полный call graph между файлами и не парсит generic-сигнатуры/методы object-literal; спорные места (claim settlement execution, invoices.editInvoice, workshop-wip replay, production-integrity/warehouse callback) проверены ручным чтением кода и, где возможно, динамически. Скан — это реестр и review-list, а не формальное доказательство для всех возможных комбинаций.
 
@@ -83,7 +83,7 @@
 | 11 | `cashflowPayments.create` | да | 0 | PASS |
 | 12 | `financeOutbox.processPendingFinanceOutbox` | да | 0 | PASS |
 
-Сырой лог: `rel02-review/rel02-dla-dynamic.log`; строка `DLA_DYN_ALL_PASS ... cases=12`. Проверка не покрывает все 126 функций (для них — статическая классификация выше, а также обязательная интеграционная регрессия DL-E); это явно ограниченный набор ключевых публичных финансовых entry points.
+Сырой лог: `rel02-review/rel02bc-dla-dynamic.log`; строка `DLA_DYN_ALL_PASS ... cases=12`. Проверка не покрывает все 126 функций (для них — статическая классификация выше, а также обязательная интеграционная регрессия DL-E); это явно ограниченный набор ключевых публичных финансовых entry points.
 
 ---
 

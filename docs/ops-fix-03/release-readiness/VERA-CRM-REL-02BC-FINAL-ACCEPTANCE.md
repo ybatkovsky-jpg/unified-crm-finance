@@ -18,7 +18,7 @@
 
 ### REL02-OBS-01. Не опубликованы исходные логи — ИСПРАВЛЕНО
 
-- Вера обнаружила 404 на GitHub для `rel02bc-perf20f-sustained.log`, `rel02bc-perf20f-setup.log`, `rel02-dld.log` (фактически `rel02bc-dld.log`), `rel02-dla-dynamic.log` (фактически `rel02bc-dla-dynamic.log`), `rel02bc-final-r04-runtime-fresh.log`: в evidence-репозитории действует правило `.gitignore *.log`, поэтому логи не попали в `341bac16` (JSON прогонов были доступны, PERF-20 принят).
+- Вера обнаружила 404 на GitHub для `rel02bc-perf20f-sustained.log`, `rel02bc-perf20f-setup.log`, `rel02bc-dld.log`, `rel02bc-dla-dynamic.log`, `rel02bc-final-r04-runtime-fresh.log`: в evidence-репозитории действует правило `.gitignore *.log`, поэтому логи не попали в `341bac16` (JSON прогонов были доступны, PERF-20 принят).
 - **Исправление (evidence-only, без повтора тестов):** проверка логов на секреты — совпадений credentials/tokens нет (4 упоминания `password/secret/token` — только имена тестов и описания проверок); после проверки адресно (`git add -f`) добавлены 70 `docs/ops-fix-03/release-readiness/rel02-review/*.log` коммитом **`1c9dc88cdf1cfd3c97915e3c43ac7ca1cb5dff17`**, ветка `acceptance/opsfix-03g-evidence` запушена. Проверка raw URL: все пять файлов из замечания отдают HTTP 200 (`rel02bc-perf20f-sustained.log` 9248 б, `-setup.log` 2207 б, `rel02bc-dld.log` 3370 б, `rel02bc-dla-dynamic.log` 1514 б, `rel02bc-final-r04-runtime-fresh.log` 355 б). Тесты не повторялись; продуктовый SHA не менялся.
 
 ### REL02-OBS-02. PostgreSQL и checkpoint — учесть в REL-04

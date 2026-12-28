@@ -178,7 +178,7 @@
 
 ## 7. DL-A final — инвентаризация writers/порядка блокировок
 
-Полный документ: `CRM-REL-02-DL-A-FINAL.md`; сырой статический отчёт: `rel02-review/dl-a-final-inventory.txt`; динамический лог: `rel02-review/rel02-dla-dynamic.log`.
+Полный документ: `CRM-REL-02-DL-A-FINAL.md`; сырой статический отчёт: `rel02-review/dl-a-final-inventory.txt`; динамический лог: `rel02-review/rel02bc-dla-dynamic.log`.
 
 - Статический скан: 114 файлов `src/lib/db`, **126 функций с lock-sites**, **36 кандидатов** с ранними мутациями/блокировками до первого U0; все 126/36 классифицированы вручную.
 - Прямой доступ к F3 `(19261216,45)` — **только** в `financial-lock-order.ts` (`lockFinancialWriter` = U0→F3 shared; `lockFinancialClosure` = U0→F3 exclusive); `lockFinancePosting` = fresh U0/U1 → F3. Прямых F3 в обход U0 нет. Advisory-ключи `(19261216,401)`/`19261217/19261218`/иные берутся после U0/F3 в финансовых путях или относятся к нефинансовым модулям.
@@ -193,7 +193,7 @@
 
 ## 8. DL-D closure (D01/D02/D03/D06) и DL-E
 
-Скрипт: `apps/web/scripts/fin-c6-perf02-dl-closure.ts`; сырой лог: `rel02-review/rel02-dld.log`; свежая БД 146, `C6_DLD_RUN=dlda`.
+Скрипт: `apps/web/scripts/fin-c6-perf02-dl-closure.ts`; сырой лог: `rel02-review/rel02bc-dld.log`; свежая БД 146, `C6_DLD_RUN=dlda`.
 
 | Проверка | Результат | Лог |
 |---|---|---|
