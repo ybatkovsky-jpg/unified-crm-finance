@@ -1642,6 +1642,7 @@ model User {
   claimSettlementsApproved                         ClaimSettlement[]     @relation("ClaimSettlement_Approver")
   claimSettlementsRejected                         ClaimSettlement[]     @relation("ClaimSettlement_Rejector")
   claimSettlementsVoided                           ClaimSettlement[]     @relation("ClaimSettlement_Voider")
+  claimSettlementsExecuted                         ClaimSettlement[]     @relation("ClaimSettlement_Executor")
 
   @@index([deletedAt])
   @@index([isActive])
@@ -2599,6 +2600,7 @@ model FinancialCommand {
   @@index([scopeKind, scopeId])
   @@index([projectId, createdAt])
   claimFinancialEffects ClaimFinancialEffect[]
+  claimSettlementExecutions ClaimSettlement[] @relation("ClaimSettlementExecutionCommand")
 }
 
 model FinanceOutbox {
@@ -2769,6 +2771,9 @@ model ClaimSettlement {
   voidedBy        String?
   voidedAt        DateTime?
   voidReason      String?
+  executedBy      String?
+  executedAt      DateTime?
+  executionCommandKey String?                   @unique
   createdAt       DateTime                      @default(now())
   updatedAt       DateTime                      @updatedAt
   Claim           ClaimCase                     @relation(fields: [claimId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -2776,6 +2781,8 @@ model ClaimSettlement {
   Approver        User?                         @relation("ClaimSettlement_Approver", fields: [approvedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   Rejector        User?                         @relation("ClaimSettlement_Rejector", fields: [rejectedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
   Voider          User?                         @relation("ClaimSettlement_Voider", fields: [voidedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  Executor        User?                         @relation("ClaimSettlement_Executor", fields: [executedBy], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ExecutionCommand FinancialCommand?            @relation("ClaimSettlementExecutionCommand", fields: [executionCommandKey], references: [idempotencyKey], onDelete: Restrict, onUpdate: Restrict)
   Lines           ClaimSettlementLine[]
 
   @@index([claimId, status])
@@ -2811,6 +2818,7 @@ enum ClaimSettlementProposalStatus {
   APPROVED
   REJECTED
   VOIDED
+  EXECUTED
 }
 
 enum ClaimCaseType {
@@ -2867,6 +2875,7 @@ enum ClaimEventType {
   RESOLVED
   CLOSED
   CANCELLED
+  SETTLEMENT_EXECUTED
 }
 
 enum WorkshopMovementKind {
