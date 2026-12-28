@@ -1,0 +1,10 @@
+D2A_R01_DIRECTOR_REVIEW_PASS: only active independent director can approve/reject; admin operational yes but review denied at app+PG; creator/admin/accountant/inactive matrix; financial line stays DRAFT under operational approval
+D2A_R02_R06_VERSION_CONCURRENCY_PASS: expectedVersion required; concurrent draft edit and assign one winner/one409; stale edit/submit/approve/reject no side effects; fresh version succeeds
+D2A_R03_HISTORY_DETAIL_PASS: old/new scalar fields, line id/kind/amount/status added/updated/cancelled snapshots, old/new responsible IDs, no emails/personal data, prior events unchanged
+D2A_R05_REJECT_FINANCIAL_PASS: standalone director rejection with financial line -> REJECTED/NOT_REQUIRED, line CANCELLED, detailed line status payload
+D2A_CREATE_ASSIGN_REVIEW_PASS: draft/edit, assign, submit, independent director approve/reject, read-only closed/rejected, history events
+D2A_STATUS_SPLIT_PASS: operationStatus independent settlementStatus; PENDING with lines blocks CLOSED (409 + DB CHECK); NOT_REQUIRED diagnostic closes
+D2A_RBAC_SCOPE_PASS: manager own project/member, outsider 404, accountant read-only, creator cannot review, installer responsible can start/resolve, director closes
+D2A_HISTORY_IMMUTABLE_PASS: ClaimEvent UPDATE/DELETE/TRUNCATE and ClaimCase/ClaimLine DELETE rejected by PostgreSQL triggers
+D2A_CONCURRENCY_PASS: two concurrent review actions on one version yield one winner and one 409; one history event
+D2A_INTEGRITY_PASS: versioned event coupling, immutable customer identity, draft-act denial, terminal cancellation and paginated scope

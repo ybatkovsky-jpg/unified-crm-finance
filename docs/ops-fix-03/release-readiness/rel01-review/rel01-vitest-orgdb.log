@@ -1,0 +1,27 @@
+
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+ ✓ src/__tests__/org-tree-db.test.ts (2 tests) 600ms
+   ✓ serializes competing moves and preserves profiles when moving a subtree  592ms
+ ✓ src/__tests__/org-control-db.test.ts (2 tests) 813ms
+   ✓ serializes competing decisions and protects observers  704ms
+ ✓ src/__tests__/org-projects.test.ts (4 tests) 1127ms
+   ✓ keeps orders separate and enforces project access and calendar identity  1115ms
+ ✓ src/__tests__/org-week-learning-db.test.ts (1 test) 336ms
+   ✓ mixed week preserves LMS identity and client deadline  333ms
+ ✓ src/__tests__/org-processes-db.test.ts (1 test) 591ms
+   ✓ versions, concurrent launch, approval and task mutation guards  589ms
+ ✓ src/__tests__/org-week-plans-db.test.ts (1 test) 440ms
+   ✓ weekly plans, function approvals, carryover and unique task allocation  437ms
+ ✓ src/__tests__/org-graph-runtime-db.test.ts (1 test) 2543ms
+   ✓ parallel approval, immutable versions, blocked retry and duplicate trigger/tick  2540ms
+ ✓ src/__tests__/org-week-recurring-db.test.ts (1 test) 1059ms
+   ✓ прогноз недели не пишет в БД, учитывает замещение и повторный импорт после согласования  1057ms
+ ✓ src/__tests__/learning/function-db.test.ts (1 test) 523ms
+   ✓ назначение по функции, аттестация и подтверждение отмены через API  521ms
+
+ Test Files  9 passed (9)
+      Tests  14 passed (14)
+   Start at  14:28:44
+   Duration  6.28s (transform 1.65s, setup 0ms, import 4.17s, tests 8.03s, environment 2ms)
+
