@@ -221,6 +221,38 @@ Payload связывает `sub` (actor), `sidHash` (session), `operationHash` (
 - Тесты: `RT02_FULL_CLAIM_SETTLEMENT_ONLY_PASS` (второй settlement, поздняя ClaimLine, settlement после
   исполнения — reject; полное исполнение — pass); `RT01A–D` (fake/corrupt AuditLog/Outbox — deny/rollback).
 
+### 5.2 R04 — restricted-runtime authority access (forward-миграция 144)
+
+Вердикт Веры по remediation-01: R01–R03 подтверждены, но **D3A-R04 (HIGH)** — guard/reconciliation-функции
+(SECURITY INVOKER, owner postgres) читали `crm_finance_guard.claim_settlement_authority` напрямую, тогда как
+права `crm_finance_runtime` на неё отозваны; HTTP-тест шёл под владельцем БД и этого не показывал.
+
+**Решение (миграция 144; 141–143 не изменены):**
+- Два узких helper'а в `crm_finance_guard` — `claim_settlement_authority_for(p_settlement_id)` и
+  `claim_settlement_authority_for_command(p_command_key)` — `SECURITY DEFINER`, owner
+  `crm_payment_receipt_guard` (тот же ограниченный владелец таблицы), `search_path=pg_catalog, pg_temp`,
+  `STABLE`; возвращают только 9 полей authority и только для строк с
+  `created_txid = txid_current() AND grant_consumed_txid = txid_current()`. `EXECUTE` — только у
+  `crm_finance_runtime` (и владельца); прямого SELECT/DML на authority у runtime нет.
+- 6 guard-функций + `crm_claim_settlement_execution_reconcile` + wrapper
+  `crm_claim_settlement_reconcile_settlement` остаются **SECURITY INVOKER** (owner postgres) и вызывают
+  helper'ы вместо закрытой таблицы. В EXECUTED-ветке header-guard проверка «активный accountant» —
+  обычный SELECT (authority RPC в той же tx уже удерживает advisory lock `crm-user-administration` и
+  `User ... FOR UPDATE`); это избавляет от необходимости давать runtime UPDATE на auth-таблицы.
+- Runtime получает минимальные права execute-пути: SELECT `ClaimCase/ClaimSettlement/ClaimSettlementLine/
+  ClaimLine/ClaimEvent/ClaimFinancialEffect/AuditLog/ClaimSettlementFence/ProjectMember`; INSERT
+  `ClaimEvent/ClaimFinancialEffect/AuditLog/FinanceOutbox`; колоночные UPDATE для сервиса и row-lock
+  (`ClaimCase.settlementStatus/version/updatedAt/id`, `ClaimSettlement.status/version/executedBy/executedAt/
+  executionCommandKey/updatedAt`, `ClaimLine.status/updatedAt`, `Project.id`, `RevenueRecognition.id`,
+  `ClaimSettlementFence.epoch`); EXECUTE на read-only SECURITY INVOKER helper'ы reconcile/request_hash/
+  bindings_guard; auth-колонки `User(id,isActive,deletedAt)`, `UserRole(userId,roleId)`, `Role(id,code)`.
+  `passwordHash` (после cutover), authority, `auth_keyver`, `operation_grant` runtime недоступны.
+- HTTP-тест: Next — под login-ролью, членом `crm_finance_runtime`; broker — `crm_finance_auth_broker`;
+  issuer — `crm_trusted_session_issuer`; root — только фикстуры/проверки. Временные login-роли удаляются.
+- SEC02 allowlist расширен двумя helper'ами; ACL manifest переснят на чистом кластере:
+  10 roles / 90 table grants / 139 column grants / 1 sequence / 223 function ACLs / 5 defaults /
+  30 SECURITY DEFINER functions.
+
 ## 6. Сервис и API (FIN-D.3A)
 
 ### 6.1 `POST /api/claims/:id/settlements/:settlementId/execute`
@@ -308,9 +340,16 @@ Payload связывает `sub` (actor), `sidHash` (session), `operationHash` (
 | RT04 | Подписанный grant с чужим project scope через RPC | reject, ноль изменений, settlement APPROVED |
 | RT05 | Коллизии зарезервированного namespace на путях FinancialCommand | reject парсером/reverseRevenue/RPC |
 | RT06 | Фактическое ожидание на Project / ClaimSettlementFence `FOR UPDATE` | 3 повтора каждого, затем успешное EXECUTED, без deadlock/timeout |
+| R04-T01..T02 | Реальный execute и replay под ограниченной `crm_finance_runtime` (не superuser/owner) | EXECUTED, эффект/audit/outbox/authority атомарны; replay без новых финансовых строк |
+| R04-T03..T04 | Прямой SELECT / INSERT / UPDATE / DELETE / TRUNCATE authority под runtime | permission denied |
+| R04-T05 | Поддельная authority (закоммичена другим владельцем) + прямая CORRECTION под runtime | helper возвращает только текущую tx → reject, ноль строк |
+| R04-T06 | Ошибка deferred reconciliation под runtime | полный откат, settlement APPROVED; повтор ключа успешен |
+| R04-T07 | SECURITY DEFINER/INVOKER, owner, search_path, ACL, SET ROLE, passwordHash | helper'ы limited-owner; guards остаются INVOKER; runtime не может SET ROLE/читать authority/passwordHash |
+| R04-T08 | D2B/D3A/SEC01/SEC02 и прочие регрессии на 144 | все PASS; HTTP Next=runtime, broker и issuer — свои ограниченные роли |
 
-Дополнительно к матрице: fresh 0→143, filled upgrade 140→143, ACL manifest, `tsc --noEmit`, полный Vitest,
-`next build`, GitHub Actions на точном SHA, регрессии FIN-D.2A, D.2B, Revenue/Cost R01, B5, SEC01, SEC02.
+Дополнительно к матрице: fresh 0→144, filled upgrade 140→144, ACL manifest (90/139/223/30), `tsc --noEmit`,
+полный Vitest, `next build`, GitHub Actions на точном SHA, регрессии FIN-D.2A, D.2B, Revenue/Cost R01, B5,
+SEC01, SEC02.
 
 ## 8. Вне объёма D.3A и следующие шаги
 
@@ -332,3 +371,10 @@ Payload связывает `sub` (actor), `sidHash` (session), `operationHash` (
 - Posting authority: crm_finance_guard table + SECURITY DEFINER RPC + signed grant — APPROVED WITH CONDITIONS
   AUTH-01…06; статусы ClaimLine/ClaimCase — только после исполнения всех обязательств.
 - Полный набор обязательных тестов: D3A-T01…T20, LOCK-01…07, AUTH-07…10.
+- **Ревью remediation-01 (2026-12-28):** R01–R03 подтверждены; **D3A-R04 (HIGH)** — privilege boundary:
+  trigger/reconciliation-функции не могут читать закрытую authority под `crm_finance_runtime`; requirement —
+  forward-миграция 144 (141–143 не изменять), чтение authority внутри защищённого DB-контура с минимальными
+  полномочиями, без прямого SELECT runtime на authority, без SECURITY DEFINER под postgres; limited owner,
+  safe search_path, минимальные ACL, повторная проверка transaction-bound authority; обязательные испытания
+  R04-T01…T08; HTTP-тест — с отдельными ограниченными подключениями приложения, broker и issuer.
+  Реализовано миграцией 144 и `FIN-D3A-REMEDIATION-02.md`.

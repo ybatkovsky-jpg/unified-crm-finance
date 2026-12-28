@@ -1,0 +1,24 @@
+Environment variables loaded from .env
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "fin_dl_test_d3a_r04upg", schema "public" at "127.0.0.1:5432"
+
+144 migrations found in prisma/migrations
+
+Applying migration `20261227220000_claim_settlement_execution_authority`
+Applying migration `20261227230000_claim_settlement_execution_guards`
+Applying migration `20261228010000_claim_execution_reconciliation_hardening`
+Applying migration `20261228020000_claim_execution_runtime_authority_access`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261227220000_claim_settlement_execution_authority/
+    └─ migration.sql
+  └─ 20261227230000_claim_settlement_execution_guards/
+    └─ migration.sql
+  └─ 20261228010000_claim_execution_reconciliation_hardening/
+    └─ migration.sql
+  └─ 20261228020000_claim_execution_runtime_authority_access/
+    └─ migration.sql
+      
+All migrations have been successfully applied.

@@ -1,15 +1,16 @@
 # FIN-D.3A — исполнительное ядро финансового урегулирования: evidence
 
-**Статус:** по ревью Веры выполнена remediation-01; финальный кандидат представлен на повторную приёмку (2026-12-28).
+**Статус:** по ревью Веры выполнены remediation-01 (R01–R03) и remediation-02 (R04); финальный кандидат представлен на приёмку (2026-12-28).
 **Ветка:** `wip/fin-d3a-execution-core` (от `f726bd24522e09912c494b3f8cb21213094847ed`).
-**Product / runtime SHA:** `5a4268c9321523bbdf5732028039d742e64a90bd` (HEAD, pushed=origin); runtime/код remediation = `3d930969c2d9ad30f7c653d90dc3987160b2136a`; test-only = `5a4268c9`.
-**Commits:** `597b6f17` (миграции 141/142 + schema) → `35a126fd` (grant/service/API/ACL) → `4e90ff77` (verification scripts) → `7a9ed915` (test-only: проверка независимости исполнителя) → `3d930969` (remediation R01/R02: миграция 143 + service metadata) → `5a4268c9` (test-only: RT01–RT06 + D2B regression).
+**Product / runtime SHA (актуальный):** `a4c824caa7c483d9b8526f6db15a769d79e93c97` (HEAD, pushed=origin); runtime/код remediation-02 = `eb588499bbe853ede912a77a689b4545a7e571fa` (миграция 144); test-only = `a4c824ca`.
+**Commits:** `597b6f17` (миграции 141/142 + schema) → `35a126fd` (grant/service/API/ACL) → `4e90ff77` (verification scripts) → `7a9ed915` (test-only: независимость исполнителя) → `3d930969` (remediation-01 R01/R02: миграция 143 + service metadata) → `5a4268c9` (test-only: RT01–RT06 + D2B regression) → `eb588499` (remediation-02 R04: миграция 144, limited-owner authority helpers, runtime grants) → `a4c824ca` (test-only: R04-T01…T07, HTTP runtime, ACL allowlists).
+**Remediation-02 (R04 privilege boundary, актуальное):** см. [`FIN-D3A-REMEDIATION-02.md`](FIN-D3A-REMEDIATION-02.md); сырые логи — `fin-d3a-review/remediation-02/`.
 **Remediation-01 (R01–R03, RT01–RT06):** см. [`FIN-D3A-REMEDIATION-01.md`](FIN-D3A-REMEDIATION-01.md); сырые логи — `fin-d3a-review/remediation-01/`.
 **Границы:** только изолированная среда; `main`, production, deploy, merge/rebase/stash не тронуты. FIN-D.3B — HOLD.
 
-> Проверки в таблицах ниже сняты на первоначальном кандидате `7a9ed915` и сохранены как история.
-> Актуальные проверки финального дерева `5a4268c9` (с миграцией 143) — в `FIN-D3A-REMEDIATION-01.md` §6
-> и `fin-d3a-review/remediation-01/`.
+> Проверки в таблицах §1–§4 ниже сняты на первоначальном кандидате `7a9ed915` и сохранены как история.
+> Актуальные проверки финального дерева `a4c824ca` (с миграцией 144) — в `FIN-D3A-REMEDIATION-02.md` §3–§5
+> и `fin-d3a-review/remediation-02/`; предыдущий круг `5a4268c9` (миграция 143) — в `FIN-D3A-REMEDIATION-01.md`.
 
 ## 1. Что реализовано
 

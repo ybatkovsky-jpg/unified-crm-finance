@@ -1,0 +1,72 @@
+������������ ��������.
+=== D3A-R04 narrow authority helpers ===
+      nspname      |                proname                 |           owner           | prosecdef |             config              |         execute_acl         | runtime_exec 
+-------------------+----------------------------------------+---------------------------+-----------+---------------------------------+-----------------------------+--------------
+ crm_finance_guard | claim_settlement_authority_for         | crm_payment_receipt_guard | t         | search_path=pg_catalog, pg_temp | crm_finance_runtime:EXECUTE | t
+ crm_finance_guard | claim_settlement_authority_for_command | crm_payment_receipt_guard | t         | search_path=pg_catalog, pg_temp | crm_finance_runtime:EXECUTE | t
+(2 ������)
+
+=== crm_finance_runtime direct privileges on closed authority table ===
+ sel | ins | upd | del | trn | ref | trg 
+-----+-----+-----+-----+-----+-----+-----
+ f   | f   | f   | f   | f   | f   | f
+(1 ������)
+
+=== D3A guard/reconciliation functions stay SECURITY INVOKER (owner postgres) ===
+ nspname |                  proname                  |  owner   | secdef 
+---------+-------------------------------------------+----------+--------
+ public  | crm_claim_case_guard                      | postgres | f
+ public  | crm_claim_financial_effect_guard          | postgres | f
+ public  | crm_claim_line_financial_guard            | postgres | f
+ public  | crm_claim_line_guard                      | postgres | f
+ public  | crm_claim_revenue_correction_guard        | postgres | f
+ public  | crm_claim_settlement_execution_reconcile  | postgres | f
+ public  | crm_claim_settlement_header_guard         | postgres | f
+ public  | crm_claim_settlement_reconcile_settlement | postgres | f
+(8 �����)
+
+=== runtime effective table privileges on claim execute path ===
+       relname        |  privileges   
+----------------------+---------------
+ AuditLog             | INSERT,SELECT
+ ClaimCase            | SELECT
+ ClaimEvent           | INSERT,SELECT
+ ClaimFinancialEffect | INSERT,SELECT
+ ClaimLine            | SELECT
+ ClaimSettlement      | SELECT
+ ClaimSettlementFence | SELECT
+ ClaimSettlementLine  | SELECT
+ FinanceOutbox        | INSERT,SELECT
+ FinancialCommand     | INSERT,SELECT
+ Project              | SELECT
+ ProjectMember        | SELECT
+ RevenueRecognition   | INSERT,SELECT
+ Role                 | SELECT
+ UserRole             | SELECT
+(15 �����)
+
+=== runtime column-only privileges on execute path (not covered by table-level grants) ===
+      table_name      |     column_name     | privileges 
+----------------------+---------------------+------------
+ ClaimCase            | id                  | UPDATE
+ ClaimCase            | settlementStatus    | UPDATE
+ ClaimCase            | version             | UPDATE
+ ClaimCase            | updatedAt           | UPDATE
+ ClaimLine            | status              | UPDATE
+ ClaimLine            | updatedAt           | UPDATE
+ ClaimSettlement      | status              | UPDATE
+ ClaimSettlement      | version             | UPDATE
+ ClaimSettlement      | updatedAt           | UPDATE
+ ClaimSettlement      | executedBy          | UPDATE
+ ClaimSettlement      | executedAt          | UPDATE
+ ClaimSettlement      | executionCommandKey | UPDATE
+ ClaimSettlementFence | epoch               | UPDATE
+ Project              | id                  | UPDATE
+ RevenueRecognition   | id                  | UPDATE
+ User                 | id                  | SELECT
+ User                 | email               | SELECT
+ User                 | name                | SELECT
+ User                 | isActive            | SELECT
+ User                 | deletedAt           | SELECT
+(20 �����)
+

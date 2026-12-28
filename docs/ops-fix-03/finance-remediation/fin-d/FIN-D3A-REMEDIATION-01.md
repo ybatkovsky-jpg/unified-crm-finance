@@ -1,5 +1,11 @@
 # FIN-D.3A-REMEDIATION-01 — ответ на ревью FIN-D.3A REVIEW OPEN
 
+> **Обновление (2026-12-28, после повторного ревью):** Вера подтвердила исправления R01–R03, но открыла
+> **D3A-R04 (HIGH, privilege boundary)** — trigger/reconciliation-функции читали закрытую authority под
+> `crm_finance_runtime`, а HTTP-тест шёл под владельцем БД. Ответ на R04 — forward-миграция 144 и
+> [`FIN-D3A-REMEDIATION-02.md`](FIN-D3A-REMEDIATION-02.md) (product `a4c824ca…`). Этот документ остаётся
+> историей remediation-01 (product `5a4268c9…`, миграция 143).
+
 **TASK ID:** FIN-D-3A-REMEDIATION-01-ACCEPTANCE
 **Дата:** 2026-12-28 (Asia/Vladivostok).
 **Ответ на:** независимое ревью FIN-D.3A (`D3A-R01`, `D3A-R02`, `D3A-R03` — P1) и обязательные дополнительные проверки `RT01–RT06`.
