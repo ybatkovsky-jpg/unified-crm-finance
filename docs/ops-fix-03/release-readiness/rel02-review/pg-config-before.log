@@ -1,0 +1,16 @@
+             name             | setting | unit |       source       |               sourcefile               
+------------------------------+---------+------+--------------------+----------------------------------------
+ checkpoint_completion_target | 0.9     |      | default            | 
+ checkpoint_timeout           | 300     | s    | default            | 
+ deadlock_timeout             | 1000    | ms   | default            | 
+ effective_cache_size         | 524288  | 8kB  | default            | 
+ fsync                        | on      |      | default            | 
+ max_connections              | 100     |      | configuration file | D:/CLAUDE/tools/pgdata/postgresql.conf
+ max_wal_size                 | 1024    | MB   | configuration file | D:/CLAUDE/tools/pgdata/postgresql.conf
+ min_wal_size                 | 80      | MB   | configuration file | D:/CLAUDE/tools/pgdata/postgresql.conf
+ shared_buffers               | 16384   | 8kB  | configuration file | D:/CLAUDE/tools/pgdata/postgresql.conf
+ synchronous_commit           | on      |      | default            | 
+ wal_level                    | replica |      | default            | 
+ work_mem                     | 4096    | kB   | default            | 
+(12 �����)
+

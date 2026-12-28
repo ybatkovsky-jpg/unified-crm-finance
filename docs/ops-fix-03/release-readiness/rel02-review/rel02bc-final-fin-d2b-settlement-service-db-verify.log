@@ -1,0 +1,2 @@
+D2B_REFUND_SOURCE_AGGREGATE_PASS: two distinct FIN-C approvals over one stage exceed balance rejected; within balance approved without posting
+D2B_SERVICE_AUTHORIZATION_PASS: scoped proposal, exact line snapshot, idempotency, accountant preparation, independent director review, stale/concurrent rejection, cancellation guard and void/replacement, invalid refund binding, no financial effects

@@ -1,0 +1,1159 @@
+REL02_BOOT mode=sustained run=perf20d pid=4520 node=v24.19.0
+REL02_ENV {"node":"v24.19.0","platform":"win32","release":"10.0.26100","arch":"x64","cpu":"Intel(R) Core(TM) i5-3450 CPU @ 3.10GHz","cpus":4,"memTotalMiB":16346,"prismaClient":"6.6.0","postgresVersion":"PostgreSQL 16.4, compiled by Visual C++ build 1940, 64-bit","settings":{"deadlock_timeout":"1000","effective_cache_size":"524288","fsync":"on","max_connections":"100","max_prepared_transactions":"0","server_version":"16.4","shared_buffers":"16384","synchronous_commit":"on","track_activities":"on","wal_level":"replica","work_mem":"4096"},"dbBytes":"53375459","connections":1,"dbTarget":{"host":"127.0.0.1","port":"55443","database":"fin_dl_test_r2perf20d","queryParams":[]},"prismaPool":"Prisma default (no connection_limit parameter)"}
+REL02_SUSTAINED_START run=perf20d ops=9000 rateOpsPerSec=5 durationSec=1800
+REL02_SUSTAINED_PROGRESS fired=300/9000 completed=290 active=10 elapsedMs=59803
+REL02_SUSTAINED_MINUTE minute=0 fired=300 completed=290 ok=290 fail=0 throughputOpsPerSec=4.83 maxActive=11 lagOps=10
+REL02_SUSTAINED_PROGRESS fired=600/9000 completed=599 active=1 elapsedMs=119805
+REL02_SUSTAINED_MINUTE minute=1 fired=600 completed=309 ok=309 fail=0 throughputOpsPerSec=5.15 maxActive=14 lagOps=1
+REL02_SUSTAINED_PROGRESS fired=900/9000 completed=899 active=1 elapsedMs=179801
+REL02_SUSTAINED_MINUTE minute=2 fired=900 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=5 lagOps=1
+REL02_SUSTAINED_PROGRESS fired=1200/9000 completed=1198 active=2 elapsedMs=239814
+REL02_SUSTAINED_MINUTE minute=3 fired=1200 completed=299 ok=299 fail=0 throughputOpsPerSec=4.98 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1500/9000 completed=1498 active=2 elapsedMs=299815
+REL02_SUSTAINED_MINUTE minute=4 fired=1500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=20 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1800/9000 completed=1787 active=13 elapsedMs=359800
+REL02_SUSTAINED_MINUTE minute=5 fired=1800 completed=289 ok=289 fail=0 throughputOpsPerSec=4.82 maxActive=13 lagOps=13
+prisma:error 
+Invalid `tx.financeCreditMovement.groupBy()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:76:45
+
+  73 const ids=[...new Set(stageIds)]; const out=new Map<string,bigint>(ids.map(id=>[id,0n]));
+  74 if(!ids.length)return out;
+  75 // R02: one groupBy statement reads both OFFSET and RELEASE in a single PostgreSQL snapshot.
+→ 76 const rows=await tx.financeCreditMovement.groupBy(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5840 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5743 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5587 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.acceptanceAllocation.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-recognition.ts:302:53
+
+  299   args: { actId: string; projectId: string; actorId: string; now: Date },
+  300 ): Promise<{ revenueIds: string[]; replayed: boolean }> {
+  301   const { actId, projectId, actorId, now } = args
+→ 302   const allocations = await tx.acceptanceAllocation.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5321 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5285 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5131 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5358 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5220 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:253:63
+
+  250 const cashDocumentId=randomUUID(),creditId=excess>0?randomUUID():null;
+  251 await tx.financeCashDocument.create({data:{id:cashDocumentId,transactionId:transaction.id,kind:'CLIENT_RECEIPT',projectId:stage.projectId,counterpartyId:null,amountKopecks:BigInt(amount),currency:'RUB',businessDate:period.businessDate,periodKey:period.periodKey,commandKey,createdBy:fresh.id}});
+  252 if(creditId)await tx.financeCredit.create({data:{id:creditId,kind:'CLIENT_OVERPAYMENT',projectId:stage.projectId,counterpartyId:null,originalKopecks:BigInt(excess),remainingKopecks:BigInt(excess),status:'OPEN',sourceCashDocumentId:cashDocumentId,commandKey,createdBy:fresh.id,updatedAt:now}});
+→ 253 const updated=applied===0?stage:await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5431 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 8425 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6993 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6994 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6995 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6272 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6267 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6253 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6172 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6448 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6407 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5007 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5820 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5729 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5684 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5557 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5456 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5168 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.costEvent.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:295:37
+
+  292   return { recognitionIds: saved?.recognitionIds ?? [], replayed: true }
+  293 }
+  294 const allocationIds = revenues.map(r => r.allocationId)
+→ 295 const events = await tx.costEvent.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5225 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5225 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5459 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5421 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5333 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5370 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5611 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5609 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5339 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5282 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5243 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5192 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5155 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5107 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=2100/9000 completed=2098 active=2 elapsedMs=419813
+REL02_SUSTAINED_MINUTE minute=6 fired=2100 completed=311 ok=158 fail=153 throughputOpsPerSec=5.18 maxActive=37 lagOps=2
+prisma:error 
+Invalid `tx.financeCashDocument.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:254:36
+
+  251 const now = new Date(), period = vladivostokBusinessPeriod(now)
+  252 const transactionId = randomUUID(), docId = randomUUID()
+  253 await tx.transaction.create({ data: { id: transactionId, projectId, counterpartyId: null, categoryId: category.id, createdBy: fresh.id, date: now, amount: amountKopecks / 100, type: 'expense', status: 'confirmed', source: 'client_refund', externalId: commandKey, description, updatedAt: now } })
+→ 254 await tx.financeCashDocument.create(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5528 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=2400/9000 completed=2380 active=20 elapsedMs=479912
+REL02_SUSTAINED_MINUTE minute=7 fired=2400 completed=282 ok=277 fail=5 throughputOpsPerSec=4.7 maxActive=27 lagOps=20
+prisma:error 
+Invalid `tx.revenueRecognition.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:279:48
+
+  276   args: { actId: string; projectId: string; actorId: string; now: Date },
+  277 ): Promise<{ recognitionIds: string[]; replayed: boolean }> {
+  278   const { actId, projectId, actorId, now } = args
+→ 279   const revenues = await tx.revenueRecognition.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6760 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6555 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6454 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6154 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6362 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5969 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5562 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5362 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5144 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.revenueRecognition.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:279:48
+
+  276   args: { actId: string; projectId: string; actorId: string; now: Date },
+  277 ): Promise<{ recognitionIds: string[]; replayed: boolean }> {
+  278   const { actId, projectId, actorId, now } = args
+→ 279   const revenues = await tx.revenueRecognition.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5169 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5169 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5169 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5168 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5126 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5076 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5032 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5024 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5202 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5179 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5300 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5254 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5214 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5466 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.financialCommand.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:260:33
+
+  257 await tx.auditLog.create({data:{id:randomUUID(),userId:fresh.id,entityType:'project_payment',entityId:id,action:'record',
+  258   changes:{before:{receivedAmount:paid/100,status:stage.status},after:{receivedAmount:(paid+applied)/100,status:updated.status}},
+  259   metadata:{transactionId:transaction.id,cashDocumentId,creditId,amount:input.amount,appliedKopecks:applied,creditKopecks:excess,offsetKopecks:credited}}});
+→ 260 await tx.financialCommand.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5001 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=2700/9000 completed=2698 active=2 elapsedMs=539813
+REL02_SUSTAINED_MINUTE minute=8 fired=2700 completed=318 ok=239 fail=79 throughputOpsPerSec=5.3 maxActive=33 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3000/9000 completed=2998 active=2 elapsedMs=599840
+REL02_SUSTAINED_MINUTE minute=9 fired=3000 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3300/9000 completed=3298 active=2 elapsedMs=659805
+REL02_SUSTAINED_MINUTE minute=10 fired=3300 completed=300 ok=298 fail=2 throughputOpsPerSec=5 maxActive=25 lagOps=2
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5293 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5205 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5179 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5139 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5003 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5095 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5002 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.revenueRecognition.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:279:48
+
+  276   args: { actId: string; projectId: string; actorId: string; now: Date },
+  277 ): Promise<{ recognitionIds: string[]; replayed: boolean }> {
+  278   const { actId, projectId, actorId, now } = args
+→ 279   const revenues = await tx.revenueRecognition.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5430 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5059 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5029 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:253:63
+
+  250 const cashDocumentId=randomUUID(),creditId=excess>0?randomUUID():null;
+  251 await tx.financeCashDocument.create({data:{id:cashDocumentId,transactionId:transaction.id,kind:'CLIENT_RECEIPT',projectId:stage.projectId,counterpartyId:null,amountKopecks:BigInt(amount),currency:'RUB',businessDate:period.businessDate,periodKey:period.periodKey,commandKey,createdBy:fresh.id}});
+  252 if(creditId)await tx.financeCredit.create({data:{id:creditId,kind:'CLIENT_OVERPAYMENT',projectId:stage.projectId,counterpartyId:null,originalKopecks:BigInt(excess),remainingKopecks:BigInt(excess),status:'OPEN',sourceCashDocumentId:cashDocumentId,commandKey,createdBy:fresh.id,updatedAt:now}});
+→ 253 const updated=applied===0?stage:await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5076 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5042 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5212 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=3600/9000 completed=3588 active=12 elapsedMs=719801
+REL02_SUSTAINED_MINUTE minute=11 fired=3600 completed=290 ok=255 fail=35 throughputOpsPerSec=4.83 maxActive=28 lagOps=12
+REL02_SUSTAINED_PROGRESS fired=3900/9000 completed=3898 active=2 elapsedMs=779799
+REL02_SUSTAINED_MINUTE minute=12 fired=3900 completed=310 ok=304 fail=6 throughputOpsPerSec=5.17 maxActive=27 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4200/9000 completed=4198 active=2 elapsedMs=839812
+REL02_SUSTAINED_MINUTE minute=13 fired=4200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=23 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4500/9000 completed=4498 active=2 elapsedMs=899807
+REL02_SUSTAINED_MINUTE minute=14 fired=4500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=18 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4800/9000 completed=4770 active=30 elapsedMs=959814
+REL02_SUSTAINED_MINUTE minute=15 fired=4800 completed=272 ok=269 fail=3 throughputOpsPerSec=4.53 maxActive=31 lagOps=30
+prisma:error 
+Invalid `tx.revenueRecognition.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:279:48
+
+  276   args: { actId: string; projectId: string; actorId: string; now: Date },
+  277 ): Promise<{ recognitionIds: string[]; replayed: boolean }> {
+  278   const { actId, projectId, actorId, now } = args
+→ 279   const revenues = await tx.revenueRecognition.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6986 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6929 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6816 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6759 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6705 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6652 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6597 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6544 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5511 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.costRecognition.aggregate()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:303:44
+
+  300 const planned: Array<{ eventId: string; allocationId: string; costClass: string; revenueId: string; amount: bigint }> = []
+  301 for (const revenue of revenues) {
+  302   for (const event of events.filter(e => e.allocationId === revenue.allocationId)) {
+→ 303     const agg = await tx.costRecognition.aggregate(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5725 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5628 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.userRole.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\auth\fresh-actor.ts:30:35
+
+  27 `
+  28 const user = rows[0]
+  29 if (!user || !user.isActive || user.deletedAt) return null
+→ 30 const roles = await tx.userRole.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5793 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6351 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5829 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5637 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5007 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5832 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5563 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5112 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5111 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.userRole.findMany()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\auth\fresh-actor.ts:30:35
+
+  27 `
+  28 const user = rows[0]
+  29 if (!user || !user.isActive || user.deletedAt) return null
+→ 30 const roles = await tx.userRole.findMany(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5491 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5491 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5491 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5491 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5292 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5947 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5947 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5947 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5947 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.transaction.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:218:43
+
+  215   return tx.projectPayment.findUniqueOrThrow({where:{id}});
+  216 }
+  217 if(input.idempotencyKey!==undefined){
+→ 218   const legacy=await tx.transaction.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5390 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5390 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5390 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5390 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5392 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.financeCashDocument.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:254:36
+
+  251 const now = new Date(), period = vladivostokBusinessPeriod(now)
+  252 const transactionId = randomUUID(), docId = randomUUID()
+  253 await tx.transaction.create({ data: { id: transactionId, projectId, counterpartyId: null, categoryId: category.id, createdBy: fresh.id, date: now, amount: amountKopecks / 100, type: 'expense', status: 'confirmed', source: 'client_refund', externalId: commandKey, description, updatedAt: now } })
+→ 254 await tx.financeCashDocument.create(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5874 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5874 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5874 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5874 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7371 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7371 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7372 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7373 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7374 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5156 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5156 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5156 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5156 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.financeCreditMovement.groupBy()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:76:45
+
+  73 const ids=[...new Set(stageIds)]; const out=new Map<string,bigint>(ids.map(id=>[id,0n]));
+  74 if(!ids.length)return out;
+  75 // R02: one groupBy statement reads both OFFSET and RELEASE in a single PostgreSQL snapshot.
+→ 76 const rows=await tx.financeCreditMovement.groupBy(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5823 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5821 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5820 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7433 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7433 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7433 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7435 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7437 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7434 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7435 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7435 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5198 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5114 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.financialCommand.findUnique()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:221:47
+
+  218 const fresh = await lockFreshActorForUpdate(tx, actorId)
+  219 if (!fresh || !canRecordFinance(fresh)) throw new FinanceForbiddenError('Недостаточно финансовых полномочий.')
+  220 await lockFinancialWriter(tx)
+→ 221 const prior = await tx.financialCommand.findUnique(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5184 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5080 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.financialCommand.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:237:33
+
+  234     approvalId: input.approvalId,
+  235   }
+  236 }
+→ 237 await tx.financialCommand.create(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5000 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=5100/9000 completed=5067 active=33 elapsedMs=1019800
+REL02_SUSTAINED_MINUTE minute=16 fired=5100 completed=297 ok=28 fail=269 throughputOpsPerSec=4.95 maxActive=36 lagOps=33
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5099 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5052 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5020 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=5400/9000 completed=5389 active=11 elapsedMs=1079806
+REL02_SUSTAINED_MINUTE minute=17 fired=5400 completed=322 ok=300 fail=22 throughputOpsPerSec=5.37 maxActive=36 lagOps=11
+REL02_SUSTAINED_PROGRESS fired=5700/9000 completed=5698 active=2 elapsedMs=1139821
+REL02_SUSTAINED_MINUTE minute=18 fired=5700 completed=309 ok=309 fail=0 throughputOpsPerSec=5.15 maxActive=18 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6000/9000 completed=5997 active=3 elapsedMs=1199808
+REL02_SUSTAINED_MINUTE minute=19 fired=6000 completed=299 ok=299 fail=0 throughputOpsPerSec=4.98 maxActive=9 lagOps=3
+REL02_SUSTAINED_PROGRESS fired=6300/9000 completed=6277 active=23 elapsedMs=1259804
+REL02_SUSTAINED_MINUTE minute=20 fired=6300 completed=280 ok=275 fail=5 throughputOpsPerSec=4.67 maxActive=23 lagOps=23
+prisma:error 
+Invalid `tx.acceptanceAct.findFirst()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\acceptance-act.ts:51:37
+
+  48 }
+  49 async function lockAct(tx:Prisma.TransactionClient,id:string,actor:SessionUser,mode:Mode){
+  50  // Project first, then act: same lock order as create.
+→ 51  const first=await tx.acceptanceAct.findFirst(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5130 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.financialCommand.findUnique()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:210:45
+
+  207 const fresh=await lockFreshActorForUpdate(tx,actorId);
+  208 if(!fresh||!canRecordFinance(fresh))throw new FinanceForbiddenError('Недостаточно финансовых полномочий.');
+  209 await lockFinancialWriter(tx);
+→ 210 const prior=await tx.financialCommand.findUnique(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5181 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5064 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5098 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.costRecognition.aggregate()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-cost.ts:303:44
+
+  300 const planned: Array<{ eventId: string; allocationId: string; costClass: string; revenueId: string; amount: bigint }> = []
+  301 for (const revenue of revenues) {
+  302   for (const event of events.filter(e => e.allocationId === revenue.allocationId)) {
+→ 303     const agg = await tx.costRecognition.aggregate(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5234 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5000 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5034 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPaymentRefund.create()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:268:39
+
+  265 const directRefundIds: string[] = []
+  266 for (const dr of directRefunds) {
+  267   const id = randomUUID(); directRefundIds.push(id)
+→ 268   await tx.projectPaymentRefund.create(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5001 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5187 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5154 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5109 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5082 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=6600/9000 completed=6584 active=16 elapsedMs=1319801
+REL02_SUSTAINED_MINUTE minute=21 fired=6600 completed=307 ok=270 fail=37 throughputOpsPerSec=5.12 maxActive=31 lagOps=16
+REL02_SUSTAINED_PROGRESS fired=6900/9000 completed=6898 active=2 elapsedMs=1379800
+REL02_SUSTAINED_MINUTE minute=22 fired=6900 completed=314 ok=296 fail=18 throughputOpsPerSec=5.23 maxActive=31 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7200/9000 completed=7169 active=31 elapsedMs=1439818
+REL02_SUSTAINED_MINUTE minute=23 fired=7200 completed=271 ok=271 fail=0 throughputOpsPerSec=4.52 maxActive=31 lagOps=31
+REL02_SUSTAINED_PROGRESS fired=7500/9000 completed=7474 active=26 elapsedMs=1499803
+REL02_SUSTAINED_MINUTE minute=24 fired=7500 completed=305 ok=293 fail=12 throughputOpsPerSec=5.08 maxActive=30 lagOps=26
+REL02_SUSTAINED_PROGRESS fired=7800/9000 completed=7798 active=2 elapsedMs=1559808
+REL02_SUSTAINED_MINUTE minute=25 fired=7800 completed=324 ok=320 fail=4 throughputOpsPerSec=5.4 maxActive=31 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=8100/9000 completed=8098 active=2 elapsedMs=1619812
+REL02_SUSTAINED_MINUTE minute=26 fired=8100 completed=300 ok=290 fail=10 throughputOpsPerSec=5 maxActive=27 lagOps=2
+prisma:error 
+Invalid `tx.financialCommand.findUnique()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-recognition.ts:316:46
+
+  313   commandType: 'RECOGNIZE_REVENUE', actId, projectId,
+  314   allocations: allocations.map(a => [a.id, a.amountKopecks.toString()]),
+  315 })).digest('hex')
+→ 316 const previous = await tx.financialCommand.findUnique(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6914 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6713 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6509 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6312 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5059 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=8400/9000 completed=8398 active=2 elapsedMs=1679805
+REL02_SUSTAINED_MINUTE minute=27 fired=8400 completed=300 ok=286 fail=14 throughputOpsPerSec=5 maxActive=29 lagOps=2
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5235 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5235 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5256 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=8700/9000 completed=8698 active=2 elapsedMs=1739816
+REL02_SUSTAINED_MINUTE minute=28 fired=8700 completed=300 ok=279 fail=21 throughputOpsPerSec=5 maxActive=32 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=9000/9000 completed=8998 active=2 elapsedMs=1799814
+REL02_SUSTAINED_MINUTE minute=29 fired=9000 completed=302 ok=302 fail=0 throughputOpsPerSec=5.04 maxActive=13 lagOps=0 partial=true seconds=59.96
+REL02_SUSTAINED_END run=perf20d fired=9000 completed=9000 ok=8305 fail=695 elapsedMs=1799955.99 avgOpsPerSec=4.61 maxActive=37
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `tx.financeCreditMovement.groupBy()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:76:45 73 const ids=[...new Set(stageIds)]; const out=new Map<string,bigint>(ids.map(id=>[id,0n])); 74 if(!ids.length)return out; 75 // R02: one groupBy statement reads both OFFSET and RELEASE in a single PostgreSQL snapshot. → 76 const rows=await tx.financeCreditMovement.groupBy( Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5840 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5587 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5358 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5743 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Transaction already closed: A commit cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 8618 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 8425 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `tx.acceptanceAllocation.findMany()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-recognition.ts:302:53 299 args: { actId: string; projectId: string; actorId: string; now: Date }, 300 ): Promise<{ revenueIds: string[]; replayed: boolean }> { 301 const { actId, projectId, actorId, now } = args → 302 const allocations = await tx.acceptanceAllocation.findMany( Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5321 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5131 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error= Invalid `tx.projectPayment.update()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:253:63 250 const cashDocumentId=randomUUID(),creditId=excess>0?randomUUID():null; 251 await tx.financeCashDocument.create({data:{id:cashDocumentId,transactionId:transaction.id,kind:'CLIENT_RECEIPT',projectId:stage.projectId,counterpartyId:null,amountKopecks:BigInt(amount),currency:'RUB',businessDate:period.businessDate,periodKey:period.periodKey,commandKey,createdBy:fresh.id}}); 252 if(creditId)await tx.financeCredit.create({data:{id:creditId,kind:'CLIENT_OVERPAYMENT',projectId:stage.projectId,counterpartyId:null,originalKopecks:BigInt(excess),remainingKopecks:BigInt(excess),status:'OPEN',sourceCashDocumentId:cashDocumentId,commandKey,createdBy:fresh.id,updatedAt:now}}); → 253 const updated=applied===0?stage:await tx.projectPayment.update( Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5220 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6993 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6994 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6995 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6272 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6253 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 6448 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5168 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_ORACLE run=perf20d PASS doneOps=9000 {"receipts":3000,"refunds":3000,"signs":3000,"fixturesSigns":3000,"fixturesRefunds":3000} revenue=3000000000 wip=0 cogs=1200000000 commands=18000
+REL02_REPLAY kind=receipt n=3000 expected=replay_ok ok=3000 unexpected=0 latencyMs={"n":3000,"min":5.14,"p50":7.1,"p95":9.35,"p99":13.23,"max":86.86,"avg":7.36}
+REL02_REPLAY kind=refund n=3000 expected=replay_ok ok=3000 unexpected=0 latencyMs={"n":3000,"min":6.08,"p50":8.7,"p95":11.03,"p99":15,"max":87.39,"avg":8.94}
+REL02_REPLAY kind=sign n=3000 expected=reject_409 ok=3000 unexpected=0 latencyMs={"n":3000,"min":8,"p50":11.18,"p95":14.45,"p99":20.92,"max":82.91,"avg":11.59}
+REL02_ORACLE_AFTER_REPLAY run=perf20d PASS doneOps=9000
+REL02_DB_STATS deadlocksDelta=0 xactRollbackDelta=175 xactCommitDelta=51672
+REL02_U0 {"intervalMs":100,"snaps":16841,"busySkips":24,"samplerErrors":0,"u0WaitObservations":42115,"u0DistinctWaiters":53,"u0Blockers":53,"u0WaitMs":{"n":42115,"min":0.34,"p50":887.11,"p95":4200.86,"p99":5660.48,"max":8402.63,"avg":1323.04},"u0WaitXactMs":{"n":42115,"min":1.29,"p50":890.65,"p95":4202.95,"p99":5665.96,"max":8404.26,"avg":1326},"u0GrantedObservations":12376,"f3WaitObservations":0,"f3GrantedObservations":11726,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":52638,"min":0.12,"p50":849.5,"p95":4269.38,"p99":5712.76,"max":8678.14,"avg":1297.22}}
+REL02_CATEGORY kind=receipt n=3000 ok=2755 fail=245 latencyMs={"n":3000,"min":20.64,"p50":37.18,"p95":5534.94,"p99":8942.99,"max":14746.35,"avg":1117.7}
+REL02_CATEGORY kind=refund n=3000 ok=2801 fail=199 latencyMs={"n":3000,"min":169.54,"p50":300,"p95":6904.96,"p99":11239.36,"max":14906.76,"avg":1687.86}
+REL02_CATEGORY kind=sign n=3000 ok=2749 fail=251 latencyMs={"n":3000,"min":28.44,"p50":143.15,"p95":5757.12,"p99":7678.79,"max":13296.29,"avg":1170.08}
+REL02_SUSTAINED_COMPLETE run=perf20d out=D:\CLAUDE\Project\unified-crm-finance\.session\rel02bc-perf20d-out.json

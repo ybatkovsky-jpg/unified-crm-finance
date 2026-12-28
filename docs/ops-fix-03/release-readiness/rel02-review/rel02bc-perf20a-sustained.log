@@ -1,0 +1,154 @@
+REL02_BOOT mode=sustained run=perf20a pid=5640 node=v24.19.0
+REL02_ENV {"node":"v24.19.0","platform":"win32","release":"10.0.26100","arch":"x64","cpu":"Intel(R) Core(TM) i5-3450 CPU @ 3.10GHz","cpus":4,"memTotalMiB":16346,"prismaClient":"6.6.0","postgresVersion":"PostgreSQL 16.4, compiled by Visual C++ build 1940, 64-bit","settings":{"deadlock_timeout":"1000","effective_cache_size":"524288","fsync":"on","max_connections":"100","max_prepared_transactions":"0","server_version":"16.4","shared_buffers":"16384","synchronous_commit":"on","track_activities":"on","wal_level":"replica","work_mem":"4096"},"dbBytes":"53260771","connections":1,"dbTarget":{"host":"127.0.0.1","port":"5432","database":"fin_dl_test_rel02bc_perf20","queryParams":[]},"prismaPool":"Prisma default (no connection_limit parameter)"}
+REL02_SUSTAINED_START run=perf20a ops=9000 rateOpsPerSec=5 durationSec=1800
+REL02_SUSTAINED_PROGRESS fired=300/9000 completed=298 active=2 elapsedMs=59811
+REL02_SUSTAINED_MINUTE minute=0 fired=300 completed=298 ok=298 fail=0 throughputOpsPerSec=4.97 maxActive=15 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=600/9000 completed=599 active=1 elapsedMs=119804
+REL02_SUSTAINED_MINUTE minute=1 fired=600 completed=301 ok=301 fail=0 throughputOpsPerSec=5.02 maxActive=8 lagOps=1
+REL02_SUSTAINED_PROGRESS fired=900/9000 completed=898 active=2 elapsedMs=179804
+REL02_SUSTAINED_MINUTE minute=2 fired=900 completed=299 ok=299 fail=0 throughputOpsPerSec=4.98 maxActive=15 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1200/9000 completed=1198 active=2 elapsedMs=239800
+REL02_SUSTAINED_MINUTE minute=3 fired=1200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=4 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1500/9000 completed=1498 active=2 elapsedMs=299799
+REL02_SUSTAINED_MINUTE minute=4 fired=1500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=4 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1800/9000 completed=1798 active=2 elapsedMs=359802
+REL02_SUSTAINED_MINUTE minute=5 fired=1800 completed=300 ok=297 fail=3 throughputOpsPerSec=5 maxActive=25 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=2100/9000 completed=2098 active=2 elapsedMs=419805
+REL02_SUSTAINED_MINUTE minute=6 fired=2100 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=2400/9000 completed=2398 active=2 elapsedMs=479811
+REL02_SUSTAINED_MINUTE minute=7 fired=2400 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=7 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=2700/9000 completed=2698 active=2 elapsedMs=539812
+REL02_SUSTAINED_MINUTE minute=8 fired=2700 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3000/9000 completed=2998 active=2 elapsedMs=599800
+REL02_SUSTAINED_MINUTE minute=9 fired=3000 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=18 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3300/9000 completed=3292 active=8 elapsedMs=659801
+REL02_SUSTAINED_MINUTE minute=10 fired=3300 completed=294 ok=294 fail=0 throughputOpsPerSec=4.9 maxActive=23 lagOps=8
+REL02_SUSTAINED_PROGRESS fired=3600/9000 completed=3598 active=2 elapsedMs=719807
+REL02_SUSTAINED_MINUTE minute=11 fired=3600 completed=306 ok=306 fail=0 throughputOpsPerSec=5.1 maxActive=7 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3900/9000 completed=3898 active=2 elapsedMs=779800
+REL02_SUSTAINED_MINUTE minute=12 fired=3900 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4200/9000 completed=4198 active=2 elapsedMs=839806
+REL02_SUSTAINED_MINUTE minute=13 fired=4200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=10 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4500/9000 completed=4498 active=2 elapsedMs=899814
+REL02_SUSTAINED_MINUTE minute=14 fired=4500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4800/9000 completed=4798 active=2 elapsedMs=959807
+REL02_SUSTAINED_MINUTE minute=15 fired=4800 completed=300 ok=281 fail=19 throughputOpsPerSec=5 maxActive=32 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=5100/9000 completed=5098 active=2 elapsedMs=1019803
+REL02_SUSTAINED_MINUTE minute=16 fired=5100 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=5400/9000 completed=5398 active=2 elapsedMs=1079804
+REL02_SUSTAINED_MINUTE minute=17 fired=5400 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=5 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=5700/9000 completed=5698 active=2 elapsedMs=1139802
+REL02_SUSTAINED_MINUTE minute=18 fired=5700 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6000/9000 completed=5998 active=2 elapsedMs=1199812
+REL02_SUSTAINED_MINUTE minute=19 fired=6000 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6300/9000 completed=6298 active=2 elapsedMs=1259811
+REL02_SUSTAINED_MINUTE minute=20 fired=6300 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=8 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6600/9000 completed=6598 active=2 elapsedMs=1319802
+REL02_SUSTAINED_MINUTE minute=21 fired=6600 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6900/9000 completed=6898 active=2 elapsedMs=1379805
+REL02_SUSTAINED_MINUTE minute=22 fired=6900 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7200/9000 completed=7198 active=2 elapsedMs=1439799
+REL02_SUSTAINED_MINUTE minute=23 fired=7200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7500/9000 completed=7498 active=2 elapsedMs=1499810
+REL02_SUSTAINED_MINUTE minute=24 fired=7500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7800/9000 completed=7798 active=2 elapsedMs=1559808
+REL02_SUSTAINED_MINUTE minute=25 fired=7800 completed=300 ok=299 fail=1 throughputOpsPerSec=5 maxActive=25 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=8100/9000 completed=8098 active=2 elapsedMs=1619811
+REL02_SUSTAINED_MINUTE minute=26 fired=8100 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=8400/9000 completed=8391 active=9 elapsedMs=1679808
+REL02_SUSTAINED_MINUTE minute=27 fired=8400 completed=293 ok=293 fail=0 throughputOpsPerSec=4.88 maxActive=14 lagOps=9
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5183 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5217 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.update()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35
+
+  288 const covered = newPaid + (netMap.get(stageId) ?? 0n)
+  289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100))
+  290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned'
+→ 291 await tx.projectPayment.update(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5017 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+prisma:error 
+Invalid `tx.projectPayment.findUnique()` invocation in
+D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:88:39
+
+  85 export async function lockProjectPayment(tx:Prisma.TransactionClient,id:string) {
+  86   const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "ProjectPayment" WHERE "id"=${id} FOR UPDATE`;
+  87   if(!rows.length)throw new NotFoundError('Этап оплаты не найден.');
+→ 88   const stage=await tx.projectPayment.findUnique(
+Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5000 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_PROGRESS fired=8700/9000 completed=8698 active=2 elapsedMs=1739809
+REL02_SUSTAINED_MINUTE minute=28 fired=8700 completed=307 ok=283 fail=24 throughputOpsPerSec=5.12 maxActive=31 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=9000/9000 completed=8998 active=2 elapsedMs=1799807
+REL02_SUSTAINED_MINUTE minute=29 fired=9000 completed=302 ok=302 fail=0 throughputOpsPerSec=5.04 maxActive=4 lagOps=0 partial=true seconds=59.98
+REL02_SUSTAINED_END run=perf20a fired=9000 completed=9000 ok=8953 fail=47 elapsedMs=1799979.57 avgOpsPerSec=4.97 maxActive=32
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `tx.projectPayment.update()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35 288 const covered = newPaid + (netMap.get(stageId) ?? 0n) 289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100)) 290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned' → 291 await tx.projectPayment.update( Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5217 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error= Invalid `tx.projectPayment.update()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\finance-credits.ts:291:35 288 const covered = newPaid + (netMap.get(stageId) ?? 0n) 289 const planned = BigInt(Math.round(Number(stage.plannedAmount) * 100)) 290 const status = covered >= planned ? 'paid' : covered > 0n ? 'partial' : 'planned' → 291 await tx.projectPayment.update( Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5017 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=refund errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error= Invalid `prisma.$queryRaw()` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5183 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error= Invalid `tx.projectPayment.findUnique()` invocation in D:\CLAUDE\Project\unified-crm-finance\apps\web\src\lib\db\project-payments.ts:88:39 85 export async function lockProjectPayment(tx:Prisma.TransactionClient,id:string) { 86 const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "ProjectPayment" WHERE "id"=${id} FOR UPDATE`; 87 if(!rows.length)throw new NotFoundError('Этап оплаты не найден.'); → 88 const stage=await tx.projectPayment.findUnique( Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 5000 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=receipt errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_SUSTAINED_FAIL kind=sign errorClass=P2028 error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ORACLE run=perf20a PASS doneOps=9000 {"receipts":3000,"refunds":3000,"signs":3000,"fixturesSigns":3000,"fixturesRefunds":3000} revenue=3000000000 wip=0 cogs=1200000000 commands=18000
+REL02_REPLAY kind=receipt n=3000 expected=replay_ok ok=3000 unexpected=0 latencyMs={"n":3000,"min":4.99,"p50":7.41,"p95":11.32,"p99":16.71,"max":347.95,"avg":8.11}
+REL02_REPLAY kind=refund n=3000 expected=replay_ok ok=3000 unexpected=0 latencyMs={"n":3000,"min":6.08,"p50":9.11,"p95":13.4,"p99":20.98,"max":86.37,"avg":9.79}
+REL02_REPLAY kind=sign n=3000 expected=reject_409 ok=3000 unexpected=0 latencyMs={"n":3000,"min":7.81,"p50":11.78,"p95":16.89,"p99":25.15,"max":52.94,"avg":12.52}
+REL02_ORACLE_AFTER_REPLAY run=perf20a PASS doneOps=9000
+REL02_DB_STATS deadlocksDelta=0 xactRollbackDelta=4 xactCommitDelta=52657
+REL02_U0 {"intervalMs":100,"snaps":16884,"busySkips":21,"samplerErrors":0,"u0WaitObservations":12909,"u0DistinctWaiters":51,"u0Blockers":51,"u0WaitMs":{"n":12909,"min":0.42,"p50":586.01,"p95":2687.82,"p99":3911.05,"max":5171.64,"avg":831.65},"u0WaitXactMs":{"n":12909,"min":1.3,"p50":587.05,"p95":2689.23,"p99":3914.06,"max":5172.87,"avg":833.2},"u0GrantedObservations":10336,"f3WaitObservations":0,"f3GrantedObservations":9969,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":21254,"min":0.17,"p50":291.79,"p95":2471.52,"p99":3919.05,"max":5207.22,"avg":666.45}}
+REL02_CATEGORY kind=receipt n=3000 ok=2978 fail=22 latencyMs={"n":3000,"min":20.69,"p50":30.04,"p95":2005.44,"p99":5102.58,"max":7966.28,"avg":284.27}
+REL02_CATEGORY kind=refund n=3000 ok=2995 fail=5 latencyMs={"n":3000,"min":171.92,"p50":258.79,"p95":2302.89,"p99":6009.62,"max":8280.5,"avg":533.87}
+REL02_CATEGORY kind=sign n=3000 ok=2980 fail=20 latencyMs={"n":3000,"min":32.38,"p50":97.26,"p95":2004.37,"p99":5234.71,"max":8178.13,"avg":349.65}
+REL02_SUSTAINED_COMPLETE run=perf20a out=D:\CLAUDE\Project\unified-crm-finance\.session\rel02bc-perf20a-out.json

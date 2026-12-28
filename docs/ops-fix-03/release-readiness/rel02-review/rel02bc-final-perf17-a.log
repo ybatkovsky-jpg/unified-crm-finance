@@ -1,0 +1,13 @@
+FIN_C6_PERF17_FINAL START r2finalp17a N=8
+PERF17F_POOL_PROBE_CONCURRENT_N8_EMPTY_TX_MS=122
+PERF17F_ROUND label=cold elapsedMs=1119 ok=8 fail=0 cpuUserMs=219 cpuSysMs=171 lagMaxMs=26 lagAvgMs=4.1 samples=177
+PERF17F_ADVISORY label=cold kind=F3 granted=true observations=28 ageMs={"min":77,"p50":474,"p95":879,"max":904,"avg":476} distinctWaitPids=8 blockers=0
+PERF17F_ADVISORY label=cold kind=OTHER_ADVISORY granted=false observations=114 ageMs={"min":8,"p50":252,"p95":645,"max":771,"avg":289} distinctWaitPids=7 blockers=7
+PERF17F_ADVISORY label=cold kind=OTHER_ADVISORY granted=true observations=35 ageMs={"min":77,"p50":474,"p95":879,"max":904,"avg":479} distinctWaitPids=8 blockers=0
+PERF17F_COMMAND label=cold commands=8 dbCreatedToCompletedMs={"min":-1025,"p50":-546,"p95":-178,"max":-178,"avg":-606}
+PERF17F_ROUND label=warm elapsedMs=282 ok=8 fail=0 cpuUserMs=203 cpuSysMs=31 lagMaxMs=7 lagAvgMs=0.9 samples=58
+PERF17F_ADVISORY label=warm kind=F3 granted=true observations=11 ageMs={"min":27,"p50":153,"p95":278,"max":278,"avg":153} distinctWaitPids=8 blockers=0
+PERF17F_ADVISORY label=warm kind=OTHER_ADVISORY granted=false observations=36 ageMs={"min":26,"p50":103,"p95":203,"max":228,"avg":99} distinctWaitPids=7 blockers=7
+PERF17F_ADVISORY label=warm kind=OTHER_ADVISORY granted=true observations=11 ageMs={"min":27,"p50":153,"p95":278,"max":278,"avg":153} distinctWaitPids=8 blockers=0
+PERF17F_COMMAND label=warm commands=8 dbCreatedToCompletedMs={"min":-256,"p50":-113,"p95":-15,"max":-15,"avg":-134}
+FIN_C6_PERF17_FINAL COMPLETE

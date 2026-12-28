@@ -1,0 +1,26 @@
+D3B_B01_01_COST_ORACLE_AND_REPLAY_PASS
+D3B_B01_07_MIXED_ATOMIC_PASS
+D3B_B01_03_04_COMPENSATION_RACE_PASS
+D3B_B01_03_ORIGINAL_RACE_PASS
+D3B_B01_05_REVERSE_RACE_PASS
+D3B_B01_02_WIP_RESIDUAL_RELEASE_PASS
+D3B_B01_05_RELEASE_REVERSE_DENIED_PASS
+D3B_B01_07_MIXED_STALE_ROLLBACK_PASS
+prisma:error transaction failed to commit
+D3B_B01_07_DEFERRED_COST_IDS_ROLLBACK_PASS
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `ERROR: CLAIM_EXECUTION_EFFECT_UNSUPPORTED`
+D3B_B01_10_UNSUPPORTED_ATOMIC_DENIAL_PASS
+prisma:error 
+Invalid `prisma.costRecognition.create()` invocation:
+
+
+Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "CRM_PERIOD_CLOSED: 2026-12", severity: "ERROR", detail: None, column: None, hint: None }), transient: false })
+D3B_B01_06_CLOSED_PERIOD_ROLLBACK_PASS
+D3B_B01_04_COMPENSATION_EXACT_LIMIT_PASS
+D3B_B01_08_STALE_AUTHORITY_COST_PASS
+D3B_B01_09_LEGACY_REVENUE_REPLAY_PASS

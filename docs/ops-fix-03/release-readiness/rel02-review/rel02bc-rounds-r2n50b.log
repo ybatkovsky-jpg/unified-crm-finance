@@ -1,0 +1,53 @@
+REL02_BOOT mode=rounds run=r2n50b pid=22460 node=v24.19.0
+REL02_ENV {"node":"v24.19.0","platform":"win32","release":"10.0.26100","arch":"x64","cpu":"Intel(R) Core(TM) i5-3450 CPU @ 3.10GHz","cpus":4,"memTotalMiB":16346,"prismaClient":"6.6.0","postgresVersion":"PostgreSQL 16.4, compiled by Visual C++ build 1940, 64-bit","settings":{"deadlock_timeout":"1000","effective_cache_size":"524288","fsync":"on","max_connections":"100","max_prepared_transactions":"0","server_version":"16.4","shared_buffers":"16384","synchronous_commit":"on","track_activities":"on","wal_level":"replica","work_mem":"4096"},"dbBytes":"20132323","connections":1,"dbTarget":{"host":"127.0.0.1","port":"5432","database":"fin_dl_test_rel02bc_n50b","queryParams":[]},"prismaPool":"Prisma default (no connection_limit parameter)"}
+REL02_ROUND label=cold n=50 elapsedMs=3817.11 ok=36 fail=14 retriesOk=14
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=receipt errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_ROUND_FAIL label=cold kind=sign errorClass=P2028 controllable=true error=Transaction API error: Unable to start a transaction in the given time.
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=36.09
+REL02_RETRY label=cold kind=sign ok=true latencyMs=36.28
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=27.67
+REL02_RETRY label=cold kind=sign ok=true latencyMs=33.62
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=31.09
+REL02_RETRY label=cold kind=sign ok=true latencyMs=34.33
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=28.82
+REL02_RETRY label=cold kind=sign ok=true latencyMs=45.85
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=23.33
+REL02_RETRY label=cold kind=sign ok=true latencyMs=29.4
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=23.32
+REL02_RETRY label=cold kind=sign ok=true latencyMs=32.69
+REL02_RETRY label=cold kind=receipt ok=true latencyMs=23.75
+REL02_RETRY label=cold kind=sign ok=true latencyMs=33.51
+REL02_REPLAY label=cold kind=receipt n=17 expected=replay_ok ok=17 unexpected=0 latencyMs={"n":17,"min":13.42,"p50":154.89,"p95":297.61,"p99":297.61,"max":297.61,"avg":150.56}
+REL02_REPLAY label=cold kind=refund n=16 expected=replay_ok ok=16 unexpected=0 latencyMs={"n":16,"min":318.47,"p50":368.98,"p95":430.77,"p99":430.77,"max":430.77,"avg":374.18}
+REL02_REPLAY label=cold kind=sign n=17 expected=reject_409 ok=17 unexpected=0 latencyMs={"n":17,"min":40.25,"p50":165.9,"p95":309.33,"p99":309.33,"max":309.33,"avg":167.77}
+REL02_ORACLE round=cold PASS doneOps=50 {"receipts":17,"refunds":16,"signs":17,"fixturesSigns":34,"fixturesRefunds":32} revenue=17000000 wip=6800000 cogs=6800000 commands=133
+REL02_DB_STATS round=cold deadlocksDelta=0 xactRollbackDelta=0 xactCommitDelta=285 connectionsBefore=1 connectionsAfter=11
+REL02_CATEGORY label=cold kind=receipt n=17 ok=10 fail=7 latencyMs={"n":17,"min":2046.73,"p50":2106.77,"p95":3457.72,"p99":3457.72,"max":3457.72,"avg":2400.39}
+REL02_CATEGORY label=cold kind=refund n=16 ok=16 fail=0 latencyMs={"n":16,"min":2625.09,"p50":3449.39,"p95":3810.61,"p99":3810.61,"max":3810.61,"avg":3363.06}
+REL02_CATEGORY label=cold kind=sign n=17 ok=10 fail=7 latencyMs={"n":17,"min":2046.39,"p50":2108.66,"p95":3457.69,"p99":3457.69,"max":3457.69,"avg":2400.78}
+REL02_U0 label=cold {"intervalMs":25,"snaps":136,"busySkips":2,"samplerErrors":0,"u0WaitObservations":978,"u0DistinctWaiters":9,"u0Blockers":9,"u0WaitMs":{"n":978,"min":0.52,"p50":405.97,"p95":1316.91,"p99":1520.58,"max":1621.06,"avg":497.39},"u0WaitXactMs":{"n":978,"min":3.15,"p50":408.65,"p95":1322.44,"p99":1522.53,"max":1623.34,"avg":500.73},"u0GrantedObservations":132,"f3WaitObservations":0,"f3GrantedObservations":117,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":1073,"min":2.26,"p50":439.74,"p95":1370.36,"p99":1574.59,"max":1727.78,"avg":531.24}}
+REL02_DONE_CUMULATIVE round=cold doneOps=50
+REL02_ROUND label=warm1 n=50 elapsedMs=1871.12 ok=50 fail=0 retriesOk=0
+REL02_REPLAY label=warm1 kind=receipt n=17 expected=replay_ok ok=17 unexpected=0 latencyMs={"n":17,"min":20.12,"p50":149.42,"p95":257.32,"p99":257.32,"max":257.32,"avg":142.5}
+REL02_REPLAY label=warm1 kind=refund n=16 expected=replay_ok ok=16 unexpected=0 latencyMs={"n":16,"min":283.25,"p50":321.28,"p95":369.83,"p99":369.83,"max":369.83,"avg":324.17}
+REL02_REPLAY label=warm1 kind=sign n=17 expected=reject_409 ok=17 unexpected=0 latencyMs={"n":17,"min":50.55,"p50":159.9,"p95":275.54,"p99":275.54,"max":275.54,"avg":159.49}
+REL02_ORACLE round=warm1 PASS doneOps=50 {"receipts":34,"refunds":32,"signs":34,"fixturesSigns":34,"fixturesRefunds":32} revenue=34000000 wip=0 cogs=13600000 commands=200
+REL02_DB_STATS round=warm1 deadlocksDelta=0 xactRollbackDelta=13 xactCommitDelta=358 connectionsBefore=11 connectionsAfter=11
+REL02_CATEGORY label=warm1 kind=receipt n=17 ok=17 fail=0 latencyMs={"n":17,"min":839.96,"p50":847.85,"p95":1538.4,"p99":1538.4,"max":1538.4,"avg":1008.31}
+REL02_CATEGORY label=warm1 kind=refund n=16 ok=16 fail=0 latencyMs={"n":16,"min":1220.74,"p50":1534.7,"p95":1869.43,"p99":1869.43,"max":1869.43,"avg":1552.65}
+REL02_CATEGORY label=warm1 kind=sign n=17 ok=17 fail=0 latencyMs={"n":17,"min":841.42,"p50":848.38,"p95":1539.13,"p99":1539.13,"max":1539.13,"avg":1009.15}
+REL02_U0 label=warm1 {"intervalMs":25,"snaps":75,"busySkips":0,"samplerErrors":0,"u0WaitObservations":514,"u0DistinctWaiters":9,"u0Blockers":9,"u0WaitMs":{"n":514,"min":1.95,"p50":141.36,"p95":308.64,"p99":345.01,"max":358.69,"avg":147.42},"u0WaitXactMs":{"n":514,"min":3.1,"p50":142.51,"p95":309.71,"p99":346.23,"max":359.92,"avg":148.94},"u0GrantedObservations":72,"f3WaitObservations":0,"f3GrantedObservations":64,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":538,"min":1.95,"p50":147.8,"p95":322.94,"p99":369.32,"max":415.07,"avg":154.6}}
+REL02_DONE_CUMULATIVE round=warm1 doneOps=100
+REL02_ROUNDS_COMPLETE run=r2n50b rounds=2 out=D:\CLAUDE\Project\unified-crm-finance\.session\rel02bc-out-r2n50b.json

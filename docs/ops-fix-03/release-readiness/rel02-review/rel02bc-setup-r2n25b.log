@@ -1,0 +1,5 @@
+REL02_BOOT mode=setup run=r2n25b pid=68 node=v24.19.0
+REL02_SETUP_START run=r2n25b db=fin_dl_test_rel02bc_n25b mode=rounds
+REL02_SETUP_ROUND round=cold ops=25 signs=8 refunds=8 elapsedMs=1151
+REL02_SETUP_ROUND round=warm1 ops=25 signs=8 refunds=8 elapsedMs=1601
+REL02_SETUP_COMPLETE run=r2n25b rounds=2 totalOps=50 signs=16 refunds=16 elapsedMs=1602 manifest=D:\CLAUDE\Project\unified-crm-finance\.session\rel02bc-r2n25b-manifest.json

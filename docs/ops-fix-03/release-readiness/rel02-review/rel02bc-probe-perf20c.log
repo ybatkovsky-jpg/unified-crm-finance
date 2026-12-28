@@ -1,0 +1,2 @@
+PROBE_START run=perf20c db=fin_dl_test_rel02bc_perf20c counts={"transactions":9005,"costEvents":3000,"costRecognitions":9000,"financialCommands":18005,"approvals":3000,"audit":24010,"projectPayments":6005,"revenue":3000}
+PROBE_RESULT run=perf20c receiptMs=[805.69,37.01,49.67,37.78,34.55] signMs=[65.73,40.92,39.38]

@@ -1,0 +1,27 @@
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `ERROR: permission denied for table claim_settlement_authority`
+prisma:error 
+Invalid `prisma.$executeRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `ERROR: permission denied for table CostRecognition`
+prisma:error 
+Invalid `prisma.$executeRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `ERROR: permission denied for table CostEvent`
+prisma:error 
+Invalid `prisma.$executeRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `ERROR: permission denied for table FinanceCashDocument`
+prisma:error 
+Invalid `prisma.$executeRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `ERROR: CLAIM_FINANCIAL_EXECUTION_AUTHORITY_REQUIRED`
+D3B_B01_08_RUNTIME_RAW_DENIED_PASS
+D3B_COST_RESTRICTED_RUNTIME_PASS

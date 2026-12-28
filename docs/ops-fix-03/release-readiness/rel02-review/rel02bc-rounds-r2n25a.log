@@ -1,0 +1,25 @@
+REL02_BOOT mode=rounds run=r2n25a pid=2640 node=v24.19.0
+REL02_ENV {"node":"v24.19.0","platform":"win32","release":"10.0.26100","arch":"x64","cpu":"Intel(R) Core(TM) i5-3450 CPU @ 3.10GHz","cpus":4,"memTotalMiB":16346,"prismaClient":"6.6.0","postgresVersion":"PostgreSQL 16.4, compiled by Visual C++ build 1940, 64-bit","settings":{"deadlock_timeout":"1000","effective_cache_size":"524288","fsync":"on","max_connections":"100","max_prepared_transactions":"0","server_version":"16.4","shared_buffers":"16384","synchronous_commit":"on","track_activities":"on","wal_level":"replica","work_mem":"4096"},"dbBytes":"19837411","connections":1,"dbTarget":{"host":"127.0.0.1","port":"5432","database":"fin_dl_test_rel02bc_n25a","queryParams":[]},"prismaPool":"Prisma default (no connection_limit parameter)"}
+REL02_ROUND label=cold n=25 elapsedMs=2781.53 ok=25 fail=0 retriesOk=0
+REL02_REPLAY label=cold kind=receipt n=9 expected=replay_ok ok=9 unexpected=0 latencyMs={"n":9,"min":14.79,"p50":71.76,"p95":163.39,"p99":163.39,"max":163.39,"avg":82.51}
+REL02_REPLAY label=cold kind=refund n=8 expected=replay_ok ok=8 unexpected=0 latencyMs={"n":8,"min":171.06,"p50":190.82,"p95":213.95,"p99":213.95,"max":213.95,"avg":193.34}
+REL02_REPLAY label=cold kind=sign n=8 expected=reject_409 ok=8 unexpected=0 latencyMs={"n":8,"min":35.27,"p50":86.55,"p95":156.59,"p99":156.59,"max":156.59,"avg":91.72}
+REL02_ORACLE round=cold PASS doneOps=25 {"receipts":9,"refunds":8,"signs":8,"fixturesSigns":16,"fixturesRefunds":16} revenue=8000000 wip=3200000 cogs=3200000 commands=65
+REL02_DB_STATS round=cold deadlocksDelta=0 xactRollbackDelta=0 xactCommitDelta=178 connectionsBefore=1 connectionsAfter=11
+REL02_CATEGORY label=cold kind=receipt n=9 ok=9 fail=0 latencyMs={"n":9,"min":1421.59,"p50":1423.72,"p95":2125.33,"p99":2125.33,"max":2125.33,"avg":1734.38}
+REL02_CATEGORY label=cold kind=refund n=8 ok=8 fail=0 latencyMs={"n":8,"min":2198.62,"p50":2463.55,"p95":2775.68,"p99":2775.68,"max":2775.68,"avg":2486.87}
+REL02_CATEGORY label=cold kind=sign n=8 ok=8 fail=0 latencyMs={"n":8,"min":1420.05,"p50":1423.35,"p95":2125.37,"p99":2125.37,"max":2125.37,"avg":1772.69}
+REL02_U0 label=cold {"intervalMs":25,"snaps":98,"busySkips":3,"samplerErrors":0,"u0WaitObservations":628,"u0DistinctWaiters":9,"u0Blockers":9,"u0WaitMs":{"n":628,"min":0.52,"p50":391.48,"p95":905.32,"p99":1068.95,"max":1132.32,"avg":416.95},"u0WaitXactMs":{"n":628,"min":1.67,"p50":393.16,"p95":908.59,"p99":1072.48,"max":1134.9,"avg":420.5},"u0GrantedObservations":94,"f3WaitObservations":0,"f3GrantedObservations":79,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":687,"min":2.56,"p50":416.11,"p95":959.26,"p99":1108.94,"max":1245.87,"avg":444.81}}
+REL02_DONE_CUMULATIVE round=cold doneOps=25
+REL02_ROUND label=warm1 n=25 elapsedMs=1085.84 ok=25 fail=0 retriesOk=0
+REL02_REPLAY label=warm1 kind=receipt n=9 expected=replay_ok ok=9 unexpected=0 latencyMs={"n":9,"min":10.96,"p50":66.09,"p95":126.37,"p99":126.37,"max":126.37,"avg":65.03}
+REL02_REPLAY label=warm1 kind=refund n=8 expected=replay_ok ok=8 unexpected=0 latencyMs={"n":8,"min":132.9,"p50":151.8,"p95":175.33,"p99":175.33,"max":175.33,"avg":154.68}
+REL02_REPLAY label=warm1 kind=sign n=8 expected=reject_409 ok=8 unexpected=0 latencyMs={"n":8,"min":25.14,"p50":61.02,"p95":120.98,"p99":120.98,"max":120.98,"avg":71.72}
+REL02_ORACLE round=warm1 PASS doneOps=25 {"receipts":18,"refunds":16,"signs":16,"fixturesSigns":16,"fixturesRefunds":16} revenue=16000000 wip=0 cogs=6400000 commands=98
+REL02_DB_STATS round=warm1 deadlocksDelta=0 xactRollbackDelta=4 xactCommitDelta=161 connectionsBefore=11 connectionsAfter=11
+REL02_CATEGORY label=warm1 kind=receipt n=9 ok=9 fail=0 latencyMs={"n":9,"min":434.09,"p50":437.53,"p95":740.29,"p99":740.29,"max":740.29,"avg":570.1}
+REL02_CATEGORY label=warm1 kind=refund n=8 ok=8 fail=0 latencyMs={"n":8,"min":786.84,"p50":916.01,"p95":1084.93,"p99":1084.93,"max":1084.93,"avg":936.23}
+REL02_CATEGORY label=warm1 kind=sign n=8 ok=8 fail=0 latencyMs={"n":8,"min":433.83,"p50":438.06,"p95":739.77,"p99":739.77,"max":739.77,"avg":587.24}
+REL02_U0 label=warm1 {"intervalMs":25,"snaps":45,"busySkips":0,"samplerErrors":0,"u0WaitObservations":271,"u0DistinctWaiters":9,"u0Blockers":9,"u0WaitMs":{"n":271,"min":0.53,"p50":157.23,"p95":328.71,"p99":372.66,"max":386.89,"avg":166.58},"u0WaitXactMs":{"n":271,"min":1.76,"p50":159.97,"p95":330.56,"p99":373.97,"max":388.09,"avg":168.83},"u0GrantedObservations":42,"f3WaitObservations":0,"f3GrantedObservations":37,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":285,"min":2.73,"p50":173.6,"p95":353.82,"p99":390.64,"max":421.35,"avg":177.32}}
+REL02_DONE_CUMULATIVE round=warm1 doneOps=50
+REL02_ROUNDS_COMPLETE run=r2n25a rounds=2 out=D:\CLAUDE\Project\unified-crm-finance\.session\rel02bc-out-r2n25a.json

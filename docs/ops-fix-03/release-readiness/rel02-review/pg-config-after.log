@@ -1,0 +1,9 @@
+             name             | setting | unit |       source       
+------------------------------+---------+------+--------------------
+ checkpoint_completion_target | 0.9     |      | default
+ checkpoint_timeout           | 300     | s    | default
+ fsync                        | on      |      | default
+ max_wal_size                 | 1024    | MB   | configuration file
+ synchronous_commit           | on      |      | default
+(5 �����)
+

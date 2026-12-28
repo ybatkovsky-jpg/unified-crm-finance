@@ -1,0 +1,53 @@
+DLD_START run=dlda pid=1296 node=v24.19.0
+DLD_SETUP run=dlda db=fin_dl_test_rel02bc_dld
+DLD01_ORACLE_PASS rows: receipts=2 refunds=2 signs=2 commands=12 revenue=2000000 cogs=800000
+DLD01_ORACLE_PASS rows: receipts=2 refunds=2 signs=2 commands=12 revenue=2000000 cogs=800000
+DLD01_REPLAY_PASS: receipt/refund replay unchanged; duplicate sign rejected 409; oracle re-passed
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 5688 waits for ShareLock on transaction 775739; blocked by process 2784.
+Process 2784 waits for ExclusiveLock on advisory lock [5123796,4294967295,3704559948,1]; blocked by process 5688.
+HINT: See server log for query details.`
+DLD02_ROLLBACK_PASS receipt: 40P01 detected, full snapshot unchanged
+DLD02_RECEIPT_RETRY_PASS: same key retried after 40P01, exactly one command/transaction/cash document/audit
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 5688 waits for ShareLock on transaction 775746; blocked by process 19728.
+Process 19728 waits for ExclusiveLock on advisory lock [5123796,4294967295,3704559948,1]; blocked by process 5688.
+HINT: See server log for query details.`
+DLD02_ROLLBACK_PASS sign: 40P01 detected, full snapshot unchanged
+DLD02_SIGN_RETRY_PASS: same act retried after 40P01, signed once with one revenue and one WIP release command
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected
+DETAIL: Process 5688 waits for ShareLock on transaction 775753; blocked by process 19728.
+Process 19728 waits for ExclusiveLock on advisory lock [5123796,4294967295,3704559948,1]; blocked by process 5688.
+HINT: See server log for query details.`
+DLD02_ROLLBACK_PASS refund: 40P01 detected, full snapshot unchanged
+DLD02_REFUND_RETRY_PASS: same key/approval retried after 40P01, exactly-once refund; replay unchanged
+DLD03_RECEIPT_REPLAY_PASS: 8 concurrent identical receipts -> one applied command/transaction/cash document/audit
+DLD03_REFUND_REPLAY_PASS: 8 concurrent identical refunds -> one applied command/transaction/cash document/refund link; approval consumed once
+DLD03_SIGN_DUPLICATE_PASS: 8 concurrent identical act signs -> exactly one success, seven 409, signed once, snapshot unchanged
+DLD06_REVOKED_BATCH_PASS: 6 mixed commands denied after concurrent revocation; snapshot unchanged; classes=AUTH_403,AUTH_401
+node.exe : [finance] designer bonus outbox item failed {
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([finance] desig...x item failed {:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  id: 'rel02d-dlda-d06-outbox',
+  message: 'Нет прав на проведение финансовой операции.'
+}
+DLD06_OUTBOX_REVOKED_PASS: revoked actor outbox item stayed PENDING with no financial effects
+DLD06_INFLIGHT_SERIALIZATION_PASS: command that acquired U0 before revocation committed once; next command denied with zero effects
+DLD06_RESTORE_PASS: restored admin role can post again
+DLD_ALL_PASS run=dlda D01=pass D02=pass D03=pass D06=pass

@@ -1,0 +1,14 @@
+DLA_DYN_START run=dladynb pid=23792 node=v24.19.0
+DLA_DYNAMIC_PASS case=projectPayments.recordPayment blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeCredits.refundClientAdvance blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=acceptanceActs.sign blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeRecognition.createObligation blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeRecognition.createAllocation blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeCost.recordCost blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeRecognition.reverseRevenue blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeCost.reverseCostEvent blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=periodCloses.close blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=transactions.create blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=cashflowPayments.create blockedOnU0=true heldStrongLocks=0 readsBeforeU0=0
+DLA_DYNAMIC_PASS case=financeOutbox.processPendingFinanceOutbox blockedOnU0=true heldStrongLocks=0 readsBeforeU0=4 reads=public.FinanceOutbox_topic_status_availableAt_idx:AccessShareLock|public.FinanceOutbox_dedupeKey_key:AccessShareLock|public.FinanceOutbox_pkey:AccessShareLock|public.FinanceOutbox:AccessShareLock
+DLA_DYN_ALL_PASS run=dladynb cases=12

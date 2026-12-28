@@ -1,0 +1,10 @@
+node.exe : FIN_D3A_REMEDIATION02_RUNTIME_FAIL: fresh isolated DB required
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (FIN_D3A_REMEDIA...ted DB required:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+2 !== 0
+

@@ -1,0 +1,19 @@
+             name             | setting | unit |       source       
+------------------------------+---------+------+--------------------
+ checkpoint_completion_target | 0.9     |      | default
+ checkpoint_timeout           | 3600    | s    | command line
+ deadlock_timeout             | 1000    | ms   | default
+ effective_cache_size         | 524288  | 8kB  | default
+ fsync                        | on      |      | command line
+ max_connections              | 100     |      | configuration file
+ max_prepared_transactions    | 0       |      | default
+ max_wal_size                 | 8192    | MB   | command line
+ min_wal_size                 | 80      | MB   | configuration file
+ server_version               | 16.4    |      | default
+ shared_buffers               | 16384   | 8kB  | configuration file
+ synchronous_commit           | on      |      | command line
+ track_activities             | on      |      | default
+ wal_level                    | replica |      | default
+ work_mem                     | 4096    | kB   | default
+(15 �����)
+
