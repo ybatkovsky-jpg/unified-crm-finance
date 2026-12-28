@@ -11,10 +11,10 @@
 | Ref | SHA | Роль/факт |
 |---|---|---|
 | `main` | `0d9393e87977feaa33bcd5123fa61e555cb85aa3` | базовая линия; 66 миграций; CI run `50788123591` SUCCESS (2026-12-21); не изменялся |
-| `release/crm-commercial-rc` | merge `685d855302a58caf2076eb7dad3ebfc149ec32ee`; product HEAD на начало REL-02BC `f56a4ce4ae99193cd0ed158fefbbf339b4ee02ce` (в рабочем дереве сверх него — незакоммиченные REL-02BC harness/workflow) | **единый интеграционный кандидат**: main + финансовая линия; 146 миграций; REL-01 ACCEPTED (isolated); REL-02A ACCEPTED; REL-02BC в работе; CI `52226555818` SUCCESS на `f56a4ce4…` (до новых незакоммиченных изменений) |
+| `release/crm-commercial-rc` | merge `685d855302a58caf2076eb7dad3ebfc149ec32ee`; `51ed1c5a` — REL-02BC harness/DL/CI-job, `4c41ec91` — пять документов аудита; впереди — коммит строгого PERF-20/AUDIT-FIX и финальный CI | **единый интеграционный кандидат**: main + финансовая линия; 146 миграций; REL-01 ACCEPTED (isolated); REL-02A ACCEPTED; REL-02BC в работе (строгий PERF-20/финальная регрессия/приёмка); CI `52263919200` — **completed SUCCESS** (smoke + postgres-org-db) на `4c41ec91…` |
 | `wip/fin-d3b-cost-correction` | `e9e8b763e71858622a0966caf530e9354aeb4510` | финансовая линия (FIN-D.3B-01), 145 миграций; CI `52221919062` SUCCESS; влита в `release/crm-commercial-rc` через merge `685d8553…`; сохранить |
 | merge-base main ↔ finance | `3c6e6bc5124a7d0a59b2658748801c8f3fa5b1c7` | точка расхождения (история) |
-| `acceptance/opsfix-03g-evidence` | `ceb7836c37bdff0a927d1b23ed9de898c87f2f96` (на начало REL-02BC; сверх него — незакоммиченные evidence REL-02BC) | docs/evidence (аудит, REL-01/02A/02BC); кода не содержит; сохранить/запушить |
+| `acceptance/opsfix-03g-evidence` | `ceb7836c37bdff0a927d1b23ed9de898c87f2f96` (на начало REL-02BC; сверх него — незакоммиченные evidence REL-02BC) | docs/evidence (аудит, REL-01/02A/02BC); кода не содержит; сохранить/запушить; обновить evidence-пакет REL-02BC FINAL |
 | `wip/consolidation-preview-20261224` | `b51fa376` | устаревший preview: не содержит последних b4/c6/d3a/d3b/sec01; CI нет — **не использовать как релизную основу** |
 | `feature/crm-learning-center` | 3 уникальных docs-коммита (`329dc912`, `68d21f4b`, `86831966`) | LMS-код/PR #95 уже в main; docs-коммиты — отдельное решение (влить docs или архив) |
 | прочие `wip/fin-*`, `fix/*`, `draft/*`, `acceptance/*`, `milestone/*` | — | в основном предки/архив/evidence; см. §2 |
@@ -29,7 +29,7 @@
 
 | Ветка/группа | Отношение/факт | Действие |
 |---|---|---|
-| `release/crm-commercial-rc` | Интеграционный кандидат; REL-01/02A ACCEPTED; REL-02BC в работе | **Релизная основа.** Завершить REL-02BC (коммит harness/workflow, финальная регрессия, CI, evidence, приёмка Веры), затем — merge в main только по отдельному GO владельца |
+| `release/crm-commercial-rc` | Интеграционный кандидат; REL-01/02A ACCEPTED; REL-02BC в работе; harness/DL/CI-job и аудит-документы опубликованы | **Релизная основа.** Завершить REL-02BC FINAL (строгий чистый PERF-20, финальная регрессия/CI на точном финальном SHA, evidence, приёмка Веры), затем — merge в main только по отдельному GO владельца |
 | `wip/fin-d3b-cost-correction` (`e9e8b763`) | Финансовая линия, влита merge-коммитом; FIN-D.3B-01 REVIEW OPEN/preliminary PASS | Сохранить до формальной приёмки/архива; не удалять до завершения REL-02/merge |
 | `wip/fin-d3a-execution-core` (`a4c824ca`), `wip/fin-sec01-broker`, `wip/fin-b-materials`, `wip/fin-b2-procurement`, `wip/fin-b3-wip`, `wip/fin-b4-consumption-returns`, `wip/fin-c6-dl-regression`, `wip/fin-r01s1-b1`, `wip/fin-r01s1-b2` | Предки финансовой линии/`e9e8b763` | Уже содержатся в интеграции; архив/удаление после приёмки и сохранения тегов/evidence |
 | `draft/production-integrity-03b1`, `fix/kvant-procurement-integrity`, `fix/production-integrity`, `fix/production-lifecycle-integrity`, `fix/warehouse-integrity`, `wip/ops-fix-03g` | Предки финансовой линии | Уже в интеграции; архив/удаление после приёмки |
@@ -44,7 +44,7 @@
 
 ## 3. Порядок завершения консолидации
 
-1. **Завершить REL-02BC** на `release/crm-commercial-rc`: закоммитить harness `fin-c6-perf02-rel02-load.ts`, DL-D closure, DL-A inventory/dynamic, workflow-job `postgres-org-db`; прогнать финальную регрессию и CI на точном SHA; получить финальную приёмку REL-02 Верой (см. `RELEASE_BLOCKERS.md` B-01/B-02).
+1. **Завершить REL-02BC FINAL** на `release/crm-commercial-rc`: harness/DL/CI-job уже закоммичены (`51ed1c5a`), пять документов аудита — `4c41ec91`; исправить strict-методику PERF-20 и документы по AUDIT-FIX (сделано в рабочем дереве), выполнить один чистый 30-мин PERF-20 на стабильном изолированном стенде, прогнать финальную регрессию и CI на точном финальном SHA, опубликовать evidence; получить финальную приёмку REL-02 Верой (см. `RELEASE_BLOCKERS.md` B-01/B-02).
 2. **Зафиксировать финальный SHA C** (включая test-only изменения и, при решении, аудит-документы). Убедиться, что рабочее дерево чисто и SHA pushed.
 3. **Проверить ancestry/полноту:** `main` и `e9e8b763` — предки `release/crm-commercial-rc`; 146 миграций; org-миграция и org-коммиты сохранены; финансовые изменения сохранены; все уникальные коммиты веток учтены или осознанно исключены (docs LMS, evidence).
 4. **Финальная регрессия на C** (см. `CRM_LAUNCH_PLAN.md`): tsc, full Vitest, Org/LMS DB с `ORG_CONTROL_TEST_DB=1` (9/14/0 skipped), production build, restricted-runtime HTTP, ACL manifest exact на чистом кластере, финансовые PostgreSQL-наборы, CI `crm-container.yml` на точном C (smoke + `postgres-org-db`).
