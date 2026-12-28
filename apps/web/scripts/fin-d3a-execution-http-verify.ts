@@ -15,6 +15,9 @@ import { PrismaClient } from '@prisma/client'
 import { generateKeyPair, exportPKCS8, exportSPKI } from 'jose'
 import { hashPassword } from '@/lib/auth/password'
 import { makeClaimSettlement, makeProjectFixture } from './d3a-verify-helpers'
+import { financeSupplierCredits } from '@/lib/db/finance-supplier-credits'
+import { requestSupplierAdvanceApproval, decideFinancialApproval } from '@/lib/db/finance-approvals'
+import { disconnectPrisma } from '@/lib/db/prisma'
 
 const database = new URL(process.env.DATABASE_URL ?? '')
 assert(['127.0.0.1', 'localhost'].includes(database.hostname) && /^\/fin_dl_test_[a-z0-9_]+$/.test(database.pathname), 'isolated local test database required')
@@ -159,6 +162,7 @@ async function main() {
     AUTH_ISSUER: issuer, AUTH_AUDIENCE: audience, NEXT_TELEMETRY_DISABLED: '1',
   }
   for (const name of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'USERPROFILE']) if (process.env[name]) nextEnv[name] = process.env[name]
+  if (process.env.NEXT_DIST_DIR) nextEnv.NEXT_DIST_DIR = process.env.NEXT_DIST_DIR
   nextServer = await spawnNext(port, nextEnv, cwd)
   await waitNext(port)
   const base = new URL(`http://127.0.0.1:${port}`)
@@ -281,6 +285,33 @@ async function main() {
     marker('D3A_HTTP_SESSION_REVOKED')
   }
 
+  // D3B: existing FIN-C supplier evidence and mixed corrections through actual restricted Next.
+  {
+    const project = await makeProjectFixture(root, envFixture)
+    await root.category.create({ data: { id: randomUUID(), name: 'D3B HTTP expense', type: 'expense', isActive: true, updatedAt: new Date() } })
+    const supplier = await root.counterparty.create({ data: { id: randomUUID(), name: 'D3B HTTP supplier', type: 'supplier', updatedAt: new Date() } })
+    const description = 'Возмещение поставщика'
+    const approval = await requestSupplierAdvanceApproval({ projectId: project.project.id, counterpartyId: supplier.id, amount: 60000, description }, users.admin.id)
+    await decideFinancialApproval(approval.id, 'approved', users.director.id)
+    const advance = await financeSupplierCredits.createAdvance({ projectId: project.project.id, counterpartyId: supplier.id, amount: 60000,
+      idempotencyKey: `d3b-http-advance-${randomUUID()}`, approvalId: approval.id, description }, users.admin.id)
+    const refund = await financeSupplierCredits.refundSupplierCredit(advance.creditId, { amount: 30000, idempotencyKey: `d3b-http-refund-${randomUUID()}`, date: project.businessDate, description }, users.admin.id)
+    const claim = await makeClaimSettlement(root, envFixture, project, { lines: [
+      { kind: 'REVENUE_CORRECTION', amountKopecks: 5_000_000n, binding: { originalRevenueRecognitionId: project.originalRevenueId } },
+      { kind: 'COST_CORRECTION', amountKopecks: 3_000_000n, binding: { originalCostRecognitionId: project.originalCostRecognitionId, compensationCashDocumentId: refund.cashDocumentId } },
+    ] })
+    const endpoint = `/api/claims/${claim.claimId}/settlements/${claim.settlementId}/execute`
+    const key = `d3b-http-mixed-${randomUUID()}`
+    assert.equal((await request(endpoint, 'POST', users.director.cookie, { expectedVersion: 2 }, key)).status, 403)
+    const executed = await request(endpoint, 'POST', users.accountant.cookie, { expectedVersion: 2 }, key)
+    assert.equal(executed.status, 201, JSON.stringify(executed.data))
+    assert.deepEqual(new Set(executed.data.data.effects.map((effect: { kind: string }) => effect.kind)), new Set(['REVENUE_CORRECTION', 'COST_CORRECTION']))
+    const replay = await request(endpoint, 'POST', users.accountant.cookie, { expectedVersion: 2 }, key)
+    assert.equal(replay.status, 200); assert.equal(replay.data.replayed, true)
+    assert.deepEqual(replay.data.data.effects.map((effect: { id: string }) => effect.id), executed.data.data.effects.map((effect: { id: string }) => effect.id))
+    marker('D3B_HTTP_COST_MIXED_REPLAY')
+  }
+
   console.log('FIN_D3A_HTTP_ALL_PASS')
 }
 
@@ -297,4 +328,5 @@ main().catch(error => {
     await root.$executeRawUnsafe(`DROP ROLE IF EXISTS "${role}"`).catch(() => undefined)
   }
   await root.$disconnect()
+  await disconnectPrisma()
 })

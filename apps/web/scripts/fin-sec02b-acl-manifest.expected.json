@@ -1058,6 +1058,27 @@
     {
       "role": "crm_finance_runtime",
       "schema": "public",
+      "object": "CostEvent",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "CostRecognition",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "FinanceCashDocument",
+      "column": "id",
+      "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
       "object": "FinanceCredit",
       "column": "id",
       "privileges": "UPDATE"
@@ -1103,6 +1124,20 @@
       "object": "FinancialCommand",
       "column": "completedAt",
       "privileges": "UPDATE"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "InventoryValuationLedger",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "InventoryValuationLedger",
+      "column": "commandKey",
+      "privileges": "SELECT"
     },
     {
       "role": "crm_finance_runtime",
@@ -1228,6 +1263,41 @@
       "schema": "public",
       "object": "User",
       "column": "deletedAt",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "WorkshopWipMovement",
+      "column": "inventoryValuationLedgerId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "WorkshopWipMovement",
+      "column": "operationId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "WorkshopWipMovement",
+      "column": "costEventId",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "WorkshopWipOperation",
+      "column": "id",
+      "privileges": "SELECT"
+    },
+    {
+      "role": "crm_finance_runtime",
+      "schema": "public",
+      "object": "WorkshopWipOperation",
+      "column": "idempotencyKey",
       "privileges": "SELECT"
     },
     {
