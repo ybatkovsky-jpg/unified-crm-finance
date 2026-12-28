@@ -6,6 +6,7 @@ import { assignPublishedPrograms } from '@/lib/db/learning';
 import { prisma } from '@/lib/db/prisma';
 import { getSession } from '@/lib/auth/session';
 import { hashPassword } from '@/lib/auth/password';
+import { passwordPolicyError } from '@/lib/auth/password-policy';
 import { isRoleCode } from '@/lib/auth/roles';
 import { isAdminOrDirector } from '@/lib/auth/permissions';
 
@@ -64,9 +65,10 @@ export async function POST(request: Request) {
       : [];
   const roleCodes = rawRoles.filter((c: unknown): c is string => typeof c === 'string').filter(isRoleCode);
 
-  if (!email || !name || password.length < 4 || roleCodes.length === 0) {
+  const passwordError = passwordPolicyError(password);
+  if (!email || !name || passwordError || roleCodes.length === 0) {
     return NextResponse.json(
-      { error: 'Укажите email, ФИО, пароль (≥4 симв.) и хотя бы одну роль' },
+      { error: passwordError ?? 'Укажите email, ФИО, пароль и хотя бы одну роль' },
       { status: 400 }
     );
   }

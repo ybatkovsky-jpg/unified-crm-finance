@@ -7,6 +7,7 @@ import { assignPublishedPrograms } from '@/lib/db/learning';
 import { isRoleCode } from '@/lib/auth/roles';
 import { isAdminOrDirector } from '@/lib/auth/permissions';
 import {lockUserAdministration,hasLiveLeadership,canRemoveLeadership} from '@/lib/auth/user-mutation';
+import { passwordPolicyError } from '@/lib/auth/password-policy';
 const error=(message:string,status:number)=>NextResponse.json({error:message},{status});
 const success=()=>NextResponse.json({ok:true});
 const targetSelect={id:true,email:true,isActive:true,deletedAt:true,UserRole:{select:{Role:{select:{code:true}}}}} as const;
@@ -34,7 +35,8 @@ export async function PATCH(request:Request,{params}:{params:Promise<{id:string}
   if(body.password!==undefined){
     if(typeof body.password!=='string')return error('Некорректный пароль',400);
     if(body.password!==''){
-      if(body.password.length<4||Buffer.byteLength(body.password,'utf8')>72)return error('Некорректная длина пароля',400);
+      const passwordError=passwordPolicyError(body.password);
+      if(passwordError)return error(passwordError,400);
       data.passwordHash=await hashPassword(body.password);
     }
   }

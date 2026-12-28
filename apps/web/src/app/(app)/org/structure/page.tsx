@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/org"
 import { useMe } from "@/components/layout/use-me"
 import { ROLE_MATRIX, type RoleCode } from "@/lib/auth/roles"
+import { passwordPolicyError } from "@/lib/auth/password-policy"
 import { hierarchy } from "@/lib/org/tree"
 import { OrgChart } from "@/components/org/org-chart"
 import { Button } from "@/components/ui/button"
@@ -151,6 +152,11 @@ export default function OrgStructurePage() {
   const handleCreateUser = async () => {
     if (!nuEmail.trim() || !nuName.trim() || !nuPassword) {
       setError("Заполните email, ФИО и пароль")
+      return
+    }
+    const passwordErr = passwordPolicyError(nuPassword)
+    if (passwordErr) {
+      setError(passwordErr)
       return
     }
     setNuBusy(true); setError(null)
@@ -418,7 +424,7 @@ export default function OrgStructurePage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="nu-pass">Пароль</Label>
-              <Input id="nu-pass" type="password" value={nuPassword} onChange={(e) => setNuPassword(e.target.value)} placeholder="мин. 4 символа" />
+              <Input id="nu-pass" type="password" value={nuPassword} onChange={(e) => setNuPassword(e.target.value)} placeholder="не менее 15 символов" />
             </div>
             <div className="space-y-1.5">
               <Label>Роли</Label>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ROLE_MATRIX, type RoleCode } from "@/lib/auth/roles";
+import { passwordPolicyError } from "@/lib/auth/password-policy";
 import { getFunctions, assignUser, unassignUser, type FunctionData } from "@/lib/api/org";
 
 interface UserRow {
@@ -238,7 +239,7 @@ export default function UsersAdminPage() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
           <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="эл. почта" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="ФИО" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="пароль" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className="rounded-md border bg-background px-3 py-2 text-sm" placeholder="не менее 15 символов" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <button className="rounded-md bg-primary text-primary-foreground py-2 text-sm font-medium" type="submit">Создать</button>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -332,8 +333,11 @@ export default function UsersAdminPage() {
                   <button
                     className="text-xs underline"
                     onClick={() => {
-                      const p = window.prompt(`Новый пароль для ${u.email}:`);
-                      if (p && p.length >= 4) patch(u.id, { password: p });
+                      const p = window.prompt(`Новый пароль для ${u.email} (не менее 15 символов):`);
+                      if (p === null) return;
+                      const passwordErr = passwordPolicyError(p);
+                      if (passwordErr) { window.alert(passwordErr); return; }
+                      patch(u.id, { password: p });
                     }}
                   >
                     Сбросить пароль
@@ -456,7 +460,7 @@ export default function UsersAdminPage() {
                 <input
                   id="edit-password"
                   type="password"
-                  placeholder="Оставьте пустым, чтобы не менять"
+                  placeholder="Оставьте пустым, чтобы не менять (новый — не менее 15 символов)"
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}

@@ -10,6 +10,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { passwordPolicyError } from '../src/lib/auth/password-policy';
 import { randomUUID } from 'crypto';
 
 const prisma = new PrismaClient();
@@ -26,6 +27,10 @@ async function main() {
   }
   if (pilot && (adminEmail === 'admin@local' || adminPassword === localPassword)) {
     throw new Error('Для пилота используйте отдельную учётную запись администратора.');
+  }
+  if (pilot) {
+    const policyError = passwordPolicyError(adminPassword);
+    if (policyError) throw new Error(`Для пилота пароль администратора не соответствует политике: ${policyError}`);
   }
   console.log('🌱 Seeding...');
 
