@@ -236,6 +236,25 @@ async function main() {
     marker('D3A_T05')
   }
 
+  // ---------- D3A-FIX-01: executor must be independent from the approver ----------
+  {
+    const project = await makeProjectFixture(db, env)
+    const claim = await makeClaimSettlement(db, env, project, { settlementApprover: env.userIds.directorAccountant })
+    const fxIndependent = { claimId: claim.claimId, settlementId: claim.settlementId }
+    const before = await financeCounts(db)
+    await expectReject(executeClaim(env, fxIndependent, { actorName: 'directorAccountant' }),
+      /PostingForbidden|Недостаточно полномочий|независим/i, 'executor equals approver')
+    const state = await claimExecutionState(db, claim.claimId, claim.settlementId)
+    assert.equal(state.settlement.status, 'APPROVED')
+    assert.equal(state.effects.length, 0)
+    assert.equal(state.authority.length, 0)
+    const after = await financeCounts(db)
+    for (const key of ['commands', 'revenue', 'effects', 'claim_events', 'audit', 'outbox', 'authorities']) {
+      assert.equal(after[key], before[key], `executor-approver conflict must not change ${key}`)
+    }
+    marker('D3A_FIX01_EXECUTOR_INDEPENDENCE')
+  }
+
   // ---------- D3A-T06: closed period rejected atomically; reopen allows exactly one execution ----------
   {
     const fx = await makeFixture(db, env)

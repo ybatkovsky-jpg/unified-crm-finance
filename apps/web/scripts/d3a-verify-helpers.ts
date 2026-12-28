@@ -169,7 +169,7 @@ export async function makeProjectFixture(db: PrismaClient, env: { run: string; u
 
 export type ClaimLineSpec = { kind?: ClaimLineKind; amountKopecks?: bigint; binding?: Record<string, string>; description?: string }
 
-export async function makeClaimSettlement(db: PrismaClient, env: { run: string; userIds: Record<string, string> }, project: ProjectFixture, opts: { lines?: ClaimLineSpec[]; claimCreator?: string; settlementCreator?: string } = {}) {
+export async function makeClaimSettlement(db: PrismaClient, env: { run: string; userIds: Record<string, string> }, project: ProjectFixture, opts: { lines?: ClaimLineSpec[]; claimCreator?: string; settlementCreator?: string; settlementApprover?: string } = {}) {
   const businessDate = project.businessDate
   const date = new Date(`${businessDate}T00:00:00.000Z`)
   const now = new Date()
@@ -183,6 +183,7 @@ export async function makeClaimSettlement(db: PrismaClient, env: { run: string; 
   const claimId = randomUUID()
   const creator = opts.claimCreator ?? env.userIds.manager
   const director = env.userIds.director
+  const settlementApprover = opts.settlementApprover ?? env.userIds.director
   const settlementCreator = opts.settlementCreator ?? env.userIds.accountant
   await db.$transaction(async tx => {
     await tx.$executeRaw`INSERT INTO "ClaimCase" (id,number,"projectId","contactId","caseType","reasonCode",description,"discoveredAt","businessDate","createdBy","updatedAt")
@@ -209,7 +210,7 @@ export async function makeClaimSettlement(db: PrismaClient, env: { run: string; 
     for (const line of specs) await tx.$executeRaw`INSERT INTO "ClaimSettlementLine" (id,"settlementId","claimLineId","lineKind","amountKopecks",binding)
       VALUES (${randomUUID()},${settlementId},${line.id},${line.kind}::"ClaimLineKind",${line.amountKopecks},${JSON.stringify(line.binding)}::jsonb)`
   })
-  await db.$executeRaw`UPDATE "ClaimSettlement" SET status='APPROVED',version=2,"approvedBy"=${director},"approvedAt"=(now() AT TIME ZONE 'UTC'),"updatedAt"=(now() AT TIME ZONE 'UTC') WHERE id=${settlementId}`
+  await db.$executeRaw`UPDATE "ClaimSettlement" SET status='APPROVED',version=2,"approvedBy"=${settlementApprover},"approvedAt"=(now() AT TIME ZONE 'UTC'),"updatedAt"=(now() AT TIME ZONE 'UTC') WHERE id=${settlementId}`
   const claim = await db.claimCase.findUniqueOrThrow({ where: { id: claimId }, include: { Lines: { orderBy: { id: 'asc' } } } })
   // Only pre-D.3A columns: this helper is also used to seed a filled DB at migration 140.
   const settlement = await db.claimSettlement.findUniqueOrThrow({ where: { id: settlementId }, select: {
