@@ -9,6 +9,7 @@
 
 import { prisma } from "@/lib/db/prisma"
 import { notify } from "./events"
+import { learningModuleEnabled } from "@/lib/auth/pilot-scope"
 
 /** После dueDate + 24ч пропущенные напоминания уже не создаём (остаётся просрочка). */
 export const TASK_REMINDER_GRACE_MS = 24 * 60 * 60 * 1000
@@ -79,6 +80,8 @@ export async function materializeTaskReminders(
       deletedAt: null,
       status: { in: ["todo", "in_progress"] },
       dueDate: { not: null },
+      // REL-03-FIX-01: при выключенном LMS не создаём новые напоминания об обучении.
+      ...(learningModuleEnabled() ? {} : { NOT: { id: { startsWith: "learning:" } } }),
     },
     select: { id: true, title: true, dueDate: true, reminderOffsets: true },
   })

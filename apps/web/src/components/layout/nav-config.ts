@@ -236,15 +236,17 @@ export function canShowNavPath(href: string, roleCodes: readonly string[]): bool
 }
 
 /** Preserve the orders entry for project-only roles inside the CRM nav group. */
-export function visibleNavSection(section: NavSection, roleCodes: readonly string[]): NavSection {
+export function visibleNavSection(section: NavSection, roleCodes: readonly string[], opts?: { learningEnabled?: boolean }): NavSection {
+  // REL-03-FIX-01: выключенный серверный модуль обучения скрывается из навигации.
+  if (section.id === "learning" && opts?.learningEnabled === false) return { ...section, children: [] }
   const children = section.children.filter(child => canShowNavPath(child.href, roleCodes))
   const label = section.id === "crm" && !children.some(child => child.href === "/deals") && children.some(child => child.href === "/projects")
     ? "Заказы" : section.label
   return { ...section, label, children }
 }
 
-export function visibleNavSections(roleCodes: readonly string[]): NavSection[] {
-  return NAV_SECTIONS.map(section => visibleNavSection(section, roleCodes)).filter(section => section.children.length > 0)
+export function visibleNavSections(roleCodes: readonly string[], opts?: { learningEnabled?: boolean }): NavSection[] {
+  return NAV_SECTIONS.map(section => visibleNavSection(section, roleCodes, opts)).filter(section => section.children.length > 0)
 }
 
 /** Users icon re-exported for the sidebar footer avatar fallback. */

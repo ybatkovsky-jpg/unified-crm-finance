@@ -8,6 +8,7 @@ import { ConflictError, NotFoundError, PostingForbidden, ValidationError } from 
 import { parseFinanceIdempotencyKey } from '@/lib/finance/recognition-input'
 import { resolveBusinessPeriod } from '@/lib/finance/business-date'
 import { assertSettlementBindings, normalizeSettlementBinding, type SettlementBinding } from '@/lib/db/claim-settlement-bindings'
+import { claimsModuleEnabled } from '@/lib/auth/pilot-scope'
 import {
   canonicalClaimExecutionOperation,
   claimExecutionRequestHash,
@@ -126,6 +127,7 @@ export const claimSettlementExecution = {
     actor: SessionUser,
     options: { sessionToken?: string; grantSource?: ClaimSettlementExecutionGrantSource } = {},
   ) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const idempotencyKey = parseFinanceIdempotencyKey(rawKey)
     const input = parseInput(raw)
     const commandKey = `${CLAIM_EXECUTION_COMMAND_PREFIX}${settlementId}:${idempotencyKey}`

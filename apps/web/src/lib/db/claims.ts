@@ -6,6 +6,7 @@ import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor'
 import type { SessionUser } from '@/lib/auth/session'
 import { isRoleCode } from '@/lib/auth/roles'
 import { canActClaim, canAssignResponsible, canCreateClaim, canEditDraft, canViewAllClaims, canViewClaim, OPERATIONAL_CLAIM_LINE_KINDS, type ClaimAction } from '@/lib/claims/policy'
+import { claimsModuleEnabled } from '@/lib/auth/pilot-scope'
 
 type Tx = Prisma.TransactionClient
 export type ClaimAuthorization = (tx: Tx) => Promise<SessionUser | null>
@@ -132,6 +133,7 @@ async function event(tx: Tx, claimId: string, claimVersion: number, eventType: C
 
 export const claims = {
   async list(actor: SessionUser, filters: { projectId?: string | null; operationStatus?: string | null; page?: number; pageSize?: number } = {}) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     if (!actor.isActive) throw new PostingForbidden('Недостаточно прав для просмотра рекламаций.')
     const page = filters.page ?? 1, pageSize = filters.pageSize ?? 50
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
@@ -155,6 +157,7 @@ export const claims = {
   },
 
   async get(id: string, actor: SessionUser) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const claim = await prisma.claimCase.findFirst({ where: { id, Project: { deletedAt: null } }, include: fullInclude })
     if (!claim) throw new NotFoundError('Рекламация не найдена.')
     if (!canViewClaim(actor, claim.Project, await isProjectMember(prisma as unknown as Tx, claim.projectId, actor.id))) throw new NotFoundError('Рекламация не найдена.')
@@ -162,6 +165,7 @@ export const claims = {
   },
 
   async create(actor: SessionUser, raw: unknown, authorize?: ClaimAuthorization) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const input = object(raw)
     rejectUnknown(input, ['projectId', 'acceptanceActId', 'caseType', 'reasonCode', 'description', 'discoveredAt', 'businessDate', 'responsibleUserId', 'lines'])
     const projectId = requiredText(input.projectId, 'projectId', 128)
@@ -213,6 +217,7 @@ export const claims = {
   },
 
   async updateDraft(id: string, actor: SessionUser, raw: unknown, authorize?: ClaimAuthorization) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const input = object(raw)
     rejectUnknown(input, ['description', 'reasonCode', 'lines', 'expectedVersion'])
     const expected = expectedVersion(input)
@@ -272,6 +277,7 @@ export const claims = {
   },
 
   async act(id: string, action: ClaimAction, actor: SessionUser, raw: unknown = {}, authorize?: ClaimAuthorization) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const actions: ClaimAction[] = ['assign', 'submit', 'approve', 'reject', 'start', 'resolve', 'close', 'cancel']
     if (!actions.includes(action)) throw new NotFoundError('Действие рекламации не найдено.')
     const input = object(raw)

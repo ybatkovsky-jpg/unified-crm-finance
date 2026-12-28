@@ -21,7 +21,7 @@ import { GlobalSearch } from "./global-search"
 import { getActiveSection, visibleNavSection } from "./nav-config"
 import { useMe } from "./use-me"
 
-export function Topbar({ onOpenMobile, mobileOpen }: { onOpenMobile: () => void; mobileOpen: boolean }) {
+export function Topbar({ onOpenMobile, mobileOpen, learningEnabled = true }: { onOpenMobile: () => void; mobileOpen: boolean; learningEnabled?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
   const reduceMotion = useReducedMotion()
@@ -30,7 +30,7 @@ export function Topbar({ onOpenMobile, mobileOpen }: { onOpenMobile: () => void;
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const activeSection = visibleNavSection(getActiveSection(pathname), me?.roleCodes ?? [])
+const activeSection = visibleNavSection(getActiveSection(pathname), me?.roleCodes ?? [], { learningEnabled })
 
   // Close user menu on outside click
   useEffect(() => {

@@ -1,6 +1,7 @@
 import "../globals.css"
 import { AppShell } from "@/components/layout/app-shell"
 import {getSession} from "@/lib/auth/session"
+import {learningModuleEnabled} from "@/lib/auth/pilot-scope"
 import {redirect} from "next/navigation"
 
 /**
@@ -10,5 +11,5 @@ import {redirect} from "next/navigation"
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   if(!await getSession())redirect('/login')
-  return <AppShell>{children}</AppShell>
+  return <AppShell learningEnabled={learningModuleEnabled()}>{children}</AppShell>
 }

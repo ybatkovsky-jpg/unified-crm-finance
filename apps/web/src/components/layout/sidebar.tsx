@@ -21,7 +21,7 @@ import { SECTION_HOME } from "./section-home"
 import { useMe } from "./use-me"
 import { useBrand } from "./use-brand"
 
-export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse }: { mobileOpen: boolean; onMobileClose: () => void; collapsed: boolean; onToggleCollapse: () => void }) {
+export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse, learningEnabled = true }: { mobileOpen: boolean; onMobileClose: () => void; collapsed: boolean; onToggleCollapse: () => void; learningEnabled?: boolean }) {
   const pathname = usePathname()
   const reduceMotion = useReducedMotion()
   const { me } = useMe()
@@ -53,7 +53,7 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed, onToggleCollapse
   useEffect(() => setMounted(true), [])
 
   const roleCodes = me?.roleCodes ?? []
-  const sections = visibleNavSections(roleCodes)
+  const sections = visibleNavSections(roleCodes, { learningEnabled })
   const activeSection = getActiveSection(pathname)
 
   const renderContent = (compact: boolean) => (

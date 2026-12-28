@@ -5,8 +5,13 @@ import { lockUserAdministration, hasLiveLeadership } from '@/lib/auth/user-mutat
 import { auditTask } from '@/lib/db/task-audit'
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/db/errors'
 import { parseProgram, progress, scoreAttempt, validateAnswer, type LearningMaterial, type LearningQuestion } from '@/lib/learning/program'
+import { learningModuleEnabled } from '@/lib/auth/pilot-scope'
 
 type Tx = Prisma.TransactionClient
+/** REL-03-FIX-01: LMS excluded from the first pilot — fail closed unless explicitly enabled. */
+function ensureLearningEnabled() {
+  if (!learningModuleEnabled()) throw new NotFoundError('Обучение недоступно.')
+}
 const materials = (program: LearningProgram) => program.materials as unknown as LearningMaterial[]
 const questions = (program: LearningProgram) => program.questions as unknown as LearningQuestion[]
 
@@ -31,6 +36,7 @@ async function createAssignment(tx: Tx, userId: string, actorId: string, program
 
 /** Only the newest published revision of each matching course is assigned. */
 export async function assignPublishedPrograms(tx: Tx, userId: string, actorId: string) {
+  if (!learningModuleEnabled()) return 0
   await lockUserAdministration(tx)
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`
   const user = await tx.user.findUnique({ where: { id: userId }, include: { UserRole: { include: { Role: true } } } })
@@ -56,6 +62,7 @@ export const BULK_ASSIGN_LIMIT = 50
 // Called inside the same leadership lock and transaction as publication and retirement.
 export async function assignFunctionProgram(tx: Tx, actorId: string, functionId: string, programId: string,
   preview: boolean, expected: unknown) {
+  ensureLearningEnabled()
   const fn = await tx.orgFunction.findFirst({
     where: { id: functionId, deletedAt: null, Department: { deletedAt: null } },
     select: { profile: { select: { programCodes: true } } },
@@ -97,6 +104,7 @@ export function parseBulkUserIds(input: unknown): string[] {
 
 /** Caller owns a single transaction; no partial commits. */
 export async function bulkAssign(tx: Tx, input: unknown, actorId: string, preview: boolean) {
+  ensureLearningEnabled()
   const ids = parseBulkUserIds(input)
   await lockUserAdministration(tx)
   const users = await tx.user.findMany({ where: { id: { in: ids }, isActive: true, deletedAt: null },
@@ -131,6 +139,7 @@ export function assignmentDiscrepancy(completedAt: Date | null, task: { status: 
 }
 
 export async function saveProgram(tx: Tx, input: unknown, actorId: string) {
+  ensureLearningEnabled()
   const validated = parseProgram(input)
   const created = await tx.learningProgram.create({ data: {
     ...validated,
@@ -150,12 +159,14 @@ async function candidates(tx: Tx, program: LearningProgram) {
 }
 
 export async function previewPublication(tx: Tx, id: string) {
+  ensureLearningEnabled()
   const program = await tx.learningProgram.findUnique({ where: { id } })
   if (!program) throw new NotFoundError('Редакция не найдена.')
   return (await candidates(tx, program)).length
 }
 
 export async function publishProgram(tx: Tx, id: string, actorId: string, expectedCount?: number) {
+  ensureLearningEnabled()
   await lockUserAdministration(tx)
   const program = await tx.learningProgram.findUnique({ where: { id } })
   if (!program || program.publishedAt || program.retiredAt) throw new ConflictError('Редакция уже опубликована или не найдена.')
@@ -182,6 +193,7 @@ export async function publishProgram(tx: Tx, id: string, actorId: string, expect
 }
 
 export async function learningOverview(userId: string, roles: string[], leadership: boolean) {
+  ensureLearningEnabled()
   const own = await prisma.learningAssignment.findMany({
     where: { userId }, include: { program: true, attempts: { orderBy: { number: 'asc' } } }, orderBy: { createdAt: 'desc' },
   })
@@ -226,6 +238,7 @@ function transaction<T>(callback: (tx: Tx) => Promise<T>) {
 }
 
 export function acknowledge(id: string, userId: string, materialId: string) {
+  ensureLearningEnabled()
   return transaction(async tx => {
     const assignment = await ownAssignment(tx, id, userId)
     if (!materials(assignment.program).some(material => material.id === materialId)) throw new NotFoundError('Материал не найден.')
@@ -253,6 +266,7 @@ function optionOrder(attemptId: string, question: LearningQuestion) {
 }
 
 export function startAttempt(id: string, userId: string) {
+  ensureLearningEnabled()
   return transaction(async tx => {
     const assignment = await ownAssignment(tx, id, userId)
     if (assignment.completedAt) throw new ConflictError('Обучение уже завершено.')
@@ -283,6 +297,7 @@ export function startAttempt(id: string, userId: string) {
 }
 
 export function saveAnswers(id: string, userId: string, attemptId: string, answers: unknown, submit: boolean) {
+  ensureLearningEnabled()
   return transaction(async tx => {
     const assignment = await ownAssignment(tx, id, userId)
     const attempt = await tx.learningAttempt.findFirst({ where: { id: attemptId, assignmentId: id } })
@@ -327,6 +342,7 @@ export function saveAnswers(id: string, userId: string, attemptId: string, answe
 }
 
 export async function retireProgram(id:string,actorId:string,reason:string){
+ ensureLearningEnabled()
  if(typeof reason!=='string'||!reason.trim()||reason.length>4000)throw new ValidationError('Укажите причину отмены редакции')
  return transaction(async tx=>{
  await lockUserAdministration(tx)
@@ -349,6 +365,7 @@ export async function retireProgram(id:string,actorId:string,reason:string){
  })
 }
 export async function acknowledgeRetirement(id:string,userId:string){
+ ensureLearningEnabled()
  return transaction(async tx=>{
  await tx.$queryRaw`SELECT id FROM "LearningAssignment" WHERE id=${id} AND "userId"=${userId} FOR UPDATE`
  const a=await tx.learningAssignment.findFirst({where:{id,userId},include:{program:true}})

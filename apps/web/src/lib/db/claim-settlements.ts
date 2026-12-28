@@ -8,6 +8,7 @@ import { ConflictError, NotFoundError, PostingForbidden, ValidationError } from 
 import { lockFinancialWriter } from '@/lib/db/financial-lock-order'
 import { freshClaimActor, isProjectMember, lockClaim, type ClaimAuthorization } from '@/lib/db/claims'
 import { assertSettlementBindings, normalizeSettlementBinding, type SettlementBinding } from '@/lib/db/claim-settlement-bindings'
+import { claimsModuleEnabled } from '@/lib/auth/pilot-scope'
 
 type Tx = Prisma.TransactionClient
 const include = { Lines: { orderBy: { claimLineId: 'asc' as const } } } satisfies Prisma.ClaimSettlementInclude
@@ -67,6 +68,7 @@ async function currentLines(tx: Tx, claimId: string, proposed: Array<{ claimLine
 
 export const claimSettlements = {
   async list(claimId: string, actor: SessionUser) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const claim = await prisma.claimCase.findFirst({ where: { id: claimId, Project: { deletedAt: null } }, include: { Project: { select: { managerId: true, ProjectMember: { where: { userId: actor.id, leftAt: null }, select: { id: true } } } } } })
     if (!claim || !canViewClaim(actor, claim.Project, claim.Project.ProjectMember.length > 0)) throw new NotFoundError('Рекламация не найдена.')
     const rows = await prisma.claimSettlement.findMany({ where: { claimId }, include, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] })
@@ -74,6 +76,7 @@ export const claimSettlements = {
   },
 
   async submit(claimId: string, rawKey: unknown, raw: unknown, actor: SessionUser, authorize?: ClaimAuthorization) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const key = parseFinanceIdempotencyKey(rawKey)
     const input = parseProposal(raw)
     return prisma.$transaction(async extended => {
@@ -102,6 +105,7 @@ export const claimSettlements = {
   },
 
   async review(claimId: string, proposalId: string, decision: 'approve' | 'reject' | 'void', raw: unknown, actor: SessionUser, authorize?: ClaimAuthorization) {
+    if (!claimsModuleEnabled()) throw new NotFoundError('Рекламация не найдена.')
     const input = inputObject(raw, ['expectedVersion', 'reason'])
     const expected = version(input.expectedVersion)
     const reason = typeof input.reason === 'string' ? input.reason.trim() || null : null

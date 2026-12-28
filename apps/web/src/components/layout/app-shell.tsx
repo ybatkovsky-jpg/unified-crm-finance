@@ -6,7 +6,7 @@ import { Topbar } from "./topbar"
 
 const COLLAPSE_KEY = "pm.sidebar.collapsed"
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, learningEnabled = true }: { children: React.ReactNode; learningEnabled?: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const wasMobileOpen = useRef(false)
@@ -35,9 +35,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <div data-app-shell className="min-h-dvh min-w-0" style={{ "--active-sidebar-width": collapsed ? "var(--sidebar-width-collapsed)" : "var(--sidebar-width)" } as React.CSSProperties}>
-        <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapse} />
+        <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapse} learningEnabled={learningEnabled} />
         <div inert={mobileOpen || undefined} className="flex min-h-dvh min-w-0 flex-col bg-background lg:pl-[var(--active-sidebar-width)] lg:transition-[padding-left] lg:duration-[var(--signature-panel)] lg:ease-out motion-reduce:transition-none">
-          <Topbar mobileOpen={mobileOpen} onOpenMobile={() => setMobileOpen(true)} />
+          <Topbar mobileOpen={mobileOpen} onOpenMobile={() => setMobileOpen(true)} learningEnabled={learningEnabled} />
           <main className="signature-workspace min-w-0 flex-1">{children}</main>
         </div>
       </div>
