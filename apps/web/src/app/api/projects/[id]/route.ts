@@ -250,6 +250,9 @@ export async function DELETE(
     if (error instanceof ConflictError && error.message.startsWith('Финансовый период ')) return NextResponse.json({error:'Conflict',message:error.message},{status:409})
     if (error instanceof ConflictError || (error as { code?: string }).code === 'P2003') return NextResponse.json({ error: 'Conflict', message: 'Проект связан с финансовыми документами и не может быть удалён.' }, { status: 409 })
     if ((error as { statusCode?: number }).statusCode === 404) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    if (error instanceof Error && error.message === 'UNAUTHORIZED') return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if ((error as { statusCode?: number }).statusCode === 401) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if ((error as { statusCode?: number }).statusCode === 403) return NextResponse.json({ error: 'Forbidden', message: error instanceof Error ? error.message : undefined }, { status: 403 })
     console.error('Failed to delete project:', error)
     return NextResponse.json(
       { error: 'Failed to delete project', message: error instanceof Error ? error.message : 'Unknown error' },

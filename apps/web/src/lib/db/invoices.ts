@@ -26,9 +26,10 @@ import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from './errors';
 import { invoicePaymentReadiness } from './payment-fingerprint';
 import { lockFreshActorForUpdate } from '@/lib/auth/fresh-actor';
-import { hasSection } from '@/lib/auth/roles';
+import { hasSection, canViewAllProjects } from '@/lib/auth/roles';
 import { isAdminOrDirector } from '@/lib/auth/permissions';
 import { FinanceForbiddenError } from './finance-liability';
+import type { SessionUser } from '@/lib/auth/session';
 
 export { NotFoundError, ValidationError, ConflictError } from './errors';
 
@@ -111,22 +112,39 @@ async function assertEditable(tx: InvoiceTx, invoice: Invoice) {
 }
 
 // REL-03-FINAL-HARDENING (SEC102): fresh U0/U1 re-check for invoice mutations.
-async function freshInvoiceActor(tx: InvoiceTx, actorId: string, directorOnly = false) {
+async function freshInvoiceActor(tx: InvoiceTx, actorId: string, directorOnly = false): Promise<SessionUser> {
   const fresh = await lockFreshActorForUpdate(tx as unknown as Prisma.TransactionClient, actorId);
   if (!fresh) throw new FinanceForbiddenError('Недостаточно полномочий.');
   if (directorOnly) {
     if (!isAdminOrDirector(fresh)) throw new FinanceForbiddenError('Недостаточно полномочий.');
-    return;
+    return fresh;
   }
   if (!hasSection(fresh.roleCodes, 'procurement')) throw new FinanceForbiddenError('Недостаточно полномочий.');
+  return fresh;
+}
+
+/**
+ * R3-CLOSE-01: project scope is recomputed from fresh roles inside the transaction.
+ * The effective scope is the stricter of: fresh view-all right vs. the original
+ * request scope (an original managerId restriction is always preserved).
+ */
+function effectiveInvoiceScope(scope: InvoiceScope | undefined, fresh: SessionUser): InvoiceScope {
+  const originalOwner = scope?.managerId;
+  const restricted = !canViewAllProjects(fresh.roleCodes) || originalOwner !== undefined;
+  if (!restricted) return { ...(scope ?? {}) };
+  return { ...(scope ?? {}), managerId: originalOwner ?? fresh.id };
 }
 
 async function editInvoice<T>(id: string, scope: InvoiceScope | undefined, fn: (tx: InvoiceTx, invoice: Invoice) => Promise<T>, actorId?: string, directorOnly = false): Promise<T> {
   return prisma.$transaction(async extended => {
     const tx = extended as unknown as InvoiceTx;
-    if (actorId !== undefined) await freshInvoiceActor(tx, actorId, directorOnly);
+    let effectiveScope = scope;
+    if (actorId !== undefined) {
+      const fresh = await freshInvoiceActor(tx, actorId, directorOnly);
+      effectiveScope = effectiveInvoiceScope(scope, fresh);
+    }
     await lockFinancialWriter(tx)
-    const invoice = await lockInvoice(tx, id, scope);
+    const invoice = await lockInvoice(tx, id, effectiveScope);
     await assertEditable(tx, invoice);
     return fn(tx, invoice);
   });
@@ -192,11 +210,15 @@ export class InvoiceRepository {
     const { items, ...invoiceData } = data;
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
-    if (actorId !== undefined) await freshInvoiceActor(tx, actorId);
+    let effectiveScope = scope;
+    if (actorId !== undefined) {
+      const fresh = await freshInvoiceActor(tx, actorId);
+      effectiveScope = effectiveInvoiceScope(scope, fresh);
+    }
     await lockFinancialWriter(tx)
       if(data.purchaseRequestId)await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(19261216,401)`;
       const project = await tx.$queryRaw<Array<{managerId:string|null}>>`SELECT "managerId" FROM "Project" WHERE "id"=${data.projectId} AND "deletedAt" IS NULL FOR SHARE`;
-      if (!project.length || (scope?.managerId !== undefined && project[0].managerId !== scope.managerId)) throw new NotFoundError('Проект не найден.');
+      if (!project.length || (effectiveScope?.managerId !== undefined && project[0].managerId !== effectiveScope.managerId)) throw new NotFoundError('Проект не найден.');
       const supplier = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Counterparty" WHERE "id"=${data.supplierId} AND "deletedAt" IS NULL FOR SHARE`;
       if (!supplier.length) throw new ValidationError('Поставщик не найден.');
       if(data.purchaseRequestId){
@@ -330,8 +352,8 @@ export class InvoiceRepository {
     });
   }
 
-  async approve(id: string, actorId?:string): Promise<Invoice> {
-    return editInvoice(id, undefined, async (tx, invoice) => {
+  async approve(id: string, actorId?:string, scope?: InvoiceScope): Promise<Invoice> {
+    return editInvoice(id, scope, async (tx, invoice) => {
       if (!['verified', 'discrepancy'].includes(invoice.status)) throw new ValidationError('Can only approve verified/discrepancy invoices');
       const items = await tx.invoiceItem.findMany({ where: { invoiceId: id } });
       const lines=await linkedPurchaseLines(tx,invoice);
@@ -354,9 +376,9 @@ export class InvoiceRepository {
     if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) throw new ValidationError('Укажите причину отзыва (до 1000 символов).');
     return prisma.$transaction(async extended => {
       const tx = extended as unknown as InvoiceTx;
-    await freshInvoiceActor(tx, userId, true)
+    const fresh = await freshInvoiceActor(tx, userId, true)
     await lockFinancialWriter(tx)
-      const invoice = await lockInvoice(tx, id);
+      const invoice = await lockInvoice(tx, id, effectiveInvoiceScope(undefined, fresh));
       if (invoice.status !== 'approved') throw new ConflictError('Счёт не одобрен.');
       await assertUnpaid(tx, invoice);
       const active = await tx.approvalRequest.findMany({

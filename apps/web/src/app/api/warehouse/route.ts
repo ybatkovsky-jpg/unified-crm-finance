@@ -58,6 +58,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
+    if (status === 401) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (status === 403) return NextResponse.json({ error: 'Forbidden', message }, { status: 403 })
     if (status === 400) {
       return NextResponse.json({ error: 'Validation failed', message }, { status: 400 })
     }

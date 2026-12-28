@@ -41,15 +41,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams): Prom
     if (!existing || !existing.Project || existing.Project.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     if (!canViewAllProjects(session.roleCodes) && existing.Project.managerId !== session.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     if (existing.status === 'approved' && status !== 'approved') return NextResponse.json({ error: 'Conflict', message: 'Одобренный счёт нельзя вернуть в черновик через изменение статуса.' }, { status: 409 })
-    const updated = status === 'approved' ? await invoices.approve(id, session.id) : await invoices.transitionStatus(id, status, canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }, session.id)
+    const approveScope = canViewAllProjects(session.roleCodes) ? {} : { managerId: session.id }
+    const updated = status === 'approved' ? await invoices.approve(id, session.id, approveScope) : await invoices.transitionStatus(id, status, approveScope, session.id)
     return NextResponse.json({ data: updated })
   } catch (error) {
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404 || status === 409) {
+    if (status === 400 || status === 401 || status === 403 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
+        { error: status === 401 ? 'Unauthorized' : status === 403 ? 'Forbidden' : status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

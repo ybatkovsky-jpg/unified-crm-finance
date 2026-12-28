@@ -72,9 +72,9 @@ export async function POST(request: NextRequest, { params }: RouteParams): Promi
     if ((error as {statusCode?:number})?.statusCode===409) return NextResponse.json({error:'Conflict',message:error instanceof Error?error.message:'Операция запрещена'},{status:409})
     const status = (error as { statusCode?: number }).statusCode
     const message = error instanceof Error ? error.message : 'Unknown error'
-    if (status === 400 || status === 404 || status === 409) {
+    if (status === 400 || status === 401 || status === 403 || status === 404 || status === 409) {
       return NextResponse.json(
-        { error: status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
+        { error: status === 401 ? 'Unauthorized' : status === 403 ? 'Forbidden' : status === 404 ? 'Not found' : status === 409 ? 'Conflict' : 'Validation failed', message },
         { status }
       )
     }

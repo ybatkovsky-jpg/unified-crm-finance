@@ -111,3 +111,40 @@ describe('REL-03-FINAL-HARDENING: fresh U0/U1 re-check for critical operations (
     })
   })
 })
+
+describe('R3-CLOSE-01: invoice project scope is recomputed from fresh roles inside the transaction', () => {
+  const invoiceRow = (managerId: string) => ({
+    id: 'inv1', status: 'received', paidAt: null, totalAmount: 100, purchaseRequestId: null,
+    Project: { managerId, deletedAt: null },
+  })
+
+  beforeEach(() => {
+    m.tx.$queryRaw = vi.fn().mockResolvedValue([{ id: 'inv1' }])
+    m.tx.invoice = { ...(m.tx.invoice ?? {}), findUnique: vi.fn(), update: vi.fn().mockResolvedValue({ id: 'inv1', notes: 'ok' }) }
+    m.tx.transaction = { findFirst: vi.fn().mockResolvedValue(null) }
+    m.tx.cashFlowPayment = { findFirst: vi.fn().mockResolvedValue(null) }
+    m.tx.approvalRequest = { findFirst: vi.fn().mockResolvedValue(null) }
+    m.tx.counterparty = { findFirst: vi.fn() }
+  })
+
+  it('fresh manager_designer (procurement, not view-all) restricts scope to own projects even when original scope was {}', async () => {
+    m.lockFreshActorForUpdate.mockResolvedValue(actor(['manager_designer']))
+    m.tx.invoice.findUnique.mockResolvedValue(invoiceRow('other-manager'))
+    await expect(invoices.update('inv1', { notes: 'x' }, {}, 'actor1')).rejects.toThrow('Счёт не найден')
+    expect(m.tx.invoice.update).not.toHaveBeenCalled()
+  })
+
+  it('fresh supply (view-all) preserves the stricter original managerId scope', async () => {
+    m.lockFreshActorForUpdate.mockResolvedValue(actor(['supply']))
+    m.tx.invoice.findUnique.mockResolvedValue(invoiceRow('other-manager'))
+    await expect(invoices.update('inv1', { notes: 'x' }, { managerId: 'orig-manager' }, 'actor1')).rejects.toThrow('Счёт не найден')
+    expect(m.tx.invoice.update).not.toHaveBeenCalled()
+  })
+
+  it('fresh supply (view-all) with original {} can update a project managed by another user', async () => {
+    m.lockFreshActorForUpdate.mockResolvedValue(actor(['supply']))
+    m.tx.invoice.findUnique.mockResolvedValue(invoiceRow('other-manager'))
+    await expect(invoices.update('inv1', { notes: 'ok' }, {}, 'actor1')).resolves.toMatchObject({ id: 'inv1' })
+    expect(m.tx.invoice.update).toHaveBeenCalledTimes(1)
+  })
+})
