@@ -65,7 +65,7 @@ function mapExecutionError(error: unknown): never {
   }
   if (/CRM_PERIOD_CLOSED/.test(message)) throw new ConflictError('Финансовый период закрыт.')
   if (/CLAIM_EXECUTION_EFFECT_UNSUPPORTED|CLAIM_FINANCIAL_EXECUTION_NOT_ENABLED/.test(message)) {
-    throw new ConflictError('FIN-D.3A поддерживает только корректировку выручки (REVENUE_CORRECTION).')
+    throw new ConflictError('Урегулирование содержит неподдерживаемые финансовые операции.')
   }
   if (/GRANT_EXPIRED|GRANT_ALREADY_CONSUMED|GRANT_KEY_UNAVAILABLE|GRANT_CONSUME_DENIED|CLAIM_EXECUTION_COMMAND_CONFLICT|CLAIM_EXECUTION_STATE_INVALID|CLAIM_EXECUTION_PROJECT_INVALID|CLAIM_EXECUTION_SCOPE_INVALID/i.test(message)) {
     throw new ConflictError('Урегулирование изменилось или уже исполняется. Обновите данные.')
@@ -75,6 +75,46 @@ function mapExecutionError(error: unknown): never {
   }
   if (/P2002|23505|unique constraint|duplicate key/i.test(message)) throw new ConflictError('Операция уже выполнена или дублирует финансовые данные.')
   throw error
+}
+
+/** Existing FIN-C supplier refunds are evidence; this step never creates a cash movement. */
+async function assertSupplierCompensation(tx: Tx, documentId: string, projectId: string) {
+  const document = await tx.financeCashDocument.findUnique({ where: { id: documentId } })
+  if (!document || document.kind !== 'SUPPLIER_REFUND' || document.projectId !== projectId || !document.counterpartyId || document.amountKopecks <= 0n) {
+    throw new ConflictError('Документ возмещения поставщика недоступен.')
+  }
+  const movement = await tx.financeCreditMovement.findUnique({ where: { cashDocumentId: documentId } })
+  const transaction = await tx.transaction.findUnique({ where: { id: document.transactionId } })
+  const command = await tx.financialCommand.findUnique({ where: { idempotencyKey: document.commandKey } })
+  const credit = movement ? await tx.financeCredit.findUnique({ where: { id: movement.creditId } }) : null
+  const source = credit ? await tx.financeCashDocument.findUnique({ where: { id: credit.sourceCashDocumentId } }) : null
+  const saved = command?.resultJson as Record<string, unknown> | null
+  if (!movement || movement.kind !== 'REFUND' || movement.commandKey !== document.commandKey || movement.amountKopecks !== document.amountKopecks ||
+      !transaction || transaction.type !== 'income' || transaction.source !== 'supplier_refund' || transaction.status !== 'confirmed' ||
+      transaction.deletedAt !== null || transaction.projectId !== projectId || transaction.counterpartyId !== document.counterpartyId ||
+      transaction.externalId !== document.commandKey || BigInt(Math.round(Number(transaction.amount) * 100)) !== document.amountKopecks ||
+      !credit || credit.kind !== 'SUPPLIER_ADVANCE' || credit.projectId !== projectId || credit.counterpartyId !== document.counterpartyId ||
+      !source || source.kind !== 'SUPPLIER_ADVANCE' || source.projectId !== projectId || source.counterpartyId !== document.counterpartyId || source.amountKopecks !== credit.originalKopecks ||
+      !command || command.commandType !== 'SUPPLIER_REFUND' || command.status !== 'POSTED' || command.projectId !== projectId ||
+      command.resultKind !== 'SUPPLIER_REFUND' || command.resultId !== movement.id || !saved ||
+      saved.transactionId !== transaction.id || saved.cashDocumentId !== document.id || saved.movementId !== movement.id || saved.creditId !== credit.id ||
+      saved.sourceCashDocumentId !== source.id || String(saved.amountKopecks) !== document.amountKopecks.toString()) {
+    throw new ConflictError('Документ возмещения поставщика не соответствует проведённому возврату.')
+  }
+}
+
+async function lockCorrectionSources(tx: Tx, lines: Array<{ lineKind: string; binding: SettlementBinding }>, projectId: string) {
+  const revenueIds = [...new Set(lines.filter(line => line.lineKind === 'REVENUE_CORRECTION').map(line => line.binding.originalRevenueRecognitionId))].sort()
+  const costIds = [...new Set(lines.filter(line => line.lineKind === 'COST_CORRECTION').map(line => line.binding.originalCostRecognitionId))].sort()
+  const documentIds = [...new Set(lines.filter(line => line.lineKind === 'COST_CORRECTION').map(line => line.binding.compensationCashDocumentId))].sort()
+  for (const id of revenueIds) await tx.$queryRaw`SELECT id FROM "RevenueRecognition" WHERE id=${id} FOR UPDATE`
+  const originals = await tx.costRecognition.findMany({ where: { id: { in: costIds } }, select: { costEventId: true } })
+  for (const id of [...new Set(originals.map(row => row.costEventId))].sort()) await tx.$queryRaw`SELECT id FROM "CostEvent" WHERE id=${id} FOR UPDATE`
+  for (const id of costIds) await tx.$queryRaw`SELECT id FROM "CostRecognition" WHERE id=${id} FOR UPDATE`
+  for (const id of documentIds) {
+    await tx.$queryRaw`SELECT id FROM "FinanceCashDocument" WHERE id=${id} FOR UPDATE`
+    await assertSupplierCompensation(tx, id, projectId)
+  }
 }
 
 export const claimSettlementExecution = {
@@ -184,9 +224,11 @@ export const claimSettlementExecution = {
             })) {
           throw new ConflictError('Утверждённый снимок урегулирования не соответствует текущим строкам рекламации.')
         }
-        if (lines.some(line => line.lineKind !== 'REVENUE_CORRECTION')) {
-          throw new ConflictError('FIN-D.3A поддерживает только корректировку выручки (REVENUE_CORRECTION).')
+        if (lines.some(line => line.lineKind !== 'REVENUE_CORRECTION' &&
+            (line.lineKind !== 'COST_CORRECTION' || !line.binding.compensationCashDocumentId || line.binding.compensationClaimLineId))) {
+          throw new ConflictError('Урегулирование содержит неподдерживаемые финансовые операции.')
         }
+        await lockCorrectionSources(tx, lines, claim.projectId)
         try {
           await assertSettlementBindings(tx, claim, lines)
         } catch (error) {
@@ -199,8 +241,32 @@ export const claimSettlementExecution = {
         const periodKey = input.businessDate.slice(0, 7)
         const effectIds: string[] = []
         const revenueCorrectionIds: string[] = []
+        const costCorrectionIds: string[] = []
         for (const line of settlement.Lines) {
           const binding = normalizeSettlementBinding(line.binding)
+          if (line.lineKind === 'COST_CORRECTION') {
+            const original = await tx.costRecognition.findUnique({ where: { id: binding.originalCostRecognitionId } })
+            if (!original || original.entryType !== 'ORIGINAL' || original.projectId !== claim.projectId || original.amountKopecks < line.amountKopecks) {
+              throw new ConflictError('Исходное признание себестоимости недоступно для корректировки.')
+            }
+            const correctionId = randomUUID()
+            await tx.costRecognition.create({ data: {
+              id: correctionId, costEventId: original.costEventId, projectId: original.projectId, allocationId: original.allocationId,
+              costClass: original.costClass, location: original.location, revenueRecognitionId: original.revenueRecognitionId,
+              amountKopecks: -line.amountKopecks, entryType: 'CORRECTION', correctionOfId: original.id,
+              claimSettlementLineId: line.id, compensationCashDocumentId: binding.compensationCashDocumentId,
+              businessDate, periodKey, commandKey, entryKey: `${commandKey}:cost:${line.id}`,
+            } })
+            const effectId = randomUUID()
+            await tx.claimFinancialEffect.create({ data: {
+              id: effectId, claimId, claimLineId: line.claimLineId, settlementId, settlementLineId: line.id,
+              kind: 'COST_CORRECTION', amountKopecks: line.amountKopecks, commandKey,
+              businessDate, periodKey, costRecognitionId: correctionId,
+            } })
+            effectIds.push(effectId)
+            costCorrectionIds.push(correctionId)
+            continue
+          }
           const originalId = binding.originalRevenueRecognitionId
           const original = await tx.revenueRecognition.findUnique({ where: { id: originalId } })
           if (!original || original.entryType !== 'ORIGINAL' || original.projectId !== claim.projectId ||
@@ -244,7 +310,7 @@ export const claimSettlementExecution = {
           id: randomUUID(), claimId, claimVersion: updatedClaim.version, eventType: 'SETTLEMENT_EXECUTED',
           fromStatus: claim.operationStatus, toStatus: updatedClaim.operationStatus, actorId,
           reason: 'Финансовое урегулирование исполнено',
-          payload: { settlementId, commandKey, settlementStatus: 'SETTLED', effectIds, revenueCorrectionIds },
+          payload: { settlementId, commandKey, settlementStatus: 'SETTLED', effectIds, revenueCorrectionIds, costCorrectionIds },
         } })
         await tx.auditLog.create({ data: {
           id: randomUUID(), userId: actorId, entityType: 'claim_settlement', entityId: settlementId,
@@ -258,12 +324,12 @@ export const claimSettlementExecution = {
         await tx.financeOutbox.create({ data: {
           id: randomUUID(), topic: 'CLAIM_SETTLEMENT_EXECUTED',
           dedupeKey: `claim-settlement-executed:${settlementId}`,
-          payload: { settlementId, claimId, projectId, commandKey, requestHash, effectIds, revenueCorrectionIds,
+          payload: { settlementId, claimId, projectId, commandKey, requestHash, effectIds, revenueCorrectionIds, costCorrectionIds,
             businessDate: input.businessDate, executedAt: executedAt.toISOString(), executedBy: actorId },
           availableAt: executedAt,
         } })
         const resultJson = {
-          settlementId, claimId, commandKey, effectIds, revenueCorrectionIds,
+          settlementId, claimId, commandKey, effectIds, revenueCorrectionIds, costCorrectionIds,
           executedBy: actorId, executedAt: executedAt.toISOString(), requestHash, businessDate: input.businessDate,
         }
         await tx.financialCommand.update({ where: { idempotencyKey: commandKey }, data: {
