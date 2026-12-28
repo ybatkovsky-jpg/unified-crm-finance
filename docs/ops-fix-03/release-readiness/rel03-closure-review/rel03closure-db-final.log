@@ -1,0 +1,12 @@
+REL03_CLOSURE_REJECT_PASS invoice.update after role revocation
+REL03_CLOSURE_REJECT_PASS invoice.update after deactivation
+REL03_CLOSURE_INVOICE_NO_CHANGES_PASS
+REL03_CLOSURE_REJECT_PASS projectPayments.update after role revocation
+REL03_CLOSURE_REJECT_PASS projectPayments.delete after role revocation
+REL03_CLOSURE_REJECT_PASS projectPayments.update after deactivation
+REL03_CLOSURE_REJECT_PASS projectPayments.delete after deactivation
+REL03_CLOSURE_PAYMENT_NO_CHANGES_PASS
+REL03_CLOSURE_REJECT_PASS projects.softDelete after admin deactivation
+REL03_CLOSURE_PROJECT_NO_CHANGES_PASS
+REL03_CLOSURE_AUTHORIZED_COMPLETION_PASS
+REL03_CLOSURE_DB_ALL_PASS mark=rel03-1798458333462-06c79510

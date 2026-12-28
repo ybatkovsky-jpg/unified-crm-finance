@@ -1,0 +1,191 @@
+
+ RUN  v4.1.12 D:/CLAUDE/Project/unified-crm-finance/apps/web
+
+node.exe : stderr | src/__tests__/api/production-orders.test.ts > разрешает запуск после доставки и полного собственног
+о покрытия
+строка:1 знак:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (stderr | src/__...енного покрытия:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFi
+rst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:
+22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:108:20
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/api/production-orders.test.ts > allows confirmed partner activation without own allocation
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFi
+rst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:
+22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:138:10
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/api/production-orders.test.ts > stores a valid leap date consistently on create and PATCH
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFi
+rst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:
+22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:227:15
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/api/production-orders.test.ts > F3 permits valid changed partner
+Failed to sync deal workflow { projectId: 'project-1' } TypeError: Cannot read properties of undefined (reading 'findFi
+rst')
+    at run (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:26:33)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:67
+    at Object.$transaction (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:
+22:52)
+    at syncDealWorkflow (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:149:48)
+    at syncDealWorkflowAfterChange (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/deal-workflow.ts:153:15)
+    at Module.PATCH (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/productions/[id]/route.ts:12:167)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/api/production-orders.test.ts:245:17
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/auth/effective-budget-reports.test.ts > margin fails closed if aggregate across individually saf
+e projects overflows
+Failed to compute margin: Error: Report amount exceeds exact numeric range
+    at fromKopecks (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/finance/money.ts:22:66)
+    at Module.GET (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/analytics/margin/route.ts:172:17)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/auth/effective-budget-reports.test.ts:64:10
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/db/debt-balances.test.ts > debt HTTP contracts and RBAC > returns checked JSON or HTTP 500, neve
+r a silently rounded aggregate
+Failed to get debts summary: Error: Report amount exceeds exact numeric range
+    at fromKopecks (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/finance/money.ts:22:66)
+    at DebtsRepository.getSummary (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/debts.ts:180:26)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at Module.GET (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/finance/debts/route.ts:20:18)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/db/debt-balances.test.ts:144:12
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/db/debt-balances.test.ts > debt HTTP contracts and RBAC > returns checked JSON or HTTP 500, neve
+r a silently rounded aggregate
+Failed to get designer debt summary: Error: Report amount exceeds exact numeric range
+    at fromKopecks (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/finance/money.ts:22:66)
+    at DesignerBonusRepository.getDesignerDebt (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/lib/db/designer-bonu
+s.ts:286:18)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at Module.GET (D:/CLAUDE/Project/unified-crm-finance/apps/web/src/app/api/finance/designer-debt/route.ts:25:20)
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/db/debt-balances.test.ts:146:12
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+0
+
+stderr | src/__tests__/notifications/events.test.ts > notify (базовая функция) > не бросает исключение при ошибке созда
+ния (побочный эффект)
+[notify] failed to create notification: { type: 't', userId: 'u1', dedupeKey: undefined } Error: DB down
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/notifications/events.test.ts:103:59
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+6
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:2
+0
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-art
+ifact.js:2323:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:2
+0
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-ar
+tifact.js:2272:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:6
+4
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > explains revoked sessions even w
+hen the response has no message
+API request failed: 401 { error: 'Unauthorized' }
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > provides a visible forbidden fal
+lback
+API request failed: 403 { error: 'Forbidden' }
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > preserves an explicit domain err
+or
+API request failed: 409 { error: 'Conflict', message: 'Недостаточно резерва.' }
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > handles null and malformed respo
+nse bodies
+API request failed: 500 null
+
+stderr | src/__tests__/api/shared-error-feedback.test.ts > shared API error feedback > handles null and malformed respo
+nse bodies
+API request failed: 502 { error: 'Unknown error', message: 'Bad Gateway' }
+
+stderr | src/__tests__/auth/file-access.test.ts > file metadata scope and deletion result > reports failed storage remo
+val truthfully
+Failed to delete file from storage: Error: storage offline
+    at D:/CLAUDE/Project/unified-crm-finance/apps/web/src/__tests__/auth/file-access.test.ts:20:97
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:302:11
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:2
+6
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2326:2
+0
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-art
+ifact.js:2323:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2305:2
+0
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-ar
+tifact.js:2272:10)
+    at file:///D:/CLAUDE/Project/unified-crm-finance/apps/web/node_modules/@vitest/runner/dist/chunk-artifact.js:2956:6
+4
+
+stderr | src/__tests__/db/task-templates.test.ts > E06-01 occurrence identity > skips invalid historical rules, inactiv
+e templates and future windows
+[task materialization] invalid RRULE for template a
+
+stderr | src/__tests__/google-calendar/service.test.ts > reconcileUserTaskCalendar > removes a stale mapping even if th
+e Google event is already gone
+[google-calendar] task sync failed { userId: 'user-1', taskId: 'task-1', action: 'delete' } HTTP 410: Gone
+
+stderr | src/__tests__/google-calendar/service.test.ts > findTaskConflicts > does not blow up when the Google check fai
+ls
+[google-calendar] conflict check skipped { userId: 'user-1', owner: 'self' } google unavailable
+
+stderr | src/__tests__/db/production-integrity-outbox.test.ts > OPS-FIX-03B durable production outbox processor > contr
+olled sync failure keeps event pending with error and retry processes it without duplicate effects
+[production-outbox] workflow sync failed; event retained for retry { eventId: 'evt-1', message: 'OPS03B_CONTROLLED_SYNC
+_FAILURE' }
+
+stderr | src/__tests__/db/production-integrity-outbox.test.ts > OPS-FIX-03B durable production outbox processor > isola
+tes one failing event so following batch events are still processed
+[production-outbox] event processing failed { eventId: 'bad' }
+
+--·-···························-·---··---·········································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································································
+
+ Test Files  158 passed | 7 skipped (165)
+      Tests  1832 passed | 10 skipped (1842)
+   Start at  21:44:13
+   Duration  35.38s (transform 5.91s, setup 1.84s, import 28.78s, tests 9.71s, environment 51ms)
+
