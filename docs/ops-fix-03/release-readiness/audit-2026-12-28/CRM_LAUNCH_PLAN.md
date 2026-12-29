@@ -13,10 +13,12 @@
 | REL-01 | ACCEPTED | Консолидация веток/миграции/CI на этапе REL-01. |
 | REL-02 | ACCEPTED | REL-02A/BC приняты; C6-PERF-02 закрыт на изолированном стенде; PERF-20 strict подтверждён ACCEPTED в REL-04-LOCAL на 518ebc18 (см. CRM-REL-04-LOCAL-EVIDENCE §4). Целевой PostgreSQL — REL-04-STAGING. |
 | REL-03 | Engineering CLOSED | REL-03-CLOSURE ACCEPTED (R3-CLOSE-01..03, product 518ebc18, CI 52288080146 SUCCESS). Эксплуатационные P0 остаются за владельцем/оператором. |
-| REL-04-LOCAL | ACCEPTED WITH CONDITIONS | Вера 2026-12-29; evidence eda2e5ac. T01–T05/final regression приняты; T04-B ACCEPTED WITH BOOTSTRAP CONDITION; REL04-OBS-01 OPEN; OBS-02 закрыт публикацией диагностики; OBS-03 локальный RTO; OBS-04 staging. |
+| REL-04-LOCAL | ACCEPTED WITH CONDITIONS — FINAL; CLOSED | Вера 2026-12-29; evidence при приёмке eda2e5ac; closure evidence 32e78645. T01–T05/final regression приняты; T04-B ACCEPTED WITH BOOTSTRAP CONDITION; REL04-OBS-01 OPEN до фактической настройки (процедура принята как эксплуатационный регламент); OBS-02 ADDRESSED; OBS-03 ограничение локального RTO; OBS-04 staging. **CRM-REL-04-LOCAL-CLOSURE — CLOSED (FINAL).** |
 | REL-04-STAGING | HOLD | Только после отдельного разрешения собственника; чек-лист CRM-REL-04-STAGING-READINESS-CHECKLIST.md. |
 | REL-05 / REL-06 | HOLD | Финальная приёмка и запуск сотрудников — только после staging и отдельного GO владельца. |
 | Коммерческий запуск | NO-GO | main/merge/deploy/production/удаление веток — HOLD; новая функциональность FROZEN. |
+
+**Предлагаемые цели для утверждения собственником перед staging:** RPO ≤ 15 минут, RTO ≤ 60 минут. Для REL-04-STAGING также подтвердить отзыв PAT/безопасность админдоступов, разрешить изолированный стенд и назначить ответственного за техническую репетицию/восстановление.
 
 **Ближайшие артефакты:** VERA-CRM-REL-04-LOCAL-FINAL-ACCEPTANCE.md; CRM-REL-04-LOCAL-EVIDENCE.md; CRM-REL-04-ACCEPTANCE-MATRIX.md; REL04-OBSERVATIONS.md; REL04-OBS-01-PAYOUT-CATEGORY-INITIAL-SETUP-PROCEDURE.md.
 

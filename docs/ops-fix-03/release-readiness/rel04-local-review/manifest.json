@@ -1,9 +1,9 @@
 {
   "package": "CRM-REL-04-LOCAL",
   "productSha": "518ebc18edd8c4e1171178883828c03c456eb21d",
-  "createdAt": "2026-12-29T09:27:58.233Z",
+  "createdAt": "2026-12-29T09:29:16.563Z",
   "baseEvidenceSha": "b6b36498fa5d97e34a02f513134214c470a656fe",
-  "fileCount": 105,
+  "fileCount": 106,
   "files": [
     {
       "path": "00-environment/perf20-env.txt",
@@ -524,6 +524,11 @@
       "path": "09-final-regression/vitest.log",
       "size": 35156,
       "sha256": "19376aa8e9a9109dbe577b7c2e0a2fc6f49d98c9e352f8e4bfcaad480c08afff"
+    },
+    {
+      "path": "vera-verdict-rel04-local-closure.txt",
+      "size": 3866,
+      "sha256": "370f567823704710e67b050682f17db214c112022275e7cdc11f527b695b1b89"
     },
     {
       "path": "vera-verdict-rel04-local-final.txt",
