@@ -1,0 +1,1 @@
+pg_dump restored schema vs fresh schema: 17959 lines each; only two cosmetic differences, redundant parentheses in CHECK constraint texts ProductionCancellation_reason_check and allocation_history_shape (same predicate semantics). No structural, index, trigger, function or grant differences.

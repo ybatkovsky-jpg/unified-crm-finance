@@ -1,0 +1,18 @@
+EXIT 0
+🌱 Seeding...
+  ✓ Role: admin
+  ✓ Role: director
+  ✓ Role: manager_designer
+  ✓ Role: technologist
+  ✓ Role: supply
+  ✓ Role: installer
+  ✓ Role: accountant
+  ✓ Role: storekeeper
+  ✓ Администратор: rel04-admin@pilot.test
+  ✓ Lead sources: 10 active (+ 4 deprecated)
+  ✓ Default pipeline with 8 stages
+  ✓ Categories: 8
+  ✓ Org expense articles (ACCT-01): 12
+  ✓ Org structure (PLAT-06): 5 departments, 19 new functions
+✅ Seeding complete
+

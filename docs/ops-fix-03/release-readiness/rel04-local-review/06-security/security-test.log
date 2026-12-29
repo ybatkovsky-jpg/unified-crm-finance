@@ -1,0 +1,35 @@
+PASS health_200
+PASS health_no_secrets
+PASS security_headers
+PASS csp_prod_no_unsafe_eval
+PASS hsts_at_proxy
+PASS http_redirect_https
+PASS login_trusted_origin_200
+PASS cookie_secure
+PASS cookie_httponly
+PASS cookie_samesite_lax
+PASS cookie_path_root
+PASS cookie_no_domain
+PASS cookie_max_age
+PASS module_off_404 /api/claims
+PASS module_off_404 /api/learning
+PASS module_off_404 /learning
+PASS csrf_evil_origin_403
+PASS csrf_missing_origin_no_referer_403
+PASS csrf_evil_referer_403
+PASS csrf_origin_null_403
+PASS csrf_sec_fetch_cross_site_403
+PASS csrf_sec_fetch_same_site_403
+PASS csrf_trusted_origin_pass_400
+PASS csrf_trusted_referer_pass_400
+PASS csrf_trusted_origin_same_origin_pass_400
+PASS tampered_cookie_401
+PASS logout_200
+PASS logged_out_session_401
+PASS login_rate_limit_5_per_minute
+PASS spoofed_client_ip_header_ignored
+PASS rate_limit_independent_bucket
+PASS forged_forwarded_headers_no_trust
+SECURITY_TESTS 32/32
+(node:10056) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+(Use `node --trace-warnings ...` to show where the warning was created)

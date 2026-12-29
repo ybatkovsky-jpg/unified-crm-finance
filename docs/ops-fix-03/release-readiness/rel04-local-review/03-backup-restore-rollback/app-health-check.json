@@ -1,0 +1,55 @@
+{
+  "baseline": {
+    "label": "baseline-main-app-on-rollback-db",
+    "pid": 17140,
+    "healthMs": 3088,
+    "healthStatus": 200,
+    "health": {
+      "status": "UP",
+      "services": {
+        "db": "OK"
+      },
+      "timestamp": "2026-12-29T07:57:53.903Z"
+    },
+    "loginStatus": 200,
+    "loginUserRoles": [
+      "admin"
+    ],
+    "loginMs": 3630,
+    "controlStatus": 200,
+    "controlCount": 2,
+    "controlTitles": [
+      "Синтетический открытый заказ",
+      "Синтетический закрытый заказ"
+    ],
+    "controlMs": 3793,
+    "totalMs": 3793
+  },
+  "current": {
+    "label": "current-app-on-restored-db",
+    "pid": 14600,
+    "healthMs": 3223,
+    "healthStatus": 200,
+    "health": {
+      "status": "UP",
+      "services": {
+        "db": "OK"
+      },
+      "timestamp": "2026-12-29T07:58:00.471Z"
+    },
+    "loginStatus": 200,
+    "loginUserRoles": [
+      "admin"
+    ],
+    "loginMs": 3738,
+    "controlStatus": 200,
+    "controlCount": 2,
+    "controlTitles": [
+      "Синтетический открытый заказ",
+      "Синтетический закрытый заказ"
+    ],
+    "controlMs": 3862,
+    "totalMs": 3862
+  },
+  "restoreMs": 2845
+}

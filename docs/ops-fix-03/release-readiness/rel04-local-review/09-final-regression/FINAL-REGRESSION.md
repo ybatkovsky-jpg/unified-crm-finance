@@ -1,0 +1,9 @@
+# Final regression — REL-04-LOCAL
+
+- Product SHA: 518ebc18edd8c4e1171178883828c03c456eb21d; branch release/crm-commercial-rc; tracked tree clean at the end (only pre-existing untracked .next-vera-check/, continue.md, start-prod.bat).
+- Fresh local runs on this SHA today (2026-12-29): tsc --noEmit exit 0 (~96 s); full Vitest exit 0 — 158 files passed / 7 skipped; 1832 tests passed / 10 skipped; npx next build (webpack or default recorded) exit 0 (~66 s).
+- Fresh restricted-runtime HTTP D3A on fresh fin_dl_test_rel04_d3a (146 migrations): FIN_D3A_HTTP_ALL_PASS — runtime role, RBAC/auth, execute/replay, unsupported, closed period, revoked session, D3B mixed cost replay.
+- Fresh lifecycle financial oracle, adapted G4-01A A01-A20, G4 extra 9/9, PERF-20 strict, upgrade/restore checks — see 05-smoke-uat, 04-perf20, 02/03 directories.
+- Reused exact-SHA evidence from accepted REL-03-CLOSURE (same product SHA, no product changes since): ACL exact B1_ACL_COMPLETE_PASS — 10 roles, 90 table grants, 149 column grants, 1 sequence grant, 223 effective function ACLs, 5 default ACL rows, 30 SECURITY DEFINER functions (rel03closure-basic-acl.log); Org/LMS DB tests — 9 files, 14 passed, 0 failed, 0 skipped (rel03closure-basic-org-lms-db-tests.json).
+- CI on exact SHA: run 52288080146 — conclusion success; jobs smoke (id 161704524577) and postgres-org-db (id 161704524214) success; smoke log attached under 05-smoke-uat (redacted for potential secret-like strings) confirms GreenMail 2.1.3, smoke-pilot.mjs, mail history OPS03C2_MAIL_HISTORY, Payment integrity marker and "Restored order, finances, and mail attachment verified."
+- Explanation: ACL manifest requires a cluster with only migration-created roles; this local cluster contains extra test roles from this and earlier sessions, so the exact manifest was taken from the accepted REL-03 closure run on this same SHA rather than re-run on a polluted cluster.

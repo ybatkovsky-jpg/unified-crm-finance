@@ -1,0 +1,13 @@
+{
+  "pid": 12452,
+  "startedAt": "2026-12-29T08:03:15.807Z",
+  "startedMs": 1798531395809,
+  "env": {
+    "REL02_MODE": "sustained",
+    "REL02_RUN": "rel04perf20a",
+    "REL02_RATE": "5",
+    "REL02_DURATION": "1800",
+    "REL02_STRICT": "1",
+    "REL02_SAMPLE_MS": "500"
+  }
+}

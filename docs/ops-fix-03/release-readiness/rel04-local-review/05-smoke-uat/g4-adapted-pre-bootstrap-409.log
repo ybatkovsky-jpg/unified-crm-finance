@@ -1,0 +1,45 @@
+PASS A01 Клиент, контакт и сделка :: {'contactId': 'd073cdfa-c4e9-4cc0-b988-39fe7e921b7d', 'dealId': 'b000c449-d3c5-4455-a6b4-97d67d8a26d6'}
+PASS A02 Договор, проект, подписание :: {'status': 'signed', 'signedAt': datetime.datetime(2026, 12, 29, 9, 13, 15, 725000), 'amount': Decimal('500000.00')}
+PASS A03 График платежей и аванс :: {'prepayment': '350000.00', 'final': '150000.00'}
+PASS A04 BOM из четырёх позиций :: {'bomId': 'e47ca060-1ae6-472f-a7fe-39273c0a666b', 'total': '180000', 'items': 4}
+PASS A05 Закупка, счёт, согласование :: {'purchaseRequestId': '7a835ded-1f56-4e65-afd3-a6121cbdd4a8', 'invoiceId': 'c56a8374-6acb-4216-84cc-56be446050e4', 'localOutboundEmailOnly': 'g4-supplier-adaptmy8hniz5@example.invalid'}
+PASS A06 Фактическое поступление материалов :: {'warehouseItems': 4, 'quantities': {'G4-LDSP-adaptmy8hniz5': '30', 'G4-MDF-adaptmy8hniz5': '10', 'G4-HARD-adaptmy8hniz5': '20', 'G4-EDGE-adaptmy8hniz5': '200'}, 'state': 'Q/0/Q per item'}
+PASS A07 Распределение и резервирование :: {'productionFullyCovered': True, 'state': 'Q/Q/0 per item'}
+PASS A08 Активация производства :: {'productionId': '3cf778d6-3e89-443d-ad11-b3b62b4f4eeb', 'status': 'active'}
+PASS A09 Списание материалов :: {'state': '0/0/0 per item', 'issueCount': 12}
+PASS A10 Шесть обязательных производственных этапов :: {'stages': [{'code': 'ZAKAZ_MATERIALOV', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 29, 9, 13, 18, 224000), 'completedAt': datetime.datetime(2026, 12, 29, 9, 13, 18, 282000)}, {'code': 'POSTUPLENIE', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 29, 9, 13, 18, 289000), 'completedAt': datetime.datetime(2026, 12, 29, 9, 13, 18, 337000)}, {'code': 'RASKROY', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 29, 9, 13, 18, 342000), 'completedAt': 
+PASS A11 Завершение производства :: {'status': 'completed', 'progress': 100, 'actualEndDate': '2026-12-29T09:13:18.585Z'}
+PASS A11b Черновик акта, обязательство и распределение без признания выручки/затрат :: {'acceptanceActId': 'a9318326-89f4-44a3-9f14-4813a70213b5', 'obligationId': 'd37cafed-00f1-4e67-aea4-634582d3b232', 'allocationId': '569246f0-bb3c-402f-85cc-92bae1173116', 'acceptanceActStatus': 'draft', 'revenueRecognitions': 0, 'costRecognitions': 0, 'costEvents': 0}
+PASS A11c Списание материалов в НЗП через штатный outflow :: {'movements': [{'sourceIssueMovementId': '1c795cf4-e409-4109-b14e-566dcc3ce3ab', 'quantity': '200.0', 'valueKopecks': '600000', 'costEventId': '7aec85b2-8e40-4688-9576-ae02b8446392'}, {'sourceIssueMovementId': '29b772e1-51a9-4945-8106-2eaee6c85a93', 'quantity': '20.0', 'valueKopecks': '2400000', 'costEventId': '2978b36c-1e64-4bb3-9bb8-25edf6ef66a3'}, {'sourceIssueMovementId': 'a80390d7-72d9-46e3-82cc-90d01a696f26', 'quantity': '10.0', 'valueKopecks': '4500000', 'costEventId': 'd0349b18-a5e8-4559
+PASS A12 Фактическая доставка :: {'deliveryId': 'f6df57a3-c3de-496f-b41e-746acf7f4051', 'cost': '10000.00', 'stockUnchanged': True}
+PASS A12b Бонус дизайнера 5% = 25000.00 настроен до полной оплаты/начисления :: {'id': 'c4ac2018-9ad7-4af6-ace5-8e60d8b16661', 'amount': '25000.00', 'percent': 0.05, 'status': 'pending', 'costEventsBeforeEarn': 0}
+PASS A15 Окончательный расчёт клиента (до монтажа) :: {'finalAmount': '150000.00'}
+PASS A13 Фактический монтаж после полной оплаты, без исключения :: {'installationId': '8bd5599f-dd45-4905-8e59-a4f8e9b262e0', 'status': 'completed', 'noException': True}
+PASS A14 Подписание акта :: {'acceptanceActId': 'a9318326-89f4-44a3-9f14-4813a70213b5'}
+G4_01A_FAIL AssertionError(('PATCH', '/api/designer-bonuses/c4ac2018-9ad7-4af6-ace5-8e60d8b16661/mark-paid', 'expected', 200, 'got', 409, '{"error":"Conflict","message":"Не настроена активная категория расходов для выплат исполнителям."}'))
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\opsfix03g-g4-01-standard.py", line 436, in main
+    fixture.pay_designer_bonus()
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\g4_fixtures.py", line 673, in pay_designer_bonus
+    self._p(
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\g4_fixtures.py", line 37, in _p
+    return self.h.request(session, method, path, body, expected=expected, timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\g4_harness_common.py", line 124, in request
+    assert response.status_code == expected, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('PATCH', '/api/designer-bonuses/c4ac2018-9ad7-4af6-ace5-8e60d8b16661/mark-paid', 'expected', 200, 'got', 409, '{"error":"Conflict","message":"Не настроена активная категория расходов для выплат исполнителям."}')
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\opsfix03g-g4-01-standard.py", line 689, in <module>
+    main()
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\opsfix03g-g4-01-standard.py", line 436, in main
+    fixture.pay_designer_bonus()
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\g4_fixtures.py", line 673, in pay_designer_bonus
+    self._p(
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\g4_fixtures.py", line 37, in _p
+    return self.h.request(session, method, path, body, expected=expected, timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\CLAUDE\Project\unified-crm-finance\.session\rel04\g4-adapted\g4_harness_common.py", line 124, in request
+    assert response.status_code == expected, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('PATCH', '/api/designer-bonuses/c4ac2018-9ad7-4af6-ace5-8e60d8b16661/mark-paid', 'expected', 200, 'got', 409, '{"error":"Conflict","message":"Не настроена активная категория расходов для выплат исполнителям."}')

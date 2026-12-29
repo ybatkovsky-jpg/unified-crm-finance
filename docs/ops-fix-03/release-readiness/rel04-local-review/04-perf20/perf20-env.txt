@@ -1,0 +1,18 @@
+HEAD=518ebc18edd8c4e1171178883828c03c456eb21d
+PG settings:
+checkpoint_completion_target=0.9
+checkpoint_timeout=300s
+deadlock_timeout=1000ms
+effective_cache_size=5242888kB
+fsync=on
+max_connections=100
+max_prepared_transactions=0
+max_wal_size=1024MB
+shared_buffers=163848kB
+synchronous_commit=on
+wal_level=replica
+work_mem=4096kB
+Disk:
+C:\ freeGB=424.93 totalGB=960.07
+D:\ freeGB=115.21 totalGB=2048.27
+Node=v24.22.3

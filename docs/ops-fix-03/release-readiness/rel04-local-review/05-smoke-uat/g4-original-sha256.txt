@@ -1,0 +1,4 @@
+458bd5d71c4efa59c5aa04ce63f7f955979326a690a89f7d5f18ce4ed479abb0  apps/web/scripts/opsfix03g-g4-01-standard.py
+38dfa4a1cd26aad2dc787296fba35696d07d29f7cc933f49216d06f71aae0b04  apps/web/scripts/g4_fixtures.py
+580f4678c62facdb4810c4811139b45a61793956cf61e461d9e013ee8a1abeea  apps/web/scripts/g4_harness_common.py
+27d0d47c45d93d37bc35457dd88d80afa726eb2b2ce15b1913eca55e14bf9e1e  apps/web/scripts/g4_oracle.py

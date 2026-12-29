@@ -1,0 +1,38 @@
+PASS A01 Клиент, контакт и сделка :: {'contactId': 'd0e03120-2d93-4bcd-bc88-fed3d143b3a0', 'dealId': 'a9af9b69-9d45-4799-a6bb-dca05c04222f'}
+PASS A02 Договор, проект, подписание :: {'status': 'signed', 'signedAt': datetime.datetime(2026, 12, 29, 8, 36, 41, 475000), 'amount': Decimal('500000.00')}
+PASS A03 График платежей и аванс :: {'prepayment': '350000.00', 'final': '150000.00'}
+PASS A04 BOM из четырёх позиций :: {'bomId': '4a38d42d-cd6d-450e-83cf-e4459d2e6d2c', 'total': '180000', 'items': 4}
+PASS A05 Закупка, счёт, согласование :: {'purchaseRequestId': 'e9b20338-f903-4aa6-b272-0940c2a8e544', 'invoiceId': 'bc960175-b50b-4cfb-9fc4-d40d4445f54a', 'localOutboundEmailOnly': 'g4-supplier-rel04g4my8gchd7@example.invalid'}
+PASS A06 Фактическое поступление материалов :: {'warehouseItems': 4, 'quantities': {'G4-LDSP-rel04g4my8gchd7': '30', 'G4-MDF-rel04g4my8gchd7': '10', 'G4-HARD-rel04g4my8gchd7': '20', 'G4-EDGE-rel04g4my8gchd7': '200'}, 'state': 'Q/0/Q per item'}
+PASS A07 Распределение и резервирование :: {'productionFullyCovered': True, 'state': 'Q/Q/0 per item'}
+PASS A08 Активация производства :: {'productionId': '752ef9fd-2061-4b60-9a81-bef214c1a113', 'status': 'active'}
+PASS A09 Списание материалов :: {'state': '0/0/0 per item', 'issueCount': 12}
+PASS A10 Шесть обязательных производственных этапов :: {'stages': [{'code': 'ZAKAZ_MATERIALOV', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 29, 8, 36, 44, 278000), 'completedAt': datetime.datetime(2026, 12, 29, 8, 36, 44, 341000)}, {'code': 'POSTUPLENIE', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 29, 8, 36, 44, 346000), 'completedAt': datetime.datetime(2026, 12, 29, 8, 36, 44, 430000)}, {'code': 'RASKROY', 'status': 'completed', 'startDate': datetime.datetime(2026, 12, 29, 8, 36, 44, 437000), 'completedAt': 
+PASS A11 Завершение производства :: {'status': 'completed', 'progress': 100, 'actualEndDate': '2026-12-29T08:36:44.697Z'}
+G4_01A_FAIL AssertionError(('PATCH', '/api/deliveries/9c12f7ed-a178-4eaa-814c-52c8201b6d73/status', 'expected', 200, 'got', 409, '{"error":"Conflict","message":"Стоимость доставки не отнесена к распределению: укажите распределение затрат в доставке до завершения."}'))
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 290, in main
+    fixture.client_delivery()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_fixtures.py", line 456, in client_delivery
+    self._p("PATCH", self.supply, f"/api/deliveries/{delivery_id}/status", {"status": "delivered"}, expected=200)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_fixtures.py", line 37, in _p
+    return self.h.request(session, method, path, body, expected=expected, timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_harness_common.py", line 124, in request
+    assert response.status_code == expected, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('PATCH', '/api/deliveries/9c12f7ed-a178-4eaa-814c-52c8201b6d73/status', 'expected', 200, 'got', 409, '{"error":"Conflict","message":"Стоимость доставки не отнесена к распределению: укажите распределение затрат в доставке до завершения."}')
+Traceback (most recent call last):
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 650, in <module>
+    main()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\opsfix03g-g4-01-standard.py", line 290, in main
+    fixture.client_delivery()
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_fixtures.py", line 456, in client_delivery
+    self._p("PATCH", self.supply, f"/api/deliveries/{delivery_id}/status", {"status": "delivered"}, expected=200)
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_fixtures.py", line 37, in _p
+    return self.h.request(session, method, path, body, expected=expected, timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\CLAUDE\Project\unified-crm-finance\apps\web\scripts\g4_harness_common.py", line 124, in request
+    assert response.status_code == expected, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('PATCH', '/api/deliveries/9c12f7ed-a178-4eaa-814c-52c8201b6d73/status', 'expected', 200, 'got', 409, '{"error":"Conflict","message":"Стоимость доставки не отнесена к распределению: укажите распределение затрат в доставке до завершения."}')

@@ -1,0 +1,7 @@
+REL04-T01 SYNTHETIC UPGRADE SUMMARY
+baseline: main 0d9393e87977feaa33bcd5123fa61e555cb85aa3, 66 migrations
+candidate: release/crm-commercial-rc 518ebc18edd8c4e1171178883828c03c456eb21d, 146 migrations
+upgrade: 66 -> 146 applied, 0 failed, 0 rolled_back; checksums 146/146
+snapshot: IDENTICAL; schema upgraded == fresh: true
+upgrade-preflight: {"offer_duplicates": 0, "notification_duplicates": 0, "task_successor_duplicates": 0, "task_occurrence_duplicates": 0, "warehouse_balance_anomalies": 0}
+baseline dump sha256: b3d613333f0075ecd23380c3be9cc35fc408ee9d81a3cd86e6072bb6a971123f

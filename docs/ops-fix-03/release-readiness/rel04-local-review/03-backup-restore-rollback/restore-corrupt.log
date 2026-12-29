@@ -1,0 +1,3 @@
+corrupt restore failed=true
+pg_restore: ������: �� ������� ��������� ������� ����: ����� �����
+

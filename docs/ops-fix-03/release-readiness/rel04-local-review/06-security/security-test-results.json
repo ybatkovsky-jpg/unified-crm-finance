@@ -1,0 +1,238 @@
+{
+  "app": "https://localhost:3443",
+  "passed": 32,
+  "total": 32,
+  "results": [
+    {
+      "name": "health_200",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "status": "UP",
+          "services": {
+            "db": "OK"
+          },
+          "timestamp": "2026-12-29T08:41:12.370Z"
+        }
+      }
+    },
+    {
+      "name": "health_no_secrets",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "security_headers",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "xPoweredBy": null,
+        "xfo": "DENY",
+        "xcto": "nosniff"
+      }
+    },
+    {
+      "name": "csp_prod_no_unsafe_eval",
+      "pass": true,
+      "detail": {
+        "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      }
+    },
+    {
+      "name": "hsts_at_proxy",
+      "pass": true,
+      "detail": {
+        "hsts": "max-age=300"
+      }
+    },
+    {
+      "name": "http_redirect_https",
+      "pass": true,
+      "detail": {
+        "status": 308,
+        "location": "https://localhost:3443/login?x=1"
+      }
+    },
+    {
+      "name": "login_trusted_origin_200",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "cookie_secure",
+      "pass": true,
+      "detail": {
+        "hasSecure": true
+      }
+    },
+    {
+      "name": "cookie_httponly",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "cookie_samesite_lax",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "cookie_path_root",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "cookie_no_domain",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "cookie_max_age",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "module_off_404 /api/claims",
+      "pass": true,
+      "detail": {
+        "status": 404
+      }
+    },
+    {
+      "name": "module_off_404 /api/learning",
+      "pass": true,
+      "detail": {
+        "status": 404
+      }
+    },
+    {
+      "name": "module_off_404 /learning",
+      "pass": true,
+      "detail": {
+        "status": 404
+      }
+    },
+    {
+      "name": "csrf_evil_origin_403",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "csrf_missing_origin_no_referer_403",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "csrf_evil_referer_403",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "csrf_origin_null_403",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "csrf_sec_fetch_cross_site_403",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "csrf_sec_fetch_same_site_403",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "csrf_trusted_origin_pass_400",
+      "pass": true,
+      "detail": {
+        "status": 400
+      }
+    },
+    {
+      "name": "csrf_trusted_referer_pass_400",
+      "pass": true,
+      "detail": {
+        "status": 400
+      }
+    },
+    {
+      "name": "csrf_trusted_origin_same_origin_pass_400",
+      "pass": true,
+      "detail": {
+        "status": 400
+      }
+    },
+    {
+      "name": "tampered_cookie_401",
+      "pass": true,
+      "detail": {
+        "status": 401
+      }
+    },
+    {
+      "name": "logout_200",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "logged_out_session_401",
+      "pass": true,
+      "detail": {
+        "status": 401
+      }
+    },
+    {
+      "name": "login_rate_limit_5_per_minute",
+      "pass": true,
+      "detail": {
+        "firstFive": [
+          401,
+          401,
+          401,
+          401,
+          401
+        ],
+        "sixth": 429,
+        "retryAfter": "60"
+      }
+    },
+    {
+      "name": "spoofed_client_ip_header_ignored",
+      "pass": true,
+      "detail": {
+        "status": 429
+      }
+    },
+    {
+      "name": "rate_limit_independent_bucket",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "forged_forwarded_headers_no_trust",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    }
+  ]
+}

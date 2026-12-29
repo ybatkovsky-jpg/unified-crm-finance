@@ -1,0 +1,71 @@
+{
+  "projectId": "8ee33594-fa1f-4238-9af8-e48e25eaa249",
+  "runDir": null,
+  "passed": 9,
+  "total": 9,
+  "results": [
+    {
+      "name": "manager_login",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "owner_manager_reads_project_200",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "foreign_manager_login",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "foreign_project_read_denied",
+      "pass": true,
+      "detail": {
+        "status": 404
+      }
+    },
+    {
+      "name": "foreign_project_finances_denied",
+      "pass": true,
+      "detail": {
+        "status": 404
+      }
+    },
+    {
+      "name": "foreign_project_write_denied",
+      "pass": true,
+      "detail": {
+        "status": 404
+      }
+    },
+    {
+      "name": "role_rows_removed",
+      "pass": true,
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "name": "revoked_role_session_denied",
+      "pass": true,
+      "detail": {
+        "status": 401
+      }
+    },
+    {
+      "name": "revoked_role_api_denied",
+      "pass": true,
+      "detail": {
+        "status": 401
+      }
+    }
+  ]
+}

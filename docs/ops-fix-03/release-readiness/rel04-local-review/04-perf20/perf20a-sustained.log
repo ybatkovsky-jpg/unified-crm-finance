@@ -1,0 +1,76 @@
+REL02_BOOT mode=sustained run=rel04perf20a pid=12452 node=v24.19.0
+REL02_ENV {"node":"v24.19.0","platform":"win32","release":"10.0.26100","arch":"x64","cpu":"Intel(R) Core(TM) i5-3450 CPU @ 3.10GHz","cpus":4,"memTotalMiB":16346,"prismaClient":"6.6.0","postgresVersion":"PostgreSQL 16.4, compiled by Visual C++ build 1940, 64-bit","settings":{"deadlock_timeout":"1000","effective_cache_size":"524288","fsync":"on","max_connections":"100","max_prepared_transactions":"0","server_version":"16.4","shared_buffers":"16384","synchronous_commit":"on","track_activities":"on","wal_level":"replica","work_mem":"4096"},"dbBytes":"54882787","connections":1,"dbTarget":{"host":"localhost","port":"5432","database":"fin_dl_test_rel04_perf20","queryParams":[]},"prismaPool":"Prisma default (no connection_limit parameter)"}
+REL02_SUSTAINED_START run=rel04perf20a ops=9000 rateOpsPerSec=5 durationSec=1800
+REL02_SUSTAINED_PROGRESS fired=300/9000 completed=299 active=1 elapsedMs=59807
+REL02_SUSTAINED_MINUTE minute=0 fired=300 completed=299 ok=299 fail=0 throughputOpsPerSec=4.98 maxActive=3 lagOps=1
+REL02_SUSTAINED_PROGRESS fired=600/9000 completed=599 active=1 elapsedMs=119805
+REL02_SUSTAINED_MINUTE minute=1 fired=600 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=1
+REL02_SUSTAINED_PROGRESS fired=900/9000 completed=898 active=2 elapsedMs=179800
+REL02_SUSTAINED_MINUTE minute=2 fired=900 completed=299 ok=299 fail=0 throughputOpsPerSec=4.98 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1200/9000 completed=1198 active=2 elapsedMs=239809
+REL02_SUSTAINED_MINUTE minute=3 fired=1200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1500/9000 completed=1498 active=2 elapsedMs=299802
+REL02_SUSTAINED_MINUTE minute=4 fired=1500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=1800/9000 completed=1798 active=2 elapsedMs=359800
+REL02_SUSTAINED_MINUTE minute=5 fired=1800 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=2100/9000 completed=2098 active=2 elapsedMs=419811
+REL02_SUSTAINED_MINUTE minute=6 fired=2100 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=2400/9000 completed=2398 active=2 elapsedMs=479804
+REL02_SUSTAINED_MINUTE minute=7 fired=2400 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=2700/9000 completed=2698 active=2 elapsedMs=539812
+REL02_SUSTAINED_MINUTE minute=8 fired=2700 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3000/9000 completed=2998 active=2 elapsedMs=599801
+REL02_SUSTAINED_MINUTE minute=9 fired=3000 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3300/9000 completed=3298 active=2 elapsedMs=659808
+REL02_SUSTAINED_MINUTE minute=10 fired=3300 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3600/9000 completed=3598 active=2 elapsedMs=719804
+REL02_SUSTAINED_MINUTE minute=11 fired=3600 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=3900/9000 completed=3898 active=2 elapsedMs=779803
+REL02_SUSTAINED_MINUTE minute=12 fired=3900 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4200/9000 completed=4198 active=2 elapsedMs=839802
+REL02_SUSTAINED_MINUTE minute=13 fired=4200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4500/9000 completed=4498 active=2 elapsedMs=899807
+REL02_SUSTAINED_MINUTE minute=14 fired=4500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=4800/9000 completed=4798 active=2 elapsedMs=959810
+REL02_SUSTAINED_MINUTE minute=15 fired=4800 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=5100/9000 completed=5098 active=2 elapsedMs=1019800
+REL02_SUSTAINED_MINUTE minute=16 fired=5100 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=5400/9000 completed=5398 active=2 elapsedMs=1079804
+REL02_SUSTAINED_MINUTE minute=17 fired=5400 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=5700/9000 completed=5698 active=2 elapsedMs=1139810
+REL02_SUSTAINED_MINUTE minute=18 fired=5700 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6000/9000 completed=5998 active=2 elapsedMs=1199808
+REL02_SUSTAINED_MINUTE minute=19 fired=6000 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6300/9000 completed=6298 active=2 elapsedMs=1259804
+REL02_SUSTAINED_MINUTE minute=20 fired=6300 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6600/9000 completed=6598 active=2 elapsedMs=1319813
+REL02_SUSTAINED_MINUTE minute=21 fired=6600 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=6900/9000 completed=6898 active=2 elapsedMs=1379800
+REL02_SUSTAINED_MINUTE minute=22 fired=6900 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7200/9000 completed=7198 active=2 elapsedMs=1439800
+REL02_SUSTAINED_MINUTE minute=23 fired=7200 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7500/9000 completed=7498 active=2 elapsedMs=1499811
+REL02_SUSTAINED_MINUTE minute=24 fired=7500 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=7800/9000 completed=7798 active=2 elapsedMs=1559804
+REL02_SUSTAINED_MINUTE minute=25 fired=7800 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=4 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=8100/9000 completed=8098 active=2 elapsedMs=1619805
+REL02_SUSTAINED_MINUTE minute=26 fired=8100 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=8400/9000 completed=8398 active=2 elapsedMs=1679810
+REL02_SUSTAINED_MINUTE minute=27 fired=8400 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=3 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=8700/9000 completed=8698 active=2 elapsedMs=1739806
+REL02_SUSTAINED_MINUTE minute=28 fired=8700 completed=300 ok=300 fail=0 throughputOpsPerSec=5 maxActive=2 lagOps=2
+REL02_SUSTAINED_PROGRESS fired=9000/9000 completed=8998 active=2 elapsedMs=1799805
+REL02_SUSTAINED_MINUTE minute=29 fired=9000 completed=302 ok=302 fail=0 throughputOpsPerSec=5.04 maxActive=2 lagOps=0 partial=true seconds=59.96
+REL02_SUSTAINED_END run=rel04perf20a fired=9000 completed=9000 ok=9000 fail=0 elapsedMs=1799963.6 avgOpsPerSec=5 maxActive=4
+REL02_ORACLE run=rel04perf20a PASS doneOps=9000 {"receipts":3000,"refunds":3000,"signs":3000,"fixturesSigns":3000,"fixturesRefunds":3000} revenue=3000000000 wip=0 cogs=1200000000 commands=18000
+REL02_REPLAY kind=receipt n=3000 expected=replay_ok ok=3000 unexpected=0 latencyMs={"n":3000,"min":5.45,"p50":7.34,"p95":10.68,"p99":16.23,"max":362.31,"avg":8.1}
+REL02_REPLAY kind=refund n=3000 expected=replay_ok ok=3000 unexpected=0 latencyMs={"n":3000,"min":6.74,"p50":8.98,"p95":13.33,"p99":21.3,"max":184.51,"avg":9.83}
+REL02_REPLAY kind=sign n=3000 expected=reject_409 ok=3000 unexpected=0 latencyMs={"n":3000,"min":8.59,"p50":11.66,"p95":16.38,"p99":23.86,"max":148.63,"avg":12.5}
+REL02_ORACLE_AFTER_REPLAY run=rel04perf20a PASS doneOps=9000
+REL02_DB_STATS deadlocksDelta=0 xactRollbackDelta=0 xactCommitDelta=25895
+REL02_U0 {"intervalMs":500,"snaps":3554,"busySkips":0,"samplerErrors":0,"u0WaitObservations":357,"u0DistinctWaiters":18,"u0Blockers":0,"u0WaitMs":{"n":357,"min":0.45,"p50":31.64,"p95":117.1,"p99":271.46,"max":388.83,"avg":50.6},"u0WaitXactMs":{"n":357,"min":1.37,"p50":32.7,"p95":118.4,"p99":272.43,"max":419.36,"avg":52.48},"u0GrantedObservations":2070,"f3WaitObservations":0,"f3GrantedObservations":1968,"otherAdvisoryWaitObservations":0,"activeXactAgeMs":{"n":1861,"min":0.3,"p50":107.95,"p95":261.78,"p99":322.6,"max":745.84,"avg":115.2}}
+REL02_CATEGORY kind=receipt n=3000 ok=3000 fail=0 latencyMs={"n":3000,"min":20.68,"p50":28.73,"p95":45.64,"p99":141.41,"max":497.48,"avg":33.22}
+REL02_CATEGORY kind=refund n=3000 ok=3000 fail=0 latencyMs={"n":3000,"min":168.01,"p50":257.6,"p95":322.7,"p99":421.44,"max":715.74,"avg":256.42}
+REL02_CATEGORY kind=sign n=3000 ok=3000 fail=0 latencyMs={"n":3000,"min":30.95,"p50":96.77,"p95":166.89,"p99":276.68,"max":514.38,"avg":97.72}
+REL02_STRICT_PASS run=rel04perf20a strictMode=true checks={"firstAttemptSuccess":true,"firstAttemptOk":9000,"firstAttemptFail":0,"total":9000,"p2028Zero":true,"deadlockZero":true,"doublePostingZero":true,"financialDiscrepanciesZero":true,"p95Ms":303.24,"p95Le2000":true,"p99Ms":346.42,"p99Le4000":true,"oraclePass":true,"oracleAfterReplayPass":true,"replayPass":true,"finalFailZero":true,"retriesUsed":0}
+REL02_SUSTAINED_COMPLETE run=rel04perf20a out=D:\CLAUDE\Project\unified-crm-finance\.session\rel04\perf20a-out.json

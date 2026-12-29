@@ -1,0 +1,12 @@
+upgrade-after backup: 1096080 bytes, elapsed 432ms, sha256 0799a68a3cf27e21580765a284efde06c1ac01791ef1b09f19e1421ae89e4b72
+upgrade-after restore: exit 0, elapsed 2845ms
+restored snapshot == upgraded snapshot: true
+restored migration counts: applied=146 failed=0 rolledback=0
+restored checksums: rows 146 mismatches 0
+restored schema == fresh: false
+restore (pg_restore only) elapsed ms: 2845
+corrupt dump restore rejected: true
+baseline restore (rollback DB): exit 0, elapsed 1713ms
+rollback snapshot == pre-upgrade snapshot: true
+rollback migration count: 66 (expected 66)
+rollback schema bytes: 217728

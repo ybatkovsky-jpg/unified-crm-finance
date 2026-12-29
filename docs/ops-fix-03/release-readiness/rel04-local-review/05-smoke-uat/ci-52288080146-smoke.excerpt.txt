@@ -1,0 +1,32 @@
+2026-12-28T11:45:22.9262789Z ##[command]/usr/bin/docker pull greenmail/standalone:2.1.3
+2026-12-28T11:45:23.1427652Z 2.1.3: Pulling from greenmail/standalone
+2026-12-28T11:45:25.8863335Z Status: Downloaded newer image for greenmail/standalone:2.1.3
+2026-12-28T11:45:25.8888030Z docker.io/greenmail/standalone:2.1.3
+2026-12-28T11:45:25.8901393Z ##[command]/usr/bin/docker create --name 3434d22d73ee49a5af3a868799057cd8_greenmailstandalone213_00a828 --label d31231 --network github_network_ed90684a42b44f5bb5cdf4dae46594bf --network-alias mail -p 3025/tcp -p 3143/tcp  -e "GREENMAIL_OPTS=-Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=crm:crm-ci-mail@pilot.test,partner:partner-ci-mail@pilot.test" -e GITHUB_ACTIONS=true -e CI=true greenmail/standalone:2.1.3
+2026-12-28T11:45:46.3431262Z node --check apps/web/scripts/smoke-pilot.mjs
+2026-12-28T11:50:41.1109824Z   -e PRODUCTION_MAIL_LOCAL_TEST -e PRODUCTION_MAIL_ADDRESS -e PRODUCTION_MAIL_USER \
+2026-12-28T11:50:41.1110443Z   -e PRODUCTION_MAIL_PASSWORD -e PRODUCTION_MAIL_SMTP_HOST -e PRODUCTION_MAIL_SMTP_PORT \
+2026-12-28T11:50:41.1111016Z   -e PRODUCTION_MAIL_IMAP_HOST -e PRODUCTION_MAIL_IMAP_PORT crm-smoke
+2026-12-28T11:50:41.1115095Z   --mount "type=bind,source=$GITHUB_WORKSPACE/apps/web/scripts/smoke-pilot.mjs,target=/app/smoke-pilot.mjs,readonly" \
+2026-12-28T11:50:41.1117424Z   -e CRM_PILOT_SMTP_PORT="$PRODUCTION_MAIL_SMTP_PORT" \
+2026-12-28T11:50:41.1117814Z   -e CRM_PILOT_IMAP_PORT="$PRODUCTION_MAIL_IMAP_PORT" \
+2026-12-28T11:50:41.1118257Z   crm-smoke node smoke-pilot.mjs | tee "$RUNNER_TEMP/crm-pilot.log"
+2026-12-28T11:50:41.1144349Z echo 'Restored order, finances, and mail attachment verified.'
+2026-12-28T11:50:41.1205006Z   PRODUCTION_MAIL_LOCAL_TEST: 1
+2026-12-28T11:50:41.1205282Z   PRODUCTION_MAIL_ADDRESS: crm@pilot.test
+2026-12-28T11:50:41.1205570Z   PRODUCTION_MAIL_USER: crm
+2026-12-28T11:50:41.1205811Z   PRODUCTION_MAIL_PASSWORD: [REDACTED]
+2026-12-28T11:50:41.1206158Z   PRODUCTION_MAIL_SMTP_HOST: 127.0.0.1
+2026-12-28T11:50:41.1206620Z   PRODUCTION_MAIL_SMTP_PORT: 32769
+2026-12-28T11:50:41.1207272Z   PRODUCTION_MAIL_IMAP_HOST: 127.0.0.1
+2026-12-28T11:50:41.1207706Z   PRODUCTION_MAIL_IMAP_PORT: 32770
+2026-12-28T11:50:42.4992323Z Applying migration `20261212020000_production_mail`
+2026-12-28T11:50:43.5667143Z   └─ 20261212020000_production_mail/
+2026-12-28T11:50:55.1729787Z OPS03C2_MAIL_HISTORY a6d7514b-f990-4d96-8cdf-a24a4d04cc07
+2026-12-28T11:50:59.7195159Z Payment integrity: roles, approval, partial replay, overpayment and concurrent final payment verified.
+2026-12-28T11:51:31.2531274Z Restored order, finances, and mail attachment verified.
+2026-12-28T11:51:32.4699017Z Print service container logs: 3434d22d73ee49a5af3a868799057cd8_greenmailstandalone213_00a828
+2026-12-28T11:51:32.4856727Z  Executing 'java -Djava.net.preferIPv4Stack=true -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=crm:crm-ci-mail@pilot.test,partner:partner-ci-mail@pilot.test -jar greenmail-standalone.jar' ...
+2026-12-28T11:51:32.4859956Z  2026-12-28 11:45:27,305 INFO  GreenMailStandaloneRunner| Starting GreenMail standalone v2.1.3 using [ServerSetup{port=3025, bindAddress='0.0.0.0', protocol='smtp', readTimeout=-1, connectionTimeout=-1, writeTimeout=-1, verbose=false, serverStartupTimeout=2000, mailProperties={}}, ServerSetup{port=3143, bindAddress='0.0.0.0', protocol='imap', readTimeout=-1, connectionTimeout=-1, writeTimeout=-1, verbose=false, serverStartupTimeout=2000, mailProperties={}}]
+2026-12-28T11:51:32.4861943Z  2026-12-28 11:45:27,367 INFO  GreenMailStandaloneRunner| Starting GreenMail API server at http://0.0.0.0:8080/
+2026-12-28T11:51:32.4873754Z Stop and remove container: 3434d22d73ee49a5af3a868799057cd8_greenmailstandalone213_00a828

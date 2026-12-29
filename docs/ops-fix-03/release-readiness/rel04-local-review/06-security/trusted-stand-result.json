@@ -1,0 +1,51 @@
+{
+  "startedAt": "2026-12-29T08:41:06.911Z",
+  "db": "crm_rel04_stage",
+  "sha": "518ebc18edd8c4e1171178883828c03c456eb21d",
+  "checks": {
+    "cutoverActive": true,
+    "brokerReady": true,
+    "governanceReady": true,
+    "httpsHealth": true,
+    "securityExit": 0,
+    "securitySummary": "SECURITY_TESTS 32/32",
+    "restricted": {
+      "identity": {
+        "ok": true,
+        "out": "rel04_app|super=false|bypassrls=false"
+      },
+      "memberships": {
+        "ok": true,
+        "out": "crm_finance_runtime"
+      },
+      "createTableDenied": {
+        "ok": false,
+        "err": "ERROR:  permission denied for schema public\r\n������ 1: CREATE TABLE rel04_forbidden_table (x int)\r\n                    ^\r\n",
+        "expectedFail": true
+      },
+      "closedAuthorityDenied": {
+        "ok": false,
+        "err": "ERROR:  permission denied for table claim_settlement_authority\r\n",
+        "expectedFail": true
+      },
+      "auditUpdateDenied": {
+        "ok": false,
+        "err": "ERROR:  permission denied for table AuditLog\r\n",
+        "expectedFail": true
+      },
+      "selectPayments": {
+        "ok": true,
+        "out": "0"
+      }
+    },
+    "monitoring": {
+      "monitorUp": true,
+      "monitorDown": true,
+      "monitorExit": 0,
+      "log": "2026-12-29T08:41:15.502Z START https://127.0.0.1:3443/api/health\n2026-12-29T08:41:15.587Z UP\n2026-12-29T08:41:18.724Z DOWN status=502\n"
+    },
+    "serverLogTail": "▲ Next.js 16.5.1\n- Local:         http://127.0.0.1:3018\n- Network:       http://127.0.0.1:3018\n✓ Ready in 340ms\n✓ Running next.config.ts took 169ms\n",
+    "serverLogNoSecrets": true
+  },
+  "finishedAt": "2026-12-29T08:41:26.789Z"
+}

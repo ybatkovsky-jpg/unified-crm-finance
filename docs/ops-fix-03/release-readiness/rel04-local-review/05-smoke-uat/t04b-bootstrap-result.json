@@ -1,0 +1,22 @@
+{
+  "observation": "REL04-OBS-01",
+  "createdAt": "2026-12-29T09:18:37.297Z",
+  "projectSha": "518ebc18edd8c4e1171178883828c03c456eb21d",
+  "runId": "adaptmy8huge5",
+  "method": {
+    "category": "POST /api/categories (standard API, admin session)",
+    "setting": "Prisma setting.upsert (controlled bootstrap, same as accepted CI smoke-pilot)"
+  },
+  "category": {
+    "id": "7a33effd-77d4-42f8-bc41-e6445679a8ee",
+    "name": "REL04 Выплаты исполнителям adaptmy8huge5",
+    "type": "expense",
+    "isActive": true
+  },
+  "settingKey": "finance.performerPayoutCategoryId",
+  "before": null,
+  "after": {
+    "value": "7a33effd-77d4-42f8-bc41-e6445679a8ee"
+  },
+  "activeExpenseCategory": true
+}

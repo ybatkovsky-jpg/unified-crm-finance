@@ -1,0 +1,396 @@
+name: CRM container
+
+on:
+  push:
+    branches: [main, feature/crm-engineering]
+    paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml', 'docs/CRM_UAT_REPORT.md']
+  pull_request:
+    branches: [main]
+    paths: ['apps/web/**', 'apps/worker/**', 'deploy.py', '.github/DEPLOYMENT.md', '.github/workflows/crm-container.yml', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_smoke
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_smoke"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mail:
+        image: greenmail/standalone:2.1.3
+        env:
+          GREENMAIL_OPTS: >-
+            -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
+            -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.users=crm:crm-ci-mail@pilot.test,partner:partner-ci-mail@pilot.test
+        ports:
+          - 3025/tcp
+          - 3143/tcp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check worker deploy workflow contract (offline)
+        run: ruby apps/web/scripts/check-worker-deploy.rb
+
+      - name: Verify retired deploy entry point and worker health (offline)
+        run: |
+          python3 -m pip install --quiet -r apps/worker/requirements.txt
+          python3 apps/web/scripts/check-retired-deploy.py
+          cd apps/worker
+          python3 -m pytest tests/test_health.py -q
+
+      - name: Validate D acceptance harness syntax (offline)
+        run: |
+          python3 -m py_compile apps/web/scripts/opsfix03d-live.py apps/web/scripts/opsfix03d-ui.py
+          node --check apps/web/scripts/smoke-pilot.mjs
+
+      - name: Build CRM image
+        run: docker build -f apps/web/Dockerfile -t crm-smoke .
+
+      - name: Check types and run tests in the image
+        run: |
+          docker run --rm crm-smoke ./node_modules/.bin/tsc --noEmit --incremental false
+          docker run --rm crm-smoke npm test
+          docker run --rm crm-smoke test -w /app/.local-uploads
+
+      - name: Run the pilot scenario and verify backup recovery
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_smoke
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          CRM_BOOTSTRAP_ADMIN_EMAIL: admin@smoke.test
+          PORT: '3026'
+          SESSION_COOKIE_SECURE: 'false'
+          PRODUCTION_MAIL_LOCAL_TEST: '1'
+          PRODUCTION_MAIL_ADDRESS: crm@pilot.test
+          PRODUCTION_MAIL_USER: crm
+          PRODUCTION_MAIL_PASSWORD: crm-ci-mail
+          PRODUCTION_MAIL_SMTP_HOST: 127.0.0.1
+          PRODUCTION_MAIL_SMTP_PORT: ${{ job.services.mail.ports[3025] }}
+          PRODUCTION_MAIL_IMAP_HOST: 127.0.0.1
+          PRODUCTION_MAIL_IMAP_PORT: ${{ job.services.mail.ports[3143] }}
+          CRM_PILOT_TEST: '1'
+          CRM_PILOT_URL: http://127.0.0.1:3026
+          CRM_PILOT_PARTNER_PASSWORD: partner-ci-mail
+        run: |
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          export CRM_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          docker run --rm --network host -e DATABASE_URL crm-smoke ./node_modules/.bin/prisma migrate deploy
+          docker run --rm --network host -e DATABASE_URL -e CRM_BOOTSTRAP_ADMIN_EMAIL \
+            -e CRM_BOOTSTRAP_ADMIN_PASSWORD crm-smoke ./node_modules/.bin/tsx prisma/seed.ts --pilot
+          # CI-only: the cumulative pilot authenticates seven distinct role fixtures from one IP.
+          # Keep a finite limit; production defaults and the restored server remain unchanged.
+          docker run --detach --name crm-smoke --network host \
+            -e DATABASE_URL -e AUTH_SECRET -e SESSION_COOKIE_SECURE -e PORT \
+            -e APP_URL=http://127.0.0.1:3026 \
+            -e CRM_PILOT_CLAIMS_ENABLED=1 -e CRM_PILOT_LEARNING_ENABLED=1 \
+            -e RATE_LIMIT_AUTH_PER_MIN=12 \
+            -e PRODUCTION_MAIL_LOCAL_TEST -e PRODUCTION_MAIL_ADDRESS -e PRODUCTION_MAIL_USER \
+            -e PRODUCTION_MAIL_PASSWORD -e PRODUCTION_MAIL_SMTP_HOST -e PRODUCTION_MAIL_SMTP_PORT \
+            -e PRODUCTION_MAIL_IMAP_HOST -e PRODUCTION_MAIL_IMAP_PORT crm-smoke
+          trap 'docker logs crm-smoke; docker rm -f crm-smoke' EXIT
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
+            "$CRM_PILOT_URL/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          node apps/web/scripts/api-session-manifest.mjs "$RUNNER_TEMP/api-session-manifest.json"
+          docker run --rm --network host \
+            --mount "type=bind,source=$RUNNER_TEMP/api-session-manifest.json,target=/app/api-session-manifest.json,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/apps/web/scripts/smoke-pilot.mjs,target=/app/smoke-pilot.mjs,readonly" \
+            -e DATABASE_URL -e CRM_PILOT_TEST -e CRM_PILOT_URL -e CRM_PILOT_PARTNER_PASSWORD \
+            -e CRM_PILOT_ADMIN_EMAIL="$CRM_BOOTSTRAP_ADMIN_EMAIL" \
+            -e CRM_PILOT_ADMIN_PASSWORD="$CRM_BOOTSTRAP_ADMIN_PASSWORD" \
+            -e CRM_PILOT_SMTP_PORT="$PRODUCTION_MAIL_SMTP_PORT" \
+            -e CRM_PILOT_IMAP_PORT="$PRODUCTION_MAIL_IMAP_PORT" \
+            crm-smoke node smoke-pilot.mjs | tee "$RUNNER_TEMP/crm-pilot.log"
+
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d crm_smoke -v ON_ERROR_STOP=1 < apps/web/scripts/test-financial-retention.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_smoke -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight-v2.sql > "$RUNNER_TEMP/financial-preflight.json"
+          cat "$RUNNER_TEMP/financial-preflight.json"
+          jq -e '.blocker_findings == 0 and (.checks | length == 30)' "$RUNNER_TEMP/financial-preflight.json"
+
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres --format=custom crm_smoke > "$RUNNER_TEMP/crm-smoke.dump"
+          docker exec "$POSTGRES_CONTAINER" createdb -U postgres crm_restored
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error \
+            --dbname=crm_restored < "$RUNNER_TEMP/crm-smoke.dump"
+          docker run --detach --name crm-restored --network host \
+            -e DATABASE_URL="${DATABASE_URL%/*}/crm_restored" -e PORT=3027 \
+            -e APP_URL=http://127.0.0.1:3027 \
+            -e CRM_PILOT_CLAIMS_ENABLED=1 -e CRM_PILOT_LEARNING_ENABLED=1 \
+            -e AUTH_SECRET -e SESSION_COOKIE_SECURE crm-smoke
+          trap 'docker logs crm-restored; docker logs crm-smoke; docker rm -f crm-restored crm-smoke' EXIT
+
+          restored_url=http://127.0.0.1:3027
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 2 \
+            "$restored_url/api/health" | jq -e '.status == "UP" and .services.db == "OK"'
+          jq -n '{email: env.CRM_BOOTSTRAP_ADMIN_EMAIL, password: env.CRM_BOOTSTRAP_ADMIN_PASSWORD}' |
+            curl --silent --show-error --fail --header 'Content-Type: application/json' --data-binary @- \
+              --cookie-jar "$RUNNER_TEMP/crm.cookies" --output /dev/null "$restored_url/api/auth/login"
+          project_id=$(awk '/^PASS / {sub(/:$/, "", $2); print $2}' "$RUNNER_TEMP/crm-pilot.log")
+          restored_get() { curl --silent --show-error --fail --cookie "$RUNNER_TEMP/crm.cookies" "$restored_url$1"; }
+          restored_get "/api/projects/$project_id" |
+            jq -e '.data | .status == "completed" and (.warrantyEndDate != null)'
+          restored_get "/api/projects/$project_id/finances" |
+            jq -e '.data | .received == 100000 and .payable == 0 and .result.profit == 25000 and .result.margin == 25'
+          restored_get "/api/projects/$project_id/productions" > "$RUNNER_TEMP/crm-productions.json"
+          # The closed pilot retains its two original productions; the E04 race
+          # now belongs to a separate active order. Verify both after restoration.
+          jq -e '.data | length == 2 and ([.[].title] | sort == ["Корпус","Столешница"]) and all(.[]; .status == "completed" and .progress == 100 and .actualEndDate != null)' "$RUNNER_TEMP/crm-productions.json"
+          read -r race_project_id race_production_id < <(awk '/^E04_RESTORE / {print $2, $3}' "$RUNNER_TEMP/crm-pilot.log")
+          test -n "$race_project_id" && test -n "$race_production_id" && test "$race_project_id" != "$project_id"
+          restored_get "/api/projects/$race_project_id" | jq -e '.data.status == "active"'
+          restored_get "/api/projects/$race_project_id/productions" |
+            jq -e --arg id "$race_production_id" '.data | length == 2 and ([.[] | select(.id == $id and .title == "E04 race")] | length == 1 and (.[0] | .status == "completed" and .progress == 100 and .actualEndDate != null))'
+          attachment_id=$(
+            for production_id in $(jq -r '.data[].id' "$RUNNER_TEMP/crm-productions.json"); do
+              restored_get "/api/productions/$production_id/mail" |
+                jq -r '.data.messages[].Attachment[]? | select(.name == "confirmation.txt") | .id'
+            done
+          )
+          test "$(restored_get "/api/productions/mail/attachments/$attachment_id")" = 'Manufacturing confirmed.'
+          echo 'Restored order, finances, and mail attachment verified.'
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight-v2.sql > "$RUNNER_TEMP/restored-preflight.json"
+          diff -u "$RUNNER_TEMP/financial-preflight.json" "$RUNNER_TEMP/restored-preflight.json"
+          # E02-05: restore the lock state and its immutable transition history, and
+          # prove the restored database still rejects a closed-period financial write.
+          for db in crm_smoke crm_restored; do
+            docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d "$db" -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/$db-period-history.json" <<'SQL'
+          SELECT jsonb_build_object('periods', (SELECT jsonb_agg(to_jsonb(p) ORDER BY period) FROM "PeriodClose" p), 'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM "AuditLog" a WHERE "entityType"='period_close'));
+          SQL
+          done
+          diff -u "$RUNNER_TEMP/crm_smoke-period-history.json" "$RUNNER_TEMP/crm_restored-period-history.json"
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -d crm_restored -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE tx_id text;
+          BEGIN
+            IF NOT EXISTS(SELECT 1 FROM "PeriodClose" WHERE period='2093-05' AND "isClosed") THEN
+              RAISE EXCEPTION 'Missing restored closed period';
+            END IF;
+            SELECT id INTO STRICT tx_id FROM "Transaction" WHERE date='2093-05-15 12:00:00' AND status='confirmed';
+            BEGIN
+              UPDATE "Transaction" SET amount=amount+0.01 WHERE id=tx_id;
+              RAISE EXCEPTION 'Restored closed-period mutation unexpectedly succeeded';
+            EXCEPTION WHEN check_violation THEN
+              IF SQLERRM NOT LIKE 'CRM_PERIOD_CLOSED:%' THEN RAISE; END IF;
+            END;
+            RAISE NOTICE 'E02-05 restored period lock and audit history verified';
+          END $$;
+          SQL
+          # Deliberately dirty only the disposable restored database after all recovery checks.
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "ApprovalRequest" ("id","type","entityId","status","amount","requestedBy")
+          SELECT 'preflight-orphan-ci','payment','missing-invoice-ci','pending',1,id FROM "User" LIMIT 1;
+          SQL
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -qAt -U postgres -d crm_restored -v ON_ERROR_STOP=1 < apps/web/scripts/financial-preflight-v2.sql > "$RUNNER_TEMP/dirty-preflight.json"
+          jq -e '.blocker_findings > 0 and any(.checks[]; .code == "approval_orphan_payment" and .count == 1)' "$RUNNER_TEMP/dirty-preflight.json"
+          echo 'Read-only preflight, restored report equality and deliberate orphan detection verified.'
+
+  dependency-evidence:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch current npm audit evidence without modifying lockfile
+        working-directory: apps/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/npm-audit-evidence"
+          mkdir -p "$out"
+          sha256sum package-lock.json > "$out/lock-before.sha256"
+          npm --version > "$out/npm-version.txt"
+          date -u +%FT%TZ > "$out/audit-time-utc.txt"
+          npm config get registry > "$out/registry.txt"
+          test "$(cat "$out/registry.txt")" = https://registry.npmjs.org/
+          for mode in all prod; do
+            args=()
+            if [ "$mode" = prod ]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit --package-lock-only --json "${args[@]}" > "$out/npm-audit-$mode.json" 2> "$out/npm-audit-$mode.stderr" || rc=$?
+            printf '%s\n' "$rc" > "$out/npm-audit-$mode.exit"
+            test "$rc" -le 1
+          done
+          sha256sum -c "$out/lock-before.sha256"
+          git diff --exit-code -- package.json package-lock.json
+          node scripts/check-npm-audit.mjs "$out"
+          echo 'Diagnostic collection only; vulnerability findings require separate review and are not release approval.'
+      - name: Upload npm evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-npm-audit-evidence
+          path: ${{ runner.temp }}/npm-audit-evidence
+          retention-days: 7
+
+  legacy-upgrade:
+    if: github.ref == 'refs/heads/feature/crm-engineering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: crm_upgrade_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_upgrade_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact candidate
+        run: docker build -f apps/web/Dockerfile -t crm-upgrade-new .
+      - uses: actions/checkout@v4
+        with:
+          ref: d156d23ca75a6e67fff42cb4e49d18d619d7984c
+          path: legacy-upgrade-source
+          persist-credentials: false
+      - name: Build exact legacy main
+        working-directory: legacy-upgrade-source
+        run: docker build -f apps/web/Dockerfile -t crm-upgrade-old .
+      - name: Rehearse 22 to 42 migration with backup, restore and rollback
+        shell: bash
+        env:
+          CRM_UPGRADE_TEST: '1'
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_upgrade_ci
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          LEGACY_ROOT: ${{ github.workspace }}/legacy-upgrade-source
+        run: bash apps/web/scripts/upgrade-rehearsal.sh
+      - name: Upload synthetic upgrade evidence (no dumps or credentials)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-legacy-upgrade-evidence
+          path: ${{ runner.temp }}/upgrade-evidence
+          retention-days: 7
+
+  # REL-02C: release gate for the PostgreSQL-gated Org/LMS DB tests. These tests
+  # were previously skipped in the default unit run; this job gives them a fresh
+  # PostgreSQL 16 database, applies every migration from zero and requires that
+  # none of the 14 tests is skipped or failed.
+  postgres-org-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: crm_org_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_org_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Fresh migrations from zero and verify applied count
+        working-directory: apps/web
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_org_test
+        run: |
+          set -euo pipefail
+          expected=$(find prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+          echo "migration directories in repository: $expected"
+          npx prisma generate
+          npx prisma migrate deploy | tee "$RUNNER_TEMP/migrate-deploy.log"
+          node - "$expected" <<'NODE'
+          const { PrismaClient } = require('@prisma/client')
+          const prisma = new PrismaClient()
+          ;(async () => {
+            const rows = await prisma.$queryRaw`
+              SELECT count(*)::int AS applied
+              FROM "_prisma_migrations"
+              WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`
+            const applied = rows[0].applied
+            const expected = Number(process.argv[2])
+            console.log(`applied migrations: ${applied}; expected: ${expected}`)
+            await prisma.$disconnect()
+            if (applied !== expected) {
+              console.error('migration count mismatch after fresh deploy')
+              process.exit(1)
+            }
+          })().catch(async error => {
+            console.error(error)
+            try { await prisma.$disconnect() } catch {}
+            process.exit(1)
+          })
+          NODE
+
+      - name: Run all Org/LMS PostgreSQL DB tests (no skipped allowed)
+        working-directory: apps/web
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_org_test
+          ORG_CONTROL_TEST_DB: '1'
+        run: |
+          set -euo pipefail
+          npx vitest run \
+            --reporter=verbose \
+            --reporter=json \
+            --outputFile="$RUNNER_TEMP/org-lms-db-tests.json" \
+            src/__tests__/org-control-db.test.ts \
+            src/__tests__/org-graph-runtime-db.test.ts \
+            src/__tests__/org-processes-db.test.ts \
+            src/__tests__/org-projects.test.ts \
+            src/__tests__/org-tree-db.test.ts \
+            src/__tests__/org-week-learning-db.test.ts \
+            src/__tests__/org-week-plans-db.test.ts \
+            src/__tests__/org-week-recurring-db.test.ts \
+            src/__tests__/learning/function-db.test.ts
+          node - "$RUNNER_TEMP/org-lms-db-tests.json" <<'NODE'
+          const fs = require('fs')
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+          const files = report.testResults || []
+          const assertions = files.flatMap(file => file.assertionResults || [])
+          const passed = assertions.filter(a => a.status === 'passed').length
+          const failed = assertions.filter(a => a.status === 'failed').length
+          const skipped = assertions.filter(a => a.status === 'skipped' || a.status === 'pending' || a.status === 'todo').length
+          console.log(`org/lms db tests: files=${files.length} total=${assertions.length} passed=${passed} failed=${failed} skipped=${skipped}`)
+          if (files.length !== 9 || assertions.length !== 14 || passed !== 14 || failed !== 0 || skipped !== 0) {
+            console.error('expected 9 files / 14 passed / 0 failed / 0 skipped Org/LMS DB tests')
+            process.exit(1)
+          }
+          NODE
+
+      - name: Upload Org/LMS DB test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-org-lms-db-tests
+          path: ${{ runner.temp }}/org-lms-db-tests.json
+          retention-days: 7

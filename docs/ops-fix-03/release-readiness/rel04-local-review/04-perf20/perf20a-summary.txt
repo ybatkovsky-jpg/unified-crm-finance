@@ -1,0 +1,13 @@
+REL04-T03 PERF-20 strict — summary
+Product SHA: 518ebc18edd8c4e1171178883828c03c456eb21d
+Run: rel04perf20a; DB fin_dl_test_rel04_perf20 (146 migrations); mode sustained; strict=1; rate=5/s; duration=1800s; total=9000.
+PostgreSQL 16.4 current config: max_wal_size=1024MB, checkpoint_timeout=300s, fsync=on, synchronous_commit=on, shared_buffers=128MB, max_connections=100, deadlock_timeout=1s, wal_level=replica, max_prepared_transactions=0.
+Result: fired=9000 completed=9000 ok=9000 fail=0 retries=0 finalOk=9000 finalFail=0 firstAttemptSuccess=true.
+Elapsed: 1799963.6 ms; avgOpsPerSec=5.00; maxActive=4; complete minutes=29 (ok per complete minute 299..300); partial minute 302 ok; max lag=2; throughput complete minutes 4.98..5.00.
+Latency ms: all p50=99.33 p95=303.24 p99=346.42 max=715.74 avg=129.12; receipt p95=45.64 p99=141.41; refund p95=322.70 p99=421.44; sign p95=166.89 p99=276.68.
+U0 wait ms: n=357 observations, p50=31.64 p95=117.10 p99=271.46 max=388.83; F3 wait=0; active transaction age p95=261.78 max=745.84.
+Deadlocks delta=0; 40P01=0; P2028=0; xact rollback delta=0; oracle PASS (revenue=3000000000 kop, WIP=0, COGS=1200000000 kop, FinancialCommand=18000).
+Replay: receipt 3000/3000 expected_ok unexpected=0; refund 3000/3000 expected_ok unexpected=0; sign 3000/3000 expected_409 unexpected=0; oracle after replay PASS.
+PostgreSQL log during window: 6 checkpoints (12 start/complete lines), ERROR=0, deadlock=0; sync ~0.06s; max_wal_size/checkpoint_timeout unchanged, durability on.
+Strict verdict: REL02_STRICT_PASS. No config tuning, no timeout changes, no retry after window.
+
