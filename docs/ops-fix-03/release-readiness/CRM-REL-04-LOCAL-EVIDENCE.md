@@ -4,7 +4,8 @@
 **Дата:** 2026-12-29 (Asia/Vladivostok).
 **Product SHA:** 518ebc18edd8c4e1171178883828c03c456eb21d, ветка release/crm-commercial-rc (pushed, tracked-дерево чистое; untracked остаются только .next-vera-check/, continue.md, start-prod.bat).
 **Evidence:** ветка acceptance/opsfix-03g-evidence, базовый SHA b6b36498fa5d97e34a02f513134214c470a656fe; артефакты — rel04-local-review/, этот отчёт и CRM-REL-04-ACCEPTANCE-MATRIX.md.
-**Итог локальной инженерии:** T01–T03, T04 oracle, T04-B adapted G4, T05 — PASS; T04-B — PASS WITH BOOTSTRAP CONDITION (REL04-OBS-01 OPEN). Ожидается независимая приёмка Веры. Коммерческий запуск — NO-GO до REL-04-STAGING и REL-05/06.
+**Приёмка:** REL-04-LOCAL — **ACCEPTED WITH CONDITIONS Верой 2026-12-29** (product SHA 518ebc18, evidence SHA eda2e5ac, CI 52288080146 SUCCESS). Документ: VERA-CRM-REL-04-LOCAL-FINAL-ACCEPTANCE.md; замечания: REL04-OBSERVATIONS.md.
+**Итог локальной инженерии:** T01–T03, T04 oracle, T04-B adapted G4, T05 — приняты; T04-B — ACCEPTED WITH BOOTSTRAP CONDITION (REL04-OBS-01 OPEN). Локальные инженерные испытания завершены (CRM-REL-04-LOCAL-CLOSURE); REL-04-STAGING — HOLD до разрешения собственника. Коммерческий запуск — NO-GO до staging и REL-05/06.
 
 ## 0. Границы и разрешения
 
@@ -112,6 +113,8 @@
 - ACL-манифест требует чистый кластер; локальный кластер содержит тестовые роли других стендов, поэтому exact ACL переиспользован из принятой REL-03 closure на этом же SHA. Свежий ACL на локальном кластере в таких условиях не является корректным сравнением.
 
 ## 8. Открытые условия (не заявляются как PASS)
+
+Полный реестр замечаний Веры — REL04-OBSERVATIONS.md. REL04-OBS-02 (диагностические логи T01) закрыт в closure публикацией 02-synthetic-upgrade/diagnostics и 05-smoke-uat/diagnostics (в PASS не засчитаны); REL04-OBS-03 — локальный RTO ≈6–7 с измерен на небольшой синтетической БД и не переносится на production; REL04-OBS-04 — полная репетиция переключения/восстановления рабочего контура выполняется на staging.
 
 1. REL04-OBS-01 (P1 OPEN): отсутствует штатная настройка категории выплат исполнителям; до запуска выплат — admin UI или утверждённая процедура bootstrap оператором.
 2. REL-04-STAGING OPEN: фактическая production-baseline (миграции/checksums), целевая инфраструктура, ограниченная роль PostgreSQL в production, HTTPS/reverse proxy/firewall/NAT/TLS renewal, реальные credentials/ротация, внешние резервные копии/PITR и утверждённые RPO/RTO, внешний monitoring/алерты, отключение auto-deploy/webhook на GitHub/Coolify, worker health (в локальном web-стенде не проверялся), реальная почта/платежи.

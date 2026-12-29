@@ -1,0 +1,12 @@
+{
+  "gate": "G4-01A standard order core flow",
+  "candidateSha": "518ebc18edd8c4e1171178883828c03c456eb21d",
+  "runId": "adaptmy8hrtkf",
+  "startedAt": "2026-12-29T09:16:35.231772+00:00",
+  "status": "FAIL",
+  "checks": [],
+  "data": {},
+  "error": "AssertionError(('POST', '/api/auth/login', 'expected', 200, 'got', 429, '{\"error\":\"Слишком много попыток. Попробуйте позже.\"}'))",
+  "traceback": "Traceback (most recent call last):\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\.session\\rel04\\g4-adapted\\opsfix03g-g4-01-standard.py\", line 39, in main\n    accountant = h.login(\"OPS03E_B\", \"accountant\")\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\.session\\rel04\\g4-adapted\\g4_harness_common.py\", line 101, in login\n    response = self.request(\n               ^^^^^^^^^^^^^\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\.session\\rel04\\g4-adapted\\g4_harness_common.py\", line 124, in request\n    assert response.status_code == expected, (\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ('POST', '/api/auth/login', 'expected', 200, 'got', 429, '{\"error\":\"Слишком много попыток. Попробуйте позже.\"}')\n",
+  "finishedAt": "2026-12-29T09:16:37.145909+00:00"
+}

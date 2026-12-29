@@ -3,6 +3,8 @@
 **Дата:** 2026-12-28. **Основание:** GO Веры `CRM-RELEASE-READINESS-AUDIT-01`.
 **Статус:** DRAFT, **NO-GO** до закрытия P0-гейтов и письменного решения владельца. План не выполняет и не авторизует merge, deploy, production, GHCR/Coolify, реальные заказы/платежи/письма.
 
+**Актуализация 2026-12-29:** REL-01/REL-02/REL-03 приняты/закрыты (инженерная часть); **REL-04-LOCAL — ACCEPTED WITH CONDITIONS** (Вера; product 518ebc18, evidence eda2e5ac; T04-B ACCEPTED WITH BOOTSTRAP CONDITION, REL04-OBS-01 OPEN; OBS-02 закрыт публикацией диагностики; OBS-03 локальный RTO; OBS-04 staging). **REL-04-STAGING — HOLD до разрешения собственника; REL-05/06 — HOLD; коммерческий запуск — NO-GO.** Актуальные статусы/задачи — CRM_LAUNCH_PLAN.md §0/§4 (audit-2026-12-28) и CRM-REL-04-LOCAL-EVIDENCE.md; текст ниже сохранён как история плана.
+
 ## 1. Цель и принципы
 
 - Цель: контролируемый ввод CRM в коммерческую эксплуатацию (или ограниченный пилот) на одном проверенном релизном SHA, с управляемым риском и rollback.

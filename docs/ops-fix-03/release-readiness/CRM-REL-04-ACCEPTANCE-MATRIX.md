@@ -2,7 +2,7 @@
 
 **Product SHA:** 518ebc18edd8c4e1171178883828c03c456eb21d (release/crm-commercial-rc).
 **Дата:** 2026-12-29 (Asia/Vladivostok). **Evidence:** acceptance/opsfix-03g-evidence, rel04-local-review/.
-**Статус:** локальные инженерные испытания PASS; REL04-OBS-01 (P1) — OPEN, не блокирует LOCAL; финальная независимая приёмка Веры и решение владельца — ожидаются. REL-04-STAGING — OPEN/HOLD; коммерческий запуск — NO-GO.
+**Статус:** **REL-04-LOCAL — ACCEPTED WITH CONDITIONS Верой (2026-12-29).** Все локальные испытания приняты: fresh migration 146/146, T01, T02 (в локальном объёме), T03, T04 lifecycle, T04-B (ACCEPTED WITH BOOTSTRAP CONDITION), T05, final regression (переиспользование exact-SHA допущено). Остаточные замечания: REL04-OBS-01 (P1, OPEN до конфигурации), REL04-OBS-02 (ADDRESSED в closure — диагностика опубликована), REL04-OBS-03 (ACCEPTED LIMITATION — staging), REL04-OBS-04 (OPEN на staging). **REL-04-STAGING — OPEN/HOLD до разрешения собственника; REL-05/06 — HOLD; коммерческий запуск — NO-GO.**
 
 | Раздел чек-листа | Локальный PASS (подтверждено) | Остаётся OPEN до staging/оператора |
 |---|---|---|
@@ -16,6 +16,13 @@
 | 7. Мониторинг | Health web, отсутствие секретов в health/логе, локальная проба зафиксировала UP→DOWN (502) при остановке Next | Внешний uptime/латентность, реальные алерты и каналы/ответственные (5xx, 40P01/P2028, outbox, checkpoint, диск, TLS, backup, входы), retention/корреляция X-Request-Id |
 | 8. Auto-deploy / webhooks | Статический аудит workflow: deploy.yml реагирует на push main с apps/worker/** и workflow_dispatch, web auto-deploy в репозитории не найден | Подтверждение GitHub Actions/Coolify настроек владельцем/оператором, отключение/приостановка auto-deploy и webhook, проверка тестовым push, ограничение/ротация COOLIFY_WEBHOOK_URL |
 | 9. Документация / приёмка | Evidence пакет опубликован; исходные логи/JSON, manifest/sha256; REL04-OBS-01 оформлен; product SHA не изменён | Независимая приёмка Веры, подпись владельца по объёму/рискам; REL-05/REL-06 и GO на запуск — отдельно |
+
+## Приёмка Веры (2026-12-29)
+
+- Вердикт: **ACCEPTED WITH CONDITIONS** в согласованном инженерном объёме (product SHA 518ebc18, evidence SHA eda2e5ac, CI 52288080146 SUCCESS). Документ: VERA-CRM-REL-04-LOCAL-FINAL-ACCEPTANCE.md; полный текст: rel04-local-review/vera-verdict-rel04-local-final.txt.
+- T04-B — ACCEPTED WITH BOOTSTRAP CONDITION (REL04-OBS-01 OPEN). Новых блокирующих продуктовых дефектов по проверенным материалам Вера не выявила.
+- Замечания OBS-01…OBS-04 и их статусы — REL04-OBSERVATIONS.md. REL04-OBS-02 закрыт публикацией диагностических материалов в closure; OBS-03 — локальный RTO не переносится на production; OBS-04 — полная репетиция cutover/restore только на staging.
+- Local engineering REL-04 завершён (CRM-REL-04-LOCAL-CLOSURE); REL-04-STAGING — HOLD до отдельного разрешения собственника.
 
 ## Финансовый эталон T04 (после завершения adapted G4)
 
@@ -35,6 +42,7 @@
 
 ## Итоговый вердикт локального объёма
 
-- **REL-04-LOCAL: PASS WITH BOOTSTRAP CONDITION — REL04-OBS-01 OPEN** (после успешного T04-B; окончательная приёмка — за Верой после публикации evidence).
-- T01, T02, T03, T04 (oracle + adapted G4), T04 extra, T05, final regression — PASS в локальном изолированном объёме.
-- **REL-04-STAGING: OPEN / HOLD.** REL-05/REL-06 — HOLD. Коммерческий запуск — NO-GO. Product SHA 518ebc18 сохранён; main/merge/production/deploy/удаление веток не выполнялись.
+- **REL-04-LOCAL: ACCEPTED WITH CONDITIONS (Вера, 2026-12-29; product 518ebc18, evidence eda2e5ac).** T04-B — ACCEPTED WITH BOOTSTRAP CONDITION (REL04-OBS-01 OPEN).
+- Принятые локальные испытания: fresh migration 146/146, T01, T02 (local), T03, T04 lifecycle, T04-B API-E2E, T04 extra, T05, final regression (exact-SHA reuse допущен).
+- Остаточные замечания — REL04-OBSERVATIONS.md: REL04-OBS-01 (P1, OPEN до конфигурации; процедура подготовлена), REL04-OBS-02 (ADDRESSED — диагностика опубликована), REL04-OBS-03 (ACCEPTED LIMITATION — локальный RTO), REL04-OBS-04 (OPEN на staging).
+- **REL-04-STAGING: OPEN / HOLD до разрешения собственника.** REL-05/REL-06 — HOLD. Коммерческий запуск — NO-GO. Product SHA 518ebc18 сохранён; main/merge/production/deploy/удаление веток не выполнялись. Локальные инженерные испытания завершены (CRM-REL-04-LOCAL-CLOSURE).

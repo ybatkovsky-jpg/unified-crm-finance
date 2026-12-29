@@ -1,0 +1,1078 @@
+{
+  "gate": "G4-01A standard order core flow",
+  "candidateSha": "518ebc18edd8c4e1171178883828c03c456eb21d",
+  "runId": "adaptmy8hl2vk",
+  "startedAt": "2026-12-29T09:11:19.089125+00:00",
+  "status": "FAIL",
+  "checks": [
+    {
+      "id": "A01",
+      "name": "Клиент, контакт и сделка",
+      "ok": true,
+      "detail": {
+        "contactId": "e2e06296-73cb-4c1d-b6e4-ac04d5613f23",
+        "dealId": "8332f017-68c2-4a47-b13e-1590b7ea8d04"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A02",
+      "name": "Договор, проект, подписание",
+      "ok": true,
+      "detail": {
+        "status": "signed",
+        "signedAt": "2026-12-29 09:11:21.723000",
+        "amount": "500000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A03",
+      "name": "График платежей и аванс",
+      "ok": true,
+      "detail": {
+        "prepayment": "350000.00",
+        "final": "150000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A04",
+      "name": "BOM из четырёх позиций",
+      "ok": true,
+      "detail": {
+        "bomId": "186002eb-bd98-428f-9228-fbf2364d33df",
+        "total": "180000",
+        "items": 4
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A05",
+      "name": "Закупка, счёт, согласование",
+      "ok": true,
+      "detail": {
+        "purchaseRequestId": "5dc3d94b-3686-46c2-a8d7-526aa90b5cf1",
+        "invoiceId": "8ae0d4d8-7135-40c1-94e1-de13809674c9",
+        "localOutboundEmailOnly": "g4-supplier-adaptmy8hl2vk@example.invalid"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A06",
+      "name": "Фактическое поступление материалов",
+      "ok": true,
+      "detail": {
+        "warehouseItems": 4,
+        "quantities": {
+          "G4-LDSP-adaptmy8hl2vk": "30",
+          "G4-MDF-adaptmy8hl2vk": "10",
+          "G4-HARD-adaptmy8hl2vk": "20",
+          "G4-EDGE-adaptmy8hl2vk": "200"
+        },
+        "state": "Q/0/Q per item"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A07",
+      "name": "Распределение и резервирование",
+      "ok": true,
+      "detail": {
+        "productionFullyCovered": true,
+        "state": "Q/Q/0 per item"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A08",
+      "name": "Активация производства",
+      "ok": true,
+      "detail": {
+        "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+        "status": "active"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A09",
+      "name": "Списание материалов",
+      "ok": true,
+      "detail": {
+        "state": "0/0/0 per item",
+        "issueCount": 12
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A10",
+      "name": "Шесть обязательных производственных этапов",
+      "ok": true,
+      "detail": {
+        "stages": [
+          {
+            "code": "ZAKAZ_MATERIALOV",
+            "status": "completed",
+            "startDate": "2026-12-29 09:11:23.924000",
+            "completedAt": "2026-12-29 09:11:23.980000"
+          },
+          {
+            "code": "POSTUPLENIE",
+            "status": "completed",
+            "startDate": "2026-12-29 09:11:23.986000",
+            "completedAt": "2026-12-29 09:11:24.036000"
+          },
+          {
+            "code": "RASKROY",
+            "status": "completed",
+            "startDate": "2026-12-29 09:11:24.042000",
+            "completedAt": "2026-12-29 09:11:24.090000"
+          },
+          {
+            "code": "POLIROVKA",
+            "status": "completed",
+            "startDate": "2026-12-29 09:11:24.095000",
+            "completedAt": "2026-12-29 09:11:24.144000"
+          },
+          {
+            "code": "KONTROL_KACHESTVA",
+            "status": "completed",
+            "startDate": "2026-12-29 09:11:24.149000",
+            "completedAt": "2026-12-29 09:11:24.196000"
+          },
+          {
+            "code": "UPAKOVKA",
+            "status": "completed",
+            "startDate": "2026-12-29 09:11:24.201000",
+            "completedAt": "2026-12-29 09:11:24.247000"
+          }
+        ]
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A11",
+      "name": "Завершение производства",
+      "ok": true,
+      "detail": {
+        "status": "completed",
+        "progress": 100,
+        "actualEndDate": "2026-12-29T09:11:24.278Z"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A11b",
+      "name": "Черновик акта, обязательство и распределение без признания выручки/затрат",
+      "ok": true,
+      "detail": {
+        "acceptanceActId": "0b0f5bb8-1d68-4443-a733-8b9636e70348",
+        "obligationId": "692fb8e3-e41c-471c-804a-ab2eb98ea708",
+        "allocationId": "4d8e1265-7c7b-446d-80a0-f94103ff563a",
+        "acceptanceActStatus": "draft",
+        "revenueRecognitions": 0,
+        "costRecognitions": 0,
+        "costEvents": 0
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A11c",
+      "name": "Списание материалов в НЗП через штатный outflow",
+      "ok": true,
+      "detail": {
+        "movements": [
+          {
+            "sourceIssueMovementId": "15bdd9d9-57d9-4c33-973d-e8e657451f6d",
+            "quantity": "10.0",
+            "valueKopecks": "4500000",
+            "costEventId": "9f355724-2620-48c2-a1b7-57bd35684be7"
+          },
+          {
+            "sourceIssueMovementId": "bde41a21-61ac-479a-b8f9-bbcc924695f9",
+            "quantity": "20.0",
+            "valueKopecks": "2400000",
+            "costEventId": "d1f43126-e55c-4548-9e90-92430bdefbf6"
+          },
+          {
+            "sourceIssueMovementId": "c26a5eb8-b49f-4614-bf9c-1f1cd9b3ff9a",
+            "quantity": "30.0",
+            "valueKopecks": "10500000",
+            "costEventId": "8131ed33-1a14-433a-b230-36295e064f46"
+          },
+          {
+            "sourceIssueMovementId": "f5fc3212-55af-4dc6-a4be-84b82af931e7",
+            "quantity": "200.0",
+            "valueKopecks": "600000",
+            "costEventId": "569e6985-0192-425b-a367-cd7d74eb4358"
+          }
+        ],
+        "materialsWipKopecks": "18000000",
+        "cogsKopecks": "0",
+        "revenueRecognitions": 0
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A12",
+      "name": "Фактическая доставка",
+      "ok": true,
+      "detail": {
+        "deliveryId": "20d671e0-9da3-420d-93eb-79bbd6564afd",
+        "cost": "10000.00",
+        "stockUnchanged": true
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A15",
+      "name": "Окончательный расчёт клиента (до монтажа)",
+      "ok": true,
+      "detail": {
+        "finalAmount": "150000.00"
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A13",
+      "name": "Фактический монтаж после полной оплаты, без исключения",
+      "ok": true,
+      "detail": {
+        "installationId": "cf466126-296a-4de4-a9cf-a8ccc1f34203",
+        "status": "completed",
+        "noException": true
+      },
+      "evidence": {}
+    },
+    {
+      "id": "A14",
+      "name": "Подписание акта",
+      "ok": true,
+      "detail": {
+        "acceptanceActId": "0b0f5bb8-1d68-4443-a733-8b9636e70348"
+      },
+      "evidence": {}
+    }
+  ],
+  "data": {
+    "fixture": {
+      "title": "G4-01A стандартный заказ adaptmy8hl2vk",
+      "contractAmount": "500000.00"
+    },
+    "executionOrderNote": "COR-01: final client payment precedes installation; installation uses no director exception.",
+    "blockedCompletions": [
+      {
+        "label": "after convert before contract signing",
+        "status": 409,
+        "conditions": {
+          "contract_signed": false,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": true,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Договор подписан; Этапы заказа завершены; Исполнение договора подтверждено; Все деньги клиента получены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "f758daa804e7ca9f"
+      },
+      {
+        "label": "after production activation before completion",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": false,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Производство, поставки и монтаж завершены; Исполнение договора подтверждено; Все деньги клиента получены; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "bc3c72b6266f6d3c"
+      },
+      {
+        "label": "after client delivery before final client payment",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": false,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Исполнение договора подтверждено; Все деньги клиента получены; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "9f6b7ff29537eae6"
+      },
+      {
+        "label": "after installation before act and settlements",
+        "status": 409,
+        "conditions": {
+          "contract_signed": true,
+          "stages_completed": false,
+          "work_completed": true,
+          "act_signed": false,
+          "client_paid": true,
+          "supplier_invoices_paid": false,
+          "designer_bonus_paid": false
+        },
+        "message": "Невыполненные условия закрытия: Этапы заказа завершены; Исполнение договора подтверждено; Все счета поставщикам оплачены; Бонус дизайнеру выплачен.",
+        "snapshotUnchanged": true,
+        "snapshotDigest": "899b3d5d14879547"
+      }
+    ],
+    "stockPoints": {
+      "before_receipt": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0",
+            "reservedQty": "0",
+            "availableQty": "0"
+          },
+          "movementTypes": {},
+          "movementIds": [],
+          "reservation": null
+        }
+      },
+      "after_receipt": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "0.00",
+            "availableQty": "30.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "0.0",
+            "availableQty": "30.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:0741c53bec6483b0575b16f53f0fcc5ec3675935"
+          ],
+          "reservation": null
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "0.00",
+            "availableQty": "10.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "0.0",
+            "availableQty": "10.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:9ac29486d343aff3a7cd1f1b61f178c74c4d184e"
+          ],
+          "reservation": null
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "0.00",
+            "availableQty": "20.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "0.0",
+            "availableQty": "20.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:e33de5857db02a0f38fa51494628b81ede598132"
+          ],
+          "reservation": null
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "0.00",
+            "availableQty": "200.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "0.0",
+            "availableQty": "200.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:0f5df7aeae45adc505c47585b051732d7045ac1d"
+          ],
+          "reservation": null
+        }
+      },
+      "after_production_create_before_allocation": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "0.00",
+            "availableQty": "30.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "0.0",
+            "availableQty": "30.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:0741c53bec6483b0575b16f53f0fcc5ec3675935"
+          ],
+          "reservation": null
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "0.00",
+            "availableQty": "10.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "0.0",
+            "availableQty": "10.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:9ac29486d343aff3a7cd1f1b61f178c74c4d184e"
+          ],
+          "reservation": null
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "0.00",
+            "availableQty": "20.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "0.0",
+            "availableQty": "20.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:e33de5857db02a0f38fa51494628b81ede598132"
+          ],
+          "reservation": null
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "0.00",
+            "availableQty": "200.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "0.0",
+            "availableQty": "200.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:0f5df7aeae45adc505c47585b051732d7045ac1d"
+          ],
+          "reservation": null
+        }
+      },
+      "after_allocation_before_reserve": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "0.00",
+            "availableQty": "30.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "0.0",
+            "availableQty": "30.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:0741c53bec6483b0575b16f53f0fcc5ec3675935"
+          ],
+          "reservation": null
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "0.00",
+            "availableQty": "10.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "0.0",
+            "availableQty": "10.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:9ac29486d343aff3a7cd1f1b61f178c74c4d184e"
+          ],
+          "reservation": null
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "0.00",
+            "availableQty": "20.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "0.0",
+            "availableQty": "20.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:e33de5857db02a0f38fa51494628b81ede598132"
+          ],
+          "reservation": null
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "0.00",
+            "availableQty": "200.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "0.0",
+            "availableQty": "200.0"
+          },
+          "movementTypes": {
+            "in": 1
+          },
+          "movementIds": [
+            "warehouse:0f5df7aeae45adc505c47585b051732d7045ac1d"
+          ],
+          "reservation": null
+        }
+      },
+      "after_reserve": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "30.0",
+            "reservedQty": "30.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "30.00"
+          },
+          "actual": {
+            "quantity": "30.0",
+            "reservedQty": "30.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "in": 1
+          },
+          "movementIds": [
+            "1fe8971c-1a87-4fd5-9abf-d5cf1eb5bd6a",
+            "warehouse:0741c53bec6483b0575b16f53f0fcc5ec3675935"
+          ],
+          "reservation": {
+            "id": "d01242d7-c546-4ab8-8434-b8d761614fd1",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 30.0,
+            "remaining": 30.0
+          }
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "10.0",
+            "reservedQty": "10.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "10.00"
+          },
+          "actual": {
+            "quantity": "10.0",
+            "reservedQty": "10.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "in": 1
+          },
+          "movementIds": [
+            "a068956c-3c93-4bc8-8a9a-2c460e02cad0",
+            "warehouse:9ac29486d343aff3a7cd1f1b61f178c74c4d184e"
+          ],
+          "reservation": {
+            "id": "6101dfa6-f0a7-4b2b-a60f-bed4a232595d",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 10.0,
+            "remaining": 10.0
+          }
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "20.0",
+            "reservedQty": "20.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "20.00"
+          },
+          "actual": {
+            "quantity": "20.0",
+            "reservedQty": "20.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "in": 1
+          },
+          "movementIds": [
+            "bb891d56-8ff9-44ea-b9bd-c19ba9dbfdc1",
+            "warehouse:e33de5857db02a0f38fa51494628b81ede598132"
+          ],
+          "reservation": {
+            "id": "ffc4d594-f002-4879-a1e7-4514484c215a",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 20.0,
+            "remaining": 20.0
+          }
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "200.0",
+            "reservedQty": "200.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "200.00"
+          },
+          "actual": {
+            "quantity": "200.0",
+            "reservedQty": "200.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "in": 1
+          },
+          "movementIds": [
+            "c70ed675-79ac-41a6-a780-00bb169a5a9f",
+            "warehouse:0f5df7aeae45adc505c47585b051732d7045ac1d"
+          ],
+          "reservation": {
+            "id": "d4e3fdd3-94d1-4d6d-bf36-1b40fc45da89",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 200.0,
+            "remaining": 200.0
+          }
+        }
+      },
+      "after_issue": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "release": 1,
+            "in": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "1fe8971c-1a87-4fd5-9abf-d5cf1eb5bd6a",
+            "fe245b61-e7a7-40f6-baae-aa2b3726fcc3",
+            "warehouse:0741c53bec6483b0575b16f53f0fcc5ec3675935",
+            "warehouse:730b26ee3d32ac7a454bcb714b20572f95970e48"
+          ],
+          "reservation": {
+            "id": "d01242d7-c546-4ab8-8434-b8d761614fd1",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 30.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "release": 1,
+            "in": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "a068956c-3c93-4bc8-8a9a-2c460e02cad0",
+            "ed7c5681-f132-4c8d-b1ea-8532af608751",
+            "warehouse:9ac29486d343aff3a7cd1f1b61f178c74c4d184e",
+            "warehouse:dd74c72c898d39d21370791ce2aaeb7897ab553c"
+          ],
+          "reservation": {
+            "id": "6101dfa6-f0a7-4b2b-a60f-bed4a232595d",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 10.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "reserve": 1,
+            "out": 1,
+            "in": 1
+          },
+          "movementIds": [
+            "15ade9b5-41c2-4f74-bf09-8b55ac23091c",
+            "bb891d56-8ff9-44ea-b9bd-c19ba9dbfdc1",
+            "warehouse:7f2fc62d344bd6fc7749624301b9850ffc819848",
+            "warehouse:e33de5857db02a0f38fa51494628b81ede598132"
+          ],
+          "reservation": {
+            "id": "ffc4d594-f002-4879-a1e7-4514484c215a",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 20.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "reserve": 1,
+            "in": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "04cc080d-0cfe-4b97-a48d-fe40204de363",
+            "c70ed675-79ac-41a6-a780-00bb169a5a9f",
+            "warehouse:0f5df7aeae45adc505c47585b051732d7045ac1d",
+            "warehouse:3087fe1ad542a2de51a18c2afc64df5705bd1295"
+          ],
+          "reservation": {
+            "id": "d4e3fdd3-94d1-4d6d-bf36-1b40fc45da89",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 200.0,
+            "remaining": 0.0
+          }
+        }
+      },
+      "after_client_delivery": {
+        "G4-LDSP-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "release": 1,
+            "in": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "1fe8971c-1a87-4fd5-9abf-d5cf1eb5bd6a",
+            "fe245b61-e7a7-40f6-baae-aa2b3726fcc3",
+            "warehouse:0741c53bec6483b0575b16f53f0fcc5ec3675935",
+            "warehouse:730b26ee3d32ac7a454bcb714b20572f95970e48"
+          ],
+          "reservation": {
+            "id": "d01242d7-c546-4ab8-8434-b8d761614fd1",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 30.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-MDF-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "reserve": 1,
+            "release": 1,
+            "in": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "a068956c-3c93-4bc8-8a9a-2c460e02cad0",
+            "ed7c5681-f132-4c8d-b1ea-8532af608751",
+            "warehouse:9ac29486d343aff3a7cd1f1b61f178c74c4d184e",
+            "warehouse:dd74c72c898d39d21370791ce2aaeb7897ab553c"
+          ],
+          "reservation": {
+            "id": "6101dfa6-f0a7-4b2b-a60f-bed4a232595d",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 10.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-HARD-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "reserve": 1,
+            "out": 1,
+            "in": 1
+          },
+          "movementIds": [
+            "15ade9b5-41c2-4f74-bf09-8b55ac23091c",
+            "bb891d56-8ff9-44ea-b9bd-c19ba9dbfdc1",
+            "warehouse:7f2fc62d344bd6fc7749624301b9850ffc819848",
+            "warehouse:e33de5857db02a0f38fa51494628b81ede598132"
+          ],
+          "reservation": {
+            "id": "ffc4d594-f002-4879-a1e7-4514484c215a",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 20.0,
+            "remaining": 0.0
+          }
+        },
+        "G4-EDGE-adaptmy8hl2vk": {
+          "expected": {
+            "quantity": "0.0",
+            "reservedQty": "0.00",
+            "availableQty": "0.00",
+            "reservationRemaining": "0.00"
+          },
+          "actual": {
+            "quantity": "0.0",
+            "reservedQty": "0.0",
+            "availableQty": "0.0"
+          },
+          "movementTypes": {
+            "release": 1,
+            "reserve": 1,
+            "in": 1,
+            "out": 1
+          },
+          "movementIds": [
+            "04cc080d-0cfe-4b97-a48d-fe40204de363",
+            "c70ed675-79ac-41a6-a780-00bb169a5a9f",
+            "warehouse:0f5df7aeae45adc505c47585b051732d7045ac1d",
+            "warehouse:3087fe1ad542a2de51a18c2afc64df5705bd1295"
+          ],
+          "reservation": {
+            "id": "d4e3fdd3-94d1-4d6d-bf36-1b40fc45da89",
+            "productionId": "03e98e5b-48db-4d9e-b0bb-0ab4adc3ffd0",
+            "source": "production",
+            "createdBy": "cf687d2e-a216-4217-8b83-1e0abffc5410",
+            "quantity": 200.0,
+            "remaining": 0.0
+          }
+        }
+      }
+    },
+    "activationRefusals": [
+      {
+        "label": "fully allocated, zero reserved",
+        "status": 409,
+        "message": "Выделенная потребность наряда не полностью обеспечена собственными материалами.",
+        "snapshotUnchanged": true
+      },
+      {
+        "label": "three of four lines reserved",
+        "status": 409,
+        "message": "Выделенная потребность наряда не полностью обеспечена собственными материалами.",
+        "snapshotUnchanged": true
+      }
+    ],
+    "prematureProductionCompletion": {
+      "status": 409,
+      "message": "Завершите обязательные этапы изготовления. Осталось: 6",
+      "snapshotUnchanged": true
+    },
+    "operationSideEffects": {
+      "delivery_delivered": {
+        "confirmedExpenseIdsBefore": [],
+        "confirmedExpenseIdsAfter": [],
+        "automaticExpenseCreated": false
+      },
+      "installation_completed": {
+        "confirmedExpenseIdsBefore": [],
+        "confirmedExpenseIdsAfter": [],
+        "automaticExpenseCreated": false
+      }
+    },
+    "invoicePaymentContract": {
+      "firstPayment": {
+        "body": {
+          "amount": 100000,
+          "date": "2026-12-29T09:11:25.447Z",
+          "categoryId": "aa79bd55-337b-4946-b43f-1b0bce7badbe",
+          "description": "G4-01A supplier invoice partial payment 100000.00; first half",
+          "idempotencyKey": "G4SUP1-58a537dc2c3047a1a024dcff73187236"
+        },
+        "transactionId": "87673299-d171-48fe-be70-13a068c6f4f2",
+        "source": "invoice_payment",
+        "invoiceId": "8ae0d4d8-7135-40c1-94e1-de13809674c9"
+      }
+    }
+  },
+  "error": "AssertionError(('invoice pay same-key identical body', 409, 200, '{\"data\":{\"transaction\":{\"id\":\"87673299-d171-48fe-be70-13a068c6f4f2\",\"projectId\":\"62c226d7-cc49-4c4b-896e-a35ae4aade7d\",\"categoryId\":\"aa79bd55-337b-4946-b43f-1b0bce7badbe\",\"counterpartyId\":\"05ec0202-7d71-4a23-9124-73400c820f95\",\"invoiceId\":\"8ae0d4d8-7135-40c1-94e1-de13809674c9\",\"createdBy\":\"776803a4-9e3b-4e35-b9f9-adab4c3c7871\",\"date\":\"2026-12-29T09:11:25.447Z\",\"amount\":100000,\"type\":\"expense\",\"des'))",
+  "traceback": "Traceback (most recent call last):\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\.session\\rel04\\g4-adapted\\opsfix03g-g4-01-standard.py\", line 370, in main\n    identical_payload = h.expect_error(replay_identical, 409, \"invoice pay same-key identical body\")\n                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\CLAUDE\\Project\\unified-crm-finance\\.session\\rel04\\g4-adapted\\g4_harness_common.py\", line 136, in expect_error\n    assert response.status_code == status, (label, status, response.status_code, response.text[:400])\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ('invoice pay same-key identical body', 409, 200, '{\"data\":{\"transaction\":{\"id\":\"87673299-d171-48fe-be70-13a068c6f4f2\",\"projectId\":\"62c226d7-cc49-4c4b-896e-a35ae4aade7d\",\"categoryId\":\"aa79bd55-337b-4946-b43f-1b0bce7badbe\",\"counterpartyId\":\"05ec0202-7d71-4a23-9124-73400c820f95\",\"invoiceId\":\"8ae0d4d8-7135-40c1-94e1-de13809674c9\",\"createdBy\":\"776803a4-9e3b-4e35-b9f9-adab4c3c7871\",\"date\":\"2026-12-29T09:11:25.447Z\",\"amount\":100000,\"type\":\"expense\",\"des')\n",
+  "finishedAt": "2026-12-29T09:11:25.536950+00:00"
+}

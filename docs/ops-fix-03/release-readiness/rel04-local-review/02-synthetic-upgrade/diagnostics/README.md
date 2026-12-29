@@ -1,0 +1,9 @@
+# T01 — история неудачных/диагностических попыток (REL04-OBS-02)
+
+Финальный принятый прогон — в ../ (02-synthetic-upgrade): clean baseline из HEAD-идентичных файлов старых миграций (LF/CRLF как в рабочем дереве), исправленный fixture, 146/146 checksums, snapshot identical. Здесь сохранена история предыдущих попыток; они НЕ засчитываются в PASS.
+
+1. CRLF-артефакт checkout (artifacts crlf-artifact-*). Baseline worktree на Windows получил CRLF в 13 старых migration.sql; _prisma_migrations сохранил checksum CRLF-версий, тогда как текущие файлы — LF. Это не дефект продукта: git main..HEAD не менял старые 66 миграций (только 80 добавленных). Для чистого прогона старые миграции baseline были приведены к байтам HEAD, БД пересоздана; итоговые checksums 146/146, mismatches 0. Дампы в evidence не публикуются (только sha256).
+2. Ошибки первой версии fixture (зафиксированы в рабочей сессии, без отдельного сохранённого лога): plannedPercent был указан как 70/30/100 вместо долей 0.7/0.3/1.0; у закрытого заказа paymentType этапа не совпадал с paymentType транзакции. financial-preflight-v2 дал stage_invalid_state=3, stage_last_transaction_mismatch=1, stage_receipts_mismatch=2. Fixture исправлен (доли + paymentType final для закрытого этапа), финальный v2 — blocker_findings=0, review_findings=0. Это дефект тестовой фикстуры, не продукта.
+3. Временный чистый кластер для повторного ACL exact не поднялся на отдельном порту (локальная стендовая попытка; не T01). Exact ACL переиспользован из принятой REL-03 closure на том же SHA 518ebc18; это явно указано в evidence.
+
+Артефакты в этой папке: crlf-artifact-upgrade-baseline-migrate.log, crlf-artifact-upgrade-baseline-seed.log, crlf-artifact-upgrade-migrate.log, crlf-artifact-upgrade-snapshot-before.json, crlf-artifact-upgrade-snapshot-after.json, crlf-artifact-upgrade-baseline.dump.sha256.

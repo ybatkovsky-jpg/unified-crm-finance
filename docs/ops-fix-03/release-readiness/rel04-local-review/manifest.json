@@ -1,9 +1,9 @@
 {
   "package": "CRM-REL-04-LOCAL",
   "productSha": "518ebc18edd8c4e1171178883828c03c456eb21d",
-  "createdAt": "2026-12-29T09:23:37.021Z",
+  "createdAt": "2026-12-29T09:27:58.233Z",
   "baseEvidenceSha": "b6b36498fa5d97e34a02f513134214c470a656fe",
-  "fileCount": 89,
+  "fileCount": 105,
   "files": [
     {
       "path": "00-environment/perf20-env.txt",
@@ -29,6 +29,41 @@
       "path": "01-fresh-migration/fresh-seed.log",
       "size": 491,
       "sha256": "e6af0a18037b9eb1f1e8fd3f02e94bf5536335eba07caf4aab358973ca219805"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/README.md",
+      "size": 2617,
+      "sha256": "96995ea1302b20cc3f11bfd5ea6c148a8eeb76be2505961855ef60daa6ce3d75"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/crlf-artifact-upgrade-baseline-migrate.log",
+      "size": 9866,
+      "sha256": "d6cc27230693776f84f48c0adeb8240303326cc8880b8b0e875f197b1789df2c"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/crlf-artifact-upgrade-baseline-seed.log",
+      "size": 485,
+      "sha256": "13ea705832a2acd75d6bb5ba753345c121f686ead905380001e8a7ec50d87ade"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/crlf-artifact-upgrade-baseline.dump.sha256",
+      "size": 65,
+      "sha256": "582333e4b32969bd40d3da70f700a935dd261f1f0cadcc628a3efef1d5d1accd"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/crlf-artifact-upgrade-migrate.log",
+      "size": 12180,
+      "sha256": "0716d6db1d7e7bd747276ef7340b6451648ae095b154ef6a7139f8d3a33ff181"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/crlf-artifact-upgrade-snapshot-after.json",
+      "size": 767,
+      "sha256": "babd6b5787809047af7e2a85bac66e83cfc4e6fb352138ffba8b077a37108673"
+    },
+    {
+      "path": "02-synthetic-upgrade/diagnostics/crlf-artifact-upgrade-snapshot-before.json",
+      "size": 878,
+      "sha256": "e9d7e76c7e6c5bce827e999a88c24fcb6e15f02ee31fe4046de0c2b3e48e303f"
     },
     {
       "path": "02-synthetic-upgrade/financial-preflight-v1.json",
@@ -241,6 +276,46 @@
       "sha256": "1960fc799f2eb0ca8efc65b6fd197605b0be011cedc4bc5dc2ca2bcb9a458bcb"
     },
     {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8hl2vk.report.json",
+      "size": 37029,
+      "sha256": "a12dc02b006ffa82227ffc82e3d49117900b975c6d71ecdfbcd33dbd697061f3"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8hlyw6.report.json",
+      "size": 39625,
+      "sha256": "6a8c0784e12bb8231970d38573cde7be7d5be08e03996b37bde87f9b26f80d5c"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8hmw9p.report.json",
+      "size": 33702,
+      "sha256": "737a33f84f16eb9c2a77626b2c940bd8b1b92d202845783c76170dcf9b66f64f"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8hniz5.report.json",
+      "size": 39967,
+      "sha256": "ea59a6aae5adf94bc9f662611c4207d9baecee04e6d6328e8f209e80fc3f24d4"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8hrtkf.report.json",
+      "size": 1347,
+      "sha256": "b6bf78b33bbccc0b9b00b18a99bd47a9cca24ba69d83f1b96f77ae2813f18394"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8hssug.report.json",
+      "size": 39953,
+      "sha256": "739fcc1e3ded2c7ceba5bf2b7591f48eb05e548ebd12970da012365ce2d2cd1f"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/518ebc18-adaptmy8htnqv.report.json",
+      "size": 40446,
+      "sha256": "f97ada813c61f10b6fc7dda997c731ff5f6c28589fdff9852c66c0ee1d3bd120"
+    },
+    {
+      "path": "05-smoke-uat/diagnostics/g4-adapted-iterations/README.md",
+      "size": 4072,
+      "sha256": "858915a8f5e0b2d2cec2b9a9912db2ce22145b91a52e520d35565fa7a711135b"
+    },
+    {
       "path": "05-smoke-uat/g4-adapted-harness.log",
       "size": 6158,
       "sha256": "022d76adf4863a0d2e44db0e0a064bd563ee14ff15e79efadad9515abd99f1ca"
@@ -449,6 +524,11 @@
       "path": "09-final-regression/vitest.log",
       "size": 35156,
       "sha256": "19376aa8e9a9109dbe577b7c2e0a2fc6f49d98c9e352f8e4bfcaad480c08afff"
+    },
+    {
+      "path": "vera-verdict-rel04-local-final.txt",
+      "size": 7756,
+      "sha256": "4834f6b55cb3c45572d50758f8bf8bec118722597082864a9542c59a2999c152"
     }
   ]
 }
